@@ -1,0 +1,124 @@
+import { fmtDate, fmtUsdt, getDict, plural, type Lang } from "@/lib/i18n";
+import type { AddressCheck } from "@/lib/chains/tron";
+import type { RiskFlag, RiskReport, SourceStatus } from "@/lib/risk/types";
+
+/** Тексты отчёта из кодов движка — для сайта и PDF. */
+
+export function flagText(flag: RiskFlag, lang: Lang, chain: RiskReport["chain"] = "tron"): { title: string; detail?: string } {
+  const text = baseFlagText(flag, lang, chain);
+  return chain === "bitcoin" ? { ...text, detail: text.detail?.replace(/USDT/g, "BTC") } : text;
+}
+function baseFlagText(flag: RiskFlag, lang: Lang, chain: RiskReport["chain"]): { title: string; detail?: string } {
+  const d = getDict(lang);
+  const p = flag.params;
+  const u = (n?: number) => (n === undefined ? "" : chain === "bitcoin" ? n.toLocaleString(d.locale, { maximumFractionDigits: 8 }) : fmtUsdt(n, lang));
+  switch (flag.code) {
+    case "SERVICE_MATCH":
+      return { title: d.flag.SERVICE_MATCH.title, detail: d.flag.SERVICE_MATCH.detail(p.name ?? "—") };
+    case "SERVICE_COUNTERPARTY":
+      return { title: d.flag.SERVICE_COUNTERPARTY.title(p.count ?? 0), detail: d.flag.SERVICE_COUNTERPARTY.detail(p.name ?? "—", u(p.amount)) };
+    case "OFAC_SDN_MATCH":
+      return {
+        title: d.flag.OFAC_SDN_MATCH.title,
+        detail: d.flag.OFAC_SDN_MATCH.detail({ name: p.name ?? "—", programs: describePrograms(p.programs ?? [], lang), uid: p.uid ?? 0 }),
+      };
+    case "WATCHLIST_MATCH":
+      return {
+        title: d.flag.WATCHLIST_MATCH.title(p.sanctioned ?? false),
+        detail: d.flag.WATCHLIST_MATCH.detail({ name: p.name, count: p.count ?? 0 }),
+      };
+    case "USDT_FROZEN":
+      return { title: d.flag.USDT_FROZEN.title, detail: d.flag.USDT_FROZEN.detail({ amount: p.amount !== undefined ? u(p.amount) : undefined }) };
+    case "OFAC_COUNTERPARTY":
+      return { title: d.flag.OFAC_COUNTERPARTY.title(p.count ?? 0), detail: d.flag.OFAC_COUNTERPARTY.detail({ amount: u(p.amount), name: p.name }) };
+    case "FROZEN_COUNTERPARTY":
+      return { title: d.flag.FROZEN_COUNTERPARTY.title(p.count ?? 0), detail: d.flag.FROZEN_COUNTERPARTY.detail({ amount: u(p.amount), share: p.share ?? 0 }) };
+    case "NEW_ADDRESS":
+      return { title: d.flag.NEW_ADDRESS.title(p.days ?? 0), detail: d.flag.NEW_ADDRESS.detail };
+    case "YOUNG_ADDRESS":
+      return { title: d.flag.YOUNG_ADDRESS.title(p.days ?? 0), detail: d.flag.YOUNG_ADDRESS.detail };
+    case "PASS_THROUGH":
+      return { title: d.flag.PASS_THROUGH.title, detail: d.flag.PASS_THROUGH.detail({ usdtIn: u(p.usdtIn), usdtOut: u(p.usdtOut) }) };
+    case "SERVICE_SCALE_VOLUME":
+      return { title: d.flag.SERVICE_SCALE_VOLUME.title, detail: d.flag.SERVICE_SCALE_VOLUME.detail({ threshold: u(p.threshold) }) };
+    case "ADDRESS_POISONING_SEEN":
+      return { title: d.flag.ADDRESS_POISONING_SEEN.title(p.count ?? 0), detail: d.flag.ADDRESS_POISONING_SEEN.detail };
+  }
+}
+
+export function describePrograms(programs: string[], lang: Lang): string {
+  const map = getDict(lang).programs;
+  return [...new Set(programs.map((p) => map[p] ?? p))].join(", ");
+}
+
+export function sourceNoteText(s: SourceStatus, lang: Lang, chain: RiskReport["chain"] = "tron", snapshotAt?: string): string {
+  const base = baseSourceNoteText(s, lang);
+  const text = snapshotAt ? `${base} · ${lang === "ru" ? "снимок отчёта" : "report snapshot"}: ${new Date(snapshotAt).toISOString()}` : base;
+  return chain === "bitcoin" ? text.replace(/TRON/g, "Bitcoin").replace(/USDT/g, "BTC") : text;
+}
+function baseSourceNoteText(s: SourceStatus, lang: Lang): string {
+  const d = getDict(lang);
+  const n = s.note;
+  switch (n.kind) {
+    case "services":
+      return d.sourceNote.services(n.count, n.importedAt);
+    case "opensanctions":
+      return d.sourceNote.opensanctions(n.matched);
+    case "ofac":
+      return d.sourceNote.ofac(n.publishDate ? fmtDate(Date.parse(n.publishDate), lang) : "—", n.count);
+    case "blacklist_coverage":
+      return d.sourceNote.blacklist_coverage(n.addressChecked, n.checked, n.attempted, n.total);
+    case "checked_now":
+      return d.sourceNote.checked_now;
+    case "transfers":
+      return d.sourceNote.transfers(n.count, n.truncated, fmtDate(n.from, lang), fmtDate(n.to, lang));
+    case "no_transfers":
+      return d.sourceNote.no_transfers;
+    case "error":
+      return d.sourceNote.error;
+  }
+}
+
+export function verdictText(report: RiskReport, lang: Lang): string {
+  return getDict(lang).verdict[report.verdict];
+}
+
+export function adviceFor(report: RiskReport, lang: Lang): { title: string; steps: string[] } {
+  const d = getDict(lang);
+  if (report.verdict === "sanctioned" || report.verdict === "sanctioned_intl") return d.advice.sanctioned;
+  if (report.verdict === "service") return d.advice.service;
+  if (report.verdict === "frozen") return d.advice.frozen;
+  if (report.level === "high") return d.advice.high;
+  if (report.level === "medium") return d.advice.medium;
+  if (!report.complete) return d.advice.insufficient;
+  return d.advice.low;
+}
+
+/** «2 серьёзные находки, 1 предупреждение» */
+export function findingsSummary(report: RiskReport, lang: Lang): string {
+  const d = getDict(lang);
+  const high = report.flags.filter((f) => f.severity === "high").length;
+  const warn = report.flags.filter((f) => f.severity === "medium" || f.severity === "low").length;
+  const notes = report.flags.filter((f) => f.severity === "info").length;
+  const parts: string[] = [];
+  if (high) parts.push(`${high} ${plural(high, d.report.summary.high, lang)}`);
+  if (warn) parts.push(`${warn} ${plural(warn, d.report.summary.warn, lang)}`);
+  if (notes) parts.push(`${notes} ${plural(notes, d.report.summary.info, lang)}`);
+  return parts.length ? parts.join(", ") : d.report.summary.none;
+}
+
+/** Текст ошибки валидации адреса по коду. */
+export function addressErrorText(check: Extract<AddressCheck, { ok: false }>, lang: Lang): string {
+  const e = getDict(lang).form.errors;
+  return check.error === "bad_length" ? e.bad_length(check.length ?? 0) : e[check.error];
+}
+
+/** Название страны по ISO-коду на языке интерфейса (ir → «Иран» / «Iran»). */
+export function countryName(code: string, lang: Lang): string {
+  try {
+    const name = new Intl.DisplayNames([getDict(lang).locale], { type: "region" }).of(code.toUpperCase());
+    return name && name !== code.toUpperCase() ? name : code.toUpperCase();
+  } catch {
+    return code.toUpperCase();
+  }
+}

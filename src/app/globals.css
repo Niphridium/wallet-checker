@@ -1,26 +1,167 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+@custom-variant dark (&:is(.dark *));
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+  --font-heading: var(--font-sans);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-rule: var(--rule);
+  --color-safe: var(--safe);
+  --color-warn: var(--warn);
+  --color-danger: var(--danger);
+  --color-safe-tint: var(--safe-tint);
+  --color-warn-tint: var(--warn-tint);
+  --color-danger-tint: var(--danger-tint);
+  --color-surface-2: var(--surface-2);
+  --color-brand: var(--brand);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-tint: var(--brand-tint);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+/* Палитра: тёмный «Crypgo» — глубокий синий, зелёный акцент, сигнальные цвета риска. */
+:root {
+  color-scheme: dark;
+  --paper: #0b1424;
+  --surface: #121d31;
+  --surface-2: #182640;
+  --ink: #ffffff;
+  --ink-soft: #a9b3c4;
+  --rule: rgba(255, 255, 255, 0.1);
+  --brand: #8fe3a2;
+  --brand-ink: #0b1424;
+  --brand-tint: rgba(143, 227, 162, 0.12);
+  --safe: #5fd39a;
+  --warn: #f0b354;
+  --danger: #ff7a6b;
+  --safe-tint: rgba(95, 211, 154, 0.12);
+  --warn-tint: rgba(240, 179, 84, 0.12);
+  --danger-tint: rgba(255, 122, 107, 0.12);
+
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: var(--surface);
+  --card-foreground: var(--ink);
+  --popover: var(--surface);
+  --popover-foreground: var(--ink);
+  --primary: var(--brand);
+  --primary-foreground: var(--brand-ink);
+  --secondary: var(--surface-2);
+  --secondary-foreground: var(--ink);
+  --muted: var(--surface-2);
+  --muted-foreground: var(--ink-soft);
+  --accent: var(--surface-2);
+  --accent-foreground: var(--ink);
+  --destructive: var(--danger);
+  --border: var(--rule);
+  --input: var(--rule);
+  --ring: var(--brand);
+  --radius: 0.75rem;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+}
+@layer base {
+  body {
+    font-feature-settings: "tnum" 1, "ss01" 1;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@media (prefers-reduced-motion: no-preference) {
+  .scale-marker {
+    animation: marker-in 700ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
 }
+@keyframes marker-in {
+  from { left: 0; opacity: 0; }
+}
+
+/* типографика текстовых страниц */
+.prose-wc h2 { margin-top: 2.25rem; font-size: 1.2rem; font-weight: 600; letter-spacing: -0.01em; }
+.prose-wc h2:first-child { margin-top: 0; }
+.prose-wc h3 { margin-top: 1.5rem; font-weight: 600; }
+.prose-wc p { margin-top: 0.75rem; line-height: 1.65; color: var(--ink-soft); }
+.prose-wc ul, .prose-wc ol { margin-top: 0.75rem; padding-left: 1.25rem; color: var(--ink-soft); line-height: 1.65; }
+.prose-wc li { margin-top: 0.35rem; }
+.prose-wc ul { list-style: disc; }
+.prose-wc ol { list-style: decimal; }
+.prose-wc strong { color: var(--ink); font-weight: 600; }
+.prose-wc a { text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--rule); }
+.prose-wc a:hover { text-decoration-color: var(--brand); color: var(--brand); }
+.prose-wc table { margin-top: 1rem; width: 100%; font-size: 0.925rem; border-collapse: collapse; }
+.prose-wc th, .prose-wc td { padding: 0.6rem 0.75rem 0.6rem 0; text-align: left; border-bottom: 1px solid var(--rule); vertical-align: top; }
+.prose-wc th { font-weight: 500; color: var(--ink-soft); font-size: 0.8rem; }
+.prose-wc strong { color: var(--ink); }
+
+/* свечения на фоне секций, как в шаблоне */
+.glow {
+  position: absolute;
+  border-radius: 999px;
+  filter: blur(160px);
+  pointer-events: none;
+  opacity: 0.55;
+}
+.glass {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(12px);
+}
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

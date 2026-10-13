@@ -32,6 +32,7 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
 
 # vercel
 .vercel
@@ -39,3 +40,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# service address lists (imported locally, not published; see scripts/ensure-service-data.mjs)
+/data/services-tron.json
+/data/services-bitcoin.json
+/data/services-bitcoin-index.json

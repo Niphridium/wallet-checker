@@ -1,0 +1,11 @@
+{
+  "importedAt": "sample",
+  "sample": true,
+  "sources": [{ "file": "synthetic-sample", "sha256": "", "rows": 3 }],
+  "skipped": 0,
+  "addresses": {
+    "TSampleServiceAddressExampleAAAA1": [{ "label": "Example exchange (synthetic)", "tag": "unnamed service", "source": "synthetic-sample" }],
+    "TSampleServiceAddressExampleBBBB2": [{ "label": "Example exchange (synthetic)", "tag": "unnamed service", "source": "synthetic-sample" }],
+    "TSampleServiceAddressExampleCCCC3": [{ "label": "Example casino (synthetic)", "tag": "unnamed service", "source": "synthetic-sample" }]
+  }
+}

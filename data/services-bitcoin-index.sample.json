@@ -1,0 +1,5 @@
+{
+  "importedAt": "sample",
+  "groups": [{ "label": "Example wallet service (synthetic)", "tag": "unnamed service", "source": "synthetic-sample" }],
+  "addresses": { "bc1qsampleserviceaddressexample000000000000": [0] }
+}
