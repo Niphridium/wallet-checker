@@ -336,7 +336,7 @@ export const en: Dict = {
     ],
     builtBy: "Project links",
     linkedin: "LinkedIn",
-    github: "Project showcase on GitHub",
+    github: "Source code on GitHub",
     creditsTitle: "Data",
     credits: [
       "Sanctions data: OpenSanctions (CC BY-NC 4.0), used non-commercially.",

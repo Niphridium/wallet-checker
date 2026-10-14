@@ -335,7 +335,7 @@ export const ru = {
     ],
     builtBy: "Ссылки проекта",
     linkedin: "LinkedIn",
-    github: "Витрина проекта на GitHub",
+    github: "Исходный код на GitHub",
     creditsTitle: "Данные",
     credits: [
       "Санкционные данные: OpenSanctions (CC BY-NC 4.0), используются некоммерчески.",

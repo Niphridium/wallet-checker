@@ -6,7 +6,7 @@ export const SITE = {
   /** Автор и ссылки для страницы «О проекте» — показываются, только если заданы */
   authorName: process.env.NEXT_PUBLIC_AUTHOR_NAME ?? "",
   authorLinkedin: process.env.NEXT_PUBLIC_AUTHOR_LINKEDIN ?? "",
-  githubRepo: process.env.NEXT_PUBLIC_GITHUB_REPO ?? "",
+  githubRepo: process.env.NEXT_PUBLIC_GITHUB_REPO ?? "https://github.com/Niphridium/wallet-checker",
 };
 
 /** Пункты меню — ключ в словаре nav + путь без языкового префикса. */
