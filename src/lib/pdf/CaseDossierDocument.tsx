@@ -1,0 +1,267 @@
+import { qualityLines } from "@/lib/risk/check-quality";
+import { receiptStatusText } from "@/lib/cases/receipt-review";
+import { Document, Link, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
+import { collectionAmount } from "@/lib/cases/deep-check-jobs";
+import type { CaseDossier } from "@/lib/cases/dossier";
+import { conclusionEvidenceUrl } from "@/lib/cases/conclusion";
+import { pathCriteriaText } from "@/lib/cases/paths";
+import { transactionUrl } from "@/lib/risk/evidence";
+import type { Lang } from "@/lib/i18n";
+import { graphNodeTransfers } from "@/lib/risk/graph";
+import { caseEvidenceTransfers, formatEvidenceAmount } from "@/lib/cases/evidence";
+import { graphTxTime } from "@/lib/risk/graph-timeline";
+import { graphNodeActivity } from "@/lib/risk/graph-counterparties";
+import { graphDecimalAmount } from "@/lib/risk/graph-transfer-filter";
+import { GraphSvg } from "./ReportDocument";
+
+const s = StyleSheet.create({
+  page: { paddingHorizontal: 42, paddingTop: 52, paddingBottom: 52, fontFamily: "Onest", fontSize: 9, color: "#14213d", lineHeight: 1.4 },
+  head: { position: "absolute", top: 24, left: 42, right: 42, fontSize: 8, color: "#5b6475" },
+  footer: { position: "absolute", top: 807, left: 42, right: 42, fontSize: 8, color: "#5b6475" },
+  title: { fontSize: 23, fontWeight: 600, lineHeight: 1.2, marginBottom: 10 },
+  section: { fontSize: 15, fontWeight: 600, lineHeight: 1.2, marginTop: 14, marginBottom: 8 },
+  muted: { color: "#5b6475", marginBottom: 5 },
+  row: { paddingVertical: 6, borderBottomWidth: 0.5, borderColor: "#d5dae3" },
+  hash: { fontFamily: ["Courier", "Onest"], fontSize: 8 },
+  link: { fontFamily: ["Courier", "Onest"], fontSize: 8, color: "#146346", marginTop: 2 },
+  notes: { marginTop: 3 },
+});
+
+const network = (chain: string) => chain === "bitcoin" ? "BTC" : "TRON";
+
+export function CaseDossierDocument({ dossier, lang }: { dossier: CaseDossier; lang: Lang }) {
+  const ru = lang === "ru";
+  const version = `${ru ? "Версия" : "Version"} ${dossier.version}`;
+  const title = ru ? "Досье кейса" : "Case dossier";
+  const { conclusion, annotations = [] } = dossier;
+  const eventNames = {
+    collection_stopped: ru ? "Сбор остановлен" : "Collection stopped",
+    attached_check: ru ? "Прикреплённая проверка" : "Attached check",
+    deep_check: ru ? "Глубокая проверка" : "Deep check",
+    path_saved: ru ? "Путь сохранён" : "Path saved",
+    path_transfer: ru ? "Перевод на сохранённом пути" : "Transfer on a saved path",
+  };
+  const pathReferences = new Map(dossier.evidence.filter(item => item.type === "path_saved").map(item => [item.id, item.reference]));
+  const utc = (at?: string) => at ? `${new Date(at).toISOString().slice(0, 19).replace("T", " ")} UTC` : "—";
+  const head = <Text fixed style={s.head}>Wallet Checker · {title} · {version}{dossier.travelRuleDemo && (ru ? " · ДЕМО TRAVEL RULE" : " · TRAVEL RULE DEMO")}</Text>;
+  const footer = <Text fixed style={s.footer} render={({ pageNumber, totalPages }) => `${dossier.caseId} · ${pageNumber} / ${totalPages}`} />;
+  const nodeViews = dossier.graph.nodes.flatMap(node => {
+    const view = dossier.nodeViews?.[node.id];
+    return view ? [{ node, view }] : [];
+  });
+  const transfers = caseEvidenceTransfers(dossier.graph);
+  const transferGroups = (["USDT", "TRX", "BTC"] as const).map(asset => ({
+    asset, rows: transfers.filter(row => row.asset === asset),
+  })).filter(group => group.rows.length);
+  const disputes = dossier.graph.tronTransferConflicts ?? [];
+  const decisions = new Map(dossier.transferDecisions?.map(row => [row.txId + ":" + row.eventIndex, row]));
+  const eventKeys = new Map(disputes.map(event => [event.txId + ":" + event.eventIndex, event]));
+  const reviewKeys = new Set([...eventKeys.keys(), ...decisions.keys()]);
+  const sourceLabels = {
+    snapshot: ru ? "Снимок" : "Snapshot", account_history: ru ? "История адреса" : "Address history",
+    transaction_events: ru ? "Журнал транзакции" : "Transaction events",
+  };
+  return <Document creationDate={new Date(dossier.versionCreatedAt)} title={`${title} · ${dossier.title}`} subject={`${dossier.caseId} · ${version}`} language={lang}>
+    <Page size="A4" style={s.page}>
+      {head}{footer}
+      <Text style={s.title}>{dossier.title}</Text>
+      <Text style={s.muted}>{version} · {utc(dossier.versionCreatedAt)}</Text>
+      <Text style={s.hash}>{dossier.caseId}</Text>
+      <Text>{ru ? "Цель досье — исследование переводов и связей адресов этой версии кейса." : "Purpose of this dossier: examine transfers and address connections in this case version."}</Text>
+      {dossier.checks.map(check => <View key={check.type + check.id}>
+        <Text style={s.section} minPresenceAhead={28}>{eventNames[check.type]} · {network(check.chain)}</Text>
+        <Text style={s.hash}>{check.address} · {check.id}</Text>
+        <Text>{ru ? "Получено" : "Retrieved"} · {utc(check.checkedAt)}</Text>
+        {qualityLines(check.quality, check.chain, dossier.receiptReviews?.find(r => r.runId === check.id), lang,
+          dossier.tronReceipts?.filter(r => r.runId === check.id).length).map(line => <Text key={line}>{line}</Text>)}
+      </View>)}
+      {dossier.receiptReviews?.map(review => <View key={review.id}>
+        <Text style={s.section} minPresenceAhead={30}>{ru ? "Сверка переводов" : "Transfer review"} · {ru ? "версия" : "version"} {review.version}{review.sourceCaseId && ` · ${ru ? "Исходный кейс" : "Source case"} ${review.sourceCaseId}`}</Text>
+        <Text style={s.muted}>{utc(review.checkedAt)} · {review.runId}</Text>
+        {review.results.map(result => <View key={result.txId} style={s.row} wrap={false}>
+          <Text>{receiptStatusText[result.status][ru ? 0 : 1]}</Text>
+          <Link style={s.link} src={transactionUrl({ txId: result.txId, asset: "USDT" })}>{result.txId}</Link>
+        </View>)}
+      </View>)}
+      {!!dossier.tronReceipts?.length && <>
+        <Text style={s.section}>{ru ? "Подтверждения переводов TRON" : "TRON transfer receipts"}</Text>
+        {dossier.tronReceipts.map(proof => <View key={proof.runId + proof.txId} style={s.row} wrap={false}>
+          <Link style={s.link} src={transactionUrl({ txId: proof.txId, asset: "USDT" })}>{proof.txId}</Link>
+          <Text>{ru ? "Блок" : "Block"} {proof.block} · {ru ? "Индексы событий" : "Log indexes"} {proof.indexes.join(", ")}</Text>
+          <Text>{ru ? "Получено" : "Retrieved"} · {utc(proof.savedAt)} · TronGrid</Text>
+        </View>)}
+      </>}
+      <Text style={s.section} minPresenceAhead={28}>{ru ? "Адреса" : "Addresses"}</Text>
+      {dossier.addresses.map(({ address, chain }) => <Text style={s.hash} key={address}>{network(chain)} · {address}</Text>)}
+      {!dossier.addresses.length && <Text>—</Text>}
+      {dossier.addresses.map(({ address, chain }) => {
+        const summary = graphNodeTransfers("a:" + address, dossier.graph.edges);
+        const { totals } = graphNodeActivity(summary.links);
+        if (!totals.length) return null;
+        return <View key={address}>
+          <Text style={s.section} minPresenceAhead={30}>{ru ? "Оборот по сохранённым связям" : "Flow on saved links"} · {network(chain)}</Text>
+          <Text style={s.hash}>{address}</Text>
+          <Text>{ru ? "Каждая связь учтена один раз по направлению и активу." : "Each link counts once by direction and asset."}</Text>
+          {totals.map(({ direction, asset, units }) => <Text key={direction + asset}>{direction === "in" ? (ru ? "Получено" : "Received") : direction === "out" ? (ru ? "Отправлено" : "Sent") : (ru ? "Самоперевод" : "Self-transfer")} · {asset && units !== undefined ? graphDecimalAmount(String(units), asset) : "—"} {asset}</Text>)}
+          <Text>{ru ? "Уникальные хеши" : "Distinct transaction hashes"} · {summary.hashes}</Text>
+          {chain === "tron" && <Text>{ru ? "События USDT с индексом" : "Indexed USDT events"} · {summary.indexedEvents} · {ru ? "Хеши с неполным перечнем индексов" : "Hashes with incomplete event indexes"} · {summary.unindexedHashes}</Text>}
+        </View>;
+      })}
+      <Text style={s.section} minPresenceAhead={24}>{ru ? "Заметки" : "Notes"}</Text>
+      <Text style={s.notes} hyphenationCallback={word => word.match(/.{1,48}/gu) ?? [word]}>{dossier.notes || "—"}</Text>
+      {conclusion && <>
+        <Text style={s.section} minPresenceAhead={36}>{ru ? "Вывод аналитика" : "Analyst conclusion"}</Text>
+        <Text style={s.muted}>
+          {ru ? "Записан в версии" : "Recorded in version"} {conclusion.savedInVersion} · {utc(conclusion.savedAt)}
+        </Text>
+        <Text style={s.notes} hyphenationCallback={word => word.match(/.{1,48}/gu) ?? [word]}>{conclusion.text}</Text>
+        {conclusion.citations.map(item => {
+          const sourceVersion = conclusion.evidenceVersion;
+          return <View key={item.reference} wrap={false} style={s.row}>
+            <Link style={s.link} src={conclusionEvidenceUrl(dossier.caseId, sourceVersion, item.reference, lang)}>
+              {item.reference} · {ru ? "версия" : "version"} {sourceVersion} · {network(item.chain)}
+            </Link>
+            <Text style={s.hash}>{item.id}</Text>
+          </View>;
+        })}
+      </>}
+    </Page>
+    <Page size="A4" style={s.page}>
+      {head}{footer}
+      <Text style={s.title}>{ru ? "Граф кейса" : "Case graph"}</Text>
+      <Text style={s.muted}>{ru ? "Узлы" : "Nodes"} {dossier.graph.nodes.length} · {ru ? "Связи" : "Edges"} {dossier.graph.edges.length}</Text>
+      {annotations.some(note => note.hypothesis) && <Text style={s.muted}>
+        {ru ? "Пунктирная стрелка обозначает гипотезу аналитика. Адреса и пояснения приведены в аннотациях."
+          : "A dashed arrow marks an analyst hypothesis. The annotations list its addresses and rationale."}
+      </Text>}
+      {dossier.graph.nodes.length || annotations.length ? <GraphSvg graph={{ ...dossier.graph, nodes: dossier.graph.nodes.map(node => ({
+        ...node, label: dossier.nodeViews?.[node.id]?.label ?? node.label,
+      })) }} maxHeight={620} annotations={annotations} connectionColors={dossier.connectionColors} /> : <Text>—</Text>}
+      {annotations.length > 0 && <Text style={s.section} minPresenceAhead={32}>{ru ? "Аннотации графа" : "Graph annotations"}</Text>}
+      {annotations.map(({ id, text, transfer, hypothesis }, index) => <View key={id} wrap={false} style={s.row}>
+        <Text style={s.notes} hyphenationCallback={word => word.match(/.{1,48}/gu) ?? [word]}>{`A${index + 1} · ${text}`}</Text>
+        {hypothesis && <Text style={s.hash}>{ru ? "Гипотеза" : "Hypothesis"} · {hypothesis.from} → {hypothesis.to}</Text>}
+        {transfer && <><Text style={s.hash}>{transfer.asset} · {transfer.from} → {transfer.to}</Text>
+          <Link style={s.hash} src={transactionUrl(transfer)}>{transfer.txId}</Link></>}
+      </View>)}
+      {nodeViews.length > 0 && <Text style={s.section} minPresenceAhead={32}>{ru ? "Метки и заметки узлов" : "Node settings and notes"}</Text>}
+      {nodeViews.map(({ node, view }) => <View key={node.id} wrap={false} style={s.row}>
+        <Text style={s.hash}>{node.address ?? node.label}{view.pinned ? (ru ? " · Закреплён" : " · Pinned") : ""}
+          {view.hidden ? (ru ? " · Скрыт на экране" : " · Hidden on screen") : ""}</Text>
+        {view.label && <Text>{view.label}</Text>}
+        {view.note && <Text style={s.notes} hyphenationCallback={word => word.match(/.{1,48}/gu) ?? [word]}>{view.note}</Text>}
+      </View>)}
+    </Page>
+    <Page size="A4" style={s.page}>
+      {head}{footer}
+      <Text style={s.title}>{ru ? "Хронология" : "Timeline"}</Text>
+      {!dossier.chronology.length && <Text>—</Text>}
+      {dossier.chronology.map((event, index) => <View key={index} wrap={false} style={s.row}>
+        <Text>{event.evidenceRef && `${event.evidenceRef} · `}{utc(event.at)} · {network(event.chain)} · {eventNames[event.type]}</Text>
+        {event.historyPeriod && <Text>{ru ? "Период переводов" : "Transfer period"} · {event.historyPeriod.from} — {event.historyPeriod.to} UTC</Text>}
+        {event.address && <Text style={s.hash}>{event.address}</Text>}
+        {event.txId && <Text style={s.hash}>{event.txId}</Text>}
+        <Text style={s.hash}>{event.reference}</Text>
+      </View>)}
+      <Text style={s.section} minPresenceAhead={38}>{ru ? "Сохранённые пути" : "Saved paths"}</Text>
+      {!dossier.paths.length && <Text>—</Text>}
+      {dossier.paths.map(path => {
+        const asset = path.criteria?.asset ?? (path.chain === "bitcoin" ? "BTC" : "USDT");
+        return <View key={path.id} wrap={false} style={s.row}>
+          <Text>{pathReferences.get(path.id)} · {network(path.chain)} · {path.id} · {utc(path.savedAt)}</Text>
+          {path.criteria && <Text style={s.muted}>{pathCriteriaText(path.criteria, lang)}</Text>}
+          {path.hops.map((hop, index) => <View key={index} style={{ marginTop: 5 }}>
+            <Text>{index + 1}. {hop.amount} {asset} · {utc(hop.timestamp ? new Date(hop.timestamp).toISOString() : undefined)}</Text>
+            <Text style={s.hash}>{hop.from} →</Text>
+            <Text style={s.hash}>{hop.to}</Text>
+            <Link style={s.link} src={transactionUrl({ asset, txId: hop.txId })}>{hop.txId}</Link>
+            <Text style={s.hash}>{ru ? "Проверка" : "Check"} {hop.reportId}</Text>
+          </View>)}
+        </View>;
+      })}
+    </Page>
+    {transferGroups.length > 0 && <Page size="A4" style={s.page}>
+      {head}{footer}
+      <Text style={s.title}>{ru ? "Переводы на связях" : "Transfers on graph connections"}</Text>
+      <Text>{ru ? "До 20 строк на актив, от поздних к ранним. Полный перечень сохранённых строк доступен в CSV этой версии." : "Up to 20 rows per asset, newest first. The CSV for this version contains all saved rows."}</Text>
+      {transferGroups.map(({ asset, rows }) => <View key={asset}>
+        <Text style={s.section} minPresenceAhead={45}>{asset} · {Math.min(rows.length, 20)} / {rows.length}</Text>
+        {rows.slice(0, 20).map(row => {
+          const time = graphTxTime(row);
+          return <View key={row.edgeId + row.txId} style={s.row} wrap={false}>
+            <Text>{formatEvidenceAmount(row, ru ? "ru-RU" : "en-US")} · {time === undefined ? (ru ? "Без даты" : "Undated") : utc(new Date(time).toISOString())}</Text>
+            <Text style={s.hash}>{row.from} → {row.to}</Text>
+            <Link style={s.link} src={transactionUrl(row)}>{row.txId}</Link>
+            {!!row.indexedEvents?.length && <Text>{ru ? "Индексы событий" : "Event indexes"} · {row.indexedEvents.map(e => e.index).join(", ")}</Text>}
+          </View>;
+        })}
+      </View>)}
+    </Page>}
+    {reviewKeys.size > 0 && <Page size="A4" style={s.page}>
+      {head}{footer}
+      <Text style={s.title}>{ru ? "Спорные события USDT" : "Disputed USDT events"}</Text>
+      <Text style={s.muted}>{ru ? "Варианты одного события приведены для сверки. Граф исключает спорное событие из оборота."
+        : "The observations describe the same event. Graph totals exclude disputed events."}</Text>
+      {[...reviewKeys].map(key => {
+        const event = eventKeys.get(key);
+        const decision = decisions.get(key);
+        const { txId, eventIndex } = (event ?? decision)!;
+        const match = decision?.match;
+        return <View key={key} style={s.row}>
+          <View wrap={false} minPresenceAhead={30}>
+            <Text style={s.section}>{ru ? "Событие" : "Event"} {eventIndex} · TRON</Text>
+            <Link style={s.link} src={transactionUrl({ txId, asset: "USDT" })}>{txId}</Link>
+          </View>
+          {event?.observations.map((row, index) => <View key={index} wrap={false} style={s.row}>
+            <Text>{sourceLabels[row.source]} · {collectionAmount(row.amountUnits, "tron")} USDT</Text>
+            <Text style={s.hash}>{row.from} → {row.to}</Text>
+            {row.checkedAt && <Text style={s.muted}>{ru ? "Дата снимка" : "Snapshot date"} · {utc(row.checkedAt)}</Text>}
+            {row.timestamp !== undefined && <Text>{ru ? "Время перевода" : "Transfer time"} · {utc(new Date(row.timestamp).toISOString())}</Text>}
+          </View>)}
+          {decision ? <>
+            <View wrap={false} minPresenceAhead={18} style={s.notes}>
+              <Text>{match ? (ru ? "Подтверждено квитанцией" : "Receipt matched") : (ru ? "Требует проверки" : "Follow-up needed")}</Text>
+              {match && <>
+                <Text>{collectionAmount(match.observation.amountUnits, "tron")} USDT · {ru ? "Блок" : "Block"} {match.block} · {utc(new Date(match.blockTime).toISOString())}</Text>
+                <Text style={s.hash}>{match.observation.from} → {match.observation.to}</Text>
+              </>}
+              <Text style={s.muted}>{ru ? "Решение записано в версии" : "Decision recorded in version"} {decision.version}{decision.sourceCaseId && ` · ${ru ? "Исходный кейс" : "Source case"} ${decision.sourceCaseId}`} · {utc(decision.savedAt)}</Text>
+            </View>
+            <Text style={s.notes} hyphenationCallback={word => word.match(/.{1,48}/gu) ?? [word]}>{decision.note}</Text>
+          </> : <Text style={s.notes}>{ru ? "Ожидает решения аналитика" : "Awaiting analyst review"}</Text>}
+        </View>;
+      })}
+    </Page>}
+    {dossier.collections?.map(run => {
+      const asset = run.asset;
+      return <Page size="A4" style={s.page} key={run.id}>
+        {head}{footer}
+        <Text style={s.title}>{run.state === "stopped" ? (ru ? "Остановленный сбор" : "Stopped collection")
+          : (ru ? "Результат продолженной проверки" : "Continued check result")}</Text>
+        <Text>{network(run.chain)} · {run.address}</Text>
+        <Text style={s.hash}>ID · {run.id}</Text>
+        <Text>{ru ? "История переводов по" : "Transfer history through"} {utc(run.historyCutoff)}</Text>
+        <Text>{run.state === "stopped" ? (ru ? "Остановлено" : "Stopped") : (ru ? "Результат получен" : "Result generated")} · {utc(run.at)}</Text>
+        {run.stoppedInVersion !== undefined && <Text>{ru ? "Версия при остановке" : "Version at stop"} · {run.stoppedInVersion}</Text>}
+        {run.parentId && <Text style={s.hash}>{ru ? "Продолжение сбора" : "Continues collection"} · {run.parentId}</Text>}
+        <Text>{ru ? "Записей в этом результате" : "Records in this result"} · {run.recordCount}</Text>
+        {run.parentId && <Text>{ru ? "В число записей входит история исходного сбора." : "This count includes records from the original collection."}</Text>}
+        <Text>{run.state === "stopped" ? (ru ? "История частичная. Итоговая оценка риска отсутствует." : "Partial history. No final risk assessment.")
+          : (run.reportComplete ? (ru ? "Проверка завершена" : "Check complete") : (ru ? "Покрытие проверки неполное" : "Partial check coverage"))}</Text>
+        {run.score !== null && <Text>{ru ? "Балл риска" : "Risk score"} · {run.score}/100</Text>}
+        {run.rows.length > 0 && <Text style={s.section} minPresenceAhead={34}>{run.chain === "bitcoin"
+          ? (ru ? "Изменение баланса адреса по транзакциям" : "Net address change per transaction")
+          : (ru ? "Переводы USDT" : "USDT transfers")}</Text>}
+        {run.rows.map((row, index) => <View style={s.row} wrap={false} key={index}>
+          <Text>{index + 1}. {utc(row.timestamp === undefined ? undefined : new Date(row.timestamp).toISOString())} · {
+            row.direction === "incoming" ? (ru ? "Входящий" : "Incoming") : row.direction === "outgoing" ? (ru ? "Исходящий" : "Outgoing")
+              : run.chain === "bitcoin" ? (ru ? "Нулевое изменение" : "Zero net change") : (ru ? "Себе" : "Self")
+          } · {collectionAmount(row.amountUnits, run.chain)} {asset}</Text>
+          {row.from && row.to && <Text style={s.hash}>{row.from} → {row.to}</Text>}
+          <Link style={s.link} src={transactionUrl({ asset, txId: row.txId })}>{row.txId}</Link>
+          {row.eventIndex !== undefined && <Text>{ru ? "Индекс события" : "Event index"} · {row.eventIndex}</Text>}
+        </View>)}
+      </Page>;
+    })}
+  </Document>;
+}

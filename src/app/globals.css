@@ -165,3 +165,65 @@
 }
 html { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+/* Scale the visible controls with the wallet while preserving separate pointer targets. */
+.graph-node-actions { --node-action-size: 16px; }
+.graph-action-wallet { display: none; }
+.graph-node-actions[data-docked] {
+  align-items: center;
+  padding: 0 4px 0 8px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--paper);
+}
+.graph-node-actions[data-docked] .graph-action-wallet {
+  display: inline;
+  margin-right: 4px;
+  font: 0.75rem ui-monospace, monospace;
+}
+.graph-node-action {
+  display: grid;
+  place-items: center;
+  width: max(24px, calc(var(--node-action-size) + 4px));
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+.graph-node-action > span {
+  display: grid;
+  place-items: center;
+  width: var(--node-action-size);
+  aspect-ratio: 1;
+  border: 1px solid color-mix(in srgb, currentColor 38%, var(--paper));
+  border-radius: 50%;
+  background: var(--paper);
+}
+.graph-node-action svg { width: 80%; height: 80%; stroke-width: 2; }
+.graph-node-actions[data-docked] .graph-node-action > span { border-color: transparent; }
+.graph-node-action:is(:hover, :focus-visible, [aria-expanded="true"]) > span {
+  border-color: currentColor;
+  background: color-mix(in srgb, currentColor 14%, var(--paper));
+}
+@media (pointer: coarse) { .graph-node-action { width: 44px; } }
+
+.graph-monitor-marker {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: var(--marker-size, 12px);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border: 1px solid var(--paper);
+  border-radius: 50%;
+  pointer-events: auto;
+}
+.graph-monitor-marker[hidden] { display: none; }
+.graph-monitor-marker svg { width: 77%; height: 77%; stroke-width: 2.5; }
+.graph-monitor-marker::before {
+  content: "";
+  position: absolute;
+  width: max(100%, 24px);
+  height: max(100%, 24px);
+  /* Extend the target away from the wallet so its center stays draggable. */
+  bottom: 0;
+  left: 0;
+}

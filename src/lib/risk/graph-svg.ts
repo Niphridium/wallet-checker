@@ -1,0 +1,130 @@
+import type { Core, Position } from "cytoscape";
+import { graphNetworkBadges } from "./graph-network-badge";
+import { wrapGraphText } from "./graph-png";
+
+const ns = "http://www.w3.org/2000/svg";
+
+function element(parent: Element, tag: string, attributes: Record<string, string | number>, text?: string) {
+  const child = document.createElementNS(ns, tag);
+  for (const [name, value] of Object.entries(attributes)) child.setAttribute(name, String(value));
+  if (text !== undefined) child.textContent = text.replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, "�");
+  parent.appendChild(child);
+  return child;
+}
+
+// Cytoscape joins consecutive quadratic curves halfway between their control points.
+function edgePath(start: Position, controls: Position[], end: Position) {
+  let path = `M ${start.x} ${start.y}`;
+  if (!controls.length) return path + ` L ${end.x} ${end.y}`;
+  for (const [i, point] of controls.entries()) {
+    const next = controls[i + 1];
+    const join = next ? { x: (point.x + next.x) / 2, y: (point.y + next.y) / 2 } : end;
+    path += ` Q ${point.x} ${point.y} ${join.x} ${join.y}`;
+  }
+  return path;
+}
+
+export function renderGraphSvg(cy: Core, title: string, details: string[]) {
+  const ruler = document.createElement("canvas").getContext("2d");
+  if (!ruler) throw new Error("Text measurement unavailable");
+  const visible = cy.elements(":visible");
+  const box = visible.boundingBox();
+  const pad = 32;
+  const scale = Math.min(1.5, 2400 / Math.max(1, box.w), 1800 / Math.max(1, box.h));
+  const width = Math.max(880, Math.ceil(box.w * scale) + pad * 2);
+  const graphHeight = Math.max(220, Math.ceil(box.h * scale) + pad * 2);
+  const svg = document.createElementNS(ns, "svg");
+  const style = getComputedStyle(cy.container() ?? document.documentElement);
+  const color = (token: string) => style.getPropertyValue(token).trim();
+  const paper = color("--paper");
+  const ink = color("--ink");
+  svg.setAttribute("role", "img");
+  element(svg, "title", {}, title);
+  element(svg, "rect", { width: "100%", height: "100%", fill: paper });
+  let y = 20;
+  const heading: [string, number][] = [["Wallet Checker", 15], [title, 28]];
+  for (const line of details.filter(Boolean)) heading.push([line, 16]);
+  for (const [line, size] of heading) {
+    ruler.font = size + "px sans-serif";
+    for (const part of wrapGraphText(ruler, line, width - 2 * pad)) {
+      element(svg, "text", { x: pad, y: y + size, "font-family": "sans-serif", "font-size": size, fill: ink }, part);
+      y += Math.ceil(size * 1.4);
+    }
+  }
+  const height = y + graphHeight;
+  svg.setAttribute("width", String(width));
+  svg.setAttribute("height", String(height));
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  const defs = element(svg, "defs", {});
+  const grid = element(defs, "pattern", { id: "dots", width: 22, height: 22, patternUnits: "userSpaceOnUse" });
+  element(grid, "circle", { cx: 1, cy: 1, r: 1, fill: color("--ink-soft"), opacity: 0.35 });
+  element(svg, "rect", { x: 0, y, width, height: graphHeight, fill: "url(#dots)" });
+  const graph = element(svg, "svg", { x: 0, y, width, height: graphHeight,
+    viewBox: `${box.x1 - pad / scale} ${box.y1 - pad / scale} ${Math.max(1, box.w) + 2 * pad / scale} ${Math.max(1, box.h) + 2 * pad / scale}` });
+  const markers = new Map<string, string>();
+  visible.edges().forEach(edge => {
+    const stroke = edge.style("line-color");
+    const group = element(graph, "g", { opacity: edge.style("opacity") });
+    const line = element(group, "path", { d: edgePath(edge.sourceEndpoint(), edge.controlPoints() ?? [], edge.targetEndpoint()),
+      fill: "none", stroke, "stroke-width": edge.numericStyle("width") });
+    const lineStyle = edge.style("line-style");
+    if (lineStyle !== "solid") line.setAttribute("stroke-dasharray", lineStyle === "dotted" ? "2 4" : "6 4");
+    const shape = edge.style("target-arrow-shape");
+    if (shape !== "none") {
+      const arrowColor = edge.style("target-arrow-color");
+      const arrowSize = Math.max(10, 3.2 * Number(edge.numericStyle("width")));
+      const markerKey = [shape, arrowColor, arrowSize].join(":");
+      let id = markers.get(markerKey);
+      if (!id) {
+        id = "arrow-" + markers.size;
+        markers.set(markerKey, id);
+        const marker = element(defs, "marker", { id, viewBox: "0 0 10 8", refX: 10, refY: 4, markerUnits: "userSpaceOnUse", markerWidth: arrowSize, markerHeight: arrowSize * 0.8, orient: "auto" });
+        if (shape === "vee") {
+          element(marker, "path", { d: "M1 1 L9 4 L1 7", fill: "none", stroke: arrowColor, "stroke-width": 1.5, "stroke-linejoin": "round" });
+        } else {
+          element(marker, "path", { d: "M0 0 L10 4 L0 8 Z", fill: arrowColor });
+        }
+      }
+      line.setAttribute("marker-end", `url(#${id})`);
+    }
+    const label = edge.style("label");
+    if (label && Number(edge.style("text-opacity") ?? 1) > 0) {
+      const mid = edge.midpoint();
+      element(group, "text", { x: mid.x + edge.numericStyle("text-margin-x"), y: mid.y + edge.numericStyle("text-margin-y"), "text-anchor": "middle", "font-family": "sans-serif",
+        "font-size": edge.numericStyle("font-size"), fill: edge.style("color"), stroke: paper, "stroke-width": 4, "paint-order": "stroke" }, label);
+    }
+  });
+  visible.nodes().forEach(node => {
+    const { x, y } = node.position();
+    const group = element(graph, "g", { transform: `translate(${x} ${y})`, opacity: node.style("opacity") });
+    const w = node.width() + 2 * node.numericStyle("padding"), h = node.height() + 2 * node.numericStyle("padding");
+    const paint = { fill: node.style("background-color"), stroke: node.style("border-color"), "stroke-width": node.numericStyle("border-width") };
+    if (node.style("shape") === "round-rectangle") element(group, "rect", { x: -w / 2, y: -h / 2, width: w, height: h, rx: 8, ...paint });
+    else element(group, "ellipse", { cx: 0, cy: 0, rx: w / 2, ry: h / 2, ...paint });
+    const network: unknown = node.data("network");
+    if (node.hasClass("graph-category-icon")) {
+      element(group, "image", { href: node.data("icon"), x: -w / 2, y: -h / 2, width: w, height: h });
+    } else if (node.hasClass("graph-network-badge") && (network === "tron" || network === "bitcoin")) {
+      element(group, "image", { href: graphNetworkBadges[network], x: -w * 0.4, y: -h * 0.175, width: w * 0.8, height: h * 0.35 });
+    }
+    const font: number = node.numericStyle("font-size");
+    const family = node.style("font-family");
+    const weight = node.style("font-weight");
+    ruler.font = `${weight} ${font}px ${family}`;
+    const lines: string[] = String(node.style("label")).split("\n").flatMap(line =>
+      node.data("address") && line ? wrapGraphText(ruler, line, node.numericStyle("text-max-width")) : [line]);
+    const start = node.style("text-valign") === "bottom" ? h / 2 + node.numericStyle("text-margin-y") + font : font * .34 - (lines.length - 1) * font * .6;
+    if (node.hasClass("graph-category-caption")) {
+      const width = Math.max(...lines.map(line => ruler.measureText(line).width));
+      const padding = node.numericStyle("text-background-padding");
+      element(group, "rect", { x: -width / 2 - padding, y: start - font - padding,
+        width: width + 2 * padding, height: font * (1 + (lines.length - 1) * 1.2) + 2 * padding, rx: padding,
+        fill: node.style("text-background-color"), "fill-opacity": node.style("text-background-opacity"),
+        stroke: node.style("text-border-color"), "stroke-opacity": node.style("text-border-opacity"), "stroke-width": node.numericStyle("text-border-width") });
+    }
+    lines.forEach((text, i) => element(group, "text", { x: 0, y: start + i * font * 1.2, "font-size": font,
+      "font-family": family, "font-weight": weight, "text-anchor": "middle", fill: node.style("color"),
+      stroke: paper, "stroke-width": node.numericStyle("text-outline-width"), "paint-order": "stroke" }, text));
+  });
+  return new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml;charset=utf-8" });
+}

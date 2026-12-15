@@ -1,9 +1,11 @@
 import "server-only";
+import type { CollectionCheckpoint, HistoryScope } from "@/lib/cases/deep-check-jobs";
 import { SERVICE_META, serviceLookup } from "@/lib/sources/services";
 import { currentOfac } from "@/lib/ofac/runtime";
 import { screenWallet, type WalletScreening } from "@/lib/sources/opensanctions";
 import {
   getAccount,
+  getNativeTrxHistory,
   getUsdtBalance,
   getUsdtTransfers,
   isUsdtBlacklisted,
@@ -18,7 +20,8 @@ import {
   poisoningFlag,
   serviceVolumeFlag,
 } from "@/lib/risk/heuristics";
-import type { AddressFacts, RiskFlag, RiskLevel, RiskReport, SourceStatus, VerdictCode } from "@/lib/risk/types";
+import type { AddressFacts, RiskEvidence, RiskFlag, RiskLevel, RiskReport, SourceStatus, VerdictCode } from "@/lib/risk/types";
+import { counterpartyTransactions } from "./evidence";
 
 const MAX_TRANSFERS = 400;
 const COUNTERPARTIES_TO_CHECK = process.env.TRONGRID_API_KEY ? 10 : 6;
@@ -26,6 +29,8 @@ const COUNTERPARTIES_TO_SHOW = 12;
 
 export { levelFromScore, scoreFromFlags } from "./scoring";
 import { levelFromScore, scoreFromFlags, WEIGHT } from "./scoring";
+import { sumUsdt } from "./usdt";
+import { readTronTransferIndex } from "@/lib/tron/transfer-index";
 import { buildBitcoinReport } from "./bitcoin-engine";
 
 async function settle<T>(p: Promise<T>): Promise<{ ok: true; value: T } | { ok: false; error: string }> {
@@ -40,27 +45,42 @@ async function settle<T>(p: Promise<T>): Promise<{ ok: true; value: T } | { ok: 
 const CACHE_TTL = 5 * 60_000;
 const cache = new Map<string, { at: number; report: Promise<RiskReport> }>();
 
-export function buildReport(address: string, opts: { fresh?: boolean } = {}): Promise<RiskReport> {
-  const hit = cache.get(address);
+export function buildReport(address: string, opts: { fresh?: boolean; monitoring?: boolean } = {}): Promise<RiskReport> {
+  const key = opts.monitoring ? `monitoring:${address}` : address;
+  const hit = cache.get(key);
   // «Проверить заново» обходит кэш, но не чаще раза в 20 секунд на адрес
   const ttl = opts.fresh ? 20_000 : CACHE_TTL;
   if (hit && Date.now() - hit.at < ttl) return hit.report;
-  const report = /^(bc1|[13])/i.test(address) ? buildBitcoinReport(address) : buildReportUncached(address);
-  cache.set(address, { at: Date.now(), report });
-  report.catch(() => cache.delete(address));
+  const report = /^(bc1|[13])/i.test(address) ? buildBitcoinReport(address, undefined, undefined, opts.monitoring)
+    : buildReportUncached(address, undefined, undefined, opts.monitoring);
+  cache.set(key, { at: Date.now(), report });
+  const forget = () => { if (cache.get(key)?.report === report) cache.delete(key); };
+  report.then(result => {
+    // Monitoring may share in-flight requests only. Each completed run advances last_checked_at.
+    if (opts.monitoring || result.tronTransferConflicts?.length || result.facts.historyStatus === "error" || result.facts.indexedHistory || (result.nativeTrxHistory && result.nativeTrxHistory.status !== "checked")) forget();
+  }, forget);
   if (cache.size > 500) cache.delete(cache.keys().next().value!);
   return report;
 }
 
-async function buildReportUncached(address: string): Promise<RiskReport> {
+export function buildDeepReport(address: string, chain: RiskReport["chain"], onAnalyze: () => void, checkpoint?: CollectionCheckpoint, scope?: HistoryScope): Promise<RiskReport> {
+  return chain === "bitcoin"
+    ? buildBitcoinReport(address, 4, onAnalyze, false, checkpoint, scope)
+    : buildReportUncached(address, 800, onAnalyze, false, checkpoint, scope);
+}
+
+async function buildReportUncached(address: string, maxTransfers = MAX_TRANSFERS, onAnalyze?: () => void, monitoring = false, checkpoint?: CollectionCheckpoint, scope?: HistoryScope): Promise<RiskReport> {
   const sourceOfac = await currentOfac("tron");
   const ofacLookup = sourceOfac.lookup;
   const flags: RiskFlag[] = [];
   const sources: SourceStatus[] = [];
+  const serviceEvidence = (wallet: string, labels: string[]): RiskEvidence => ({ kind: "service", address: wallet, labels, importedAt: SERVICE_META.importedAt });
+  const ofacEvidence = (wallet: string, uid: number): RiskEvidence => ({ kind: "ofac", address: wallet, uid, publishDate: sourceOfac.publishDate });
+  const blacklistEvidence = (wallet: string): RiskEvidence => ({ kind: "tether", address: wallet, contract: USDT_CONTRACT, checkedAt: new Date().toISOString() });
 
-  const serviceLabels = serviceLookup(address);
-  if (serviceLabels.length) flags.push({ code: "SERVICE_MATCH", source: "services", severity: "high", params: { name: serviceLabels.join("; ") } });
-  sources.push({ id: "services", status: "checked", note: { kind: "services", count: SERVICE_META.count, importedAt: SERVICE_META.importedAt } });
+  const serviceLabels = monitoring ? [] : serviceLookup(address);
+  if (serviceLabels.length) flags.push({ code: "SERVICE_MATCH", source: "services", severity: "info", params: { name: serviceLabels.join("; ") }, evidence: [serviceEvidence(address, serviceLabels)] });
+  if (!monitoring && SERVICE_META.count) sources.push({ id: "services", status: "checked", note: { kind: "services", count: SERVICE_META.count, importedAt: SERVICE_META.importedAt } });
 
   /* 1. OFAC — локальная база, мгновенно */
   const ofac = ofacLookup(address);
@@ -70,6 +90,7 @@ async function buildReportUncached(address: string): Promise<RiskReport> {
       source: "ofac_sdn",
       severity: "high",
       params: { name: ofac.name, programs: ofac.programs, uid: ofac.uid },
+      evidence: [ofacEvidence(address, ofac.uid)],
     });
   }
   sources.push({
@@ -79,17 +100,30 @@ async function buildReportUncached(address: string): Promise<RiskReport> {
   });
 
   /* 2. Санкционные списки разных стран (OpenSanctions) — параллельно с блокчейном */
-  const screening = screenWallet(address);
+  const screening = monitoring ? null : screenWallet(address);
   const screeningP = screening ? settle(screening) : Promise.resolve(null);
 
   /* 3. On-chain: блэклист, балансы, история */
-  const [screened, frozen, account, balance, transfers] = await Promise.all([
+  // Reserve the first TronGrid request for the history used to draw the graph.
+  const transfers = await settle(getUsdtTransfers(address, maxTransfers, undefined, checkpoint && ((step, rows, cursor) =>
+      checkpoint(step, rows.map(t => ({
+        txId: t.txId, timestamp: t.timestamp, amountUnits: t.amountUnits!, eventIndex: t.eventIndex,
+        from: t.from, to: t.to, direction: t.to === address && t.from === address ? "self" : t.to === address ? "incoming" : "outgoing",
+      })), cursor)), scope));
+  const nativeTrxHistory = !monitoring && !onAnalyze ? await getNativeTrxHistory(address) : undefined;
+  const [screened, frozen, account, balance] = await Promise.all([
     screeningP,
-    settle(isUsdtBlacklisted(address)),
+    settle(isUsdtBlacklisted(address).then(value => value ? blacklistEvidence(address) : null)),
     settle(getAccount(address)),
     settle(getUsdtBalance(address)),
-    settle(getUsdtTransfers(address, MAX_TRANSFERS)),
   ]);
+  if (scope && !transfers.ok && /\b429\b/.test(transfers.error)) throw new Error("history_rate_limit");
+  if ((scope?.resumed || scope?.cursor || scope?.from !== undefined) && !transfers.ok) throw new Error(transfers.error === "history_changed" ? "history_changed" : "history_unavailable");
+  if (!transfers.ok) {
+    const status = /^TronGrid (\d{3}) /.exec(transfers.error)?.[1];
+    console.warn("TRON transfer history unavailable", status ?? "response_or_network_error");
+  }
+  onAnalyze?.();
 
   let entity: RiskReport["entity"];
   let watchlist: RiskReport["watchlist"];
@@ -107,6 +141,7 @@ async function buildReportUncached(address: string): Promise<RiskReport> {
             source: "opensanctions",
             severity: sanctioned ? "high" : "medium",
             params: { name: w.entity?.name, count: w.entity?.sanctions.length ?? 0, sanctioned },
+          evidence: [{ kind: "watchlist", address, walletId: w.walletId, datasets: w.datasets }],
           });
         }
       }
@@ -123,6 +158,7 @@ async function buildReportUncached(address: string): Promise<RiskReport> {
         source: "tether_blacklist",
         severity: "high",
         params: balance.ok ? { amount: balance.value } : {},
+        evidence: [frozen.value],
       });
     }
     sources.push({ id: "tether_blacklist", status: "checked", note: { kind: "checked_now" } });
@@ -131,25 +167,38 @@ async function buildReportUncached(address: string): Promise<RiskReport> {
   }
 
   const acc: TronAccount | undefined = account.ok ? account.value : undefined;
-  // TronGrid иногда отдаёт переводы, где адрес не отправитель и не получатель — отбрасываем
-  const txs: UsdtTransfer[] = transfers.ok
-    ? transfers.value.filter((t) => t.from === address || t.to === address)
-    : [];
+  const indexed = !transfers.ok && !monitoring
+    ? await readTronTransferIndex(address).catch(() => undefined)
+    : undefined;
+  const txs: UsdtTransfer[] = transfers.ok ? transfers.value.transfers : indexed?.transfers ?? [];
+  const conflicts = transfers.ok ? transfers.value.conflicts : undefined;
   const counterparties = aggregateCounterparties(address, txs).filter((c) => c.address !== USDT_CONTRACT);
+  const transactionIndexes = new Map<string, number[]>();
+  txs.forEach((tx, index) => {
+    const other = tx.from === address ? tx.to : tx.from;
+    if (other === address || tx.amount <= 0) return;
+    const indexes = transactionIndexes.get(other);
+    if (indexes) indexes.push(index);
+    else transactionIndexes.set(other, [index]);
+  });
 
-  const usdtIn = txs.filter((t) => t.to === address).reduce((s, t) => s + t.amount, 0);
-  const usdtOut = txs.filter((t) => t.from === address).reduce((s, t) => s + t.amount, 0);
+  const usdtIn = sumUsdt(txs.filter(t => t.to === address));
+  const usdtOut = sumUsdt(txs.filter(t => t.from === address));
   const times = txs.map((t) => t.timestamp);
-  const truncated = txs.length >= MAX_TRANSFERS;
+  const truncated = transfers.ok && transfers.value.truncated;
 
   const facts: AddressFacts = {
     activated: txs.length > 0 ? true : acc?.exists,
     activatedAt: acc?.createTime,
-    firstSeen: times.length ? Math.min(...times) : undefined,
+    firstSeen: scope?.from === undefined && times.length ? Math.min(...times) : undefined,
     lastSeen: times.length ? Math.max(...times) : undefined,
     trxBalance: acc?.trxBalance,
     usdtBalance: balance.ok ? balance.value : undefined,
     transfersAnalyzed: txs.length,
+    historyStatus: transfers.ok || indexed ? "checked" : "error",
+    ...(indexed && { indexedHistory: {
+      windowStart: indexed.windowStart, windowEnd: indexed.windowEnd, updatedAt: indexed.updatedAt,
+    } }),
     windowFrom: times.length ? Math.min(...times) : undefined,
     windowTo: times.length ? Math.max(...times) : undefined,
     windowTruncated: truncated,
@@ -158,22 +207,28 @@ async function buildReportUncached(address: string): Promise<RiskReport> {
   };
 
   /* 4. Контрагенты 1 хоп: OFAC для всех, блэклист — для крупнейших */
+  const ofacPartyEvidence: RiskEvidence[] = [];
   for (const c of counterparties) {
-    c.serviceLabels = serviceLookup(c.address);
+    c.serviceLabels = monitoring ? [] : serviceLookup(c.address);
     if (c.serviceLabels.length) c.flags.push("SERVICE_LIST");
     const hit = ofacLookup(c.address);
     if (hit) {
       c.flags.push("OFAC_SDN");
       c.ofacName = hit.name;
+      ofacPartyEvidence.push(ofacEvidence(c.address, hit.uid));
     }
   }
   counterparties.forEach((c) => { c.blacklistStatus = "not_checked"; });
   const top = counterparties.slice(0, COUNTERPARTIES_TO_CHECK);
-  const frozenChecks = await Promise.all(top.map((c) => settle(isUsdtBlacklisted(c.address))));
+  const frozenChecks = await Promise.all(top.map((c) => settle(isUsdtBlacklisted(c.address).then(value => value ? blacklistEvidence(c.address) : null))));
+  const frozenPartyEvidence: RiskEvidence[] = [];
   top.forEach((c, i) => {
     const r = frozenChecks[i];
     c.blacklistStatus = r.ok ? "checked" : "error";
-    if (r.ok && r.value) c.flags.push("USDT_FROZEN");
+    if (r.ok && r.value) {
+      c.flags.push("USDT_FROZEN");
+      frozenPartyEvidence.push(r.value);
+    }
   });
 
   const checked = frozenChecks.filter((r) => r.ok).length;
@@ -182,7 +237,11 @@ async function buildReportUncached(address: string): Promise<RiskReport> {
   blacklistSource.note = { kind: "blacklist_coverage", addressChecked: frozen.ok, checked, attempted: top.length, total: counterparties.length };
 
   const serviceParties = counterparties.filter((c) => c.serviceLabels?.length && c.inUsdt + c.outUsdt >= 1);
-  if (serviceParties.length) flags.push({ code: "SERVICE_COUNTERPARTY", source: "services", severity: "medium", params: { count: serviceParties.length, name: [...new Set(serviceParties.flatMap((c) => c.serviceLabels ?? []))].join("; "), amount: serviceParties.reduce((sum, c) => sum + c.inUsdt + c.outUsdt, 0) } });
+  if (serviceParties.length) flags.push({
+    code: "SERVICE_COUNTERPARTY", source: "services", severity: "info",
+    params: { count: serviceParties.length, name: [...new Set(serviceParties.flatMap((c) => c.serviceLabels ?? []))].join("; "), amount: serviceParties.reduce((sum, c) => sum + c.inUsdt + c.outUsdt, 0) },
+    evidence: [counterpartyTransactions(serviceParties.map(c => c.address), transactionIndexes), ...serviceParties.map(c => serviceEvidence(c.address, c.serviceLabels ?? []))],
+  });
 
   const ofacParties = counterparties.filter((c) => c.flags.includes("OFAC_SDN"));
   if (ofacParties.length) {
@@ -192,6 +251,7 @@ async function buildReportUncached(address: string): Promise<RiskReport> {
       source: "ofac_sdn",
       severity: "high",
       params: { count: ofacParties.length, amount: vol, name: ofacParties[0].ofacName },
+      evidence: [counterpartyTransactions(ofacParties.map(c => c.address), transactionIndexes), ...ofacPartyEvidence],
     });
   }
 
@@ -204,32 +264,37 @@ async function buildReportUncached(address: string): Promise<RiskReport> {
       source: "tether_blacklist",
       severity: share >= 0.2 ? "high" : "medium",
       params: { count: frozenParties.length, amount: vol, share: Math.round(share * 100) },
+      evidence: [counterpartyTransactions(frozenParties.map(c => c.address), transactionIndexes), ...frozenPartyEvidence],
     });
   }
 
   /* 5. Эвристики */
-  const age = ageFlag(facts.activatedAt ?? (!truncated ? facts.firstSeen : undefined));
-  if (age) flags.push(age);
+  const age = ageFlag(facts.activatedAt ?? (!truncated && scope?.from === undefined ? facts.firstSeen : undefined));
+  if (age) flags.push({ ...age, evidence: [facts.activatedAt
+    ? { kind: "activation", timestamp: facts.activatedAt }
+    : { kind: "transactions", indexes: [txs.findIndex(tx => tx.timestamp === facts.firstSeen)] }] });
   const pass = passThroughFlag(usdtIn, usdtOut, facts.usdtBalance);
-  if (pass) flags.push(pass);
+  if (pass) flags.push({ ...pass, evidence: [{ kind: "window" }] });
   const service = serviceVolumeFlag(usdtIn, usdtOut);
-  if (service) flags.push(service);
+  if (service) flags.push({ ...service, evidence: [{ kind: "window" }] });
   const poison = poisoningFlag(txs, counterparties);
   if (poison) flags.push(poison);
 
-  if (account.ok && transfers.ok && balance.ok) {
+  if (conflicts?.length) {
+    sources.push({ id: "onchain", status: "error", note: { kind: "transfer_conflicts", excluded: conflicts.length, retained: txs.length } });
+  } else if (account.ok && transfers.ok && balance.ok) {
     sources.push({
       id: "onchain",
       status: "checked",
       note: txs.length
         ? { kind: "transfers", count: txs.length, truncated, from: facts.windowFrom!, to: facts.windowTo! }
-        : { kind: "no_transfers" },
+        : { kind: "no_transfers", truncated },
     });
   } else {
     sources.push({ id: "onchain", status: "error", note: { kind: "error" } });
   }
 
-  const complete = sources.every((s) => s.status === "checked");
+  const complete = sources.every((s) => s.status === "checked") && (scope?.from === undefined || !truncated);
   const score = scoreFromFlags(flags);
   const level = levelFromScore(score);
 
@@ -241,8 +306,17 @@ async function buildReportUncached(address: string): Promise<RiskReport> {
     level,
     verdict: verdictFor(level, flags, facts, complete),
     complete,
-    methodologyVersion: "tron-v1",
-    evidence: txs.map(t => ({ txId: t.txId, timestamp: t.timestamp, direction: t.to === address && t.from === address ? "self" as const : t.to === address ? "incoming" as const : "outgoing" as const, amount: t.amount, asset: "USDT" as const, from: [t.from], to: [t.to], attribution: "direct" as const })),
+    methodologyVersion: "tron-v2",
+    ...(monitoring && { coverage: "monitoring_ofac_onchain" as const }),
+    ...(nativeTrxHistory && { nativeTrxHistory }),
+    ...(conflicts?.length && { tronTransferConflicts: conflicts }),
+    evidence: txs.map(t => ({
+      txId: t.txId, timestamp: t.timestamp,
+      direction: t.to === address && t.from === address ? "self" as const : t.to === address ? "incoming" as const : "outgoing" as const,
+      amount: t.amount, asset: "USDT" as const, from: [t.from], to: [t.to], attribution: "direct" as const,
+      ...(t.amountUnits !== undefined && { amountUnits: t.amountUnits }),
+      ...(t.eventIndex !== undefined && { eventIndex: t.eventIndex }),
+    })),
     entity,
     watchlist,
     flags: flags.sort((a, b) => WEIGHT[b.severity] - WEIGHT[a.severity]),
@@ -258,10 +332,10 @@ function verdictFor(level: RiskLevel, flags: RiskFlag[], facts: AddressFacts, co
   if (has("OFAC_SDN_MATCH")) return "sanctioned";
   if (flags.some((f) => f.code === "WATCHLIST_MATCH" && f.params.sanctioned)) return "sanctioned_intl";
   if (has("USDT_FROZEN")) return "frozen";
-  if (has("SERVICE_MATCH")) return "service";
   if (level === "high") return "high";
   if (level === "medium") return "medium";
   if (!complete) return "insufficient";
+  if (has("SERVICE_MATCH")) return "service";
   if (facts.activated === false) return "unused";
   return "clean";
 }

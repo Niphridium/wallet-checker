@@ -1,0 +1,54 @@
+import { deepCheckRunInput, checkInputError } from "@/lib/cases/check-request";
+import { after } from "next/server";
+import { z } from "zod";
+import { caseBody, caseRequest, caseResponse } from "@/lib/cases/server";
+import { deepCheckJobFields, processDeepChecks } from "@/lib/cases/deep-check-worker";
+import { rateLimit } from "@/lib/rate-limit";
+import { storageClient } from "@/lib/storage/server";
+
+export const maxDuration = 300;
+type Context = { params: Promise<{ id: string }> };
+const body = z.object({ runs: z.array(deepCheckRunInput).min(1).max(2) });
+const isId = (id: string) => z.uuid().safeParse(id).success;
+
+export async function GET(request: Request, { params }: Context) {
+  return caseRequest(request, async owner => {
+    const { id } = await params;
+    if (!isId(id)) return caseResponse({ error: "not_found" }, 404);
+    const db = storageClient();
+    const { data: item, error: caseError } = await db.from("wallet_cases").select("id").eq("id", id).eq("owner_id", owner).maybeSingle();
+    if (caseError) throw caseError;
+    if (!item) return caseResponse({ error: "not_found" }, 404);
+    const { data: jobs, error } = await db.from("wallet_deep_check_jobs").select(deepCheckJobFields)
+      .eq("owner_id", owner).eq("case_id", id).order("created_at", { ascending: false }).limit(24);
+    if (error) throw error;
+    return caseResponse({ jobs });
+  });
+}
+
+export async function POST(request: Request, { params }: Context) {
+  return caseRequest(request, async owner => {
+    const { id } = await params;
+    if (!isId(id)) return caseResponse({ error: "not_found" }, 404);
+    const checked = body.safeParse(await caseBody(request));
+    if (!checked.success) return caseResponse({ error: checkInputError(checked.error) }, 400);
+    const { runs } = checked.data;
+    if (new Set(runs.map(run => run.runId)).size !== runs.length || new Set(runs.map(run => run.address)).size !== runs.length) {
+      return caseResponse({ error: "invalid_address" }, 400);
+    }
+    const limit = rateLimit(`deep-check:${owner}`, 4);
+    if (!limit.ok) return caseResponse({ error: "rate_limit" }, 429, { "Retry-After": String(limit.retryAfter) });
+    const db = storageClient();
+    const { data, error } = await db.rpc("enqueue_wallet_deep_checks", {
+      p_owner: owner, p_case: id, p_runs: runs.map(run => ({ id: run.runId, address: run.address, ...(run.period && { period: run.period }) })),
+    });
+    if (error) throw error;
+    if (data.error) return caseResponse({ error: data.error }, data.error === "not_found" ? 404 : ["invalid_address", "invalid_period"].includes(data.error) ? 400 : 409);
+    const ids = data.ids as string[];
+    after(() => processDeepChecks(ids));
+    const { data: jobs, error: jobsError } = await db.from("wallet_deep_check_jobs").select(deepCheckJobFields)
+      .eq("case_id", id).eq("owner_id", owner).in("id", ids);
+    if (jobsError) throw jobsError;
+    return caseResponse({ jobs }, 202);
+  });
+}

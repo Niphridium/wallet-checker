@@ -3,7 +3,9 @@ import {validateAddress} from '@/lib/chains/address';
 import type {OfacEntry} from '@/lib/sources/ofac';
 export const OFAC_URL='https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/SDN.XML';
 export type OfacSnapshot={publishDate:string;fetchedAt:string;sourceUrl:string;tron:Record<string,OfacEntry>;bitcoin:Record<string,OfacEntry>};
-type Entry={uid:string;firstName?:string;lastName?:string;sdnType?:string;programList?:{program?:string|string[]};idList?:{id?:{idType:string;idNumber:string}|{idType:string;idNumber:string}[]}};
+type Name={firstName?:string;lastName?:string};
+type Entry=Name & {uid:string;akaList?:{aka?:Name|Name[]};sdnType?:string;programList?:{program?:string|string[]};idList?:{id?:{idType:string;idNumber:string}|{idType:string;idNumber:string}[]}};
+const fullName=(person:Name)=>[person.firstName,person.lastName].filter(Boolean).join(' ').trim();
 const array=<T>(value:T|T[]|undefined):T[]=>value===undefined?[]:Array.isArray(value)?value:[value];
 export async function parseOfacXml(xml:string):Promise<OfacSnapshot>{
  if(xml.length>50_000_000||XMLValidator.validate(xml)!==true)throw new Error('Invalid or incomplete OFAC XML');
@@ -19,7 +21,9 @@ export async function parseOfacXml(xml:string):Promise<OfacSnapshot>{
   if((id.idType.endsWith('XBT')||id.idType.endsWith('BTC'))!==(check.chain==='bitcoin'))continue;
   const currency=id.idType.replace('Digital Currency Address - ','');
   const prev=out[check.chain][check.address];if(prev){if(!prev.currencies.includes(currency))prev.currencies.push(currency);continue;}
-  out[check.chain][check.address]={name:[e.firstName,e.lastName].filter(Boolean).join(' '),uid:Number(e.uid),sdnType:e.sdnType??null,programs:array(e.programList?.program).map(String),currencies:[currency]};
+  const name=fullName(e);
+  const aliases=[...new Set(array(e.akaList?.aka).map(fullName).filter(alias=>alias&&alias!==name))];
+  out[check.chain][check.address]={name,...(aliases.length>0&&{aliases}),uid:Number(e.uid),sdnType:e.sdnType??null,programs:array(e.programList?.program).map(String),currencies:[currency]};
  }
  if(!Object.keys(out.tron).length||!Object.keys(out.bitcoin).length)throw new Error('Empty OFAC crypto list; previous data retained');
  return out;

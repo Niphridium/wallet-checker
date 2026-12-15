@@ -9,7 +9,11 @@ export function levelFromScore(score: number): RiskLevel {
 
 /** Самый тяжёлый флаг задаёт базу, остальные добавляют понемногу. */
 export function scoreFromFlags(flags: RiskFlag[]): number {
-  const weights = flags.map((f) => WEIGHT[f.severity]).filter((w) => w > 0).sort((a, b) => b - a);
+  return scoreFromWeights(flags.map(f => WEIGHT[f.severity]));
+}
+
+export function scoreFromWeights(values: number[]): number {
+  const weights = values.filter(w => w > 0).sort((a, b) => b - a);
   if (!weights.length) return 0;
   const [top, ...rest] = weights;
   return Math.min(100, Math.round(top + rest.reduce((s, w) => s + w * 0.15, 0)));

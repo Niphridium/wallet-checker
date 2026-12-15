@@ -2,6 +2,9 @@
 node_modules
 .next
 tests
+supabase/.temp
 *.tsbuildinfo
 
 data/services-bitcoin.json
+data/services-tron.json
+data/services-bitcoin-index.json

@@ -33,7 +33,7 @@ export function SiteHeader({ lang }: { lang: Lang }) {
           {d.site.name}
         </Link>
 
-        <nav aria-label={d.nav.mainNav} className="hidden items-center gap-8 md:flex">
+        <nav aria-label={d.nav.mainNav} className="hidden items-center gap-5 lg:flex">
           {NAV.map((n) => (
             <Link key={n.href} href={href(n.href, lang)} className="text-[15px] text-ink-soft transition-colors hover:text-brand">
               {d.nav[n.key]}
@@ -41,7 +41,8 @@ export function SiteHeader({ lang }: { lang: Lang }) {
           ))}
         </nav>
 
-        <div className="hidden items-center gap-3 md:flex">
+        <div className="hidden items-center gap-3 lg:flex">
+          <Link href={href("/graphs/new", lang)} className="text-sm font-semibold text-brand">{lang === "ru" ? "Граф" : "Graph"}</Link>
           <Link href={href("/account",lang)} className="text-sm text-ink-soft">{lang === "ru" ? "Кабинет" : "Account"}</Link>
           <LangSwitch lang={lang} />
           <Link href={href("/#check", lang)} className={btn}>
@@ -49,7 +50,8 @@ export function SiteHeader({ lang }: { lang: Lang }) {
           </Link>
         </div>
 
-        <div className="flex items-center gap-2 md:hidden">
+        <div className="flex items-center gap-2 lg:hidden">
+          <Link href={href("/graphs/new", lang)} onClick={() => setOpen(false)} className="rounded-md px-2 py-2 text-sm font-semibold text-brand">{lang === "ru" ? "Граф" : "Graph"}</Link>
           <LangSwitch lang={lang} />
           <button
             type="button"
@@ -66,7 +68,7 @@ export function SiteHeader({ lang }: { lang: Lang }) {
       </div>
 
       {open && (
-        <nav aria-label={d.nav.mobileNav} className="mx-auto mt-3 flex w-full max-w-6xl flex-col gap-1 px-5 pb-4 md:hidden">
+        <nav aria-label={d.nav.mobileNav} className="mx-auto mt-3 flex w-full max-w-6xl flex-col gap-1 px-5 pb-4 lg:hidden">
           {NAV.map((n) => (
             <Link key={n.href} href={href(n.href, lang)} onClick={() => setOpen(false)} className="rounded-lg px-3 py-3 text-base text-ink-soft hover:bg-surface hover:text-ink">
               {d.nav[n.key]}
@@ -87,7 +89,7 @@ export function SiteHeader({ lang }: { lang: Lang }) {
  * Путь берём из window в момент клика (usePathname в layout блокировал бы пререндер);
  * в разметке — ссылка на главную другого языка, чтобы работала и без JS.
  */
-function LangSwitch({ lang }: { lang: Lang }) {
+export function LangSwitch({ lang }: { lang: Lang }) {
   const d = getDict(lang);
   const other = otherLang(lang);
   const router = useRouter();
@@ -98,7 +100,7 @@ function LangSwitch({ lang }: { lang: Lang }) {
       onClick={(e) => {
         e.preventDefault();
         const rest = window.location.pathname.replace(/^\/(ru|en)(?=\/|$)/, "");
-        router.push(`/${other}${rest}${window.location.search}`);
+        router.push(`/${other}${rest}${window.location.search}${window.location.hash}`);
       }}
       aria-label={d.nav.switchTo}
       className="inline-flex h-11 items-center gap-1.5 rounded-lg border border-rule px-3 font-mono text-[13px] font-medium tracking-wider text-ink-soft transition-colors hover:border-brand/60 hover:text-ink"

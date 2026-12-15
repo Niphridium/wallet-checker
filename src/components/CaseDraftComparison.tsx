@@ -1,0 +1,68 @@
+import type { CaseMergeChoices, CaseMergeConflict } from "@/lib/cases/merge-draft";
+import { caseGraphView, viewConflictValue } from "@/lib/cases/graph-view";
+
+import { describeRiskParameters } from "@/lib/cases/risk-preview";
+
+const fieldNames = {
+  title: ["Название", "Title"], notes: ["Заметки кейса", "Case notes"], address: ["Адрес и снимок", "Address and snapshot"],
+  order: ["Порядок адресов", "Address order"], missingNode: ["Узел отсутствует в объединённом графе", "Node is missing from the merged graph"],
+  position: ["Положение узла", "Node position"], label: ["Метка узла", "Node label"], note: ["Заметка узла", "Node note"],
+  pinned: ["Закрепление узла", "Pinned node"], hidden: ["Видимость узла", "Node visibility"],
+  annotation: ["Аннотация", "Annotation"], annotationText: ["Текст аннотации", "Annotation text"],
+  annotationPosition: ["Положение аннотации", "Annotation position"],
+  riskProfile: ["Профиль риска кейса", "Case risk profile"],
+  missingConnection: ["Связь отсутствует в объединённом графе", "Connection is missing from the merged graph"],
+  connectionColor: ["Цвет связи", "Connection color"],
+  graphView: ["Сохранённый вид графа", "Saved graph view"],
+};
+
+function formatValue(conflict: CaseMergeConflict, value: CaseMergeConflict["local"], ru: boolean) {
+  if (conflict.field === "riskProfile") return typeof value === "string" ? describeRiskParameters(JSON.parse(value), ru)
+    : ru ? "По умолчанию" : "Default";
+  if (conflict.field === "graphView" && typeof value === "string") return viewConflictValue(caseGraphView.nullable().parse(JSON.parse(value)), ru);
+  if (typeof value === "boolean") {
+    if (conflict.field === "hidden") return value ? (ru ? "Скрыт" : "Hidden") : (ru ? "Виден" : "Visible");
+    return value ? (ru ? "Закреплён" : "Pinned") : (ru ? "Свободный" : "Unpinned");
+  }
+  if (conflict.field === "address" && !value) return ru ? "Адрес убран" : "Address removed";
+  if (conflict.field === "annotation" && !value) return ru ? "Аннотация удалена" : "Annotation removed";
+  return value || "—";
+}
+
+export function CaseDraftComparison({ ru, base, version, conflicts, choices, exceedsLimit, onChoose, onApply, onCancel }: {
+  ru: boolean; base: number; version: number; conflicts: CaseMergeConflict[]; choices: CaseMergeChoices;
+  exceedsLimit: boolean; onChoose: (id: string, value: "local" | "saved" | undefined) => void; onApply: () => void; onCancel: () => void;
+}) {
+  const pending = conflicts.some(({ id }) => !choices[id]);
+  return <section id="case-draft-comparison" tabIndex={-1} className="glass scroll-mt-20 space-y-3 rounded-xl border border-warn p-4" aria-labelledby="case-merge-title">
+    <h3 id="case-merge-title" className="font-semibold">{ru ? "Совместить правки кейса" : "Merge case edits"}</h3>
+    <p className="text-sm text-ink-soft">{ru ? `Черновик версии ${base} и сохранённая версия ${version}. Независимые изменения объединятся. Результат откроется как черновик.`
+      : `Draft from version ${base} and saved version ${version}. Independent changes will be combined. The result opens as a draft.`}</p>
+    {conflicts.length === 0 && <p className="text-sm">{ru ? "Конфликтующих полей нет." : "There are no conflicting fields."}</p>}
+    {conflicts.map(conflict => <fieldset key={conflict.id} className="rounded-lg border border-rule p-3">
+      <legend className="max-w-full break-all px-1 text-sm font-medium">{fieldNames[conflict.field][ru ? 0 : 1]}
+        {conflict.subject && ` · ${conflict.field.startsWith("annotation") ? conflict.subject.slice(0, 8) : conflict.subject.replace(/^[ae]:/, "")}`}</legend>
+      {conflict.field === "missingNode" || conflict.field === "missingConnection" ? <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" className="accent-brand" checked={choices[conflict.id] === "saved"}
+          onChange={event => onChoose(conflict.id, event.target.checked ? "saved" : undefined)} />
+        {conflict.field === "missingConnection" ? (ru ? "Продолжить без цвета этой связи" : "Continue without this connection color")
+          : (ru ? "Продолжить без правок этого узла" : "Continue without edits to this node")}
+      </label> : <div className="grid gap-2 sm:grid-cols-2">
+        {(["local", "saved"] as const).map(option => <label key={option} className="flex min-w-0 cursor-pointer items-start gap-2 rounded-lg border border-rule p-2.5 text-sm has-checked:border-brand">
+          <input type="radio" name={`case-merge-${conflict.id}`} className="mt-1 accent-brand" checked={choices[conflict.id] === option}
+            onChange={() => onChoose(conflict.id, option)} />
+          <span className="min-w-0">
+            <span className="block font-medium">{option === "local" ? (ru ? "Из моего черновика" : "From my draft") : (ru ? "Из сохранённой версии" : "From the saved version")}</span>
+            <span className="block max-h-44 overflow-auto whitespace-pre-wrap break-words text-ink-soft">{formatValue(conflict, conflict[option], ru)}</span>
+          </span>
+        </label>)}
+      </div>}
+    </fieldset>)}
+    {exceedsLimit && !pending && <p role="alert" className="text-sm text-warn">{ru ? "После объединения превышен лимит кейса. Попробуйте выбрать другой вариант или скачайте исходный черновик." : "The merged draft exceeds a case limit. Try another choice or download the original draft."}</p>}
+    <div className="flex flex-wrap gap-2">
+      <button type="button" className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-brand-ink disabled:opacity-50" disabled={pending || exceedsLimit}
+        onClick={onApply}>{ru ? "Перенести в черновик" : "Move into draft"}</button>
+      <button type="button" className="rounded-lg border border-rule px-4 py-2 text-sm hover:border-brand" onClick={onCancel}>{ru ? "Вернуться к графу" : "Back to graph"}</button>
+    </div>
+  </section>;
+}

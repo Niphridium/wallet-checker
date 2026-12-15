@@ -1,0 +1,108 @@
+import { createHash } from "node:crypto";
+import { z } from "zod";
+import { parseBatchCsv } from "@/lib/batch/input";
+import { batchCsv, type Batch, type BatchRow, type BatchSummary } from "@/lib/batch/model";
+import { caseBody, caseRequest, caseResponse } from "@/lib/cases/server";
+import { href, isLang } from "@/lib/i18n";
+import { withPersonalMatches } from "@/lib/lists/server";
+import { clientIp, LIMITS, rateLimit } from "@/lib/rate-limit";
+import { buildReport } from "@/lib/risk/engine";
+import type { RiskReport } from "@/lib/risk/types";
+import { reportDigest, storageClient } from "@/lib/storage/server";
+
+export const maxDuration = 300;
+
+const batchFields = "id,row_count,created_at";
+const rowFields = "position,address,chain,state,duplicate_of,error_code,report_id,score,level,verdict,checked_at";
+const mutation = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("start"), id: z.uuid(), text: z.string() }),
+  z.object({ action: z.literal("step"), id: z.uuid() }),
+]);
+
+type Claim = { state: "not_found" | "done" | "report_limit" }
+  | { state: "waiting"; retry_at: string }
+  | { state: "running"; position: number; address: string; chain: "tron" | "bitcoin"; lease_id: string };
+
+async function readBatch(owner: string, id: string): Promise<Batch | null> {
+  const db = storageClient();
+  const { data: batch, error } = await db.from("wallet_check_batches").select(batchFields)
+    .eq("id", id).eq("owner_id", owner).maybeSingle<BatchSummary>();
+  if (error) throw error;
+  if (!batch) return null;
+  const { data: rows, error: rowsError } = await db.from("wallet_check_batch_rows").select(rowFields)
+    .eq("batch_id", id).order("position");
+  if (rowsError) throw rowsError;
+  return { ...batch, rows: rows as BatchRow[] };
+}
+
+export async function GET(request: Request) {
+  return caseRequest(request, async owner => {
+    const url = new URL(request.url);
+    const batchId = url.searchParams.get("batch");
+    if (batchId === null) {
+      const { data: batches, error } = await storageClient().from("wallet_check_batches").select(batchFields)
+        .eq("owner_id", owner).order("created_at", { ascending: false }).limit(30);
+      if (error) throw error;
+      return caseResponse({ batches });
+    }
+    if (!z.uuid().safeParse(batchId).success) return caseResponse({ error: "invalid_batch" }, 400);
+    const batch = await readBatch(owner, batchId);
+    if (!batch) return caseResponse({ error: "not_found" }, 404);
+    if (url.searchParams.get("format") !== "csv") return caseResponse({ batch });
+    const language = url.searchParams.get("lang") ?? undefined;
+    const lang = isLang(language) ? language : "en";
+    // Next.js can build Request.url from the listening address instead of the browser's host.
+    url.host = request.headers.get("host") ?? url.host;
+    return new Response(batchCsv(batch.rows, id => new URL(href(`/risk-reports?report=${id}`, lang), url.origin).toString()), {
+      headers: {
+        "Cache-Control": "private, no-store", "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": `attachment; filename="wallet-batch-${batchId}.csv"`,
+      },
+    });
+  });
+}
+
+export async function POST(request: Request) {
+  return caseRequest(request, async owner => {
+    const parsed = mutation.safeParse(await caseBody(request));
+    if (!parsed.success) return caseResponse({ error: "invalid_batch" }, 400);
+    const { action, id } = parsed.data;
+    const db = storageClient();
+    if (action === "start") {
+      const csv = await parseBatchCsv(parsed.data.text);
+      if ("error" in csv) return caseResponse({ error: csv.error }, 400);
+      const digest = createHash("sha256").update(JSON.stringify(csv.rows)).digest("hex");
+      const { data, error } = await db.rpc("create_wallet_check_batch", {
+        p_owner: owner, p_batch: id, p_digest: digest, p_rows: csv.rows,
+      });
+      if (error) throw error;
+      if (data === "conflict") return caseResponse({ error: "conflict" }, 409);
+      if (data !== "ok") throw new Error("Batch creation returned an unexpected result");
+      return caseResponse({ batch: await readBatch(owner, id) }, 201);
+    }
+
+    const rate = rateLimit(`check:${clientIp(request.headers)}`, LIMITS.check);
+    if (!rate.ok) return caseResponse({ error: "rate_limit" }, 429, { "Retry-After": String(rate.retryAfter) });
+    const { data, error } = await db.rpc("claim_wallet_check_batch_row", { p_owner: owner, p_batch: id });
+    if (error) throw error;
+    const claim = data as Claim;
+    if (claim.state === "not_found") return caseResponse({ error: "not_found" }, 404);
+    if (claim.state === "report_limit") return caseResponse({ error: "report_limit" }, 409);
+    if (claim.state === "waiting") return caseResponse({ state: claim.state, retryAt: claim.retry_at });
+    if (claim.state === "done") return caseResponse({ state: "done", batch: await readBatch(owner, id) });
+    if (claim.state !== "running") throw new Error("Batch claim returned an unexpected result");
+    let report: RiskReport | null = null;
+    try {
+      const checked = await buildReport(claim.address, { fresh: true, monitoring: true });
+      report = await withPersonalMatches(owner, checked);
+    } catch { /* A provider or lookup failure belongs to this row. */ }
+    const finished = await db.rpc("finish_wallet_check_batch_row", {
+      p_owner: owner, p_batch: id, p_position: claim.position, p_lease: claim.lease_id,
+      p_report: report, p_digest: report && reportDigest(report),
+    });
+    if (finished.error) throw finished.error;
+    if (finished.data === "report_limit") return caseResponse({ error: "report_limit" }, 409);
+    if (finished.data !== "ok" && finished.data !== "stale") throw new Error("Batch completion returned an unexpected result");
+    return caseResponse({ state: finished.data === "stale" ? "stale" : "progress", batch: await readBatch(owner, id) });
+  });
+}

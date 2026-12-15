@@ -1,8 +1,134 @@
-import { fmtDate, fmtUsdt, getDict, plural, type Lang } from "@/lib/i18n";
+import { fmtDate, fmtDateTime, fmtUsdt, getDict, plural, sourceDisplayName, type Lang } from "@/lib/i18n";
 import type { AddressCheck } from "@/lib/chains/tron";
 import type { RiskFlag, RiskReport, SourceStatus } from "@/lib/risk/types";
+import { transactionUrl } from "@/lib/risk/evidence";
 
 /** Тексты отчёта из кодов движка — для сайта и PDF. */
+
+const KEY_TRANSACTION_LIMIT = 8;
+
+export function reportPresentation(report: RiskReport, lang: Lang, savedSnapshotId?: string) {
+  const d = getDict(lang);
+  const ru = lang === "ru";
+  const btc = report.chain === "bitcoin";
+  const risks = report.flags.filter(flag => flag.severity !== "info");
+  const notes = report.flags.filter(flag => flag.severity === "info");
+  const evidence = report.evidence ?? [];
+  const keyByUrl = new Map<string, { txId: string; href: string; timestamp?: number }>();
+  for (const flag of [...risks, ...notes]) {
+    for (const ref of flag.evidence ?? []) {
+      if (ref.kind !== "transactions") continue;
+      for (const index of ref.indexes) {
+        const tx = evidence[index];
+        if (tx && keyByUrl.size < KEY_TRANSACTION_LIMIT) {
+          const href = transactionUrl(tx);
+          keyByUrl.set(href, { txId: tx.txId, href, timestamp: tx.timestamp });
+        }
+      }
+    }
+  }
+  for (const tx of [...evidence].sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0))) {
+    if (keyByUrl.size >= KEY_TRANSACTION_LIMIT) break;
+    const href = transactionUrl(tx);
+    if (!keyByUrl.has(href)) keyByUrl.set(href, { txId: tx.txId, href, timestamp: tx.timestamp });
+  }
+
+  const sources: { id: SourceStatus["id"]; label: string; status: "checked" | "error" | "unknown"; text: string }[] = report.sources.map(source => {
+    const label = sourceDisplayName(source.id, report.chain, lang);
+    const status = source.status === "checked" ? (ru ? "проверено" : "checked") : (ru ? "ошибка" : "error");
+    return { id: source.id, label, status: source.status, text: `${status} · ${sourceNoteText(source, lang, report.chain)}` };
+  });
+  const monitoring = report.coverage === "monitoring_ofac_onchain";
+  if (!monitoring && !sources.some(source => source.id === "services")) {
+    sources.push({ id: "services", label: d.sourceName.services, status: "unknown", text: ru ? "Сведения о метках не записаны" : "No service label coverage recorded" });
+  }
+  if (!sources.some(source => source.id === "opensanctions")) {
+    sources.push({ id: "opensanctions", label: d.sourceName.opensanctions, status: "unknown", text: monitoring
+      ? (ru ? "Вне охвата мониторинга" : "Outside monitoring coverage")
+      : (ru ? "В снимке нет результата" : "No result recorded in this snapshot") });
+  }
+  const failed = sources.filter(source => source.status === "error");
+  const partial = report.complete ? undefined : failed.length
+    ? (ru ? `Неполная проверка. Ошибки источников: ${failed.map(source => source.label).join(", ")}.`
+      : `Incomplete check. Source errors: ${failed.map(source => source.label).join(", ")}.`)
+    : (ru ? "Неполная проверка." : "Incomplete check.");
+
+  return {
+    snapshotId: report.id !== report.address ? report.id : savedSnapshotId,
+    methodology: report.methodologyVersion ?? d.report.methodologyUnknown,
+    network: btc ? "Bitcoin (BTC)" : "TRON (USDT-TRC20)",
+    score: report.verdict === "insufficient" ? null : report.score,
+    coverageStatus: report.complete
+      ? (ru ? "Проверка выполнена в рамках указанного охвата." : "Check completed within the stated scope.")
+      : (ru ? "Проверка выполнена частично." : "Check completed with gaps."),
+    partial,
+    historyWindow: historyWindowText(report, lang),
+    noCounterparties: report.facts.historyStatus === "error"
+      ? (ru ? "История недоступна для определения контрагентов." : "The history needed to identify counterparties is unavailable.")
+      : (ru ? "В окне проверки контрагенты не определены." : "No counterparties were identified in the check window."),
+    limitedHistory: report.facts.windowTruncated
+      ? (ru ? "Выборка истории ограничена." : "Transaction history was sampled.")
+      : undefined,
+    sources,
+    risks,
+    notes,
+    keyTransactions: [...keyByUrl.values()],
+  };
+}
+
+export function riskEvidenceItems(flag: RiskFlag, report: RiskReport, lang: Lang) {
+  const ru = lang === "ru";
+  const items: { label: string; href?: string }[] = [];
+  const transactions = new Map<string, { label: string; href: string }>();
+  for (const ref of flag.evidence ?? []) {
+    switch (ref.kind) {
+      case "transactions":
+        for (const index of ref.indexes) {
+          const tx = report.evidence?.[index];
+          if (tx) {
+            const href = transactionUrl(tx);
+            transactions.set(href, { label: `${tx.asset} · ${tx.txId}`, href });
+          }
+        }
+        break;
+      case "ofac":
+        items.push({ label: `OFAC SDN #${ref.uid} · ${ref.address}${ref.publishDate ? ` · ${ref.publishDate}` : ""}`,
+          href: "https://sanctionssearch.ofac.treas.gov/" });
+        break;
+      case "watchlist":
+        items.push({ label: ["OpenSanctions", ref.walletId, ref.address, ...ref.datasets].filter(Boolean).join(" · "),
+          href: ref.walletId ? `https://www.opensanctions.org/entities/${encodeURIComponent(ref.walletId)}/` : undefined });
+        break;
+      case "service":
+        items.push({ label: `${ru ? "Каталог сервисов" : "Service catalogue"} · ${ref.address} · ${ref.labels.join("; ")} · ${ref.importedAt}` });
+        break;
+      case "tether":
+        items.push({ label: `Tether · isBlackListed · ${ref.address} · ${ref.checkedAt}`,
+          href: `https://tronscan.org/#/contract/${encodeURIComponent(ref.contract)}` });
+        break;
+      case "activation":
+        items.push({ label: `${ru ? "Активация аккаунта TRON" : "TRON account activation"} · ${fmtDate(ref.timestamp, lang)}`,
+          href: `https://tronscan.org/#/address/${encodeURIComponent(report.address)}` });
+        break;
+      case "window":
+        items.push({ label: historyWindowText(report, lang) });
+        break;
+    }
+  }
+  const links = [...transactions.values()];
+  return [...links.slice(0, 1), ...items, ...links.slice(1)];
+}
+
+export function reportScoringNote(report: RiskReport, lang: Lang): string | undefined {
+  if (report.methodologyVersion === "tron-v2" || report.methodologyVersion === "btc-v2") {
+    return lang === "ru" ? "Метки сервисов дают 0 баллов." : "Service labels contribute zero points.";
+  }
+  if (report.methodologyVersion === "tron-v1" || report.methodologyVersion === "btc-v1") {
+    return lang === "ru"
+      ? "Сохранённая оценка рассчитана по прежней методике. Метка адреса давала 90 баллов, метка контрагента — 45."
+      : "The stored score uses the previous methodology. An address label carried 90 points and a counterparty label carried 45.";
+  }
+}
 
 export function flagText(flag: RiskFlag, lang: Lang, chain: RiskReport["chain"] = "tron"): { title: string; detail?: string } {
   const text = baseFlagText(flag, lang, chain);
@@ -51,6 +177,44 @@ export function describePrograms(programs: string[], lang: Lang): string {
   return [...new Set(programs.map((p) => map[p] ?? p))].join(", ");
 }
 
+export function historyWindowText(report: RiskReport, lang: Lang): string {
+  const { facts, chain, sources } = report;
+  const ru = lang === "ru";
+  const asset = chain === "bitcoin" ? "BTC" : "USDT";
+  if (facts.indexedHistory) {
+    const { windowStart, windowEnd, updatedAt } = facts.indexedHistory;
+    const from = fmtDate(windowStart, lang);
+    const to = fmtDate(windowEnd, lang);
+    const updated = fmtDateTime(updatedAt, lang);
+    return ru
+      ? `Сохранённая история USDT за ${from} — ${to} · Обновлено ${updated} UTC · Записей в индексе: ${facts.transfersAnalyzed}.`
+      : `Saved USDT history for ${from} to ${to}. Updated ${updated} UTC. Indexed records: ${facts.transfersAnalyzed}.`;
+  }
+  const onchainError = sources.some((source) => source.id === "onchain" && source.status === "error");
+  if (facts.historyStatus === "error" || (!facts.historyStatus && !facts.transfersAnalyzed && onchainError)) {
+    return ru ? `История ${asset} недоступна.` : `${asset} history is unavailable.`;
+  }
+  if (!facts.transfersAnalyzed) {
+    if (facts.windowTruncated) {
+      return ru
+        ? `В пределах лимита выборки операций ${asset} не найдено. Проверка истории ограничена.`
+        : `No ${asset} activity found within the sampling limit. History coverage is limited.`;
+    }
+    return chain === "bitcoin"
+      ? (ru ? "Подтверждённых транзакций BTC нет." : "There are no confirmed BTC transactions.")
+      : getDict(lang).report.facts.noTransfers;
+  }
+  const from = fmtDate(facts.windowFrom, lang);
+  const to = fmtDate(facts.windowTo, lang);
+  if (chain === "bitcoin") {
+    const count = facts.transfersAnalyzed;
+    return ru
+      ? `Транзакций BTC в выборке: ${count} (${from} — ${to}).${facts.windowTruncated ? " Проверка истории ограничена." : ""}`
+      : `BTC transactions sampled: ${count} (${from} to ${to}).${facts.windowTruncated ? " History coverage is limited." : ""}`;
+  }
+  return getDict(lang).report.facts.windowNote(facts.transfersAnalyzed, facts.windowTruncated, from, to);
+}
+
 export function sourceNoteText(s: SourceStatus, lang: Lang, chain: RiskReport["chain"] = "tron", snapshotAt?: string): string {
   const base = baseSourceNoteText(s, lang);
   const text = snapshotAt ? `${base} · ${lang === "ru" ? "снимок отчёта" : "report snapshot"}: ${new Date(snapshotAt).toISOString()}` : base;
@@ -72,7 +236,16 @@ function baseSourceNoteText(s: SourceStatus, lang: Lang): string {
       return d.sourceNote.checked_now;
     case "transfers":
       return d.sourceNote.transfers(n.count, n.truncated, fmtDate(n.from, lang), fmtDate(n.to, lang));
+    case "transfer_conflicts":
+      return lang === "ru"
+        ? `События USDT с расхождениями: ${n.excluded}. В итогах учтено переводов: ${n.retained}.`
+        : `Disputed USDT events: ${n.excluded}. Transfers included in totals: ${n.retained}.`;
     case "no_transfers":
+      if (n.truncated) {
+        return lang === "ru"
+          ? "Переводов USDT в пределах лимита выборки не найдено."
+          : "No USDT transfers found within the sampling limit.";
+      }
       return d.sourceNote.no_transfers;
     case "error":
       return d.sourceNote.error;

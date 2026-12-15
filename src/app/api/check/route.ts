@@ -1,13 +1,14 @@
 import { z } from "zod";
 import { validateAddress } from "@/lib/chains/address";
-import { DEFAULT_LANG, getDict, isLang } from "@/lib/i18n";
+import { DEFAULT_LANG, getDict, href, isLang } from "@/lib/i18n";
 import { addressErrorText } from "@/lib/i18n/report";
 import { clientIp, LIMITS, rateLimit } from "@/lib/rate-limit";
 import { buildReport } from "@/lib/risk/engine";
+import { storeCheckSnapshot } from "@/lib/storage/check-snapshots";
 
 const Body = z.object({ address: z.string().max(100), lang: z.enum(["ru", "en"]).optional() });
 
-/** POST /api/check { address, lang? } → { id, report }. Тексты ошибок — на языке lang (по умолчанию ru). */
+/** POST /api/check { address, lang? } → сохранённый снимок и ссылки на страницу и PDF. */
 export async function POST(request: Request) {
   let json: unknown;
   try {
@@ -33,5 +34,13 @@ export async function POST(request: Request) {
   }
 
   const report = await buildReport(check.address);
-  return Response.json({ id: report.id, report });
+  const snapshot = await storeCheckSnapshot(report).catch(() => undefined);
+  if (!snapshot) return Response.json({ error: d.report.snapshotUnavailable }, { status: 503 });
+  const reportPath = `/report/${snapshot.report.id}`;
+  return Response.json({
+    id: snapshot.report.id,
+    report: snapshot.report,
+    reportUrl: href(reportPath, lang),
+    pdfUrl: href(`${reportPath}/pdf`, lang),
+  }, { headers: { "Cache-Control": "private, no-store" } });
 }

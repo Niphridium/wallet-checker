@@ -12,6 +12,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const { data, error } = await storageClient().from("wallet_reports").select("report,digest").eq("id", id).eq("owner_id", owner.id).single();
   if (error || !data) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const lang = new URL(request.url).searchParams.get("lang") === "ru" ? "ru" : "en";
-  const bytes = await renderToBuffer(ReportDocument({ report: data.report as RiskReport, lang, meta: { reportHash: data.digest, onlineUrl: new URL(`/${lang}/account`,request.url).href } }));
+  const bytes = await renderToBuffer(ReportDocument({ report: data.report as RiskReport, lang, meta: { reportHash: data.digest, onlineUrl: new URL(`/${lang}/account`,request.url).href, savedSnapshotId: id } }));
   return new Response(new Uint8Array(bytes), { headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="wallet-report-${id}.pdf"`, "Cache-Control": "private, no-store" } });
 }

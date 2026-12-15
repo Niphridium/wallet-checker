@@ -54,13 +54,15 @@ for (const e of asArray(doc.sdnEntry)) {
   const ids = asArray(e.idList?.id).filter((i) => String(i.idType ?? "").startsWith("Digital Currency Address"));
   if (!ids.length) continue;
   const name = [e.firstName, e.lastName].filter(Boolean).join(" ").trim();
+  const aliases = [...new Set(asArray(e.akaList?.aka).map(entry => [entry.firstName, entry.lastName].filter(Boolean).join(" ").trim()).filter(alias => alias && alias !== name))];
+  const names = aliases.length ? { name, aliases } : { name };
   const programs = asArray(e.programList?.program).map(String);
   for (const id of ids) {
     const currency = String(id.idType).replace("Digital Currency Address - ", "");
     const addr = String(id.idNumber ?? "").trim();
     chainCounts[currency] = (chainCounts[currency] ?? 0) + 1;
     if (currency === "XBT" || currency === "BTC") {
-      if (await isValidBitcoinAddress(addr)) bitcoinAddresses[/^bc1/i.test(addr) ? addr.toLowerCase() : addr] = { name, uid: Number(e.uid), sdnType: e.sdnType ?? null, programs, currencies: [currency] };
+      if (await isValidBitcoinAddress(addr)) bitcoinAddresses[/^bc1/i.test(addr) ? addr.toLowerCase() : addr] = { ...names, uid: Number(e.uid), sdnType: e.sdnType ?? null, programs, currencies: [currency] };
       else skipped++;
     }
     if (!addr.startsWith("T")) continue;
@@ -70,7 +72,7 @@ for (const e of asArray(doc.sdnEntry)) {
       if (!prev.currencies.includes(currency)) prev.currencies.push(currency);
       continue;
     }
-    addresses[addr] = { name, uid: Number(e.uid), sdnType: e.sdnType ?? null, programs, currencies: [currency] };
+    addresses[addr] = { ...names, uid: Number(e.uid), sdnType: e.sdnType ?? null, programs, currencies: [currency] };
   }
 }
 

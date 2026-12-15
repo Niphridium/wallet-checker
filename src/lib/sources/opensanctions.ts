@@ -5,11 +5,10 @@ import type { EntityLink, EntityProfile, EntityRef, EntitySanction, LinkKind } f
  * OpenSanctions Screening API — санкционные и иные официальные списки разных стран
  * (OFAC, ЕС, Великобритания, ООН, Израиль, Япония и др.), с владельцами кошельков и связями.
  *
- * Лицензия: результаты API можно показывать клиентам внутри продукта, который мы продаём
- * (оплата кредитами, отдельная reseller-лицензия не нужна). НЕЛЬЗЯ передавать клиентам
- * саму базу или давать им прямой доступ к API, а также складывать базу к себе для
- * обслуживания клиентов — для этого нужна reseller-лицензия. Поэтому только короткий кэш в памяти.
- * https://www.opensanctions.org/faq/commercial/pricing-tier/
+ * Лицензия: данные OpenSanctions — CC BY-NC 4.0. Wallet Checker — некоммерческий
+ * проект (портфолио), источник указывается в отчёте. Коммерческое использование потребует
+ * отдельной лицензии OpenSanctions. Базу целиком не храним и не передаём — только короткий кэш в памяти.
+ * https://www.opensanctions.org/licensing/
  *
  * Расход: 1 запрос на проверку адреса + 1 запрос на карточку владельца, если адрес найден.
  */
@@ -58,6 +57,7 @@ export interface WalletScreening {
   matched: boolean;
   topics: string[];
   datasets: string[];
+  walletId?: string;
   holderId?: string;
   entity?: EntityProfile;
 }
@@ -80,6 +80,7 @@ export function screenWallet(address: string): Promise<WalletScreening> | null {
       matched: true,
       topics: str(wallet.properties.topics),
       datasets: wallet.datasets ?? [],
+      walletId: wallet.id,
       holderId,
       entity,
     };

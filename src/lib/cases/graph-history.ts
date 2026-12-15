@@ -1,0 +1,73 @@
+import type { GraphDraftDocument } from "./graph-route-input";
+import type { CaseDocument } from "./model";
+
+type GraphFields = Pick<GraphDraftDocument, "pendingRoutes" | "addresses" | "snapshots" | "positions" | "nodeViews" | "connectionColors" | "annotations" | "graphView" | "riskProfile">;
+type GraphRevision = GraphFields & { addressText: string };
+type Draft = { document: GraphDraftDocument; addressText: string };
+
+type GraphHistory = {
+  draft?: Draft;
+  past: GraphRevision[];
+  future: GraphRevision[];
+  group?: string;
+  lastStep?: "undo" | "redo";
+};
+
+type HistoryAction =
+  | { type: "reset"; document?: GraphDraftDocument; addressText?: string }
+  | { type: "caseText"; field: "title" | "notes"; text: string }
+  | { type: "edit"; apply: (draft: Draft) => Draft; group?: string }
+  | { type: "endGroup" }
+  | { type: "undo" | "redo" };
+
+const HISTORY_LIMIT = 40;
+export const emptyGraphHistory: GraphHistory = { past: [], future: [] };
+
+function graphRevision({ document, addressText }: Draft): GraphRevision {
+  const { addresses, snapshots, positions, nodeViews, connectionColors, annotations, graphView, pendingRoutes, riskProfile } = document;
+  return { addresses, snapshots, positions, nodeViews, connectionColors, annotations, graphView, pendingRoutes, riskProfile, addressText };
+}
+
+function sameRevision(a: GraphRevision, b: GraphRevision) {
+  return a.pendingRoutes === b.pendingRoutes && a.addresses === b.addresses && a.snapshots === b.snapshots && a.positions === b.positions
+    && a.connectionColors === b.connectionColors && a.nodeViews === b.nodeViews && a.riskProfile === b.riskProfile && a.annotations === b.annotations && a.graphView === b.graphView && a.addressText === b.addressText;
+}
+
+export function hasCaseDraftEdits(draft: Draft, baseline: CaseDocument) {
+  return draft.document.title !== baseline.title || draft.document.notes !== baseline.notes
+    || !sameRevision(graphRevision(draft), graphRevision({ document: baseline,
+      addressText: baseline.addresses.map(entry => entry.address).join("\n") }));
+}
+
+export function caseGraphHistory(state: GraphHistory, action: HistoryAction): GraphHistory {
+  if (action.type === "reset") {
+    const document = action.document;
+    return document ? { ...emptyGraphHistory, draft: { document,
+      addressText: action.addressText ?? document.addresses.map(entry => entry.address).join("\n") } } : emptyGraphHistory;
+  }
+  const { draft, past, future, group } = state;
+  if (!draft) return state;
+  if (action.type === "caseText") {
+    if (draft.document[action.field] === action.text) return state;
+    return { ...state, draft: { ...draft, document: { ...draft.document, [action.field]: action.text } }, group: undefined };
+  }
+  if (action.type === "endGroup") return group ? { ...state, group: undefined } : state;
+
+  const current = graphRevision(draft);
+  if (action.type === "edit") {
+    const next = action.apply(draft);
+    if (sameRevision(current, graphRevision(next))) return state;
+    return { draft: next, future: [], group: action.group,
+      past: action.group && action.group === group ? past : [...past, current].slice(-HISTORY_LIMIT) };
+  }
+
+  const previous = action.type === "undo" ? past.at(-1) : future.at(-1);
+  if (!previous) return state;
+  const { addressText, ...graph } = previous;
+  return {
+    draft: { document: { ...draft.document, ...graph }, addressText },
+    past: action.type === "undo" ? past.slice(0, -1) : [...past, current],
+    future: action.type === "undo" ? [...future, current] : future.slice(0, -1),
+    lastStep: action.type,
+  };
+}

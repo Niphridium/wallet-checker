@@ -1,5 +1,6 @@
 import type { Counterparty, RiskFlag } from "@/lib/risk/types";
 import type { UsdtTransfer } from "@/lib/tron/client";
+import { usdtFromUnits, usdtUnits } from "./usdt";
 
 /**
  * Собственные эвристики риск-скоринга (v0). Чистые функции без сети —
@@ -15,24 +16,28 @@ export const SERVICE_VOLUME = 1_000_000;
 
 /** Агрегирует переводы в контрагентов (1 хоп), сортировка по объёму. */
 export function aggregateCounterparties(address: string, transfers: UsdtTransfer[]): Counterparty[] {
-  const map = new Map<string, Counterparty>();
+  const map = new Map<string, { party: Counterparty; received: bigint; sent: bigint }>();
   for (const t of transfers) {
-    if (t.from !== address && t.to !== address) continue;
+    if ((t.from !== address && t.to !== address) || !Number.isFinite(t.amount) || t.amount <= 0) continue;
     const incoming = t.to === address;
     const other = incoming ? t.from : t.to;
     if (other === address) continue;
-    let c = map.get(other);
-    if (!c) {
-      c = { address: other, inUsdt: 0, outUsdt: 0, txCount: 0, firstSeen: t.timestamp, lastSeen: t.timestamp, flags: [] };
-      map.set(other, c);
+    let totals = map.get(other);
+    if (!totals) {
+      const party = { address: other, inUsdt: 0, outUsdt: 0, txCount: 0, firstSeen: t.timestamp, lastSeen: t.timestamp, flags: [] };
+      totals = { party, received: BigInt(0), sent: BigInt(0) };
+      map.set(other, totals);
     }
-    if (incoming) c.inUsdt += t.amount;
-    else c.outUsdt += t.amount;
+    if (incoming) totals.received += usdtUnits(t);
+    else totals.sent += usdtUnits(t);
+    const c = totals.party;
     c.txCount++;
     c.firstSeen = Math.min(c.firstSeen, t.timestamp);
     c.lastSeen = Math.max(c.lastSeen, t.timestamp);
   }
-  return [...map.values()].sort((a, b) => b.inUsdt + b.outUsdt - (a.inUsdt + a.outUsdt));
+  return [...map.values()].map(({ party, received, sent }) => ({
+    ...party, inUsdt: usdtFromUnits(received), outUsdt: usdtFromUnits(sent),
+  })).sort((a, b) => b.inUsdt + b.outUsdt - (a.inUsdt + a.outUsdt));
 }
 
 /** Возраст адреса. */
@@ -75,12 +80,16 @@ export function looksAlike(a: string, b: string): boolean {
 export function poisoningFlag(transfers: UsdtTransfer[], counterparties: Counterparty[]): RiskFlag | null {
   const real = counterparties.filter((c) => c.inUsdt + c.outUsdt >= DUST * 10).map((c) => c.address);
   const lookalikes = new Set<string>();
-  for (const t of transfers) {
-    if (t.amount >= DUST) continue;
+  const indexes: number[] = [];
+  transfers.forEach((t, index) => {
+    if (t.amount >= DUST) return;
     for (const party of [t.from, t.to]) {
-      if (real.some((r) => looksAlike(party, r))) lookalikes.add(party);
+      if (real.some((r) => looksAlike(party, r))) {
+        lookalikes.add(party);
+        indexes.push(index);
+      }
     }
-  }
+  });
   if (!lookalikes.size) return null;
-  return { code: "ADDRESS_POISONING_SEEN", source: "heuristics", severity: "info", params: { count: lookalikes.size } };
+  return { code: "ADDRESS_POISONING_SEEN", source: "heuristics", severity: "info", params: { count: lookalikes.size }, evidence: [{ kind: "transactions", indexes: [...new Set(indexes)] }] };
 }

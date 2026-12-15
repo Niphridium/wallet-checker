@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Wallet Checker · Проверка досье</title>
+<style>
+:root{color-scheme:dark;font:1rem/1.55 system-ui;background:#0b1423;color:#e9eef7}
+main{max-width:43rem;margin:7vh auto;padding:1.5rem}h1{line-height:1.2}
+label{display:block;margin-top:1.4rem}input,button{font:inherit;border:1px solid #637189;background:#142135;color:inherit;border-radius:.5rem;padding:.55rem}
+input[type=text]{box-sizing:border-box;width:100%;font-family:monospace}button{cursor:pointer}button:focus-visible,input:focus-visible{outline:3px solid #90dfa7}
+#results{white-space:pre-line;border-left:3px solid #86dbac;padding-left:1rem}p{color:#c6d0df}
+</style>
+<main>
+<button type="button" id="language">English</button>
+<h1 id="heading">Проверка досье без сети</h1>
+<p id="help">Выберите скачанный ZIP. Вставьте SHA-256 описи из кабинета Wallet Checker, чтобы сверить пакет с выданной версией.</p>
+<label><span id="hashLabel">SHA-256 описи из кабинета</span><input id="hash" type="text" spellcheck="false" maxlength="64"></label>
+<label><span id="receiptLabel">Или выберите квитанцию из кабинета</span> <input id="receipt" type="file" accept=".json"></label>
+<label><span id="folderLabel">Файл ZIP</span> <input id="archive" type="file" accept=".zip"></label>
+<p><button type="button" id="check">Проверить</button></p>
+<div id="results" role="status" aria-live="polite"></div>
+<p id="limits">Пересчёт охватывает сохранённые записи каждой проверки отдельно. Для TRON это суммы USDT, для BTC — изменения баланса адреса в сатоши. Подлинность источника, полная история блокчейна и балл риска требуют отдельной проверки.</p>
+</main>
+<!-- ZIP decoder -->
+<script>
+"use strict";
+const el = id => document.getElementById(id);
+const ui = {
+  heading:["Проверка досье без сети","Verify a case dossier offline"],
+  help:["Выберите скачанный ZIP. Вставьте SHA-256 описи из кабинета Wallet Checker, чтобы сверить пакет с выданной версией.","Choose the downloaded ZIP. Paste the manifest SHA-256 from Wallet Checker to compare it with the issued version."],
+  hashLabel:["SHA-256 описи из кабинета","Manifest SHA-256 from Wallet Checker"], folderLabel:["Файл ZIP","Dossier ZIP"],
+  receiptLabel:["Или выберите квитанцию из кабинета","Or choose the checksum receipt from Wallet Checker"],
+  check:["Проверить","Verify"], limits:[el("limits").textContent,"Totals cover the saved records of each check separately. TRON amounts are USDT and BTC amounts are address balance changes in satoshis. Source authenticity, chain completeness and risk scores require separate checks."]
+};
+let en = (new URLSearchParams(location.search).get("lang") || navigator.language).startsWith("en");
+const t = (ru,eng) => en ? eng : ru;
+function translate(){
+  for(const [id,labels] of Object.entries(ui)) el(id).textContent=labels[Number(en)];
+  document.documentElement.lang=en?"en":"ru";document.title="Wallet Checker · "+el("heading").textContent;
+  el("language").textContent=en?"Русский":"English";
+}
+translate();
+el("language").onclick=()=>{en=!en;translate();el("results").textContent="";};
+const expect = (condition,message) => {if(!condition)throw Error(message);};
+async function sha(file){
+  const bytes=await file.arrayBuffer();
+  return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),n=>n.toString(16).padStart(2,"0")).join("");
+}
+function unpack(input) {
+  const invalid=t("Некорректный ZIP или превышен размер пакета.","Invalid ZIP or package size limit exceeded.");
+  const directory=new Map();
+  let declared=0;
+  fflate.unzipSync(input,{filter(entry){
+    expect(directory.size<48 && /^[a-z0-9_.-]+$/.test(entry.name) && !directory.has(entry.name),invalid);
+    expect(entry.compression===0 || entry.compression===8,invalid);
+    declared+=entry.originalSize;
+    expect(declared<=101*1024*1024,invalid);
+    directory.set(entry.name,entry.originalSize);
+    return false;
+  }});
+  const entries=new Map(), started=new Set();
+  const decoder=new fflate.Unzip(file=>{
+    expect(directory.has(file.name) && !started.has(file.name) && file.originalSize===directory.get(file.name),invalid);
+    started.add(file.name);
+    const chunks=[];
+    let length=0;
+    file.ondata=(error,chunk,final)=>{
+      if(error)throw error;
+      length+=chunk.length;
+      expect(length<=file.originalSize,invalid);
+      chunks.push(chunk);
+      if(final){
+        expect(length===file.originalSize,invalid);
+        entries.set(file.name,new Blob(chunks));
+      }
+    };
+    file.start();
+  });
+  decoder.register(fflate.UnzipInflate);
+  for(let offset=0;offset<input.length;offset+=4096){
+    decoder.push(input.subarray(offset,offset+4096),offset+4096>=input.length);
+  }
+  expect(directory.size>0 && entries.size===directory.size,invalid);
+  return entries;
+}
+async function verify(entries,expectedHash,log) {
+  const invalid=t("Неверный состав пакета или структура данных.","Unexpected package contents or invalid data structure.");
+  const mf=entries.get("manifest.json");
+  expect(mf && mf.size<65536,invalid);
+  const hash=await sha(mf);
+  if(expectedHash)expect(/^[a-f0-9]{64}$/i.test(expectedHash) && expectedHash.toLowerCase()===hash,t("Опись отличается от контрольной суммы из кабинета.","Manifest does not match the checksum from Wallet Checker."));
+  const m=JSON.parse(await mf.text());
+  expect(Array.isArray(m.files) && m.files.length===entries.size-1,invalid);
+  const listed=new Set(["manifest.json"]);
+  for(const item of m.files){
+    const f=entries.get(item.name);
+    expect(f && !listed.has(item.name) && item.size===f.size && await sha(f)===item.sha256,
+      t("Файл отсутствует или изменён","Missing or modified file")+" · "+String(item.name));
+    listed.add(item.name);
+  }
+  log(expectedHash?t("Целостность подтверждена по описи из кабинета.","Integrity matches the manifest from Wallet Checker."):
+    t("Файлы совпадают с вложенной описью. Контрольная сумма из кабинета не указана.","Files match the enclosed manifest. No independent manifest checksum was supplied."));
+  if(![1,2,3].includes(m.schema) || m.scope!=="saved-case" || m.calculator!=="case-history-units-v1"){
+    log(t("Пересчёт недоступен для этой версии методики или формата.","Unsupported format or methodology. Recalculation unavailable."));return;
+  }
+  const names=["dossier.pdf","dossier.csv","dossier.json","history.json","metrics.json"];
+  if(m.schema===3) names.push("event-receipts.json");
+  const hasRunReceipts=m.schema===2 || (m.schema===3 && entries.has("receipts.json"));
+  if(hasRunReceipts)names.push("receipts.json",...m.files.map(f=>f.name).filter(n=>/^receipt-[a-f0-9]{64}\.json$/.test(n)));
+  expect(names.length===m.files.length && names.every(n=>entries.has(n)),invalid);
+  const read=async n=>JSON.parse(await entries.get(n+".json").text());
+  const [d,h,k]=await Promise.all(["dossier","history","metrics"].map(read));
+  expect([d,h,k].every(x=>x.caseId===m.caseId && x.version===m.version) && h.lang===m.lang && k.lang===m.lang,invalid);
+  const nodes=new Set(d.graph.nodes.map(n=>n.id));
+  expect(nodes.size===d.graph.nodes.length && d.graph.edges.every(e=>nodes.has(e.source)&&nodes.has(e.target)),invalid);
+  const checksById=new Map(d.checks.filter(r=>r.type==="deep_check").map(r=>[r.id,r]));
+  for(const run of d.collections||[]){
+    if(run.state==="continued")expect(checksById.has(run.id),invalid);
+  }
+  const expectedRuns=[...(d.collections||[]).filter(r=>r.state==="stopped"),...d.checks.filter(r=>r.type==="deep_check")];
+  const totals=new Map(k.checks.map(r=>[r.id,r]));
+  const history=new Map(h.checks.map(r=>[r.id,r]));
+  expect(history.size===h.checks.length && totals.size===k.checks.length && history.size===expectedRuns.length && totals.size===history.size && new Set(expectedRuns.map(r=>r.id)).size===expectedRuns.length,invalid);
+  for(const r of expectedRuns){
+    const run=history.get(r.id);
+    expect(run && run.chain===r.chain && run.address===r.address && totals.has(r.id),invalid);
+  }
+  for(const r of d.collections||[]){
+    const src=history.get(r.id);
+    expect(Array.isArray(src?.rows) && r.recordCount===src.rows.length && r.rows.length===src.rows.length,invalid);
+    for(let i=0;i<r.rows.length;i++)expect(["txId","amountUnits","direction","from","to","timestamp","eventIndex"]
+      .every(k=>r.rows[i][k]===src.rows[i][k]),invalid);
+  }
+  log(t("Версия кейса, ссылки на узлы и проверки совпали.","Case version, graph endpoints and check references match."));
+  const mismatch=t("Итоги расходятся с сохранёнными данными.","Metrics do not match the saved records.");
+  expect(k.nodes===nodes.size && k.edges===d.graph.edges.length && k.paths===d.paths.length,mismatch);
+  let missing=0;
+  for(const r of h.checks){
+    const claim=totals.get(r.id).totals;
+    if(r.rows===null){expect(claim===null,mismatch);missing++;continue;}
+    expect(Array.isArray(r.rows) && claim?.count===r.rows.length,mismatch);
+    const sums={incoming:0n,outgoing:0n,self:0n};
+    for(const row of r.rows){
+      expect(Object.hasOwn(sums,row.direction) && typeof row.amountUnits==="string" && /^[0-9]{1,81}$/.test(row.amountUnits) && /^[a-f0-9]{64}$/i.test(row.txId),invalid);
+      sums[row.direction]+=BigInt(row.amountUnits);
+    }
+    expect(Object.keys(sums).every(key=>String(sums[key])===claim[key]),mismatch);
+    const unit=r.chain==="bitcoin"?"sat":"µUSDT";
+    log(r.address+" · "+r.id+" · "+t("вход","in")+" "+sums.incoming+" "+unit+" · "+t("выход","out")+" "+sums.outgoing+" "+unit+" · "+t("себе","self")+" "+sums.self+" "+unit);
+
+  }
+  const tronRows=h.checks.filter(r=>r.chain==="tron").reduce((n,r)=>n+(r.rows?.length??0),0);
+  let matched=0;
+  if(hasRunReceipts){
+    const proofs=await read("receipts");
+    expect(proofs.caseId===m.caseId && proofs.version===m.version && proofs.lang===m.lang &&
+      proofs.source==="https://api.trongrid.io/walletsolidity/gettransactioninfobyid" && proofs.entries.length>0 &&
+      proofs.entries.length===d.tronReceipts?.length,invalid);
+    if(proofs.decoder!=="tron-usdt-log-v1"){log(t("Методика сверки подтверждений не поддерживается.","Receipt decoder unsupported."));return;}
+    const used=new Set(), usedFiles=new Set();
+    for(const p of proofs.entries){
+      const run=history.get(p.runId), key=p.runId+"/"+p.txId;
+      const listed=d.tronReceipts.find(x=>x.runId===p.runId && x.txId===p.txId);
+      const file=entries.get(p.file);
+      expect(!used.has(key) && listed && run?.chain==="tron" && run.rows && file && file.size<=256*1024 &&
+        p.file==="receipt-"+await sha(file)+".json",invalid);
+      used.add(key);usedFiles.add(p.file);
+      const rows=run.rows.filter(row=>row.txId===p.txId);
+      let verified;
+      try { verified=await matchTronReceipt(await file.text(),p.txId,run.address,rows); }
+      catch { throw Error(t("Запись перевода расходится с подтверждением TronGrid.","Saved transfer does not match its TronGrid receipt.")+" · "+p.txId); }
+      expect(p.block===verified.block && listed.block===p.block && listed.savedAt===p.savedAt &&
+        JSON.stringify(p.indexes)===JSON.stringify(verified.indexes) && JSON.stringify(listed.indexes)===JSON.stringify(verified.indexes),invalid);
+      matched+=rows.length;
+    }
+    expect(usedFiles.size===names.filter(name=>name.startsWith("receipt-")).length,invalid);
+  }else expect(!d.tronReceipts?.length,invalid);
+  const decisions=d.transferDecisions??[];
+  expect(Array.isArray(decisions),invalid);
+  const confirmed=decisions.filter(row=>row.match), replayable=confirmed.filter(row=>row.match.receiptHash);
+  if(m.schema===3){
+    const packet=await read("event-receipts");
+    expect(packet.caseId===m.caseId && packet.version===m.version && packet.lang===m.lang &&
+      packet.decoder==="tron-usdt-log-v1" && packet.sources && typeof packet.sources==="object" && replayable.length>0,invalid);
+    const seen=new Set(), hashes=new Map();
+    for(const row of replayable){
+      const {txId,eventIndex,match}=row, source=packet.sources[txId], key=txId+":"+eventIndex;
+      expect(row.mode==="verify" && /^[a-f0-9]{64}$/.test(txId) && Number.isSafeInteger(eventIndex) && eventIndex>=0 &&
+        !seen.has(key) && typeof source==="string" && source.length<=256*1024,invalid);
+      seen.add(key);
+      if(!hashes.has(txId)) hashes.set(txId,await sha(new Blob([source])));
+      expect(match.receiptHash===hashes.get(txId),invalid);
+      const observation=match.observation;
+      const transfer={...observation,txId,eventIndex,direction:observation.from===observation.to?"self":"outgoing"};
+      const proof=await matchTronReceipt(source,txId,observation.from,[transfer]);
+      expect(proof.block===match.block && JSON.parse(source).blockTimeStamp===match.blockTime,invalid);
+    }
+    expect(hashes.size===Object.keys(packet.sources).length,invalid);
+  }else expect(replayable.length===0,invalid);
+  if(confirmed.length) log(t("Решений по спорным событиям сверено с приложенной квитанцией","Disputed event decisions matched to enclosed receipts")+" · "+replayable.length+" / "+confirmed.length);
+  function reviewVersionFits(review){
+    if(!Number.isSafeInteger(review.version) || review.version<1)return false;
+    if(review.sourceCaseId===undefined)return review.version<=m.version;
+    const parent=d.importedFrom, uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+    return !!parent && uuid.test(parent.caseId) && uuid.test(review.sourceCaseId) &&
+      parent.caseId!==m.caseId && review.sourceCaseId!==m.caseId &&
+      Number.isSafeInteger(parent.version) && parent.version>0 &&
+      (review.sourceCaseId!==parent.caseId || review.version<=parent.version);
+  }
+  const reviewedRuns=new Set();
+  for(const review of d.receiptReviews||[]){
+    const run=history.get(review.runId);
+    expect(run?.chain==="tron" && Array.isArray(run.rows) && !reviewedRuns.has(review.runId) &&
+      reviewVersionFits(review) &&
+      Number.isFinite(Date.parse(review.checkedAt)) && Array.isArray(review.results) &&
+      review.results.length>0 && review.results.length<=8,invalid);
+    reviewedRuns.add(review.runId);
+    const hashes=new Set(run.rows.map(row=>row.txId)), selected=new Set();
+    for(const row of review.results){
+      expect(hashes.has(row.txId) && !selected.has(row.txId) &&
+        ["matched","saved","mismatch","unavailable","deferred","limit"].includes(row.status),invalid);
+      selected.add(row.txId);
+      if(row.status==="matched" || row.status==="saved")expect(d.tronReceipts?.some(p=>p.runId===review.runId && p.txId===row.txId),invalid);
+    }
+  }
+  if(tronRows) log(t("Сверено записей TRON по сохранённым подтверждениям","TRON records matched to saved receipts")+" · "+matched+" / "+tronRows);
+  log(t("Версия","Version")+" "+m.version+" · "+t("узлов","nodes")+" "+k.nodes+" · "+t("связей","edges")+" "+k.edges+" · "+t("путей","paths")+" "+k.paths);
+  log(t("Сборов с пересчитанными суммами","Checks with recalculated totals")+" · "+(history.size-missing));
+  if(missing)log(t("Сборов без сохранённых строк для пересчёта","Checks without saved rows for recalculation")+" · "+missing);
+}
+for(const id of ["archive","receipt","hash"])el(id).oninput=()=>{el("results").textContent="";};
+el("check").onclick=async()=>{
+  const out=el("results");out.textContent="";el("check").disabled=true;
+  const log=s=>{out.textContent+=(out.textContent?"\n":"")+s;};
+  try {
+    const archive=el("archive").files[0];
+    expect(archive && archive.size<=4*1024*1024,t("Выберите ZIP досье размером до 4 МиБ.","Choose a dossier ZIP of up to 4 MiB."));
+    let hash=el("hash").value.trim();
+    const receipt=el("receipt").files[0];
+    if(receipt){
+      expect(receipt.size<=4096,t("Слишком большая квитанция.","Receipt is too large."));
+      const proof=JSON.parse(await receipt.text());
+      expect(await sha(archive)===proof.archive_sha256,t("ZIP отличается от выданного по квитанции.","ZIP differs from the issued receipt."));
+      const saved=proof.manifest_sha256;
+      expect(typeof saved==="string" && /^[a-f0-9]{64}$/i.test(saved) && (!hash || saved.toLowerCase()===hash.toLowerCase()),t("Проверьте квитанцию и SHA-256.","Check the receipt and SHA-256."));
+      hash=saved;
+    }
+    await verify(unpack(new Uint8Array(await archive.arrayBuffer())),hash,log);
+  }
+  catch(error){log(t("Проверка не завершена","Verification incomplete")+" · "+error.message);}
+  finally{el("check").disabled=false;}
+};
+</script>
+</html>

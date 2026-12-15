@@ -1,0 +1,28 @@
+import { NextResponse } from "next/server";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { normalizeTransactionHash } from "@/lib/transactions/model";
+import { analyzeTransaction } from "@/lib/transactions/server";
+import { issueTransactionSaveKey } from "@/lib/transactions/snapshots";
+
+export const maxDuration = 30;
+
+export async function GET(request: Request) {
+  const query = new URL(request.url).searchParams;
+  const chain = query.get("chain");
+  const txId = normalizeTransactionHash(query.get("tx") ?? "");
+  const headers = { "Cache-Control": "no-store" };
+  if (!txId || (chain !== "tron" && chain !== "bitcoin")) {
+    return NextResponse.json({ error: "invalid_query" }, { headers, status: 400 });
+  }
+  const limit = rateLimit(`transaction-analysis:${clientIp(request.headers)}`, 10);
+  if (!limit.ok) {
+    return NextResponse.json({ error: "rate_limit" }, { headers: { ...headers, "Retry-After": String(limit.retryAfter) }, status: 429 });
+  }
+  try {
+    const result = await analyzeTransaction(chain, txId);
+    return result ? NextResponse.json({ ...result, saveKey: issueTransactionSaveKey(result) }, { headers })
+      : NextResponse.json({ error: "not_found" }, { headers, status: 404 });
+  } catch {
+    return NextResponse.json({ error: "provider_unavailable" }, { headers, status: 503 });
+  }
+}

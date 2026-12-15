@@ -47,11 +47,21 @@ export type FlagParams = Partial<{
   sanctioned: boolean;
 }>;
 
+export type RiskEvidence =
+  | { kind: "transactions"; indexes: number[] }
+  | { kind: "ofac"; address: string; uid: number; publishDate: string | null }
+  | { kind: "watchlist"; address: string; walletId?: string; datasets: string[] }
+  | { kind: "service"; address: string; labels: string[]; importedAt: string }
+  | { kind: "tether"; address: string; contract: string; checkedAt: string }
+  | { kind: "activation"; timestamp: number }
+  | { kind: "window" };
+
 export interface RiskFlag {
   code: FlagCode;
   source: SourceId;
   severity: Severity;
   params: FlagParams;
+  evidence?: RiskEvidence[];
 }
 
 /**
@@ -82,7 +92,8 @@ export type SourceNote =
   | { kind: "checked_now" }
   | { kind: "blacklist_coverage"; addressChecked: boolean; checked: number; attempted: number; total: number }
   | { kind: "transfers"; count: number; truncated: boolean; from: number; to: number }
-  | { kind: "no_transfers" }
+  | { kind: "transfer_conflicts"; excluded: number; retained: number }
+  | { kind: "no_transfers"; truncated?: boolean }
   | { kind: "error" };
 
 export interface SourceStatus {
@@ -101,6 +112,8 @@ export interface AddressFacts {
   usdtBalance?: number;
   /** Окно анализа переводов USDT */
   transfersAnalyzed: number;
+  historyStatus?: "checked" | "error";
+  indexedHistory?: { windowStart: number; windowEnd: number; updatedAt: string };
   windowFrom?: number;
   windowTo?: number;
   /** true, если переводов больше, чем проанализировано */
@@ -173,10 +186,35 @@ export interface TransactionEvidence {
   timestamp?: number;
   direction: "incoming" | "outgoing" | "self";
   amount: number;
+  /** Exact USDT amount in millionths and, when supplied or reconciled, its TRC-20 event index. */
+  amountUnits?: string;
+  eventIndex?: number;
   asset: "USDT" | "BTC";
   from: string[];
   to: string[];
   attribution: "direct" | "utxo";
+  bitcoinOutputPattern?: import("../bitcoin/output-pattern").BitcoinOutputPattern;
+  /** Attributed BTC outputs only. The net address amount above may include change and fees. */
+  transfers?: { from: string; to: string; amount: number }[];
+}
+
+export type TronTransferObservation = {
+  source: "account_history" | "transaction_events" | "snapshot";
+  checkedAt?: string;
+  from: string; to: string; amountUnits: string; timestamp?: number;
+};
+export type TronTransferConflict = {
+  txId: string; eventIndex: number; observations: TronTransferObservation[];
+};
+
+export interface NativeTrxHistory {
+  status: "checked" | "partial" | "error";
+  scanned: number;
+  hasMore: boolean;
+  transfers: {
+    txId: string; timestamp: number; contractIndex: number; from: string; to: string;
+    units: string; direction: TransactionEvidence["direction"];
+  }[];
 }
 
 export interface RiskReport {
@@ -198,6 +236,11 @@ export interface RiskReport {
   sources: SourceStatus[];
   complete: boolean;
   evidence?: TransactionEvidence[];
+  nativeTrxHistory?: NativeTrxHistory;
+  tronTransferConflicts?: TronTransferConflict[];
   methodologyVersion?: string;
+  coverage?: "monitoring_ofac_onchain";
+  historyPeriod?: import("../cases/deep-check-jobs").HistoryPeriod;
+  continuedCollection?: { stoppedRunId: string; historyCutoff: string };
   generatedAt: string;
 }

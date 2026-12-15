@@ -1,3 +1,10 @@
 {
-  "crons": [{ "path": "/api/cron/monitor", "schedule": "0 3 * * *" }]
+  "crons": [
+    { "path": "/api/cron/monitor", "schedule": "0 3 * * *" },
+    { "path": "/api/cron/monitor/retry", "schedule": "0 15 * * *" },
+    { "path": "/api/cron/tron-index", "schedule": "30 2 * * *" },
+    { "path": "/api/cron/deep-checks", "schedule": "0 4 * * *" },
+    { "path": "/api/cron/alert-email", "schedule": "0 6 * * *" },
+    { "path": "/api/cron/alert-webhooks", "schedule": "0 5 * * *" }
+  ]
 }

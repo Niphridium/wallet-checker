@@ -1,8 +1,10 @@
+import { z } from "zod";
 import { validateAddress } from '@/lib/chains/address';
-export type PersonalRow = { chain: 'tron'|'bitcoin'; address: string; category: 'blacklist'|'trusted'; label: string; reason: string; source: string };
+import { personalCategories, personalLimits, type PersonalRow } from './model';
+export type { PersonalRow } from './model';
 // RFC 4180 quoting, UTF-8 BOM and comma/semicolon separators. No spreadsheet formulas are evaluated.
 export function csvCells(text: string): string[][] {
-  if (text.length > 500_000) throw new Error('CSV exceeds 500 KB');
+  if (text.length > personalLimits.csv) throw new Error('CSV exceeds 500 KB');
   text=text.replace(/^\uFEFF/,'');
   const first=text.split(/\r?\n/,1)[0]; const delimiter=first.includes(';')?';':',';
   const rows:string[][]=[];let row:string[]=[],cell='',quoted=false,closed=false;
@@ -25,12 +27,14 @@ export async function parsePersonalCsv(text:string){
   for(let i=1;i<cells.length;i++){
     const line=cells[i];const get=(name:string)=>line[header.indexOf(name)]?.trim()??'';
     if(line.length!==header.length){errors.push({row:i+1,message:'Column count differs from header'});continue;}
-    const check=await validateAddress(get('address'));const category=get('category')||'blacklist';const label=get('label'),reason=get('reason'),source=get('source');
+    const check=await validateAddress(get('address'));const category=personalCategories.find(value=>value===(get('category')||'blacklist'));const label=get('label'),reason=get('reason'),source=get('source');
     if(!check.ok){errors.push({row:i+1,message:'Invalid address checksum or unsupported network'});continue;}
     if(get('chain')&&get('chain').toLowerCase()!==check.chain){errors.push({row:i+1,message:'Network does not match address'});continue;}
-    if(!['blacklist','trusted'].includes(category)||!label||label.length>120||reason.length>500||source.length>200){errors.push({row:i+1,message:'Invalid category or text length'});continue;}
+    if(!category||!label||label.length>personalLimits.label||reason.length>personalLimits.reason||source.length>personalLimits.source){errors.push({row:i+1,message:'Invalid category or text length'});continue;}
+    const expiry = get("valid_until");
+    if (expiry && !z.iso.date().safeParse(expiry).success) { errors.push({row:i+1,message:"Invalid valid_until date (YYYY-MM-DD)"}); continue; }
     const key=check.chain+':'+check.address;if(seen.has(key)){duplicates++;continue;}seen.add(key);
-    rows.push({chain:check.chain,address:check.address,category:category as PersonalRow['category'],label,reason,source});
+    rows.push({chain:check.chain,address:check.address,category,label,reason,source,...(header.includes("valid_until") ? {valid_until:expiry || null} : {})});
   }
   return {rows,errors,duplicates};
 }

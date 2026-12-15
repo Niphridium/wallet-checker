@@ -1,0 +1,201 @@
+"""Back up saved Wallet Checker investigation data and restore it into an empty database."""
+import argparse
+import base64
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+from zipfile import BadZipFile, ZipFile, ZIP_DEFLATED
+
+import psycopg
+from psycopg import sql
+
+# Dependency order. Derived search indexes are populated by the target database triggers.
+TABLES = (
+    "wallet_check_snapshots", "wallet_reports", "wallet_transaction_analyses",
+    "wallet_cases", "wallet_case_versions", "wallet_deep_check_jobs", "wallet_case_reviews",
+    "wallet_assistant_threads", "wallet_assistant_questions", "wallet_case_packages",
+    "wallet_personal_addresses", "wallet_monitors", "wallet_monitor_events",
+    "wallet_monitor_alert_history", "wallet_monitor_seen_transactions", "wallet_demo_transfer_workspaces",
+)
+FORMAT = "wallet-checker-investigations-v1"
+DRAFT_SCOPE = "Server-committed versions only. Unsynced browser drafts and local storage are excluded."
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def check_package(row):
+    raw = base64.b64decode(row["archive_base64"], validate=True)
+    require(digest(raw) == row["archive_sha256"], "Issued ZIP checksum mismatch")
+    with ZipFile(io.BytesIO(raw)) as package:
+        require(sum(e.file_size for e in package.infolist()) <= 101 * 1024 * 1024, "Issued ZIP is too large")
+        manifest = package.read("manifest.json")
+        require(digest(manifest) == row["manifest_sha256"], "Issued manifest checksum mismatch")
+        info = json.loads(manifest)
+        require((info["caseId"], info["version"], info["lang"]) == (row["case_id"], row["version"], row["lang"]),
+                "Issued ZIP belongs to a different version")
+        expected = ["manifest.json"] + [entry["name"] for entry in info["files"]]
+        require(len(expected) == len(set(expected)) and sorted(expected) == sorted(package.namelist()), "Invalid issued ZIP contents")
+        required_files = {"dossier.pdf", "dossier.json", "dossier.csv", "history.json", "metrics.json"}
+        require(info.get("scope") == "saved-case" and required_files.issubset(expected), "Incomplete issued dossier")
+        dossier = json.loads(package.read("dossier.json"))
+        require((dossier.get("caseId"), dossier.get("version")) == (row["case_id"], row["version"]),
+                "Issued dossier belongs to a different version")
+        for entry in info["files"]:
+            payload = package.read(entry["name"])
+            require(len(payload) == entry["size"] and digest(payload) == entry["sha256"], "Damaged file inside issued ZIP")
+
+
+def schema(db, table):
+    columns = db.execute("""select column_name, udt_name, is_generated, identity_generation from information_schema.columns
+                         where table_schema='public' and table_name=%s order by ordinal_position""", (table,)).fetchall()
+    keys = db.execute("""select a.attname from pg_index i cross join lateral unnest(i.indkey) with ordinality k(num,pos)
+                      join pg_attribute a on a.attnum=k.num and a.attrelid=i.indrelid
+                      where i.indrelid=%s::regclass and i.indisprimary order by k.pos""", ("public." + table,)).fetchall()
+    require(columns and keys, "Missing schema or primary key for " + table)
+    return {"columns": [list(c) for c in columns], "keys": [r[0] for r in keys]}
+
+
+def rows_digest(db, table, spec, out=None):
+    statement = sql.SQL("select to_jsonb(t)::text from {} t order by {}").format(
+        sql.Identifier("public", table), sql.SQL(",").join(map(sql.Identifier, spec["keys"])))
+    count, check = 0, hashlib.sha256()
+    with db.cursor(name="backup_rows") as cur:
+        cur.execute(statement)
+        for (line,) in cur:
+            data = (line + "\n").encode()
+            if table == "wallet_check_snapshots":
+                snapshot = json.loads(line)
+                require(digest(snapshot["payload"].encode()) == snapshot["digest"], "Saved report checksum mismatch")
+            if table == "wallet_case_packages":
+                check_package(json.loads(line))
+            if out is not None:
+                out.write(data)
+            check.update(data)
+            count += 1
+    return {"count": count, "sha256": check.hexdigest()}
+
+
+def check_history(db):
+    missing = db.execute("""select c.id from public.wallet_cases c left join public.wallet_case_versions v on c.id=v.case_id
+                         group by c.id,c.current_version having min(v.version) is distinct from 1 or
+                         count(v.version)<>c.current_version or max(v.version)<>c.current_version limit 1""").fetchone()
+    require(not missing, "Incomplete case version history")
+
+
+def settings(db):
+    db.execute("set local time zone 'UTC'")
+    db.execute("set local datestyle='ISO, YMD'")
+    db.execute("set local row_security=off")
+    db.execute("set local search_path=pg_catalog,public")
+
+
+def backup(args):
+    require(not args.file.exists(), "Output file already exists")
+    with tempfile.NamedTemporaryFile(dir=args.file.parent) as encrypted:
+        # Stream plaintext into age; only encrypted bytes are published.
+        with subprocess.Popen(["age", "--encrypt", "--recipient", args.recipient], stdin=subprocess.PIPE, stdout=encrypted) as age:
+            try:
+                with psycopg.connect("") as db, ZipFile(age.stdin, "w", ZIP_DEFLATED, allowZip64=True) as archive:
+                    db.execute("set transaction isolation level repeatable read read only")
+                    settings(db)
+                    check_history(db)
+                    manifest = {"format": FORMAT, "drafts": DRAFT_SCOPE, "tables": {}}
+                    for table in TABLES:
+                        spec = schema(db, table)
+                        with archive.open(table + ".jsonl", "w", force_zip64=True) as member:
+                            manifest["tables"][table] = {**spec, **rows_digest(db, table, spec, member)}
+                    archive.writestr("manifest.json", json.dumps(manifest))
+            finally:
+                age.stdin.close()
+            require(age.wait() == 0, "Encryption failed")
+        encrypted.seek(0)
+        checksum = hashlib.file_digest(encrypted, "sha256").hexdigest()
+        os.fsync(encrypted.fileno())
+        os.link(encrypted.name, args.file)  # Atomic publication, never replaces an existing backup.
+    print("Encrypted backup SHA-256", checksum)
+
+
+def restore(args):
+    with args.file.open("rb") as source, tempfile.TemporaryFile() as plain:
+        require(hashlib.file_digest(source, "sha256").hexdigest() == args.sha256.lower(), "Backup checksum mismatch")
+        source.seek(0)
+        subprocess.run(["age", "--decrypt", "--identity", str(args.identity)], stdin=source, stdout=plain, check=True)
+        plain.seek(0)
+        with ZipFile(plain) as archive, psycopg.connect("") as db:
+            manifest = json.loads(archive.read("manifest.json"))
+            require(manifest.get("format") == FORMAT and set(manifest["tables"]) == set(TABLES), "Unsupported backup schema")
+            require(sorted(archive.namelist()) == sorted(["manifest.json"] + [t + ".jsonl" for t in TABLES]), "Invalid backup contents")
+            settings(db)
+            require(db.execute("select current_database()").fetchone()[0] == args.target_db, "Target database name mismatch")
+            db.execute("set local lock_timeout='5s'")
+            db.execute(sql.SQL("lock table {} in access exclusive mode").format(
+                sql.SQL(",").join(sql.Identifier("public", table) for table in TABLES)))
+            for table in TABLES:
+                ident = sql.Identifier("public", table)
+                require(not db.execute(sql.SQL("select 1 from {} limit 1").format(ident)).fetchone(), "Target already contains " + table)
+                signature = schema(db, table)
+                require(all(manifest["tables"][table].get(k) == v for k,v in signature.items()), "Schema mismatch: " + table)
+            db.execute("create temporary table recovery_rows (ordinal bigint generated always as identity, data jsonb not null) on commit drop")
+            for table in TABLES:
+                spec = manifest["tables"][table]
+                with archive.open(table + ".jsonl") as member, db.cursor() as cur:
+                    with cur.copy("copy pg_temp.recovery_rows(data) from stdin") as copy:
+                        for line in member:
+                            copy.write_row((line.decode("utf-8"),))
+                ident = sql.Identifier("public", table)
+                names = [name for name, _, generated, _ in spec["columns"] if generated == "NEVER"]
+                columns = sql.SQL(",").join(map(sql.Identifier, names))
+                values = sql.SQL(",").join(sql.Identifier("t", name) for name in names)
+                db.execute(sql.SQL("insert into {} ({}) overriding system value select {} from pg_temp.recovery_rows r "
+                                   "cross join lateral jsonb_populate_record(null::{},r.data) t order by r.ordinal").format(
+                                       ident, columns, values, ident))
+                db.execute("truncate pg_temp.recovery_rows")
+            check_history(db)
+            for table in TABLES:
+                spec = manifest["tables"][table]
+                actual = rows_digest(db, table, spec)
+                require(all(spec.get(k) == v for k,v in actual.items()), "Restored rows differ: " + table)
+            # The sequence restart participates in the transaction, unlike setval().
+            next_seq = db.execute("select coalesce(max(seq),0)+1 from public.wallet_assistant_questions").fetchone()[0]
+            db.execute(sql.SQL("alter sequence public.wallet_assistant_questions_seq_seq restart with {}").format(sql.Literal(next_seq)))
+    print("Restored and verified", manifest["tables"]["wallet_cases"]["count"], "cases,",
+          manifest["tables"]["wallet_case_versions"]["count"], "versions and",
+          manifest["tables"]["wallet_case_packages"]["count"], "issued ZIP files.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="action", required=True)
+    create = commands.add_parser("backup")
+    create.add_argument("file", type=Path)
+    create.add_argument("--recipient", required=True)
+    load = commands.add_parser("restore")
+    load.add_argument("file", type=Path)
+    load.add_argument("--identity", type=Path, required=True)
+    load.add_argument("--sha256", required=True, type=lambda s: s if re.fullmatch(r"[a-fA-F0-9]{64}",s) else parser.error("Invalid SHA-256"))
+    load.add_argument("--target-db", required=True)
+    args = parser.parse_args()
+    (backup if args.action == "backup" else restore)(args)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except psycopg.Error as error:
+        # Database errors can include actual rows. Log only a diagnostic code.
+        sys.exit("Database operation failed (SQLSTATE %s). No restore committed." % (error.sqlstate or "connection"))
+    except (ValueError, OSError, BadZipFile, subprocess.SubprocessError) as error:
+        sys.exit(str(error))

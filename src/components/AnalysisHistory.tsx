@@ -1,0 +1,149 @@
+"use client";
+
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
+import { historyPath, readHistoryLocation, type HistorySearch, historyKinds, historyPageSizes, historyPeriods, transactionFilters, walletFilters, type HistoryEntry, type HistoryKind } from "@/lib/analysis/history";
+import { fmtDateTime, getDict, href, type Lang } from "@/lib/i18n";
+import { useBrowserSession } from "@/lib/storage/use-session";
+
+const field = "mt-1 block w-full rounded-lg border border-rule bg-paper px-3 py-2.5 text-sm";
+const button = "inline-flex min-h-10 items-center rounded-lg border border-rule px-4 py-2 text-sm hover:border-brand disabled:opacity-50";
+const labels = {
+  confirmed: ["Подтверждена", "Confirmed"], pending: ["Ожидает подтверждения", "Awaiting confirmation"],
+  failed: ["Ошибка исполнения", "Execution failed"], unknown: ["Исполнение не подтверждено", "Execution not verified"],
+  stopped: ["Сбор остановлен", "Collection stopped"],
+  insufficient: ["Недостаточно данных", "Insufficient data"],
+};
+
+export function AnalysisHistory({ lang, url, publicKey }: { lang: Lang; url: string; publicKey: string }) {
+  const ru = lang === "ru";
+  const session = useBrowserSession(url, publicKey);
+  const { kind, search } = readHistoryLocation(useSearchParams());
+  const path = historyPath(kind, search);
+  if (session === undefined) return <p role="status" className="text-sm text-ink-soft">{ru ? "Проверяем вход…" : "Checking your session…"}</p>;
+  if (!session) {
+    const next = href(path, lang);
+    return <Link className={button} href={`${href("/account", lang)}?${new URLSearchParams({ next })}`}>
+      {ru ? "Войти, чтобы открыть историю" : "Sign in to view your history"}
+    </Link>;
+  }
+  return <HistoryList key={session.user.id + path} kind={kind} lang={lang} token={session.access_token} initial={search} />;
+}
+
+type Results = { entries: HistoryEntry[]; more: boolean; total: number };
+
+function HistoryList({ kind, lang, token, initial }: { kind: HistoryKind; lang: Lang; token: string; initial: HistorySearch }) {
+  const ru = lang === "ru";
+  const level = getDict(lang).level;
+  const [filters, setFilters] = useState({ q: initial.q, chain: initial.chain, filter: initial.filter, period: initial.period });
+  const [search, setSearch] = useState(initial);
+  function navigate(next: HistorySearch) {
+    if (historyPath(kind, next) === historyPath(kind, search)) setSearch({ ...next });
+    else window.history.pushState(null, "", href(historyPath(kind, next), lang));
+  }
+  const [response, setResponse] = useState<{ search: typeof search; data?: Results }>();
+  const filtersChanged = Object.keys(filters).some(key => filters[key as keyof typeof filters] !== search[key as keyof typeof filters]);
+  const loading = response?.search !== search;
+  const data = loading ? undefined : response?.data;
+  const filtered = Boolean(search.q || search.chain !== "all" || search.filter !== "all" || search.period !== "all");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const query = new URLSearchParams({ ...search, kind, page: String(search.page) });
+    void fetch(`/api/analysis-history?${query}`, {
+      headers: { Authorization: `Bearer ${token}` }, signal: controller.signal, cache: "no-store",
+    }).then(async reply => {
+      if (!reply.ok) throw new Error("History unavailable");
+      const data: Results = await reply.json();
+      if (!controller.signal.aborted) setResponse({ search, data });
+    }).catch(() => { if (!controller.signal.aborted) setResponse({ search }); });
+    return () => controller.abort();
+  }, [search, kind, token]);
+
+  function filterLabel(value: typeof walletFilters[number] | typeof transactionFilters[number]) {
+    return value in labels ? labels[value as keyof typeof labels][ru ? 0 : 1] : level[value as keyof typeof level];
+  }
+  return <div className="space-y-4">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <nav className="flex flex-wrap gap-2" aria-label={ru ? "Разделы истории" : "History types"}>
+        {historyKinds.map(tab => <Link className={`${button} ${tab === kind ? "border-brand text-brand" : ""}`} key={tab}
+          href={href(`/analysis/history?kind=${tab}`, lang)} aria-current={tab === kind ? "page" : undefined}>
+          {tab === "wallet" ? (ru ? "Кошельки" : "Wallets") : (ru ? "Транзакции" : "Transactions")}
+        </Link>)}
+      </nav>
+      <Link href={href(`/analysis/${kind}`, lang)} className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-brand-ink">
+        {ru ? "Новый анализ" : "New analysis"}
+      </Link>
+    </div>
+    <form className="glass grid grid-cols-2 items-end gap-3 rounded-xl p-4 xl:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto]"
+      onSubmit={event => { event.preventDefault(); navigate({ ...filters, page: 0, size: search.size }); }}>
+      <label className="col-span-2 min-w-0 text-sm xl:col-span-1">{kind === "wallet" ? (ru ? "Адрес или название кейса" : "Address or case title") : (ru ? "Хеш транзакции" : "Transaction hash")}
+        <input className={field} value={filters.q} maxLength={100} onChange={event => setFilters({ ...filters, q: event.target.value })} />
+      </label>
+      <label className="min-w-0 text-sm">{ru ? "Сеть" : "Network"}
+        <select className={field} value={filters.chain} onChange={event => setFilters({ ...filters, chain: event.target.value })}>
+          <option value="all">{ru ? "Все сети" : "All networks"}</option>
+          <option value="tron">TRON</option><option value="bitcoin">BTC</option>
+        </select>
+      </label>
+      <label className="min-w-0 text-sm">{kind === "wallet" ? (ru ? "Риск или статус" : "Risk or status") : (ru ? "Статус" : "Status")}
+        <select className={field} value={filters.filter} onChange={event => setFilters({ ...filters, filter: event.target.value })}>
+          <option value="all">{ru ? "Все" : "All"}</option>
+          {(kind === "wallet" ? walletFilters : transactionFilters).map(value => <option value={value} key={value}>{filterLabel(value)}</option>)}
+        </select>
+      </label>
+      <label className="min-w-0 text-sm">{ru ? "Период" : "Period"}
+        <select className={field} value={filters.period} onChange={event => setFilters({ ...filters, period: event.target.value })}>
+          {historyPeriods.map(period => <option key={period} value={period}>{period === "all"
+            ? (ru ? "За всё время" : "All time") : (ru ? `Последние ${period} дней` : `Last ${period} days`)}</option>)}
+        </select>
+      </label>
+      <button className={`${button} justify-center`} disabled={loading && !filtersChanged}>{ru ? "Найти" : "Search"}</button>
+    </form>
+    {loading && <p role="status" className="text-sm text-ink-soft">{ru ? "Загружаем историю…" : "Loading history…"}</p>}
+    {!loading && !data && <p role="alert" className="text-sm text-warn">{ru ? "Не удалось загрузить историю. Повторите поиск." : "Could not load history. Try searching again."}</p>}
+    {data && !data.entries.length && <p className="glass rounded-xl p-4 text-sm text-ink-soft">
+      {search.page > 0 ? (ru ? "На этой странице записей нет." : "There are no entries on this page.")
+        : filtered ? (ru ? "По этим условиям записей нет." : "No entries match these filters.")
+        : (ru ? "Здесь появятся ваши сохранённые проверки." : "Your saved checks will appear here.")}
+    </p>}
+    {filtered && <Link className="text-sm text-brand underline" href={href(`/analysis/history?kind=${kind}`, lang)}>
+      {ru ? "Сбросить фильтры" : "Clear filters"}
+    </Link>}
+    {data && data.entries.length > 0 && <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-ink-soft">
+      <span>{ru ? "Найдено" : "Found"} · {data.total}</span>
+      <label className="flex items-center gap-2">{ru ? "На странице" : "Per page"}
+        <select className="rounded-lg border border-rule bg-paper px-2 py-1 text-ink" value={search.size}
+          onChange={event => navigate({ ...search, page: 0, size: event.target.value })}>
+          {historyPageSizes.map(size => <option key={size} value={size}>{size}</option>)}
+        </select>
+      </label>
+    </div>}
+    {data && data.entries.length > 0 && <ul className="glass divide-y divide-rule rounded-xl px-4">
+      {data.entries.map(entry => {
+        const destination = (entry.kind === "deep" || entry.kind === "stopped") && entry.case_id
+          ? `/cases/${entry.case_id}?version=${entry.version}#deep-check-${encodeURIComponent(entry.id)}`
+          : entry.kind === "transaction" ? `/analysis/transaction?saved=${entry.id}` : `/risk-reports?report=${entry.id}`;
+        const rating = entry.status ? filterLabel(entry.status)
+          : entry.level && entry.score !== null ? `${level[entry.level]} · ${entry.score}/100` : filterLabel("insufficient");
+        return <li key={`${entry.kind}:${entry.case_id ?? ""}:${entry.id}`} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-4">
+          <div className="min-w-0 flex-1 basis-64">
+            <p className="break-all font-mono text-sm">{entry.subject}</p>
+            <p className="mt-1 text-xs text-ink-soft">
+              {entry.chain === "tron" ? "TRON" : "BTC"} · {fmtDateTime(entry.observed_at, lang)} UTC · {rating}
+              {entry.complete === false && (ru ? " · Частичный результат" : " · Partial result")}
+            </p>
+            {entry.case_id && <p className="mt-1 break-words text-xs text-ink-soft">{ru ? "Глубокая проверка" : "Deep check"} · {entry.title} · {ru ? "версия" : "version"} {entry.version}</p>}
+          </div>
+          <Link className={button} href={href(destination, lang)}>{ru ? "Открыть" : "Open"}</Link>
+        </li>;
+      })}
+    </ul>}
+    {data && (search.page > 0 || data.more) && <div className="flex flex-wrap items-center gap-3">
+      <button className={button} disabled={search.page === 0} onClick={() => navigate({ ...search, page: search.page - 1 })}>{ru ? "Назад" : "Previous"}</button>
+      <span className="text-sm text-ink-soft">{ru ? "Страница" : "Page"} {search.page + 1}</span>
+      <button className={button} disabled={!data.more} onClick={() => navigate({ ...search, page: search.page + 1 })}>{ru ? "Далее" : "Next"}</button>
+    </div>}
+  </div>;
+}

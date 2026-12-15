@@ -3,7 +3,8 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 function load(file,resolve=require){const fixture={exports:{}};new Function('require','module','exports',ts.transpileModule(fs.readFileSync(path.join(__dirname,'..',file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText)(resolve,fixture,fixture.exports);return fixture.exports;}
 const btc=load('src/lib/chains/bitcoin.ts'),tron=load('src/lib/chains/tron.ts');
 const address=load('src/lib/chains/address.ts',n=>n==='./bitcoin'?btc:n==='./tron'?tron:require(n));
-const csv=load('src/lib/lists/csv.ts',n=>n==='@/lib/chains/address'?address:require(n));
+const listModel=load('src/lib/lists/model.ts');
+const csv=load('src/lib/lists/csv.ts',n=>n==='@/lib/chains/address'?address:n==='./model'?listModel:require(n));
 const valid='1BoatSLRHtKNngkdXEeobR76b53LETtpyT';
 test('CSV quoted separators, newline, escaped quotes and BOM',async()=>{
  const result=await csv.parsePersonalCsv(`\uFEFFaddress,label,reason,source,category\r\n${valid},"Test, label","line1\nline2","said ""hello""",trusted\r\n`);
@@ -16,10 +17,57 @@ test('CSV checksum, duplicate and chain validation cannot be bypassed',async()=>
  await assert.rejects(csv.parsePersonalCsv(`address,label\n${valid},"unfinished`));
  await assert.rejects(csv.parsePersonalCsv('address,label\n'+Array(1001).fill(`${valid},x`).join('\n')));
 });
+test('Manual list mutations authenticate, normalize TRON and BTC, and preserve conflict and duplicate outcomes', async () => {
+ const calls=[];
+ const route=load('src/app/api/lists/route.ts',name=>{
+  if(name==='@/lib/chains/address')return address;
+  if(name==='@/lib/lists/csv')return csv;
+  if(name==='@/lib/lists/model')return listModel;
+  if(name==='@/lib/rate-limit')return {clientIp:()=> 'fixture',rateLimit:()=>({ok:true})};
+  if(name==='@/lib/storage/server')return {
+   storageConfigured:()=>true,
+   requestOwner:async request=>request.headers.get('authorization') ? {id:request.headers.get('authorization')} : null,
+   storageClient:()=>({rpc(name,args){
+    calls.push({name,...args});
+    return {single:async()=>({data:{outcome: args.p_owner==='foreign'?'not_found':args.p_action==='edit'?'conflict':args.p_row?.label==='Duplicate'?'already_exists':'saved',entry_id:entry}})};
+   }}),
+  };
+  return require(name);
+ });
+ const entry='80100000-0000-4000-8000-000000000061';
+ const tronAddress='TA4Wt1DUCqz6YegbnsmqsWC5uUfbdBqPxm';
+ const fields={category:'trusted',label:' Test label ',reason:' Source note ',source:'https://example.org/record'};
+ const post=(body,owner='owner')=>route.POST(new Request('http://app.test/api/lists',{
+  method:'POST',headers:owner?{Authorization:owner}:{},body:JSON.stringify(body),
+ }));
+ assert.equal((await post({action:'add',address:valid,fields},'')).status,401);
+ assert.equal((await post({action:'add',address:'Tinvalid',fields})).status,400);
+ assert.equal((await post({action:'add',address:valid,fields:{...fields,label:' '.repeat(3)}})).status,400);
+ assert.deepEqual(calls,[]);
+ for(const [source,chain,normalized] of [[`tron:${tronAddress}`,'tron',tronAddress],[`bitcoin:${valid}`,'bitcoin',valid]]) {
+  const result=await post({action:'add',address:source,fields,owner:'foreign'});
+  assert.equal(result.status,200);
+  assert.deepEqual(calls.at(-1),{name:'mutate_wallet_personal_address',p_owner:'owner',p_action:'add',p_entry:null,p_updated_at:null,
+   p_row:{...fields,chain,address:normalized,label:'Test label',reason:'Source note'}});
+ }
+ const duplicate=await post({action:'add',address:valid,fields:{...fields,label:'Duplicate'}});
+ assert.equal(duplicate.status,409);
+ assert.deepEqual(await duplicate.json(),{error:'already_exists',id:entry});
+ const timestamp='2026-12-01T00:00:00.000001+00:00';
+ const update={action:'edit',id:entry,updatedAt:timestamp,fields};
+ assert.equal((await post(update,'foreign')).status,404);
+ const conflict=await post(update);
+ assert.equal(conflict.status,409);
+ assert.equal((await conflict.json()).error,'conflict');
+ assert.equal(calls.at(-1).p_updated_at,timestamp);
+});
 const parse=load('src/lib/ofac/parse.ts',n=>n==='@/lib/chains/address'?address:require(n));
 const xml=`<?xml version="1.0"?><sdnList><publshInformation><Publish_Date>10/09/2026</Publish_Date></publshInformation><sdnEntry><uid>42</uid><lastName>Fixture entity</lastName><programList><program>TEST</program></programList><idList><id><idType>Digital Currency Address - XBT</idType><idNumber>${valid}</idNumber></id><id><idType>Digital Currency Address - TRX</idType><idNumber>TJvy8hFC2BBRLutKd4mYasLJezUFV4vPW3</idNumber></id></idList></sdnEntry></sdnList>`;
 test('OFAC extracts official crypto entries for both chains and rejects truncated/empty data',async()=>{
  const result=await parse.parseOfacXml(xml);assert.equal(result.publishDate,'2026-10-09');assert.equal(result.bitcoin[valid].uid,42);assert.equal(Object.keys(result.tron).length,1);
+ const aliasXml=xml.replace('<idList>', '<akaList><aka><firstName>First</firstName><lastName>Alias</lastName></aka><aka><lastName>First Alias</lastName></aka><aka><lastName>Fixture entity</lastName></aka></akaList><idList>');
+ const withAliases=await parse.parseOfacXml(aliasXml);
+ for(const chain of ['tron','bitcoin'])assert.deepEqual(Object.values(withAliases[chain])[0].aliases,['First Alias']);
  await assert.rejects(parse.parseOfacXml(xml.slice(0,-20)));await assert.rejects(parse.parseOfacXml(xml.replace('Digital Currency Address - XBT','Other ID')));
 });
 test('Personal monitoring changes detect labels but ignore bookkeeping dates',()=>{
@@ -33,4 +81,105 @@ test('Failed OFAC refresh retains the previous stored snapshot',async()=>{
  const runtime=load('src/lib/ofac/runtime.ts',n=>n==='server-only'?{}:n==='@/lib/storage/server'?{storageClient:()=>db,storageConfigured:()=>true}:n==='@/lib/sources/ofac'?{OFAC_META:{},ofacLookup:()=>undefined}:n==='@/lib/sources/ofac-bitcoin'?{BITCOIN_OFAC_META:{},bitcoinOfacLookup:()=>undefined}:n==='./parse'?parse:require(n));
  const real=global.fetch;global.fetch=async()=>new Response(xml.slice(0,-20));
  try{await assert.rejects(runtime.refreshOfac(true));assert.equal(replaced,false);assert.equal(recorded,true);assert.equal((await runtime.currentOfac('bitcoin')).lookup(valid).uid,42);}finally{global.fetch=real;}
+});
+test('OFAC refresh checks the official ZIP and falls back to XML when the archive is older',async()=>{
+ const {zipSync,strToU8}=require('fflate');
+ const prior=await parse.parseOfacXml(xml);
+ for(const older of [false,true]){
+  const zipped=zipSync({'SDN.XML':strToU8(older?xml.replace('10/09/2026','10/08/2026'):xml)});
+  let saved;
+  const db={from:()=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:{payload:prior},error:null})})}),
+    upsert:async row=>{saved=row.payload;return {error:null};}})};
+  const runtime=load('src/lib/ofac/runtime.ts',n=>n==='server-only'?{}:n==='@/lib/storage/server'?{storageClient:()=>db}:
+    n==='./parse'?parse:n.startsWith('@/lib/sources/')?{}:require(n));
+  const requested=[],real=global.fetch;
+  try{
+   global.fetch=async url=>{requested.push(url);return new Response(url.endsWith('ZIP')?zipped:xml)};
+   await runtime.refreshOfac(true);
+   assert.equal(requested.length,older?2:1);
+   assert.equal(saved.publishDate,prior.publishDate);
+   assert.equal(saved.sourceUrl,requested.at(-1));
+   assert.deepEqual(saved.bitcoin,prior.bitcoin);
+  }finally{global.fetch=real}
+ }
+});
+test('CSV expiry distinguishes unchanged, cleared, valid and invalid calendar dates', async () => {
+ const parse = (value) => csv.parsePersonalCsv(`address,label,valid_until\n${valid},Demo,${value}`);
+ assert.equal((await parse('2028-02-29')).rows[0].valid_until, '2028-02-29');
+ assert.equal((await parse('2027-02-29')).errors.length, 1);
+ assert.equal((await parse('')).rows[0].valid_until, null);
+ assert.equal(Object.hasOwn((await csv.parsePersonalCsv(`address,label\n${valid},Demo`)).rows[0], 'valid_until'), false);
+});
+
+const namedModel = load('src/lib/lists/named.ts');
+const named = load('src/lib/lists/named-input.ts', key => {
+ if (key === '@/lib/chains/address') return address;
+ if (key === './csv') return csv;
+ if (key === './named') return namedModel;
+ return require(key);
+});
+test('named lists normalize identifiers and use owner-specific document hashes', async () => {
+ const entry = (kind, value) => named.normalizeEntry('owner', {kind, value});
+ const doc = await entry('document_number', 'DEMO-ID-101');
+ assert.equal(doc.value, named.documentHash('owner', 'demo id 101'));
+ assert.notEqual(doc.value, named.documentHash('other', 'demo id 101'));
+ assert.equal(JSON.stringify(doc).includes('DEMO-ID-101'), false);
+ assert.equal((await entry('phone','+1 202 555 0101')).value, '+12025550101');
+ assert.equal((await entry('ip','2001:0db8::1/64')).value, '2001:db8::1/64');
+ assert.equal(await entry('ip','192.0.2.1/33'), undefined);
+ assert.equal((await entry('wallet_address', valid)).chain,'bitcoin');
+ assert.equal(await entry('wallet_address','bad'), undefined);
+ assert.equal((await entry('email','DEMO@EXAMPLE.COM')).value,'demo@example.com');
+ assert.equal((await entry('country','kz')).value,'KZ');
+ assert.equal(await entry('country','ZZ'), undefined);
+});
+test('mixed CSV supports optional headers and rejects wrong networks and impossible dates', async () => {
+ const parsed = await named.parseNamedCsv('owner', 'kind,value,reason,network,valid_until\nwallet_address,'+valid+',Demo,BTC,2028-02-29\nwallet_address,'+valid+',Demo,TRON,\ncountry,GB,,,2027-02-29');
+ assert.equal(parsed.rows.length, 1);
+ assert.deepEqual(parsed.invalid,[2,3]);
+ assert.equal((await named.parseNamedCsv('owner','application,DEMO-KYC-101')).rows.length, 1);
+});
+
+test('Graph list status limits both sources to the owner and selected wallet, and fails closed', async () => {
+ const calls=[];
+ const named=load('src/lib/lists/named.ts');
+ const db={
+  from(table){
+   const filters={table};calls.push(filters);
+   return {select(){return this},eq(k,v){filters[k]=v;return this},
+    maybeSingle(){return {data:null}},
+    or(filter){filters.filter=filter;return {data:[{category:'trusted',label:'Personal'}]}}};
+  },
+  rpc(name,args){calls.push({name,args});return {data:[{category:'blacklist',label:'List'}]}}
+ };
+ const route=load('src/app/api/lists/named/route.ts',name=>{
+  if(name==='@/lib/chains/address')return address;
+  if(name==='@/lib/lists/model')return listModel;
+  if(name==='@/lib/lists/named')return named;
+  if(name==='@/lib/lists/named-input')return {namedInput:require('zod').z.object({})};
+  if(name==='@/lib/storage/server')return {storageClient:()=>db};
+  if(name==='@/lib/onboarding/demo-review')return {};
+  if(name==='@/lib/cases/server')return {caseRequest:(_,fn)=>fn('owner'),caseResponse:(data,status=200)=>({data,status})};
+  return require(name);
+ });
+ const read=value=>route.POST(new Request('https://example.org',{method:'POST',body:JSON.stringify({action:'walletStatus',address:value})}));
+ assert.equal((await read('invalid')).status,400);assert.equal(calls.length,0);
+ for(const [chain,wallet] of [['bitcoin',valid],['tron','TA4Wt1DUCqz6YegbnsmqsWC5uUfbdBqPxm']]){
+  const res=await read(wallet);
+  assert.deepEqual(res.data.matches.map(m=>m.category),['trusted','blacklist']);
+  assert.deepEqual(calls.splice(0),[
+   {table:'wallet_personal_addresses',owner_id:'owner',active:true,chain,address:wallet,filter:listModel.currentPersonalLabelFilter()},
+   {name:'wallet_named_matches',args:{p_owner:'owner',p_chain:chain,p_addresses:[wallet]}}
+  ]);
+ }
+ const list='c4bd34cd-cd40-4507-973c-4f21adaf888a',record='c4bd34cd-cd40-4507-973c-4f21adaf888b';
+ const path=new URL(named.namedWalletPath(list,valid,record),'https://example.org');
+ assert.deepEqual(Object.fromEntries(path.searchParams),{list,wallet:valid,record});
+ const exact=await route.POST(new Request('https://example.org',{method:'POST',body:JSON.stringify({action:'walletEntry',address:valid,list,record})}));
+ assert.deepEqual(exact.data,{rows:[],total:0});
+ assert.deepEqual(calls.splice(0),[{table:'wallet_named_entries',owner_id:'owner',list_id:list,id:record,chain:'bitcoin',kind:'wallet_address',value:valid}]);
+ db.rpc=()=>({error:{code:'unavailable'}});
+ await assert.rejects(read(valid),/Wallet status unavailable/);
+ assert.equal(listModel.currentPersonalLabelFilter(new Date('2026-12-03T23:59:59Z')),'valid_until.is.null,valid_until.gte.2026-12-03');
+ assert.equal(listModel.currentPersonalLabelFilter(new Date('2026-12-04T00:00:00Z')),'valid_until.is.null,valid_until.gte.2026-12-04');
 });

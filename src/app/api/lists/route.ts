@@ -1,31 +1,110 @@
-import {NextResponse} from 'next/server';
-import {requestOwner,storageClient,storageConfigured} from '@/lib/storage/server';
-import {parsePersonalCsv} from '@/lib/lists/csv';
-import {clientIp,rateLimit} from '@/lib/rate-limit';
-export async function GET(request:Request){
- if(!storageConfigured())return NextResponse.json({error:'Storage unavailable'},{status:503});
- const owner=await requestOwner(request);if(!owner)return NextResponse.json({error:'Sign in required'},{status:401});
- const {data,error}=await storageClient().from('wallet_personal_addresses').select('id,chain,address,category,label,reason,source,updated_at').eq('owner_id',owner.id).eq('active',true).order('updated_at',{ascending:false}).limit(5000);
- return error?NextResponse.json({error:'List unavailable'},{status:503}):NextResponse.json({rows:data},{headers:{'Cache-Control':'private, no-store'}});
+import { z } from "zod";
+import { validateAddress } from "@/lib/chains/address";
+import { parsePersonalCsv } from "@/lib/lists/csv";
+import { personalCategories, personalLimits, type PersonalEntry } from "@/lib/lists/model";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { requestOwner, storageClient, storageConfigured } from "@/lib/storage/server";
+
+const columns = "id,chain,address,category,label,reason,source,updated_at,valid_until";
+const paging = z.object({
+  page: z.coerce.number().int().min(0).max(250),
+  q: z.string().trim().max(120).default(""),
+  chain: z.enum(["all", "tron", "bitcoin"]).default("all"),
+  category: z.enum(["all", ...personalCategories]).default("all"),
+});
+const fields = z.object({
+  category: z.enum(personalCategories),
+  valid_until: z.iso.date().nullable().optional(),
+  label: z.string().trim().min(1).max(personalLimits.label),
+  reason: z.string().trim().max(personalLimits.reason).default(""),
+  source: z.string().trim().max(personalLimits.source).default(""),
+});
+const updatedAt = z.iso.datetime({ offset: true });
+const bodyInput = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("add"), address: z.string().trim().min(1).max(100), fields }),
+  z.object({ action: z.literal("edit"), id: z.uuid(), updatedAt, fields }),
+  z.object({ action: z.literal("remove"), id: z.uuid(), updatedAt: updatedAt.optional() }),
+  z.object({ action: z.enum(["preview", "import"]), csv: z.string().max(personalLimits.csv) }),
+]);
+
+function response(body: unknown, status = 200, headers: Record<string, string> = {}) {
+  return Response.json(body, { status, headers: { "Cache-Control": "private, no-store", ...headers } });
 }
-export async function POST(request:Request){
- if(!storageConfigured())return NextResponse.json({error:'Storage unavailable'},{status:503});
- if(!rateLimit(`lists:${clientIp(request.headers)}`,15).ok)return NextResponse.json({error:'Too many requests'},{status:429});
- const owner=await requestOwner(request);if(!owner)return NextResponse.json({error:'Sign in required'},{status:401});
- if(Number(request.headers.get('content-length'))>600000)return NextResponse.json({error:'CSV too large'},{status:413});
- const text=await request.text();if(text.length>600000)return NextResponse.json({error:'CSV too large'},{status:413});
- try{
-  const body=JSON.parse(text);const db=storageClient();
-  if(body.action==='remove'&&typeof body.id==='string'){
-   const {error}=await db.from('wallet_personal_addresses').update({active:false}).eq('id',body.id).eq('owner_id',owner.id);
-   if(error)throw error;return NextResponse.json({ok:true});
+
+export async function GET(request: Request) {
+  if (!storageConfigured()) return response({ error: "unavailable" }, 503);
+  const owner = await requestOwner(request);
+  if (!owner) return response({ error: "sign_in" }, 401);
+  const params = new URL(request.url).searchParams;
+  const entry = params.get("entry");
+  const db = storageClient();
+
+  if (params.has("page") && entry === null) {
+    const parsed = paging.safeParse(Object.fromEntries(params));
+    if (!parsed.success) return response({ error: "invalid_input" }, 400);
+    const { page, q, chain, category } = parsed.data;
+    const list = db.rpc("list_wallet_personal_addresses_v2", {
+      p_owner: owner.id, p_chain: chain === "all" ? null : chain,
+      p_category: category === "all" ? null : category, p_query: q || null, p_offset: page * personalLimits.page,
+    });
+    const countEntries = (category: typeof personalCategories[number]) => db.from("wallet_personal_addresses")
+      .select("id", { count: "exact", head: true }).eq("owner_id", owner.id).eq("active", true).eq("category", category);
+    const [{ data, error }, counts] = await Promise.all([list, params.get("counts") === "1"
+      ? Promise.all(personalCategories.map(countEntries)) : undefined]);
+    if (error) return response({ error: "unavailable" }, 503);
+    const totals = counts?.every(item => !item.error && item.count !== null)
+      ? Object.fromEntries(personalCategories.map((key, index) => [key, counts[index].count])) : undefined;
+    const rows = data as (PersonalEntry & { total: number })[];
+    return response({ counts: totals, rows: rows.slice(0, personalLimits.page), total: Number(rows[0]?.total ?? 0), more: rows.length > personalLimits.page });
   }
-  if(!['preview','import'].includes(body.action)||typeof body.csv!=='string')return NextResponse.json({error:'Invalid request'},{status:400});
-  const parsed=await parsePersonalCsv(body.csv);
-  if(body.action==='preview')return NextResponse.json(parsed,{headers:{'Cache-Control':'private, no-store'}});
-  if(parsed.errors.length||!parsed.rows.length)return NextResponse.json({error:'Correct CSV errors before import',...parsed},{status:422});
-  const {data,error}=await db.rpc('import_wallet_personal_addresses',{p_owner:owner.id,p_rows:parsed.rows});
-  if(error)return NextResponse.json({error:'Import failed. Maximum 5000 active addresses.'},{status:503});
-  return NextResponse.json({imported:data,duplicates:parsed.duplicates});
- }catch(e){return NextResponse.json({error:e instanceof Error?e.message:'Invalid CSV'},{status:400});}
+
+  if (entry !== null && !z.uuid().safeParse(entry).success) return response({ error: "invalid_input" }, 400);
+  const query = db.from("wallet_personal_addresses").select(columns).eq("owner_id", owner.id).eq("active", true);
+  const { data, error } = await (entry ? query.eq("id", entry) : query.order("updated_at", { ascending: false }).limit(5000));
+  return error ? response({ error: "unavailable" }, 503) : response({ rows: data });
+}
+
+export async function POST(request: Request) {
+  if (!storageConfigured()) return response({ error: "unavailable" }, 503);
+  const limit = rateLimit(`lists:${clientIp(request.headers)}`, 15);
+  if (!limit.ok) return response({ error: "rate_limit" }, 429, { "Retry-After": String(limit.retryAfter) });
+  const owner = await requestOwner(request);
+  if (!owner) return response({ error: "sign_in" }, 401);
+  if (Number(request.headers.get("content-length")) > 600_000) return response({ error: "too_large" }, 413);
+  const text = await request.text();
+  if (Buffer.byteLength(text) > 600_000) return response({ error: "too_large" }, 413);
+  let body: unknown;
+  try { body = JSON.parse(text); }
+  catch { return response({ error: "invalid_input" }, 400); }
+  const parsed = bodyInput.safeParse(body);
+  if (!parsed.success) return response({ error: "invalid_input" }, 400);
+  const input = parsed.data;
+  const db = storageClient();
+
+  if ("csv" in input) {
+    let result: Awaited<ReturnType<typeof parsePersonalCsv>>;
+    try { result = await parsePersonalCsv(input.csv); }
+    catch { return response({ error: "invalid_csv" }, 400); }
+    if (input.action === "preview") return response(result);
+    if (result.errors.length || !result.rows.length) return response({ error: "invalid_csv", ...result }, 422);
+    const { data, error } = await db.rpc("import_wallet_personal_addresses", { p_owner: owner.id, p_rows: result.rows });
+    if (error) return error.message === "Maximum 5000 active addresses"
+      ? response({ error: "list_limit" }, 409) : response({ error: "unavailable" }, 503);
+    return response({ imported: data, duplicates: result.duplicates });
+  }
+
+  const wallet = input.action === "add" ? await validateAddress(input.address) : undefined;
+  if (wallet && !wallet.ok) return response({ error: "invalid_address" }, 400);
+  const row = wallet?.ok && input.action === "add" ? { ...input.fields, address: wallet.address, chain: wallet.chain }
+    : input.action === "edit" ? input.fields : null;
+  const { data, error } = await db.rpc("mutate_wallet_personal_address", {
+    p_owner: owner.id, p_action: input.action, p_entry: input.action === "add" ? null : input.id,
+    p_updated_at: input.action === "add" ? null : input.updatedAt ?? null, p_row: row,
+  }).single<{ outcome: string; entry_id: string | null }>();
+  if (error || !data) return response({ error: "unavailable" }, 503);
+  const { outcome, entry_id } = data;
+  if (outcome === "saved") return response({ ok: true, id: entry_id });
+  if (outcome === "not_found") return response({ error: outcome }, 404);
+  if (outcome === "already_exists") return response({ error: outcome, id: entry_id }, 409);
+  return response({ error: outcome }, 409);
 }

@@ -18,7 +18,7 @@
 - **Behavioural heuristics** — new addresses, pass-through ("transit") patterns, service-scale turnover, address-poisoning attempts.
 - **Verdict in plain language** — risk level, a 0–100 score, every finding explained, and concrete advice on what to do.
 - **PDF report** — A4, with sources, dates, methodology and a SHA-256 checksum, in English or Russian.
-- **Connection map** — address → counterparties → owner → related entities, rendered with Cytoscape.js on the site and as a static diagram in the PDF.
+- **Connection map** — directional TRON/USDT and BTC transfers, direction and risk filters, transaction details per link, and on-demand expansion of first-hop counterparties. The original snapshot stays fixed. The PDF shows the original graph with arrows. Older BTC snapshots can show saved direction totals, while individual output attribution is recorded by new checks.
 - **Optional account** — saved reports and daily monitoring of addresses (Supabase + Vercel Cron).
 
 ## How it works
@@ -47,9 +47,11 @@ The engine is **language-agnostic**: it returns finding codes with parameters, a
 | High | 90 | Address on a sanctions list, USDT frozen, direct transfers with sanctioned addresses |
 | Medium | 45 | Address younger than 7 days, pass-through pattern |
 | Low | 15 | Address younger than 30 days |
-| Note | 0 | Exchange-scale turnover, address-poisoning attempts (shown, not scored) |
+| Note | 0 | Service catalogue labels, exchange-scale turnover, address-poisoning attempts |
 
 Score = weight of the most serious finding + 15 % of the rest, capped at 100. Levels: 0–34 low, 35–69 medium, 70–100 high.
+
+Checks created under `tron-v2` and `btc-v2` retain service labels for the checked address and its counterparties as context. The labels do not contribute to the score. Findings reference matching source records, relevant transactions or the data used by a heuristic. The PDF shows up to four evidence items per finding. Saved checks retain the score and methodology version they were created with.
 
 **Incomplete checks are explicit.** If a data source fails, the report is marked `complete: false` and says "incomplete check" instead of showing a misleading low score. Confirmed findings are kept.
 
@@ -82,20 +84,120 @@ npm test                     # engine + PDF tests
 npm run update:ofac          # refresh the OFAC snapshot
 ```
 
-Node.js 20+.
+Use Node.js 22 or later, in line with the CI configuration and the Supabase client requirements.
 
-Service address lists (`data/services-*.json`) are not published in this repository. On a fresh clone `npm install` puts small synthetic samples in their place, so the app builds and the tests run; the live demo uses the full lists. A Vercel build without the real lists fails on purpose instead of silently using the samples.
+The app reads `data/service-catalog-tron.json` and `data/service-catalog-bitcoin.json`. Both catalogues are empty by default. The old local service exports are excluded from Git and Vercel uploads. OFAC screening and owner-only personal lists use their own sources.
+
+See the [release checklist](docs/RELEASE.ru.md) for the migration order and deployment verification.
+
+### Check snapshots and PDF
+
+Opening `/<lang>/report/<address>` starts a check and redirects to `/<lang>/report/<checkId>`. The page and its `/pdf` download read the same stored snapshot. `POST /api/check` returns the check ID and both URLs. An address-only PDF URL returns 404. A new check creates a new ID, even when the upstream result was served from the short-lived cache.
+
+Apply `supabase/migrations/20261129173449_public_check_snapshots.sql` before deploying. Public snapshots are available to anyone with the check link for seven days. The scheduled monitor job deletes expired snapshots. Private saved reports have their own storage and access rules. When developing without Supabase credentials, snapshots are written to `.next/cache/wallet-check-snapshots`.
+
+### Saved report API
+
+Create a key in **Workspace → Integrations** and copy the snapshot ID from a saved risk report. The key grants read access to that account’s saved TRON and BTC reports by ID. Keys expire after 30 or 90 days and can be revoked in the workspace.
+
+```sh
+curl --silent --show-error --fail-with-body \
+  --header "Authorization: Bearer ${WALLET_CHECKER_API_KEY}" \
+  "${WALLET_CHECKER_URL}/api/v1/reports/${WALLET_CHECKER_SNAPSHOT_ID}"
+```
+
+The JSON includes the saved snapshot ID, generation time, original digest, risk score and factor codes, source coverage, and saved transactions. Scores and levels are `null` when the snapshot verdict is `insufficient`. The digest identifies the original stored report. The response omits personal labels and notes. Requests read the snapshot with no additional blockchain checks. Invalid, expired or revoked keys receive `401`. A report that is absent or belongs to another account receives `404` for a valid key. Rate-limited requests receive `429` with `Retry-After`.
+
+### Saved transaction API
+
+Create a **Transaction analyses** key in the Integrations section. Existing keys keep their **Risk reports** permission. A valid key for the other section receives `403`.
+
+`GET /api/v1/transactions/{snapshotId}` returns the original transaction status, saved OFAC screening coverage and recorded transfers. Select a transfer in the saved analysis to copy the corresponding API path. Use one zero-based selector per request.
+
+| Selector | Meaning |
+| --- | --- |
+| `outputIndex` | BTC output position in the transaction. The response reports the recipient and satoshis without attributing the output to a particular input. |
+| `eventIndex` | USDT transfer log position in the TRON receipt, including offsets for other receipt logs. |
+| `contractIndex` | Native TRX transfer contract position in the TRON transaction. |
+| `transferIndex` | Row position among the recorded TRON transfers. Use this for older snapshots that lack receipt and contract offsets. |
+
+Units are decimal strings in satoshis, sun or millionths of USDT. The selection returns the saved transfer and OFAC matches for its recorded addresses. A missing index returns `404`. A malformed selector or a selector for the wrong network returns `400`. Both reads use the same Bearer header as the report API and read only the saved snapshot.
+
+Apply `supabase/migrations/20261201084400_wallet_analysis_history.sql`, `supabase/migrations/20261201154500_wallet_report_api_keys.sql` and `supabase/migrations/20261201160000_wallet_transaction_api_access.sql` in migration order before deploying the integration routes.
+
+### Start a transfer check
+
+Create a **Run transfer checks** key. Send `POST /api/v1/transactions` with a Bearer key, a UUID in the `Idempotency-Key` header and a JSON body. For example:
+
+```json
+{
+  "chain": "bitcoin",
+  "txId": "<64-character transaction hash>",
+  "recipient": "<recipient address>",
+  "asset": "BTC",
+  "units": "545",
+  "selector": { "field": "outputIndex", "index": 1 }
+}
+```
+
+The expected `units` and selector are optional. Use exact decimal strings for amounts. The response contains the saved transaction status and, for a confirmed match, the selected transfer and OFAC coverage. Pending, failed or unverified executions return their saved status without a selected transfer. Multiple matching transfers return `409 ambiguous_transfer` with the candidate selectors. A confirmed transaction with no matching transfer returns `404 transfer_not_found` with its snapshot ID. Use a Transaction analyses key and a selector to read the same snapshot.
+
+Reuse the same request ID and input for retries. The first matching result is `201`, the saved replay is `200`, and a request still processing is `202`. Retry temporarily unavailable requests as directed by `Retry-After`. Different input under an existing request ID receives `409 idempotency_conflict`. Successful snapshots remain in private history. A check with no transaction snapshot keeps its request ID for seven days. Use a fresh request ID to check again for a new confirmation.
+
+Apply `supabase/migrations/20261201162000_wallet_transaction_api_checks.sql` after the preceding integration migrations.
+
+### Signed monitoring alerts
+
+The operator provides `WALLET_ALERT_WEBHOOK_KEY` (32 random bytes in hex) and
+`WALLET_ALERT_WEBHOOK_TARGETS` (a JSON object mapping each participating account UUID to its exact public HTTPS receiver).
+Use port 443, public IPv4 DNS records and a path without credentials, query parameters or redirects.
+Then the account owner enables delivery in **Integrations → Alert delivery** and copies the one-time signing key.
+New TRON and BTC alerts queue automatically. The worker runs once daily at 05:00 UTC. Disabling delivery cancels queued attempts.
+Enable again to issue a new signing key. Disable connected receivers before rotating the server key, then enable them again.
+
+The POST contains only `version`, `type` (`monitor.alert.created`), `id`, `chain` (`tron` or `bitcoin`) and `occurredAt` (UTC).
+To verify it, decode the signing key from hex, compute HMAC-SHA256 over the exact bytes of
+`<X-Wallet-Timestamp>.<raw body>`, and compare the hex digest in constant time with
+`X-Wallet-Signature` after removing `v1=`. The timestamp is Unix seconds. Reject timestamps more than five minutes from the receiver clock.
+Deduplicate processing by event `id` (also sent as `X-Wallet-Event-Id`) and acknowledge with a 2xx only once the event is recorded.
+Timeouts, network errors, HTTP 408, 425, 429 and 5xx are retried on later runs for at most three attempts.
+Delivery can repeat after a lost acknowledgment. The signed body and event ID stay stable across attempts.
+
+### Monitoring alert queue
+
+Apply `supabase/migrations/20261130025158_wallet_monitor_queue.sql` after the case migration and before deploying the queue. In **Account → Monitoring alerts**, filter by New, In progress or Closed. **Create case** attaches the alert's immutable report snapshot and moves a new alert to In progress. Returning to an already linked alert opens the same case. A database transaction saves the alert and advances the monitor baseline together. Previously observed transaction hashes are tracked per monitor, including hashes recorded in older alerts.
+
+### Monitored wallets
+
+Apply `supabase/migrations/20261130025220_wallet_monitored_wallets.sql` after the alert queue migration. **Account → Monitored wallets** shows private report snapshots, alert status and links to cases. A user can have up to five active addresses. Removing an address archives the monitor so alert and report history stays available. Adding the address again reuses the monitor and its links.
+
+### Investigation cases
+
+Apply `supabase/migrations/20261129182038_wallet_cases.sql` to enable **Account → Cases**. A case belongs to its owner and can contain up to 40 TRON and BTC addresses, notes, and graphs attached from check snapshots. Drag nodes on the case graph and click **Save version** to keep their positions. A version stores the whole case document, including the copied report graphs, so an attached graph remains available after its original public link expires. The history panel opens older versions for review. If another session saves first, the case rejects stale saves and retains the unsaved draft in the editor.
+
+From a saved case, choose a TRON or BTC address and run **Deep check**. The page streams the collection, analysis and save steps as the server reaches them. The sample covers up to 800 confirmed USDT-TRC20 transfers or 100 confirmed BTC transactions using the existing scoring rules. Each result is saved privately in a new case version, including coverage gaps and transaction evidence. A case can store up to 20 deep checks, subject to its storage size.
+
+Use **Transfer tracing** to search between two saved case addresses on the same network. The search reads their saved deep-check history and shows a direct transfer or a chronological sequence of two transfers. Save a result to retain the transaction IDs, amounts, timestamps and source check IDs in a new case version. The case graph includes deep checks and saved paths. Searching and saving use stored data and require no blockchain requests.
+
+Use **Case dossier** to download PDF, CSV or JSON for the saved version shown on screen. Select a past version in **Version history** to export it. PDF contains the case graph, timeline and saved paths with transaction links. CSV contains typed rows for the case, timeline, path hops and graph links. JSON preserves the structured dossier and its version. The export is available to the case owner and reads stored data.
 
 ### Environment variables
 
 | Variable | Purpose |
 |---|---|
 | `TRONGRID_API_KEY` | Higher TronGrid rate limits (optional) |
+| `TRON_INDEX_ADDRESSES` | Comma-separated list of up to five selected public TRON addresses for the daily USDT index (optional) |
 | `OPENSANCTIONS_API_KEY` | Multi-country sanctions, owners and connections (optional) |
 | `NEXT_PUBLIC_SITE_URL` | Canonical URL in production |
 | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY` | Accounts, saved reports, monitoring |
-| `CRON_SECRET` | Protects the monitoring cron endpoint |
+| `CRON_SECRET` | Protects the monitoring and TRON index cron endpoints |
 | `NEXT_PUBLIC_AUTHOR_NAME`, `NEXT_PUBLIC_AUTHOR_LINKEDIN`, `NEXT_PUBLIC_GITHUB_REPO` | Author links on the "About the project" page |
+
+### TRON USDT history index
+
+Apply `supabase/migrations/20261130120949_wallet_tron_transfer_index.sql` to enable the index. Set `TRON_INDEX_ADDRESSES` to the selected public addresses. The server refreshes the previous 90 days of confirmed USDT-TRC20 transfer records once a day at 02:30 UTC. An empty list keeps the job idle.
+
+Each refresh has a budget of 2,000 records per address. A failed or incomplete fetch leaves the last complete window and its update time in place. When live history is unavailable, wallet reports and graph branches can use that window and display its update time. Wallet monitoring continues to require live history.
 
 ## Data sources and licences
 

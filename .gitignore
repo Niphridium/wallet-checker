@@ -36,6 +36,7 @@ yarn-error.log*
 
 # vercel
 .vercel
+/supabase/.temp/
 
 # typescript
 *.tsbuildinfo
@@ -45,3 +46,7 @@ next-env.d.ts
 /data/services-tron.json
 /data/services-bitcoin.json
 /data/services-bitcoin-index.json
+
+# python caches (scripts/recovery)
+__pycache__/
+*.pyc

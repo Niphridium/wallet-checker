@@ -1,0 +1,26 @@
+import { Suspense } from "react";
+import { WorkspaceSearch } from "@/components/WorkspaceSearch";
+import { workspaceSearchModes } from "@/lib/analysis/workspace-search";
+import { langFrom } from "@/lib/i18n/params";
+import type { Lang } from "@/lib/i18n";
+
+type SearchParams = Promise<{ q?: string | string[]; mode?: string | string[]; page?: string | string[] }>;
+
+export default async function SearchPage({ params, searchParams }: { params: Promise<{ lang: string }>; searchParams: SearchParams }) {
+  const lang = await langFrom(params);
+  return <main className="mx-auto w-full max-w-5xl flex-1 space-y-4 px-4 py-7 sm:px-7">
+    <h1 className="text-3xl font-semibold">{lang === "ru" ? "Поиск по кабинету" : "Workspace search"}</h1>
+    <Suspense><SearchContent lang={lang} searchParams={searchParams} /></Suspense>
+  </main>;
+}
+
+async function SearchContent({ lang, searchParams }: { lang: Lang; searchParams: SearchParams }) {
+  const { q, mode, page } = await searchParams;
+  const url = process.env.SUPABASE_URL;
+  const publicKey = process.env.SUPABASE_PUBLISHABLE_KEY;
+  const query = typeof q === "string" ? q.trim().slice(0, 100) : "";
+  const selection = workspaceSearchModes.find(value => value === mode) ?? "auto";
+  const validPage = typeof page === "string" && /^\d{1,4}$/.test(page) ? Math.min(1000, Number(page)) : 0;
+  return url && publicKey ? <WorkspaceSearch key={`${query}:${selection}:${validPage}`} lang={lang} url={url} publicKey={publicKey}
+    initial={{ query, mode: selection, page: validPage }} /> : <p>{lang === "ru" ? "Хранилище не подключено." : "Storage is not connected."}</p>;
+}

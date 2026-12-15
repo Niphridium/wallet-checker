@@ -16,6 +16,11 @@ export function getDict(lang: Lang): Dict {
   return DICTS[lang];
 }
 
+export function sourceDisplayName(id: keyof Dict["sourceName"], chain: "bitcoin" | "tron" | undefined, lang: Lang) {
+  if (id === "onchain" && chain === "bitcoin") return lang === "ru" ? "История транзакций Bitcoin" : "Bitcoin transaction history";
+  return getDict(lang).sourceName[id];
+}
+
 export function otherLang(lang: Lang): Lang {
   return lang === "ru" ? "en" : "ru";
 }
@@ -32,6 +37,15 @@ export function fmtUsdt(n: number, lang: Lang): string {
   return n.toLocaleString(DICTS[lang].locale, { maximumFractionDigits: n < 100 ? 2 : 0 });
 }
 
+/** Display the precision of the asset held in a saved address snapshot. */
+export function fmtBalance(amount: number | undefined, asset: "BTC" | "TRX" | "USDT", lang: Lang, compact = false) {
+  if (amount === undefined || !Number.isFinite(amount) || amount < 0) return "—";
+  if (compact && amount >= 10_000) {
+    return "≈" + amount.toLocaleString(DICTS[lang].locale, { notation: "compact", maximumSignificantDigits: 3 });
+  }
+  return amount.toLocaleString(DICTS[lang].locale, { maximumFractionDigits: asset === "BTC" ? 8 : 6 });
+}
+
 export function fmtDate(ms: number | undefined, lang: Lang, style: "short" | "long" = "short"): string {
   if (!ms) return "—";
   return new Date(ms).toLocaleDateString(DICTS[lang].locale, {
@@ -42,7 +56,7 @@ export function fmtDate(ms: number | undefined, lang: Lang, style: "short" | "lo
   });
 }
 
-export function fmtDateTime(iso: string, lang: Lang): string {
+export function fmtDateTime(iso: string, lang: Lang, showSeconds = false): string {
   return new Date(iso).toLocaleString(DICTS[lang].locale, {
     timeZone: "UTC",
     day: "numeric",
@@ -50,6 +64,7 @@ export function fmtDateTime(iso: string, lang: Lang): string {
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    second: showSeconds ? "2-digit" : undefined,
   });
 }
 

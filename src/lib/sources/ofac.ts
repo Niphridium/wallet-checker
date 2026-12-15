@@ -9,13 +9,14 @@ import ofacData from "../../../data/ofac-tron.json";
 
 export interface OfacEntry {
   name: string;
+  aliases?: string[];
   uid: number;
   sdnType: string | null;
   programs: string[];
   currencies: string[];
 }
 
-const ENTRIES = ofacData.addresses as Record<string, OfacEntry>;
+export const tronOfacEntries = ofacData.addresses as Record<string, OfacEntry>;
 
 export const OFAC_META = {
   source: ofacData.source,
@@ -24,7 +25,7 @@ export const OFAC_META = {
 };
 
 export function ofacLookup(address: string): OfacEntry | undefined {
-  return ENTRIES[address];
+  return tronOfacEntries[address];
 }
 
 // Названия санкционных программ — в словарях src/lib/i18n (describePrograms в i18n/report.ts).

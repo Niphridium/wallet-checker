@@ -24,12 +24,15 @@ export function verifyReport(report: RiskReport, signature: string): boolean {
   const age = Date.now() - Date.parse(report.generatedAt);
   return age >= -60_000 && age <= 30 * 60_000 && timingSafeEqual(Buffer.from(signature, "hex"), Buffer.from(expected, "hex"));
 }
+export function reportDigest(report: RiskReport) {
+  return createHash("sha256").update(JSON.stringify(report)).digest("hex");
+}
 export async function saveReport(owner: string, report: RiskReport) {
   const db = storageClient();
   const { count, error: countError } = await db.from("wallet_reports").select("id", { count: "exact", head: true }).eq("owner_id", owner);
   if (countError) throw new Error("Storage read failed");
   if ((count ?? 0) >= 1000) throw new Error("Report limit reached");
-  const digest = createHash("sha256").update(JSON.stringify(report)).digest("hex");
+  const digest = reportDigest(report);
   const { data, error } = await db.from("wallet_reports").insert({ owner_id: owner, chain: report.chain, address: report.address, report, digest, generated_at: report.generatedAt }).select("id").single();
   if (error) throw new Error("Report save failed");
   return data.id as string;

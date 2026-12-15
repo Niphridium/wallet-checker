@@ -11,7 +11,7 @@ cp .env.example .env.local   # необязательно: TRONGRID_API_KEY ус
 npm run dev                  # http://localhost:3000
 ```
 
-Node.js 20+. Next.js 16 (App Router, Cache Components), Tailwind 4.
+Node.js 22+. Next.js 16 (App Router, Cache Components), Tailwind 4.
 
 ## Источники данных
 
@@ -99,9 +99,7 @@ blacklistStatus: checked/error/not_checked; охват Tether указан в и
 
 
 ## Метки сервисов в общей проверке
-Движок проверяет адрес и всех контрагентов в services-tron.json. Прямое совпадение
-повышает риск (SERVICE_MATCH); связи от 1 USDT дают SERVICE_COUNTERPARTY. Метки
-сервиса видны в находках, у контрагентов и на карте, а также в PDF. Это атрибуция
-из импортированных файлов, не официальный санкционный статус.
-Повторный импорт из ../Addresses: python3 scripts/import-services.py.
-services-bitcoin.json зарезервирован локально; Bitcoin screening пока не подключён.
+Проверки TRON и BTC читают `data/service-catalog-tron.json` и `data/service-catalog-bitcoin.json`.
+В рабочей копии оба каталога пустые. Метки из одобренных источников используются
+как справочная атрибуция и имеют вес 0. Личные списки хранятся отдельно по владельцу.
+Для выпуска в рабочую среду см. [порядок миграций и проверок](RELEASE.ru.md).
