@@ -4,7 +4,7 @@ import { DataTable } from "@/components/ui/DataTable";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { APPROVAL_LABEL } from "@/core/codes";
 import { POLICY_LABEL, QUALITY_LABELS, RUN_STATE_LABELS } from "@/core/evidence/run";
-import { fmtDateTime, href, type Lang } from "@/lib/i18n";
+import { fmtDate, fmtDateTime, href, type Lang } from "@/lib/i18n";
 import { VERSION_STATE_LABELS, type RunView, type SegmentBody, type VersionRecord } from "./model";
 
 /*
@@ -127,6 +127,6 @@ export function RunEntries({ view, lang }: { view: RunView; lang: Lang }) {
   const today = new Date().toISOString().slice(0, 10);
   return <ul className="space-y-1 text-sm">{view.entries.map(entry => <li key={entry.entryId}>
     {entry.listName ?? (ru ? "Список удалён" : "List removed")} · {ru ? "добавлена" : "added"} {fmtDateTime(entry.addedAt, lang)} UTC
-    {entry.validUntil && (entry.validUntil < today ? ` · ${ru ? "срок закончился" : "ended"} ${entry.validUntil}` : ` · ${ru ? "до" : "until"} ${entry.validUntil}`)}
+    {entry.validUntil && ` · ${entry.validUntil < today ? (ru ? "срок закончился" : "ended") : (ru ? "до" : "until")} ${fmtDate(Date.parse(`${entry.validUntil}T00:00:00Z`), lang, "long")}`}
   </li>)}</ul>;
 }
