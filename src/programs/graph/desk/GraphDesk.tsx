@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
-import { RelationGraph, type GraphCanvasProps, type GraphDesk, type GraphDeskEdit, type GraphDeskExpansion, type GraphDeskInput } from "@/components/RelationGraph";
+import { RelationGraph, type GraphCanvasProps, type GraphDesk, type GraphDeskEdit, type GraphDeskExpansion, type GraphDeskInput,
+  type GraphDeskReport } from "@/components/RelationGraph";
 import { GraphMoreMenu } from "@/components/GraphMoreMenu";
 import { Button } from "@/components/ui/Button";
 import { Disclosure } from "@/components/ui/Disclosure";
@@ -12,6 +13,9 @@ import { shortAddr, type GraphEdge, type GraphNode } from "@/lib/risk/graph";
 import { graphCounterpartyRows } from "@/lib/risk/graph-counterparties";
 import { formatGraphUnits } from "@/lib/risk/graph-transfer-filter";
 import { NODE_MARK_KEYS, NODE_MARKS, type NodeMark } from "@/lib/ui/palette";
+import { nodeId } from "@/core/cases/desk-fields";
+import { GRAPH_REPORT_LIMITS } from "@/core/cases/graph-report";
+import { GraphReportPanel } from "../report/GraphReportPanel";
 import { bandedSteps } from "./bands";
 import { EXPAND_LIMIT, expansionBatch, pickPeer } from "./expand-choice";
 import { addGroup, colorNodes, joinGroup, leaveGroup, markCanvas, markName, removeGroup, renameGroup, rewire, setGroupCollapsed, setGroupColor,
@@ -29,7 +33,7 @@ export function DeskCanvas({ deskInput, ...props }: GraphCanvasProps) {
   return <RelationGraph {...props} desk={desk} />;
 }
 
-export function useGraphDesk({ lang, marks, order, edit, expansion }: GraphDeskInput & { lang: Lang }): GraphDesk {
+export function useGraphDesk({ lang, marks, order, edit, expansion, report }: GraphDeskInput & { lang: Lang }): GraphDesk {
   const layout = useCallback<GraphDesk["layout"]>(({ nodes, edges, rootId, origin, place }) => {
     // Each group gets its own band in either order, so a group box never covers a node outside the group.
     const band = new Map(marks.groups.flatMap((group, index) => group.members.map(member => [member, index + 1] as const)));
@@ -42,12 +46,13 @@ export function useGraphDesk({ lang, marks, order, edit, expansion }: GraphDeskI
   }, [marks, order, lang]);
   return useMemo(() => ({
     order, layout, arrange: edit?.arrange,
-    picked: (nodes, label, clear) => <PickedNodes lang={lang} marks={marks} nodes={nodes} label={label} edit={edit} clear={clear} />,
+    picked: (nodes, label, clear) => <PickedNodes lang={lang} marks={marks} nodes={nodes} label={label} edit={edit} clear={clear} report={report} />,
     group: (id, label, close) => <GroupPanel key={id} lang={lang} marks={marks} id={id} label={label} edit={edit} close={close} />,
     node: node => <NodeMarksFields key={node.id} lang={lang} marks={marks} node={node} edit={edit} />,
     expand: (node, edges, nodes, label) => <ExpandPeers key={node.id} lang={lang} node={node} edges={edges} nodes={nodes} label={label}
       expansion={expansion} edit={edit} />,
-  }), [order, layout, edit, marks, lang, expansion]);
+    report: report?.open ? { panel: <GraphReportPanel lang={lang} report={report} />, close: () => report.toggle(false) } : undefined,
+  }), [order, layout, edit, marks, lang, expansion, report]);
 }
 
 function refusalText(error: MarkRefusal, ru: boolean) {
@@ -113,8 +118,8 @@ function GroupDialog({ lang, title, submitLabel, groups, name: initialName = "",
   </dialog>;
 }
 
-function PickedNodes({ lang, marks, nodes, label, edit, clear }: {
-  lang: Lang; marks: NodeMarks; nodes: GraphNode[]; label: (node: GraphNode) => string; edit?: GraphDeskEdit; clear: () => void;
+function PickedNodes({ lang, marks, nodes, label, edit, clear, report }: {
+  lang: Lang; marks: NodeMarks; nodes: GraphNode[]; label: (node: GraphNode) => string; edit?: GraphDeskEdit; clear: () => void; report?: GraphDeskReport;
 }) {
   const ru = lang === "ru";
   const [grouping, setGrouping] = useState(false);
@@ -142,6 +147,16 @@ function PickedNodes({ lang, marks, nodes, label, edit, clear }: {
         </Select>
       </Field>
       <GraphMoreMenu label={ru ? "Ещё" : "More"} items={[
+        ...(report?.edit ? [{ key: "report", label: ru ? "В отчёт" : "To report", onSelect: () => {
+          // The report takes graph nodes only, at most 150; the assembly opens with them chosen.
+          const chosen = [...new Set(ids)].filter(id => nodeId.safeParse(id).success);
+          if (!chosen.length) { setMessage(ru ? "В отчёт идут адреса и лица графа." : "The report takes addresses and entities of the graph."); return; }
+          report.edit?.({ ...report.value, nodes: chosen.slice(0, GRAPH_REPORT_LIMITS.nodes) });
+          report.toggle(true);
+          setMessage(chosen.length > GRAPH_REPORT_LIMITS.nodes
+            ? (ru ? `В отчёт взяты первые ${GRAPH_REPORT_LIMITS.nodes} узлов из ${chosen.length}.` : `The report took the first ${GRAPH_REPORT_LIMITS.nodes} of ${chosen.length} nodes.`)
+            : (ru ? `Узлов в отчёте: ${chosen.length}.` : `Nodes in the report: ${chosen.length}.`));
+        } }] : []),
         { key: "clear", label: ru ? "Снять выбор" : "Clear selection", onSelect: clear },
         { key: "hide", separated: true, label: ru ? "Скрыть выбранные узлы" : "Hide selected nodes", onSelect: () => {
           if (edit.hide(ids)) clear();

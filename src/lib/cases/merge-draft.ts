@@ -5,11 +5,12 @@ import { CASE_ANNOTATION_LIMIT, type CaseAnnotation } from "./annotations";
 import { colorsOnGraph, MAX_COLORED_CONNECTIONS } from "./connection-colors";
 import { caseGraphViewsEqual } from "./graph-view";
 import { chainLabel } from "@/lib/chains/chain";
+import { sameGraphReport } from "@/core/cases/graph-report";
 
 type Choice = "local" | "saved";
 export type CaseMergeChoices = Partial<Record<string, Choice>>;
 type Field = "title" | "notes" | "address" | "order" | "position" | "label" | "note" | "pinned" | "hidden" | "missingNode"
-  | "missingConnection" | "connectionColor" | "group" | "nodeColor" | "annotation" | "annotationText" | "annotationPosition" | "graphView";
+  | "missingConnection" | "connectionColor" | "group" | "nodeColor" | "annotation" | "annotationText" | "annotationPosition" | "graphView" | "graphReport";
 type Value = string | boolean | undefined;
 export type CaseMergeConflict = { id: string; field: Field; subject?: string; local: Value; saved: Value };
 
@@ -65,6 +66,8 @@ export function mergeCaseDraft(base: CaseDocument, local: GraphDraftDocument, sa
   const notes = merge("notes", base.notes, local.notes, saved.notes, identity);
   const graphView = merge("graphView", base.graphView, local.graphView, saved.graphView,
     view => JSON.stringify(view ?? null), undefined, caseGraphViewsEqual);
+  const graphReport = merge("graphReport", base.graphReport, local.graphReport, saved.graphReport,
+    report => report && JSON.stringify(report), undefined, sameGraphReport);
   const beforeAddresses = addressEntries(base);
   const localAddresses = addressEntries(local);
   const savedAddresses = addressEntries(saved);
@@ -173,7 +176,8 @@ export function mergeCaseDraft(base: CaseDocument, local: GraphDraftDocument, sa
     || Object.keys(connectionColors ?? {}).length > MAX_COLORED_CONNECTIONS || addresses.length > CASE_LIMITS.addresses || snapshots.length > CASE_LIMITS.snapshots
     || positions.size > CASE_LIMITS.positions || nodeViews.size > CASE_LIMITS.nodeViews || annotations.length > CASE_ANNOTATION_LIMIT;
   const pendingRoutes = local.pendingRoutes?.filter(selection => !saved.paths?.some(path => matchesGraphRoute(path, selection)));
-  const document: GraphDraftDocument = changed || pendingRoutes?.length ? { ...saved, ...(pendingRoutes?.length && { pendingRoutes }), title, notes, graphView, connectionColors, addresses: arranged, snapshots,
+  const document: GraphDraftDocument = changed || pendingRoutes?.length ? { ...saved, ...(pendingRoutes?.length && { pendingRoutes }), title, notes, graphView, graphReport, connectionColors,
+    addresses: arranged, snapshots,
     groups: groups.length || saved.groups ? groups : undefined, nodeColors: colored.size ? nodeColors : undefined,
     positions: Object.fromEntries(positions), nodeViews: Object.fromEntries(nodeViews),
     annotations: annotations.length || saved.annotations ? annotations : undefined } : saved;

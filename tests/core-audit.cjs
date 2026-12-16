@@ -444,35 +444,60 @@ test('core 23: above the 400 MB mark a version is refused while closing and its 
   await db.close();
 });
 
-test('core 25 and review F7: 2,000 rows of an owner\'s chain a UTC day, the site\'s rows included (429); closing has its own cap of 2,500', { timeout: 300_000 }, async () => {
+test('core 25 and reviews F7, N1: 2,000 of the owner\'s rows and 2,000 of the site\'s rows a UTC day, counted apart (429); closing has its own cap of 2,500', { timeout: 300_000 }, async () => {
   const db = await migrated();
-  const owner = await user(db, 'owner@fixture.invalid');
+  const [owner, other] = [await user(db, 'owner@fixture.invalid'), await user(db, 'other@fixture.invalid')];
+  const address = 'TFixtureAddress3' + '3'.repeat(18);
+  const [id, second, third] = [randomUUID(), randomUUID(), randomUUID()];
   await db.exec('set role service_role');
-  const [id, second] = [randomUUID(), randomUUID()];
-  await commit(db, owner, id, 0, { title: 'Busy day' });
+  await commit(db, owner, id, 0, { title: 'Busy day', addresses: [{ address, chain: 'tron' }] });
   await commit(db, owner, second, 0, { title: 'Second case' });
+  await commit(db, other, third, 0, { title: 'Busy site', addresses: [{ address, chain: 'tron' }] });
   await db.exec('reset role');
-  const fill = rows => db.query(`insert into public.core_audit_log(owner_id, actor_kind, actor_id, action, object_kind, object_id, detail)
-    select $1, 'owner', $1, 'case.export', 'case', $2, '{}' from generate_series(1, $3::int)`, [owner, id, rows]);
-  // 1,997 more of today's rows (written as the table owner, which the limit does not hold).
-  await fill(1997);
+  // Today's rows written as the table owner, which the limit does not hold: the owner's own, or the site's.
+  const fill = (who, actor, object, rows) => db.query(`insert into public.core_audit_log(owner_id, actor_kind, actor_id, action, object_kind, object_id, detail)
+    select $1, $2, $3, $4, 'case', $5, '{}' from generate_series(1, $6::int)`,
+  [who, actor, actor === 'owner' ? who : null, actor === 'owner' ? 'case.export' : 'case.version', object, rows]);
+  const mismatch = (who, object) => db.query(`select public.core_audit($1, 'system', 'evidence.mismatch', 'case', $2, '{}'::jsonb)`, [who, object]);
+  // A finished deep check, as the site's job saves it (actor 'system').
+  const deepCheck = async (who, object) => {
+    const job = randomUUID();
+    assert.deepEqual(await one(db, 'select public.enqueue_wallet_deep_checks($1, $2, $3::jsonb)', [who, object, JSON.stringify([{ id: job, address }])]), { ids: [job] });
+    const claimed = await one(db, 'select public.claim_wallet_deep_check($1)', [job]);
+    return one(db, 'select public.finish_wallet_deep_check($1, $2, $3::jsonb, null)', [job, claimed.lease_id,
+      JSON.stringify({ id: job, address, chain: 'tron', complete: true, generatedAt: '2026-12-17T00:00:00Z' })]);
+  };
+  await fill(owner, 'owner', id, 1997);
   await db.exec('set role service_role');
   assert.equal(await count(db, owner), 1999);
   assert.equal((await exported(db, owner, id, 1, 'json', 'en')).state, 'ok');
   await assert.rejects(exported(db, owner, id, 1, 'json', 'en'), { code: 'WC429', message: 'audit_daily_limit' });
   await assert.rejects(commit(db, owner, id, 1, { title: 'Busy day', notes: 'more' }), { code: 'WC429' });
-  // The site's own rows count too: a finished deep check or a mismatch row is refused like the author's (review F7).
-  await assert.rejects(db.query(`select public.core_audit($1, 'system', 'evidence.mismatch', 'case', $2, '{}'::jsonb)`, [owner, id]), { code: 'WC429' });
-  assert.equal(await count(db, owner), 2000);
-  // Closing a case still works on a full day...
+  // The owner's full day does not stop the site's work: a mismatch row and a finished deep check are written (review N1).
+  await mismatch(owner, id);
+  assert.equal(await deepCheck(owner, id), true);
+  assert.equal((await header(db, id)).current_version, 2);
+  assert.deepEqual((await journal(db, owner)).slice(-2).map(row => `${row.actor_kind} ${row.action}`), ['system evidence.mismatch', 'system case.version']);
+  assert.equal(await count(db, owner), 2002);
+  // Closing a case still works on the owner's full day...
   assert.equal(await transition(db, owner, id, 0, 'close', { disposition: 'insufficient_data', reason: REASON }), 'saved');
   await assert.rejects(transition(db, owner, id, 1, 'reopen', { reason: REASON }), { code: 'WC429' });
-  // ...up to its own cap of 2,500 rows a day, so closing is not without a limit either.
+  // ...up to its own cap of 2,500 of his rows a day, so closing is not without a limit either.
   await db.exec('reset role');
-  await fill(499);
+  await fill(owner, 'owner', id, 499);
   await db.exec('set role service_role');
-  assert.equal(await count(db, owner), 2500);
+  assert.equal(await count(db, owner), 2502);
   await assert.rejects(transition(db, owner, second, 0, 'close', { disposition: 'insufficient_data', reason: REASON }), { code: 'WC429' });
+  // The reverse: a full day of the site's rows refuses the site's next row and its deep check, not the owner's work.
+  await db.exec('reset role');
+  await fill(other, 'system', third, 2000);
+  await db.exec('set role service_role');
+  await assert.rejects(mismatch(other, third), { code: 'WC429', message: 'audit_daily_limit' });
+  await assert.rejects(deepCheck(other, third), { code: 'WC429' });
+  assert.equal(await count(db, other), 2001);
+  assert.equal((await exported(db, other, third, 1, 'json', 'en')).state, 'ok');
+  assert.equal(await commit(db, other, third, 1, { title: 'Busy site', addresses: [{ address, chain: 'tron' }], notes: 'more' }), 2);
+  assert.equal(await count(db, other), 2003);
   // Yesterday's rows do not count.
   await db.exec('reset role; begin; set local session_replication_role = replica');
   await db.exec(`update public.core_audit_log set at = at - interval '1 day' where owner_id = '${owner}'`);

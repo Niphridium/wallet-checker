@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { zipSync } from "fflate";
+import { zipSync, type Zippable } from "fflate";
 import type { Lang } from "@/lib/i18n";
 import { storageClient } from "@/lib/storage/server";
 import { auditDetail, auditHashInput, type AuditRow } from "@/core/audit/model";
@@ -131,7 +131,43 @@ export function createCasePackage(view: CaseView, dossier: ReturnType<typeof bui
     scope: "saved-case", versionSha256: proof.versionSha256, auditHead: head ? { seq: head.seq, hash: head.hash } : null,
     files: Object.entries(files).map(([name, bytes]) => ({name, size: bytes.length, sha256: digest(bytes)})) });
   files["manifest.json"] = manifest;
-  const archive = Buffer.from(zipSync(files, { level: 6, mtime: new Date(2000, 0, 1) }));
+  const archive = Buffer.from(packZip(files));
   if (archive.length > 4 * 1024 * 1024) throw new RangeError("package_size");
   return { bytes: archive, manifestHash: digest(manifest), archiveHash: digest(archive) };
+}
+
+/** The levels an entry of a package is packed at, in turn: 0 stores it. */
+const LEVELS = [6, 9, 0] as const;
+
+/**
+ * The package as a ZIP whose only local header signatures are those its central directory points at: the offline
+ * verifier refuses any other, because ditto (Archive Utility) would open it as an entry (review F1). Packed bytes hold
+ * one by chance, about once in 4 GiB; then the entry that holds it is packed again at the next level, and stored last.
+ * Stored JSON never holds one. If no level avoids it, the package is not built ("package_layout").
+ */
+function packZip(files: Record<string, Uint8Array>) {
+  const levels = new Map<string, number>();
+  for (;;) {
+    const input: Zippable = {};
+    for (const [name, bytes] of Object.entries(files)) input[name] = [bytes, { level: LEVELS[levels.get(name) ?? 0] }];
+    const archive = zipSync(input, { mtime: new Date(2000, 0, 1) });
+    const stray = strayEntry(archive);
+    if (stray === undefined) return archive;
+    const next = (levels.get(stray) ?? 0) + 1;
+    if (next === LEVELS.length) throw new RangeError("package_layout");
+    levels.set(stray, next);
+  }
+}
+
+/** The name of the entry whose bytes hold a local header signature where no entry starts, in a ZIP that fflate wrote. */
+function strayEntry(archive: Uint8Array) {
+  const view = new DataView(archive.buffer, archive.byteOffset, archive.byteLength), end = archive.length - 22;
+  const start = view.getUint32(end + 16, true), entries: [number, string][] = [];
+  for (let at = start; at < end; at += 46 + view.getUint16(at + 28, true) + view.getUint16(at + 30, true) + view.getUint16(at + 32, true)) {
+    entries.push([view.getUint32(at + 42, true), Buffer.from(archive.subarray(at + 46, at + 46 + view.getUint16(at + 28, true))).toString()]);
+  }
+  for (let i = 0; i + 4 <= start; i++) {
+    if (archive[i] !== 0x50 || view.getUint32(i, true) !== 0x04034b50 || entries.some(([offset]) => offset === i)) continue;
+    return entries.filter(([offset]) => offset < i).at(-1)?.[1];
+  }
 }

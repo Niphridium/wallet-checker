@@ -7,10 +7,11 @@ import { connectionColorsSchema } from "./connection-colors";
 import { caseAnnotations } from "./annotations";
 import { caseGraphView } from "./graph-view";
 import { caseNodeColors, caseNodeGroups } from "@/core/cases/desk-fields";
+import { caseGraphReport } from "@/core/cases/graph-report";
 
 export const GRAPH_ADDRESS_INPUT_LIMIT = CASE_LIMITS.addresses * 104;
 
-type Editable = Pick<GraphDraftDocument, "pendingRoutes" | "title" | "notes" | "addresses" | "positions" | "nodeViews" | "connectionColors" | "groups" | "nodeColors" | "annotations" | "graphView" | "importedFrom">;
+type Editable = Pick<GraphDraftDocument, "pendingRoutes" | "title" | "notes" | "addresses" | "positions" | "nodeViews" | "connectionColors" | "groups" | "nodeColors" | "annotations" | "graphView" | "graphReport" | "importedFrom">;
 export type DraftFields = { addressText: string; nextAddress: string; snapshotInput: string; naming: boolean };
 export type BrowserCaseDraft = {
   schema: 1;
@@ -41,6 +42,7 @@ const checkpointSchema = z.object({
     nodeColors: caseNodeColors.optional(),
     annotations: caseAnnotations.optional(),
     graphView: caseGraphView.nullable().optional(),
+    graphReport: caseGraphReport.optional(),
     nodeViews: z.record(z.string(), z.object({
       label: z.string().max(CASE_LIMITS.nodeLabel).optional(), note: z.string().max(CASE_LIMITS.nodeNote).optional(),
       pinned: z.boolean().optional(), hidden: z.boolean().optional(),
@@ -137,10 +139,12 @@ export function captureCaseDraft(document: GraphDraftDocument, baseline: CaseDoc
   fields: DraftFields, creationId?: string): BrowserCaseDraft {
   const active = new Set(document.addresses.map(item => item.address));
   const saved = new Set(baseline?.snapshots.map(snapshot => snapshot.id));
-  const { title, notes, addresses, positions, nodeViews, connectionColors, groups, nodeColors, annotations, graphView, pendingRoutes, importedFrom } = document;
+  const { title, notes, addresses, positions, nodeViews, connectionColors, groups, nodeColors, annotations, graphView, graphReport, pendingRoutes,
+    importedFrom } = document;
   return {
     schema: 1, baseVersion, savedAt: new Date().toISOString(), fields,
-    editable: { title, notes, addresses, positions, nodeViews, connectionColors, groups, nodeColors, annotations, graphView, pendingRoutes, importedFrom },
+    editable: { title, notes, addresses, positions, nodeViews, connectionColors, groups, nodeColors, annotations, graphView, graphReport, pendingRoutes,
+      importedFrom },
     snapshots: document.snapshots.filter(snapshot => active.has(snapshot.address) && !saved.has(snapshot.id)), creationId,
   };
 }
@@ -176,7 +180,7 @@ export function caseEditRequest(edit: SubmittedCaseEdit) {
     attemptId: edit.attemptId, baseVersion: edit.baseVersion, title: d.title, notes: d.notes,
     addresses: edit.fields.addressText.split(/[\s,;]+/).filter(Boolean), positions: d.positions,
     connectionColors: d.connectionColors, groups: d.groups, nodeColors: d.nodeColors, nodeViews: d.nodeViews, annotations: d.annotations,
-    graphView: d.graphView, snapshotId: snapshotId || undefined,
+    graphView: d.graphView, graphReport: d.graphReport, snapshotId: snapshotId || undefined,
     routes: d.pendingRoutes?.length ? d.pendingRoutes : undefined, snapshotIds: edit.snapshotIds,
   };
 }
