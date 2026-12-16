@@ -1,6 +1,5 @@
 "use client";
 import { WalletBlockAction } from "./WalletBlockAction";
-import { MonitorAlerts } from "./MonitorAlerts";
 import { MonitoringCoverage } from "./MonitoringCoverage";
 import { PersonalLists } from "./PersonalLists";
 import { useEffect, useState } from "react";
@@ -10,7 +9,6 @@ import { browserStorage } from "@/lib/storage/browser";
 import { fmtDateTime, href, type Lang } from "@/lib/i18n";
 import { ReportInvestigationLinks } from "@/components/ReportInvestigationLinks";
 import { flagText } from "@/lib/i18n/report";
-import type { AlertStatus } from "@/lib/monitor/model";
 import type { CaseListItem } from "@/lib/cases/model";
 import type { Chain, RiskReport } from "@/lib/risk/types";
 import { chainLabel } from "@/lib/chains/chain";
@@ -35,12 +33,13 @@ type AccountOverviewData = {
   reports: SavedSummary[];
   monitors: Array<{ active: boolean }>;
   cases?: CaseListItem[] | null;
-  newAlertCount?: number | null;
+  /** The counter of «Входящие» (core_inbox_badge); null when it did not load. */
+  inboxCount?: number | null;
   ofac?: { fetched_at: string; last_error: string | null } | null;
   requestedReport?: Saved | null;
   space?: Space | null;
 };
-export function Account({ url, publicKey, lang, reportId, personal, monitor, alert, alertStatus, next }: { url: string; publicKey: string; lang: Lang; reportId?: string; personal?: string; monitor?: string; alert?: string; alertStatus?: AlertStatus; next?: string }) {
+export function Account({ url, publicKey, lang, reportId, personal, next }: { url: string; publicKey: string; lang: Lang; reportId?: string; personal?: string; next?: string }) {
   const ru = lang === "ru";
   const db = browserStorage(url, publicKey);
   const [session, setSession] = useState<Session | null>();
@@ -83,7 +82,6 @@ export function Account({ url, publicKey, lang, reportId, personal, monitor, ale
     if (!response.ok) { setMessage(ru ? "PDF не скачался. Повторите позже." : "The PDF did not download. Try again later."); return; }
     downloadBlob(await response.blob(), `wallet-report-${saved.id}.pdf`);
   }
-  const filteredAlerts = Boolean(alert || monitor || alertStatus);
   const selected = reportId && data?.requestedReport?.id === reportId ? data.requestedReport : undefined;
   const snapshotMissing = reportId && data && !selected && !readError;
   const reportTable = (reports: SavedSummary[], caption: string) => <DataTable caption={caption} rows={reports} rowKey={report => report.id}
@@ -97,7 +95,7 @@ export function Account({ url, publicKey, lang, reportId, personal, monitor, ale
         <Button size="sm" onClick={() => void pdf(report)}>{ru ? "Скачать PDF" : "Download PDF"}</Button>
       </span> },
     ]} />;
-  const today = <PageHeader title={ru ? "Сегодня" : "Today"} purpose={ru ? "Что требует внимания: новые сигналы, адреса под наблюдением, недавние отчёты и кейсы." : "What needs attention: new signals, watched addresses, recent reports and cases."}
+  const today = <PageHeader title={ru ? "Сегодня" : "Today"} purpose={ru ? "Что требует внимания: входящие, адреса под наблюдением, недавние отчёты и кейсы." : "What needs attention: the inbox, watched addresses, recent reports and cases."}
     action={<ButtonLink variant="primary" href={href("/analysis/wallet", lang)}>{ru ? "Проверить адрес" : "Check an address"}</ButtonLink>} />;
   if (session === undefined) return <>{today}<p role="status" className="text-ink-soft">{ru ? "Проверяем вход…" : "Checking your session…"}</p></>;
   if (session && next) return <>{today}<p role="status" className="text-ink-soft">{ru ? "Открываем выбранную страницу…" : "Opening the requested page…"}</p></>;
@@ -139,11 +137,10 @@ export function Account({ url, publicKey, lang, reportId, personal, monitor, ale
       <p className="mt-5 break-all font-mono text-sm text-ink-soft"><span className="whitespace-nowrap">SHA&#8209;256</span>: {selected.digest}</p>
     </section>}
     {personal && <PersonalLists key={personal} token={session.access_token} lang={lang} entryId={personal} />}
-    {filteredAlerts && <MonitorAlerts key={`alerts:${session.user.id}:${monitor ?? ""}:${alert ?? ""}:${alertStatus ?? ""}`} lang={lang} token={session.access_token} monitor={monitor} alert={alert} initialStatus={alertStatus} />}
     <div className="grid gap-3 sm:grid-cols-2">
-      <Link id={filteredAlerts ? undefined : "monitoring-alerts"} href={href("/monitoring/alerts", lang)} className={`${tile} scroll-mt-24`}>
-        <span className="text-sm text-ink-soft">{ru ? "Новые сигналы" : "New signals"}</span>
-        <strong className="type-h2 mt-1 tabular-nums">{data?.newAlertCount ?? "—"}</strong>
+      <Link href={href("/inbox", lang)} className={tile}>
+        <span className="text-sm text-ink-soft">{ru ? "Входящие: требуют внимания" : "Inbox: need attention"}</span>
+        <strong className="type-h2 mt-1 tabular-nums">{data?.inboxCount ?? "—"}</strong>
       </Link>
       <Link href={href("/radar", lang)} className={tile}>
         <span className="text-sm text-ink-soft">{ru ? "Адреса под наблюдением" : "Watched addresses"}</span>

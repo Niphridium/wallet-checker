@@ -832,23 +832,6 @@ test('bulk connection visibility uses peer evidence, preserves protected paths a
   }
 });
 
-test('graph alert hashes match all visible transfers for the monitored address on its chain', () => {
-  const hash = 'ab'.repeat(32);
-  const node = 'a:observed';
-  for (const [chain, asset, otherAsset] of [['bitcoin', 'BTC', 'USDT'], ['tron', 'USDT', 'BTC']]) {
-    const out = { id: 'out', kind: 'transfer', source: node, target: 'a:peer1', asset, transactions: [{ txId: hash }] };
-    const incoming = { ...out, id: 'in', source: 'a:peer2', target: node, transactions: [{ txId: hash.toUpperCase() }] };
-    const unrelated = { ...out, id: 'other', source: 'a:elsewhere' };
-    const links = [out, incoming, unrelated, { ...out, id: 'wrong-chain', asset: otherAsset },
-      { ...out, id: 'ownership', kind: 'owner' }, { ...out, id: 'aggregate', transactions: undefined }];
-    const absent = 'f'.repeat(64);
-    const matches = graph.graphAlertTransfers(links, 'observed', chain, [hash.toUpperCase(), absent]);
-    assert.deepEqual([...matches.get(hash).values()], [{ edge: out, txId: hash }, { edge: incoming, txId: hash.toUpperCase() }]);
-    assert.equal(matches.get(absent).size, 0);
-    assert.equal(graph.graphAlertTransfers([out], 'observed', chain, [hash]).get(hash).size, 1);
-  }
-});
-
 test('node distinguishes network transaction hashes from indexed USDT events and incomplete legacy evidence', () => {
   const base = { kind: 'transfer', source: 'me', target: 'other' };
   const tx = { txId: 'AB', indexedEvents: [{ index: 0 }, { index: 1 }] };

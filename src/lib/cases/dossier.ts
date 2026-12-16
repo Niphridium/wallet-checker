@@ -12,6 +12,8 @@ import { caseEvidenceItems } from "./evidence";
 import { conclusionEvidenceUrl } from "./conclusion";
 import type { Lang } from "@/lib/i18n";
 import { decisionRows, type CaseDecision } from "@/core/cases/decision";
+import type { CaseTask } from "@/core/tasks/model";
+import { taskSignalLines, type DossierSignal } from "@/core/tasks/dossier";
 
 export const DOSSIER_FORMATS = ["pdf", "csv", "json", "xlsx", "zip"] as const;
 export type DossierFormat = typeof DOSSIER_FORMATS[number];
@@ -31,11 +33,19 @@ type Event = {
   evidenceRef?: string;
 };
 
-/** `decision`: the state of the case at export time, which every format prints (core test 7). */
-export function buildDossier({ item, version, versionCreatedAt, document }: CaseView, collections: DossierCollection[], decision: CaseDecision) {
+/**
+ * `decision`: the state of the case at export time, which every format prints (core test 7). `tasks`: the tasks linked to
+ * the case at export time (read_case_tasks); `signals` are the ones this version cites, each with its exact body and sum.
+ */
+export function buildDossier({ item, version, versionCreatedAt, document }: CaseView, collections: DossierCollection[], decision: CaseDecision,
+  tasks: CaseTask[] = []) {
   const { title, notes, addresses, snapshots, deepChecks = [], paths = [] } = document;
   const evidence = caseEvidenceItems(document);
   const refs = new Map(evidence.map(item => [`${item.type}:${item.id}`, item.reference]));
+  const signals: DossierSignal[] = (document.signals ?? []).map(({ id, receivedAt, sha256, body }) => {
+    const reference = refs.get(`signal:${id}`);
+    return { id, ...(reference && { reference }), receivedAt, sha256, body };
+  });
   const checks = [
     ...snapshots.map(({ id, address, chain, checkedAt, graph }) => {
       const assessment = graph.assessments?.find(item => item.address === address && item.chain === chain);
@@ -81,6 +91,8 @@ export function buildDossier({ item, version, versionCreatedAt, document }: Case
       ({ runId, txId, savedAt, block, indexes })) }),
     ...(collections.length > 0 && { collections }),
     caseId: item.id, version, versionCreatedAt, title, notes, addresses, checks, chronology, paths, evidence,
+    ...(tasks.length > 0 && { tasks }),
+    ...(signals.length > 0 && { signals }),
     ...(document.conclusion && { conclusion: document.conclusion }),
     graph: caseDossierGraph(document),
     ...(document.connectionColors && { connectionColors: document.connectionColors }),
@@ -133,6 +145,13 @@ export function dossierCsv(dossier: CaseDossier, lang: Lang = "en") {
       item.destination, undefined, undefined, undefined, conclusionEvidenceUrl(caseId, evidenceVersion, item.reference, lang), item.id);
   }
   for (const item of dossier.addresses) add("address", undefined, item.chain, undefined, undefined, item.address);
+  // Tasks and signals: the title, the reason and the facts each in a cell of their own, as written (core test 11).
+  for (const line of taskSignalLines(dossier.tasks ?? [], dossier.signals ?? [], lang)) {
+    add(line.type, line.at, line.chain, line.id, undefined, line.address, undefined, undefined, undefined, undefined, line.label,
+      line.type === "task" ? line.status : `sha256:${line.sha256}`);
+    for (const text of line.text) add(line.type === "task" ? "task_reason" : "signal_fact", line.at, line.chain, line.id, undefined,
+      undefined, undefined, undefined, undefined, undefined, line.reference, text);
+  }
   for (const item of dossier.evidence) add("evidence_reference", item.at, item.chain, item.reference, undefined, item.address,
     item.destination, undefined, undefined, undefined, item.type, item.id);
   for (const event of chronology) add(event.type, event.at, event.chain, event.reference, undefined,

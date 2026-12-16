@@ -10,6 +10,8 @@ import { Notice } from "@/components/ui/Notice";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ACTION_LABELS, ACTOR_LABELS, auditDetail, type AuditCheck, type AuditHead, type AuditPage, type AuditRow } from "@/core/audit/model";
 import { APPROVAL_LABEL, DISPOSITION_LABELS, PRIORITY_LABELS, type Priority, type StoredDisposition } from "@/core/codes";
+import { LEGACY_STATUS_LABELS, legacyLines, readLegacyAlert } from "@/core/tasks/legacy";
+import { STATE_ONE, taskPath } from "@/core/tasks/model";
 import { ownerJson } from "@/lib/api/client";
 import { statusText } from "@/lib/cases/workspace-text";
 import { fmtDateTime, href, type Lang } from "@/lib/i18n";
@@ -39,20 +41,53 @@ function useAuditPages(token: string, object?: string) {
   return { ...pages, more };
 }
 
-/** What a row says besides its action: the version, the code with «одобрено автором», the reason, the format and its sums. */
-function detailLines(row: AuditRow, lang: Lang): string[] {
+/** States of a task and of a radar signal before the move (legacy.alert_status rows), for the lines «было → стало». */
+const STATES: Record<string, Record<Lang, string>> = { ...STATE_ONE, ...LEGACY_STATUS_LABELS };
+
+/**
+ * What a row says besides its action: the version, the code with «одобрено автором», the reason, the format and its sums; for
+ * tasks the states, the priority, the deadline, the case and the comment as typed. Every value is printed as text.
+ */
+export function detailLines(row: Pick<AuditRow, "action" | "detail">, lang: Lang): string[] {
   const ru = lang === "ru";
   const detail = auditDetail(row);
   const lines: string[] = [];
   const text = (value: unknown) => typeof value === "string" ? value : typeof value === "number" ? String(value) : "";
+  if (row.action === "signal.capped") {
+    lines.push(detail.reason === "flood" ? (ru ? "Дневной запас новых задач исчерпан" : "The daily allowance of new tasks is used up")
+      : (ru ? "Не хватило места" : "Space ran out"));
+    return lines;
+  }
+  if (row.action === "legacy.alert") {
+    const alert = readLegacyAlert({ alert: detail, history: [] });
+    if (!alert) return lines;
+    if (alert.wallet) lines.push(`${alert.wallet.chain === "bitcoin" ? "Bitcoin" : "TRON"} · ${alert.wallet.address}`);
+    lines.push(`${ru ? "Состояние при переносе" : "State at the move"}: ${LEGACY_STATUS_LABELS[alert.status][lang]}`);
+    if (alert.closeReason) lines.push(`${ru ? "Причина" : "Reason"}: ${alert.closeReason}`);
+    if (alert.caseId) lines.push(`${ru ? "Кейс" : "Case"} ${alert.caseId.slice(0, 8)}`);
+    lines.push(...legacyLines(alert, lang));
+    return lines;
+  }
+  if (row.action === "monitor.change") {
+    lines.push(`${detail.change === "remove" ? (ru ? "Снят с радара" : "Removed from the radar") : (ru ? "Добавлен на радар" : "Added to the radar")}`
+      + ` · ${text(detail.chain) === "bitcoin" ? "Bitcoin" : "TRON"} · ${text(detail.address)}`);
+    return lines;
+  }
   if (text(detail.version)) lines.push(`${ru ? "Версия" : "Version"} ${text(detail.version)}${text(detail.format) ? ` · ${text(detail.format).toUpperCase()}` : ""}`);
+  const from = text(detail.from), to = text(detail.to);
+  if (Object.hasOwn(STATES, from) && Object.hasOwn(STATES, to)) lines.push(`${ru ? "Состояние" : "State"}: ${STATES[from][lang]} → ${STATES[to][lang]}`);
   const code = text(detail.disposition) as StoredDisposition;
   if (code && Object.hasOwn(DISPOSITION_LABELS, code)) lines.push(`${ru ? "Код" : "Code"}: ${DISPOSITION_LABELS[code][lang]}`
     + `${detail.approval === "self" ? ` · ${APPROVAL_LABEL[lang]}` : ""}`);
   if (text(detail.reason)) lines.push(`${ru ? "Причина" : "Reason"}: ${text(detail.reason)}`);
   const priority = text(detail.priority) as Priority;
-  if (row.action === "case.reopen" && Object.hasOwn(PRIORITY_LABELS, priority)) lines.push(`${ru ? "Важность" : "Priority"}: ${PRIORITY_LABELS[priority][lang]}`
-    + `${text(detail.dueAt) ? ` · ${ru ? "срок" : "due"} ${fmtDateTime(text(detail.dueAt), lang)} UTC` : ""}`);
+  if ((row.action === "case.reopen" || row.action === "task.priority") && Object.hasOwn(PRIORITY_LABELS, priority)) {
+    lines.push(`${ru ? "Важность" : "Priority"}: ${PRIORITY_LABELS[priority][lang]}`
+      + `${text(detail.dueAt) ? ` · ${ru ? "срок" : "due"} ${fmtDateTime(text(detail.dueAt), lang)} UTC` : ""}`);
+  } else if (text(detail.dueAt)) lines.push(`${ru ? "Срок" : "Due"}: ${fmtDateTime(text(detail.dueAt), lang)} UTC`);
+  if (row.action === "task.open" && detail.kind === "todo" && text(detail.title)) lines.push(`${ru ? "Название" : "Title"}: ${text(detail.title)}`);
+  if (row.action === "task.comment" && text(detail.text)) lines.push(text(detail.text));
+  if (text(detail.case) && (row.action === "task.attach_case" || row.action === "task.open_case")) lines.push(`${ru ? "Кейс" : "Case"} ${text(detail.case).slice(0, 8)}`);
   if (row.action === "evidence.backfill") lines.push(ru ? `Версий кейсов: ${text(detail.caseVersions)} · отчётов: ${text(detail.reports)}`
     : `Case versions: ${text(detail.caseVersions)} · reports: ${text(detail.reports)}`);
   // The sums of what an export gave out (security review of C1, F5): the owner compares them with the downloaded file.
@@ -63,15 +98,24 @@ function detailLines(row: AuditRow, lang: Lang): string[] {
   return lines;
 }
 
-function AuditList({ rows, lang, withCase }: { rows: AuditRow[]; lang: Lang; withCase?: boolean }) {
+/** Where a row's object lives: a case, a task of «Входящие» or an address of the radar. */
+function objectLink(row: AuditRow, lang: Lang) {
+  const ru = lang === "ru";
+  const short = <span translate="no">{row.object_id.slice(0, 8)}</span>;
+  if (row.object_kind === "case") return <a className="link" href={href(`/cases/${row.object_id}`, lang)}>{ru ? "кейс" : "case"} {short}</a>;
+  if (row.object_kind === "task") return <a className="link" href={href(taskPath(row.object_id), lang)}>{ru ? "задача" : "task"} {short}</a>;
+  if (row.object_kind === "monitor") return <a className="link" href={href(`/radar?wallet=${row.object_id}`, lang)}>{ru ? "адрес радара" : "radar address"} {short}</a>;
+  return null;
+}
+
+function AuditList({ rows, lang, withObject }: { rows: AuditRow[]; lang: Lang; withObject?: boolean }) {
   const ru = lang === "ru";
   return (
     <ol className="divide-y divide-rule">
       {rows.map(row => <li key={row.seq} className="py-3">
         <p className="font-medium">{ACTION_LABELS[row.action]?.[lang] ?? row.action}</p>
         <p className="text-sm text-ink-soft">{fmtDateTime(row.at, lang, true)}&nbsp;UTC · {ACTOR_LABELS[row.actor_kind][lang]} · {ru ? "строка" : "row"} {row.seq}
-          {withCase && row.object_kind === "case" && <> · <a className="link" href={href(`/cases/${row.object_id}`, lang)}>
-            {ru ? "кейс" : "case"} <span translate="no">{row.object_id.slice(0, 8)}</span></a></>}
+          {withObject && objectLink(row, lang) && <> · {objectLink(row, lang)}</>}
         </p>
         {detailLines(row, lang).map(line => <p key={line} className="break-words text-sm">{line}</p>)}
         <p className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-ink-soft">{ru ? "Хеш строки" : "Row hash"}
@@ -200,8 +244,8 @@ function Journal({ token, lang }: { token: string; lang: Lang }) {
   const head = check?.head ?? (rows[0] ? { seq: rows[0].seq, hash: rows[0].hash } : null);
   return <>
     <PageHeader title={ru ? "Журнал" : "Journal"}
-      purpose={ru ? "Все действия с кейсами по порядку. Каждая строка связана с предыдущей хешем: изменить или убрать строку незаметно нельзя."
-        : "Every action on cases in order. Each row is linked to the one before by a hash, so no row can be changed or removed unnoticed."}
+      purpose={ru ? "Все действия с кейсами, задачами и адресами радара по порядку. Каждая строка связана с предыдущей хешем: изменить или убрать строку незаметно нельзя."
+        : "Every action on cases, tasks and radar addresses in order. Each row is linked to the one before by a hash, so no row can be changed or removed unnoticed."}
       action={<Button variant="primary" loading={check?.running && !check.recorded} loadingLabel={ru ? "Проверяем…" : "Checking…"}
         disabled={check?.running} onClick={() => void verifyChain()}>{ru ? "Проверить цепочку" : "Verify the chain"}</Button>} />
     <div className="space-y-5">
@@ -231,8 +275,9 @@ function Journal({ token, lang }: { token: string; lang: Lang }) {
           {state === "loading" && <p className="mt-2 text-sm text-ink-soft">{ru ? "Загружаем журнал…" : "Loading the journal…"}</p>}
           {state === "error" && <Notice kind="error">{statusText(new Error(error), ru)}</Notice>}
         </div>
-        {state !== "loading" && state !== "error" && (rows.length ? <AuditList rows={rows} lang={lang} withCase />
-          : <p className="mt-2 text-sm text-ink-soft">{ru ? "Строк пока нет. Они появятся, когда вы сохраните, закроете или выгрузите кейс." : "No rows yet. They appear when you save, close or export a case."}</p>)}
+        {state !== "loading" && state !== "error" && (rows.length ? <AuditList rows={rows} lang={lang} withObject />
+          : <p className="mt-2 text-sm text-ink-soft">{ru ? "Строк пока нет. Они появятся, когда вы сохраните, закроете или выгрузите кейс, разберёте задачу или измените радар."
+            : "No rows yet. They appear when you save, close or export a case, work on a task or change the radar."}</p>)}
         <MoreRows next={next} state={state} lang={lang} more={more} />
       </section>
     </div>

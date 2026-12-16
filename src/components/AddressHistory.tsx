@@ -11,6 +11,7 @@ import { namedWalletPath, type WalletMembership, type NamedList } from "@/lib/li
 import { useBrowserSession } from "@/lib/storage/use-session";
 import { chainLabel } from "@/lib/chains/chain";
 import { ownerFetch } from "@/lib/api/client";
+import { LEGACY_STATUS_LABELS, legacyLines, type LegacyAlert } from "@/core/tasks/legacy";
 import { Button } from "@/components/ui/Button";
 import { SignInPrompt } from "@/components/ui/EmptyState";
 import { Field, Input } from "@/components/ui/Field";
@@ -18,7 +19,7 @@ import { Notice } from "@/components/ui/Notice";
 
 const sources = {
   report: { ru: "Отчёт", en: "Report" }, case: { ru: "Кейс", en: "Case" },
-  alert: { ru: "Сигнал", en: "Signal" }, personal_list: { ru: "Личный список", en: "Personal list" },
+  personal_list: { ru: "Личный список", en: "Personal list" },
 };
 const roles = {
   checked: { ru: "Проверяемый адрес", en: "Checked address" },
@@ -39,7 +40,6 @@ function sourceHref(item: Mention, lang: Lang) {
   switch (item.source_type) {
     case "report": return `${href("/account", lang)}?report=${item.source_id}#saved-report`;
     case "case": return `${href(`/cases/${item.source_id}`, lang)}?version=${item.version}`;
-    case "alert": return `${href("/monitoring/alerts", lang)}?alert=${encodeURIComponent(item.source_id)}#monitoring-alerts`;
     case "personal_list": return `${href("/lists", lang)}?entry=${encodeURIComponent(item.source_id)}`;
   }
 }
@@ -97,9 +97,10 @@ function HistorySearch({ initial, token, lang }: { initial: string; token: strin
     {message && <Notice kind="warn" live>{message}</Notice>}
     {result && <ListMentions key={result.address} address={result.address} lang={lang} token={token} />}
     {result && <TransactionMentions key={result.address} address={result.address} lang={lang} token={token} />}
+    {result && <LegacyMentions key={result.address} address={result.address} lang={lang} token={token} />}
     {result && <section className="rounded-md border border-rule bg-surface p-5">
       <h2 className="break-all font-mono text-sm">{chainLabel(result.chain)} · {result.address}</h2>
-      {!result.mentions.length && <p className="mt-3 text-sm text-ink-soft">{ru ? "В отчётах, кейсах, сигналах и основном списке совпадений нет." : "No matches in reports, cases, signals or the default list."}</p>}
+      {!result.mentions.length && <p className="mt-3 text-sm text-ink-soft">{ru ? "В отчётах, кейсах и основном списке совпадений нет." : "No matches in reports, cases or the default list."}</p>}
       <ul className="mt-2 divide-y divide-rule">
         {result.mentions.map(item => <li key={JSON.stringify(item)} className="space-y-1 py-3 text-sm">
           <a className="link font-medium" href={sourceHref(item, lang) + (item.source_type === "case"
@@ -164,6 +165,49 @@ function TransactionMentions({ address, token, lang }: { address: string; token:
         {(page > 0 || data.more) && <div className="flex gap-2">
           <Button size="sm" disabled={!page} onClick={() => { setData(undefined); setPage(page - 1); }}>{ru ? "Назад" : "Previous"}</Button>
           <Button size="sm" disabled={!data.more} onClick={() => { setData(undefined); setPage(page + 1); }}>{ru ? "Дальше" : "Next"}</Button>
+        </div>}
+      </>}
+  </section>;
+}
+
+/**
+ * Radar signals from before the move that became no task (no rise of risk, ADR-047): the copy kept them in the journal and
+ * they stay in the address history, read-only. The block shows only when the address has some.
+ */
+function LegacyMentions({ address, token, lang }: { address: string; token: string; lang: Lang }) {
+  const ru = lang === "ru";
+  const [query, setQuery] = useState({ page: 0, revision: 0 });
+  const [data, setData] = useState<{ page: number; alerts: LegacyAlert[]; more: boolean } | null>();
+  const [loading, setLoading] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const params = new URLSearchParams({ source: "legacy", address, page: String(query.page) });
+    void ownerFetch("/api/address-history?" + params, token, { signal })
+      .then(async response => {
+        if (!response.ok) throw new Error();
+        const result = await response.json();
+        if (!signal.aborted) { setData({ page: query.page, ...result }); setLoading(false); }
+      }).catch(() => { if (!signal.aborted) { setData(null); setLoading(false); } });
+    return () => controller.abort();
+  }, [address, token, query]);
+  function load(page: number) { setLoading(true); setQuery(before => ({ page, revision: before.revision + 1 })); }
+  if (data === undefined || (data && !data.alerts.length && !data.page)) return null;
+  const title = ru ? "Сигналы радара до переноса" : "Radar signals before the move";
+  return <section className="rounded-md border border-rule bg-surface space-y-2 p-5 text-sm" aria-label={title} aria-busy={loading || undefined}>
+    <h2 className="font-semibold">{title}</h2>
+    {data === null ? <Notice kind="error" live action={<Button size="sm" loading={loading} loadingLabel={ru ? "Повторяем…" : "Retrying…"}
+      onClick={() => load(query.page)}>{ru ? "Повторить" : "Retry"}</Button>}>
+      {ru ? "Сигналы до переноса недоступны." : "Signals before the move are unavailable."}</Notice>
+      : <>
+        <p className="text-ink-soft">{ru ? "Пришли без роста риска и задачами не стали. Только для чтения." : "They came without a rise of risk and became no tasks. Read-only."}</p>
+        <ul className="divide-y divide-rule">{data.alerts.map(alert => <li key={alert.id} className="space-y-1 py-2">
+          <a className="link" href={href(`/inbox?signal=${alert.id}`, lang)}>{fmtDateTime(alert.createdAt, lang)} UTC · {LEGACY_STATUS_LABELS[alert.status][lang]}</a>
+          {legacyLines(alert, lang).map(line => <p key={line} className="break-words text-ink-soft">{line}</p>)}
+        </li>)}</ul>
+        {(data.page > 0 || data.more) && <div className="flex gap-2">
+          <Button size="sm" disabled={loading || !data.page} onClick={() => load(data.page - 1)}>{ru ? "Назад" : "Previous"}</Button>
+          <Button size="sm" disabled={loading || !data.more} onClick={() => load(data.page + 1)}>{ru ? "Дальше" : "Next"}</Button>
         </div>}
       </>}
   </section>;

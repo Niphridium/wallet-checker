@@ -20,9 +20,14 @@ TABLES = (
     "wallet_check_snapshots", "wallet_reports", "wallet_transaction_analyses",
     "wallet_cases", "wallet_case_versions", "wallet_deep_check_jobs",
     "wallet_assistant_threads", "wallet_assistant_questions", "wallet_case_packages",
-    "wallet_personal_addresses", "wallet_monitors", "wallet_monitor_events",
-    "wallet_monitor_alert_history", "wallet_monitor_seen_transactions",
+    "wallet_personal_addresses", "wallet_monitors",
+    "wallet_monitor_seen_transactions",
     "core_budget",
+    # Signals and tasks of 20261217030000_core_signals_tasks.sql: a task before the signals it holds. They replace the two
+    # alert tables that 20261217030200_drop_alerts.sql removed. A backup made before C2 still lists those tables, so this
+    # release refuses it: restore it with the release of its time into a database before C2, then apply the C2
+    # migrations, which keep every alert as a signal or a journal row and reconcile their numbers (README.ru.md).
+    "core_tasks", "core_signals",
     # The journal of 20261217020000_core_audit.sql, after the rows it describes. A restore writes it as the owner of the
     # table: each row keeps its time and the trigger computes its chain again, so a changed row stops the restore.
     "core_audit_log",

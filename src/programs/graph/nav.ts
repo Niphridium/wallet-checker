@@ -11,9 +11,10 @@ export const graphNav = {
       { id: "sanctions", label: { ru: "Санкции и метки", en: "Sanctions and labels" }, href: "/analysis/sanctions" },
     ] },
     { id: "investigations", label: { ru: "Расследования", en: "Investigations" }, href: "/graphs", icon: "investigations" },
-    { id: "radar", label: { ru: "Радар", en: "Radar" }, href: "/radar", icon: "radar", match: ["/monitoring"], tabs: [
+    { id: "radar", label: { ru: "Радар", en: "Radar" }, href: "/radar", icon: "radar", tabs: [
       { id: "addresses", label: { ru: "Адреса", en: "Addresses" }, href: "/radar" },
-      { id: "signals", label: { ru: "Сигналы", en: "Signals" }, href: "/monitoring/alerts" },
+      // Тот же список задач, что во «Входящих», с фильтром «радар» (05-app.md, «Поправки», 3).
+      { id: "signals", label: { ru: "Сигналы", en: "Signals" }, href: "/radar?view=signals" },
     ] },
     { id: "reports", label: { ru: "Отчёты", en: "Reports" }, href: "/risk-reports", icon: "reports", tabs: [
       { id: "saved", label: { ru: "Сохранённые", en: "Saved" }, href: "/risk-reports" },

@@ -7,6 +7,8 @@ import { NextResponse } from "next/server";
 import { reportDigest, storageClient, storageConfigured } from "@/lib/storage/server";
 import { buildReport } from "@/lib/risk/engine";
 import { monitorChanges } from "@/programs/graph/radar/server";
+import { radarSignal } from "@/programs/graph/radar/signal";
+import type { RiseReason } from "@/programs/graph/radar/rise";
 import { monitorWindow } from "@/lib/monitor/schedule";
 import type { RiskReport } from "@/lib/risk/types";
 export async function runMonitorSchedule(request: Request, retries = false) {
@@ -21,6 +23,7 @@ export async function runMonitorSchedule(request: Request, retries = false) {
   let ofac: unknown = "skipped";
   let snapshotCleanup = "skipped";
   let budgetCleanup = "skipped";
+  let spaceNotices: unknown = "skipped";
   if (!retries) {
     try { ofac = await refreshOfac(); } catch { ofac = { error: "Refresh failed; previous snapshot retained" }; }
     const { error } = await db.from("wallet_check_snapshots").delete().lte("expires_at", new Date().toISOString());
@@ -28,6 +31,9 @@ export async function runMonitorSchedule(request: Request, retries = false) {
     // Guest network counts older than two days go (C-11 step 6); the daily pools stay.
     const { error: budgetError } = await db.rpc("core_budget_sweep", {});
     budgetCleanup = budgetError ? "failed" : "ok";
+    // A part at 80 % of its cap: one notice a day in each owner's «Входящие» (C-39).
+    const { data: opened, error: noticeError } = await db.rpc("core_space_notices", {});
+    spaceNotices = noticeError ? "failed" : opened;
   }
   const now = new Date().toISOString();
   let due = db.from("wallet_monitors").select("id,owner_id,address,current_report_id")
@@ -38,7 +44,7 @@ export async function runMonitorSchedule(request: Request, retries = false) {
   if (retries && monitors?.length) {
     try { ofac = await refreshOfac(); } catch { ofac = { error: "Refresh failed; previous snapshot retained" }; }
   }
-  let checked = 0, failed = 0, changed = 0, retryWriteFailures = 0;
+  let checked = 0, failed = 0, changed = 0, signals = 0, capped = 0, retryWriteFailures = 0;
   for (const monitor of monitors ?? []) {
     if (Date.now() >= deadline) break;
     const lease = new Date(Date.now() + 10 * 60_000).toISOString();
@@ -50,10 +56,12 @@ export async function runMonitorSchedule(request: Request, retries = false) {
     const result = await finishCheck(monitor, lease);
     if (typeof result === "object") failed++;
     if (typeof result === "object" && result.reason === "retry") retryWriteFailures++;
-    if (result === "changed" || result === "unchanged") checked++;
-    if (result === "changed") changed++;
+    if (typeof result === "string" && result !== "stale") checked++;
+    if (result === "changed" || result === "signal") changed++;
+    if (result === "signal") signals++;
+    if (result === "capped") capped++;
   }
-  return NextResponse.json({ checked, failed, changed, ofac, snapshotCleanup, budgetCleanup, retries, retryWriteFailures });
+  return NextResponse.json({ checked, failed, changed, signals, capped, ofac, snapshotCleanup, budgetCleanup, spaceNotices, retries, retryWriteFailures });
 }
 
 type MonitorClaim = { id: string; owner_id: string; address: string; current_report_id: string };
@@ -75,13 +83,17 @@ async function finishCheck(monitor: MonitorClaim, lease: string) {
     reason = "compare";
     const changes = await monitorChanges(monitor, baseline.report as RiskReport, current);
     reason = "save";
+    const digest = reportDigest(current);
+    // A rise of risk goes to the core as a signal (ADR-047); the SQL saves the report and names it in the signal.
+    const signal = radarSignal(current, changes.rise as RiseReason[] | undefined, monitor.current_report_id);
     const { data: outcome, error: finishError } = await db.rpc("finish_wallet_monitor_scheduled", {
       p_monitor: monitor.id, p_baseline: monitor.current_report_id, p_lease: lease,
-      p_report: current, p_digest: reportDigest(current), p_changes: changes,
-      p_next: new Date(monitorWindow(Date.now() + 1, false).start).toISOString(),
+      p_report: current, p_digest: digest, p_changes: changes,
+      p_next: new Date(monitorWindow(Date.now() + 1, false).start).toISOString(), p_signal: signal,
     });
     if (finishError || typeof outcome !== "number") throw new Error("Could not finalize monitor");
-    return outcome < 0 ? "stale" : outcome === 1 ? "changed" : "unchanged";
+    // 2: the signal was not saved (the daily allowance or space); nothing of the check is kept, the next run sends it again.
+    return outcome < 0 ? "stale" : outcome === 2 ? "capped" : outcome === 1 ? (signal ? "signal" : "changed") : "unchanged";
   } catch {
     const { error: retryError } = await db.from("wallet_monitors").update({
       last_error: reason,

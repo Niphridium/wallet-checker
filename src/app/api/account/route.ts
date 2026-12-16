@@ -5,7 +5,6 @@ import { monitorLimitError, startMonitor } from "@/lib/monitor/server";
 import { withPersonalMatches } from "@/lib/lists/server";
 import { saveReport, storageClient } from "@/lib/storage/server";
 import { resolveSubmittedReport } from "@/lib/storage/check-snapshots";
-import { riseSignals } from "@/programs/graph/radar/signals";
 import { readSpace } from "@/core/space/space";
 import { limitReply, reserveOwner } from "@/shared/budget/budget";
 
@@ -18,25 +17,25 @@ export async function GET(request: Request) {
   return ownerRoute(request, "/api/account", async owner => {
     const db = storageClient();
     const selected = z.uuid().safeParse(new URL(request.url).searchParams.get("report"));
-    const [reports, monitors, events, ofac, requested, cases, newAlerts, space] = await Promise.all([
+    const [reports, monitors, ofac, requested, cases, inbox, space] = await Promise.all([
       // The list shows verdict, level and score; the complete report is read only for the one that is opened.
       db.from("wallet_reports").select("id,address,chain,generated_at,digest,verdict:report->verdict,level:report->level,score:report->score")
         .eq("owner_id", owner).order("created_at", { ascending: false }).limit(30),
       db.from("wallet_monitors").select("id,address,chain,active,last_checked_at,last_error").eq("owner_id", owner).neq("next_check_at", "infinity").order("created_at", { ascending: false }),
-      db.from("wallet_monitor_events").select("id,monitor_id,report_id,changes,created_at").eq("owner_id", owner).order("created_at", { ascending: false }).limit(30),
       db.from("wallet_source_snapshots").select("fetched_at,last_attempt_at,last_error,payload->publishDate").eq("id", "ofac").maybeSingle(),
       selected.success ? db.from("wallet_reports").select("id,address,chain,generated_at,digest,report")
         .eq("owner_id", owner).eq("id", selected.data).maybeSingle() : { data: null, error: null },
       db.from("wallet_cases").select("id,title,current_version,updated_at").eq("owner_id", owner).order("updated_at", { ascending: false }).limit(4),
-      riseSignals(db.from("wallet_monitor_events").select("id", { count: "exact", head: true }).eq("owner_id", owner).eq("status", "new")),
+      // What needs the owner now in «Входящие»: the same number as the counter of the top bar.
+      db.rpc("core_inbox_badge", { p_owner: owner }),
       // Database space by part (section 8): only the owner sees it, so it travels with this signed-in reply.
       readSpace().catch(() => null),
     ]);
-    if ([reports, monitors, events, requested].some(r => r.error)) return privateJson({ error: "unavailable" }, 503);
+    if ([reports, monitors, requested].some(r => r.error)) return privateJson({ error: "unavailable" }, 503);
     return privateJson({
       reports: reports.data?.map(({ verdict, level, score, ...row }) => ({ ...row, report: { verdict, level, score } })),
-      monitors: monitors.data, events: events.data, ofac: ofac.data, requestedReport: requested.data,
-      cases: cases.error ? null : cases.data, newAlertCount: newAlerts.error ? null : newAlerts.count, space,
+      monitors: monitors.data, ofac: ofac.data, requestedReport: requested.data,
+      cases: cases.error ? null : cases.data, inboxCount: inbox.error ? null : Number(inbox.data), space,
     });
   });
 }
