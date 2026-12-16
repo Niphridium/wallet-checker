@@ -82,7 +82,7 @@ export function buildDossier({ item, version, versionCreatedAt, document }: Case
     ...(collections.length > 0 && { collections }),
     caseId: item.id, version, versionCreatedAt, title, notes, addresses, checks, chronology, paths, evidence,
     ...(document.conclusion && { conclusion: document.conclusion }),
-    graph: layoutCaseGraph(buildCaseGraph(document), document.positions),
+    graph: caseDossierGraph(document),
     ...(document.connectionColors && { connectionColors: document.connectionColors }),
     ...(document.nodeViews && { nodeViews: document.nodeViews }),
     ...(document.groups?.length && { groups: document.groups }),
@@ -95,6 +95,11 @@ export function buildDossier({ item, version, versionCreatedAt, document }: Case
 }
 
 export type CaseDossier = ReturnType<typeof buildDossier>;
+
+/** The graph of a version as the dossier and the graph report draw it: saved coordinates, and the step layout for the rest. */
+export function caseDossierGraph(document: CaseView["document"]) {
+  return layoutCaseGraph(buildCaseGraph(document), document.positions);
+}
 
 export const dossierFilename = (id: string, version: number, format: DossierFormat) => `wallet-case-${id}-v${version}.${format}`;
 

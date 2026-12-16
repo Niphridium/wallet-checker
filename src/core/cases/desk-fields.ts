@@ -7,7 +7,7 @@ import { untrustedText } from "@/shared/untrusted-text";
  * Node groups and node colours of the case document (wave G1, CA-4). One schema for every way in: saving a version,
  * a browser draft and an imported graph file. A colour is one of six keys; a name passes through untrustedText.
  */
-const nodeId = z.string().regex(/^[ae]:[A-Za-z0-9_.:-]{1,254}$/);
+export const nodeId = z.string().regex(/^[ae]:[A-Za-z0-9_.:-]{1,254}$/);
 export const nodeMark = z.enum(NODE_MARK_KEYS);
 const groupName = z.string().max(CASE_LIMITS.groupName)
   .transform(name => untrustedText(name, CASE_LIMITS.groupName)).pipe(z.string().min(1));
