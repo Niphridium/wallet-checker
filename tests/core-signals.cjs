@@ -77,7 +77,7 @@ const CAPS = { database: 400 * MiB, reserve: 450 * MiB, guest_copies: 60 * MiB, 
 
 const FUNCTIONS = ['core_signals_append_only', 'core_signal_fault', 'core_task_title', 'core_signal_allowance', 'core_cap_notice', 'emit_signal',
   'open_todo', 'task_transition', 'task_comment', 'task_link_case', 'task_open_case', 'core_inbox_badge', 'list_core_tasks', 'read_core_task',
-  'core_notice', 'core_space_notices', 'core_monitor_change', 'finish_wallet_monitor_scheduled'];
+  'read_case_tasks', 'core_notice', 'core_space_notices', 'core_monitor_change', 'finish_wallet_monitor_scheduled'];
 
 test('core 2 (C2): the tables are closed to the browser, every function to anon and authenticated; owner B with A\'s ids gets and changes nothing', { timeout: 300_000 }, async () => {
   const db = await migrated();
@@ -108,6 +108,7 @@ test('core 2 (C2): the tables are closed to the browser, every function to anon 
   assert.equal(await one(db, 'select public.task_link_case($1, $2, 0, $3)', [b, opened.task_id, caseId]), 'not_found');
   assert.equal(await one(db, `select public.task_open_case($1, $2, 0, $3, '{"title":"B"}'::jsonb)`, [b, opened.task_id, randomUUID()]), 'not_found');
   assert.equal(await one(db, 'select public.read_core_task($1, $2)', [b, opened.task_id]), null);
+  assert.deepEqual(await one(db, 'select public.read_case_tasks($1, $2)', [b, caseId]), []);
   assert.deepEqual((await one(db, 'select public.list_core_tasks($1, null, null, null, null, null, null, null, 30)', [b])).rows, []);
   assert.deepEqual(await one(db, 'select public.open_todo($1, $2, null, $3)', [b, 'Look at it', caseId]), { result: 'not_found' });
   // The same key in B's namespace is B's own signal and task.
@@ -117,6 +118,9 @@ test('core 2 (C2): the tables are closed to the browser, every function to anon 
   assert.deepEqual(await one(db, `select public.core_signal_allowance($1, 'monitor')`, [b]), { high: 10, shared: 39 });
   assert.equal(await count(db, a), before, 'nothing of A was written');
   assert.deepEqual([(await task(db, opened.task_id)).state, (await task(db, opened.task_id)).rev], ['open', 0]);
+  assert.equal(await one(db, 'select public.task_link_case($1, $2, 0, $3)', [a, opened.task_id, caseId]), 'saved');
+  assert.equal((await one(db, 'select public.read_case_tasks($1, $2)', [a, caseId])).length, 1);
+  assert.deepEqual(await one(db, 'select public.read_case_tasks($1, $2)', [b, caseId]), [], 'B reads no task of A\'s case');
   await db.close();
 });
 
@@ -192,6 +196,8 @@ test('core 5 and 18 (C2): each task function writes one journal row, emit_signal
   const linked = randomUUID();
   assert.equal(await one(db, `select public.commit_wallet_case($1, 'owner', $2, 0, '{"title":"Linked"}'::jsonb)`, [owner, linked]), 1);
   assert.equal(await step(() => one(db, 'select public.task_link_case($1, $2, 0, $3)', [owner, todo.task_id, linked]), 1), 'saved');
+  assert.deepEqual((await one(db, 'select public.read_case_tasks($1, $2)', [owner, linked])).map(row => [row.kind, row.title, row.state, row.reason]),
+    [['todo', 'Call the exchange', 'open', null]]);
   // Opening a case from a task is two changes: the first version of the case and the task that works in it.
   const second = await emit(db, owner, envelope({ address: BTC, net: 'btc' }));
   const opened = randomUUID();
@@ -396,6 +402,7 @@ test('core 23 (C2): above the 400 MB mark a signal is not saved while closing a 
   const restore = await substituteCaps(db, { ...CAPS, database: 1 });
   await db.exec('set role service_role');
   assert.deepEqual(await emit(db, owner, envelope({ address: wallet(3) })), { result: 'capped', reason: 'space' });
+  assert.deepEqual(await one(db, 'select public.open_todo($1, $2, null, null)', [owner, 'Too late']), { result: 'space' });
   assert.equal(await transition(db, owner, opened.task_id, 0, 'close', { disposition: 'false_positive_data', reason: REASON }), 'saved');
   assert.equal(await one(db, `select public.transition_case($1, 'owner', $2, 0, 'close', $3::jsonb)`, [owner, caseId,
     JSON.stringify({ disposition: 'insufficient_data', reason: REASON })]), 'saved');

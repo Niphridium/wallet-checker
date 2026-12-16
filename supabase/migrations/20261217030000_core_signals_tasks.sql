@@ -419,6 +419,7 @@ end;
 $$;
 
 -- The owner's own task (POST /api/tasks): at most 200 open, a title of 1 to 200 characters, an optional deadline and case.
+-- A new task row needs room in the part «signals» and under the 400 MiB mark (C-39); changing a task does not.
 create function public.open_todo(p_owner uuid, p_title text, p_due timestamptz, p_case uuid) returns jsonb
 language plpgsql security invoker set search_path = '' as $$
 declare
@@ -433,6 +434,9 @@ begin
   end if;
   if p_case is not null and not exists (select 1 from public.wallet_cases where id = p_case and owner_id = p_owner) then
     return pg_catalog.jsonb_build_object('result', 'not_found');
+  end if;
+  if not public.core_space_ok('signals', 1024) then
+    return pg_catalog.jsonb_build_object('result', 'space');
   end if;
   -- Per-owner limit counted under a lock (C-12), like the case limit of S2.
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('core_todo:' || p_owner::text, 0));
@@ -635,6 +639,19 @@ language sql stable security invoker set search_path = '' as $$
   from public.core_tasks t where t.id = p_task and t.owner_id = p_owner;
 $$;
 
+-- The tasks of one case for its dossier (core test 11): at most 100, oldest first, each with the last reason the owner gave
+-- to close or reopen it.
+create function public.read_case_tasks(p_owner uuid, p_case uuid) returns jsonb
+language sql stable security invoker set search_path = '' as $$
+  select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('id', t.id, 'kind', t.kind, 'source', t.source,
+      'origin_ref', t.origin_ref, 'title', t.title, 'state', t.state, 'priority', t.priority, 'disposition', t.disposition,
+      'signal_count', t.signal_count, 'created_at', t.created_at, 'updated_at', t.updated_at,
+      'reason', (select a.detail::jsonb->>'reason' from public.core_audit_log a where a.owner_id = p_owner and a.object_kind = 'task'
+        and a.object_id = t.id::text and a.action in ('task.close', 'task.reopen') order by a.seq desc limit 1))
+    order by t.created_at, t.id), '[]'::jsonb)
+  from (select * from public.core_tasks where owner_id = p_owner and case_id = p_case order by created_at, id limit 100) t;
+$$;
+
 -- The site's notices (C-36, C-39): a changed second factor (high, one a day) and parts at 80 % of their cap (one a day).
 create function public.core_notice(p_owner uuid, p_what text) returns uuid
 language plpgsql security invoker set search_path = '' as $$
@@ -782,7 +799,7 @@ revoke all on function public.core_signals_append_only(), public.core_signal_fau
   public.task_transition(uuid, uuid, integer, text, jsonb), public.task_comment(uuid, uuid, text),
   public.task_link_case(uuid, uuid, integer, uuid), public.task_open_case(uuid, uuid, integer, uuid, jsonb),
   public.core_inbox_badge(uuid), public.list_core_tasks(uuid, text, text, text, uuid, text, timestamptz, uuid, integer),
-  public.read_core_task(uuid, uuid), public.core_notice(uuid, text), public.core_space_notices(), public.core_monitor_change(),
+  public.read_core_task(uuid, uuid), public.read_case_tasks(uuid, uuid), public.core_notice(uuid, text), public.core_space_notices(), public.core_monitor_change(),
   public.finish_wallet_monitor_scheduled(uuid, uuid, timestamptz, jsonb, text, jsonb, timestamptz, jsonb)
   from public, anon, authenticated;
 -- core_signal_fault, core_task_title, core_cap_notice and core_inbox_badge are called inside the functions above, under the server role.
@@ -791,7 +808,7 @@ grant execute on function public.core_signal_fault(jsonb), public.core_task_titl
   public.open_todo(uuid, text, timestamptz, uuid), public.task_transition(uuid, uuid, integer, text, jsonb),
   public.task_comment(uuid, uuid, text), public.task_link_case(uuid, uuid, integer, uuid),
   public.task_open_case(uuid, uuid, integer, uuid, jsonb), public.list_core_tasks(uuid, text, text, text, uuid, text, timestamptz, uuid, integer),
-  public.read_core_task(uuid, uuid), public.core_notice(uuid, text), public.core_space_notices(),
+  public.read_core_task(uuid, uuid), public.read_case_tasks(uuid, uuid), public.core_notice(uuid, text), public.core_space_notices(),
   public.finish_wallet_monitor_scheduled(uuid, uuid, timestamptz, jsonb, text, jsonb, timestamptz, jsonb) to service_role;
 
 commit;

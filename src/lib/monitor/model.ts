@@ -1,40 +1,8 @@
+import type { Task } from "@/core/tasks/model";
 import type { Chain } from "@/lib/risk/types";
 
-export const ALERT_STATUSES = ["new", "in_progress", "closed"] as const;
-export type AlertStatus = typeof ALERT_STATUSES[number];
-export const ALERT_PAGE_SIZE = 30;
-export const ALERT_HISTORY_PAGE_SIZE = 20;
-export const ALERT_CLOSE_REASON_MAX = 500;
-
-export type MonitorAlert = {
-  report_id?: string;
-  id: string;
-  case_id: string | null;
-  status: AlertStatus;
-  status_revision: number;
-  close_reason: string | null;
-  created_at: string;
-  changes: {
-    risk?: { before: string; after: string; previousScore?: number; score?: number };
-    transactions?: string[];
-    personalLists?: { before: number; after: number };
-  };
-  monitor: { address: string; chain: Chain };
-};
-
-export type AlertStatusChange = {
-  revision: number;
-  previous_status: AlertStatus;
-  status: AlertStatus;
-  reason: string | null;
-  changed_at: string;
-};
-
-export const ALERT_LABELS = {
-  new: { ru: "Новое", en: "New" },
-  in_progress: { ru: "В работе", en: "In progress" },
-  closed: { ru: "Закрыто", en: "Closed" },
-};
+/** The open task of a radar address in «Входящие»: its signals wait there (C2). */
+export type RadarTask = Pick<Task, "id" | "state" | "signal_count" | "updated_at">;
 
 export type MonitoredWallet = {
   id: string;
@@ -48,18 +16,9 @@ export type MonitoredWallet = {
   report_id: string | null;
   level: "low" | "medium" | "high" | null;
   score: number | null;
-  new_alerts: number;
-  latest_alert: Pick<MonitorAlert, "id" | "status" | "created_at"> | null;
+  task: RadarTask | null;
   cases: { id: string; title: string }[];
 };
-
-export function alertQueuePath(alert?: string, monitor?: string, status?: AlertStatus) {
-  const query = new URLSearchParams();
-  if (alert) query.set("alert", alert);
-  if (monitor) query.set("monitor", monitor);
-  if (!alert && status) query.set("status", status);
-  return `/monitoring/alerts${query.size ? "?" + query : ""}#monitoring-alerts`;
-}
 
 export function monitorAddressPath(address: string) {
   return "/radar?" + new URLSearchParams({ address }).toString();
@@ -74,6 +33,8 @@ export function monitorActionError(code: string, ru: boolean) {
     case "provider_error": return ru ? "Источник данных не завершил проверку. Адрес не добавлен. Попробуйте позже." : "A data source failed to complete the check. The address was not added. Try again later.";
     case "rate_limit": return ru ? "Дневной лимит проверок исчерпан. Новые проверки — после 00:00\u00a0UTC." : "The daily check limit is used up. New checks start after 00:00\u00a0UTC.";
     case "not_found": return ru ? "Адрес больше не доступен в списке." : "This address is no longer in the list.";
+    case "signals_capped": return ru ? "Риск вырос, но сигнал не сохранён: дневной запас новых задач исчерпан или место закончилось. Подробности во «Входящих»; радар повторит проверку."
+      : "The risk rose, but the signal was not saved: the daily task allowance is used up or space ran out. See «Inbox»; the radar checks again.";
     default: return ru ? "Действие не выполнено. Попробуйте ещё раз." : "The action failed. Please try again.";
   }
 }

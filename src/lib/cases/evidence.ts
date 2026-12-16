@@ -1,11 +1,12 @@
-import type { CaseDocument } from "./model";
+import type { CaseDocument, CaseSignal } from "./model";
+import { readSignal, subjectWallet } from "@/core/signals/model";
 import type { GraphTransaction, ReportGraph } from "@/lib/risk/graph";
 import type { Chain } from "@/lib/risk/types";
 import type { Lang } from "@/lib/i18n";
 import { formatGraphUnits, graphTxUnits } from "@/lib/risk/graph-transfer-filter";
 
 type EvidenceItem = {
-  type: "attached_check" | "deep_check" | "path_saved";
+  type: "attached_check" | "deep_check" | "path_saved" | "signal";
   id: string;
   chain: Chain;
   at: string;
@@ -17,7 +18,13 @@ export const evidenceKindLabels = {
   attached_check: { ru: "Прикреплённая проверка", en: "Attached check" },
   deep_check: { ru: "Глубокая проверка", en: "Deep check" },
   path_saved: { ru: "Сохранённый путь", en: "Saved path" },
+  signal: { ru: "Сигнал", en: "Signal" },
 } satisfies Record<EvidenceItem["type"], Record<Lang, string>>;
+
+/** A signal of a case as the page and the exports read it: its envelope, or null when the text is of an unknown kind. */
+export function caseSignalEnvelope(signal: CaseSignal) {
+  return readSignal({ id: signal.id, received_at: signal.receivedAt, body: signal.body, sha256: signal.sha256 }).envelope;
+}
 
 export function caseEvidenceItems(document: CaseDocument) {
   const items: EvidenceItem[] = [
@@ -25,6 +32,11 @@ export function caseEvidenceItems(document: CaseDocument) {
     ...(document.deepChecks ?? []).map(({ id, address, chain, generatedAt }) => ({ type: "deep_check" as const, id, address, chain, at: generatedAt })),
     ...(document.paths ?? []).map(({ id, chain, savedAt, hops }) => ({ type: "path_saved" as const, id, chain, at: savedAt,
       address: hops[0]?.from, destination: hops.at(-1)?.to })),
+    // Signals come last, so the references of older versions keep their numbers.
+    ...(document.signals ?? []).flatMap(signal => {
+      const wallet = subjectWallet(caseSignalEnvelope(signal)?.groupKey ?? "");
+      return wallet ? [{ type: "signal" as const, id: signal.id, chain: wallet.chain, at: signal.receivedAt, address: wallet.address }] : [];
+    }),
   ];
   return items.map((item, index) => ({ ...item, reference: `E${index + 1}` }));
 }

@@ -1313,7 +1313,7 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
       {message && section !== "graph" && <p role="status" className="text-sm text-ink-soft">{message}</p>}
       {document.travelRuleDemo && <Notice kind="warn">{ru ? "Синтетические данные." : "Synthetic data."}</Notice>}
       {document.monitorAlert && <p className="text-sm text-ink-soft">
-        <a className="link" href={href(`/monitoring/alerts?alert=${document.monitorAlert.id}`, lang)}>{ru ? "Сигнал радара" : "Radar signal"}</a>
+        <a className="link" href={href(`/inbox?signal=${document.monitorAlert.id}`, lang)}>{ru ? "Сигнал радара" : "Radar signal"}</a>
         {" · "}{fmtDateTime(document.monitorAlert.at, lang)} UTC
       </p>}
       {!preview && comparison && merged && <CaseDraftComparison ru={ru} base={comparison.base.version} version={comparison.latest.version}

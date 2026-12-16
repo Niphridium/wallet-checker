@@ -18,7 +18,7 @@ import { Notice } from "@/components/ui/Notice";
 
 const sources = {
   report: { ru: "Отчёт", en: "Report" }, case: { ru: "Кейс", en: "Case" },
-  alert: { ru: "Сигнал", en: "Signal" }, personal_list: { ru: "Личный список", en: "Personal list" },
+  personal_list: { ru: "Личный список", en: "Personal list" },
 };
 const roles = {
   checked: { ru: "Проверяемый адрес", en: "Checked address" },
@@ -39,7 +39,6 @@ function sourceHref(item: Mention, lang: Lang) {
   switch (item.source_type) {
     case "report": return `${href("/account", lang)}?report=${item.source_id}#saved-report`;
     case "case": return `${href(`/cases/${item.source_id}`, lang)}?version=${item.version}`;
-    case "alert": return `${href("/monitoring/alerts", lang)}?alert=${encodeURIComponent(item.source_id)}#monitoring-alerts`;
     case "personal_list": return `${href("/lists", lang)}?entry=${encodeURIComponent(item.source_id)}`;
   }
 }

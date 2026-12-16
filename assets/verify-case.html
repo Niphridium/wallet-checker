@@ -256,6 +256,14 @@ async function proveVersion(m,entries,d,read,log){
   expect(head.seq===m.auditHead.seq && head.hash===m.auditHead.hash && head.action==="case.export" && exported.version===m.version &&
     exported.format==="zip" && exported.lang===m.lang && exported.sha256===m.versionSha256,invalid);
   log(t("Текст версии совпал с суммой в журнале · строка ","The version text matches its sum in the journal · row ")+head.seq+" · "+head.hash);
+  // A signal the case cites keeps its exact text and the sum of that text; the dossier lists the same ones (requirement 6).
+  const cited=JSON.parse(await entries.get("version.json").text()).signals??[], listed=d.signals??[];
+  expect(Array.isArray(cited) && Array.isArray(listed) && cited.length===listed.length,invalid);
+  for(let i=0;i<cited.length;i++){
+    const s=cited[i], e=listed[i];
+    expect(typeof s?.body==="string" && hex.test(s.sha256) && await text(s.body)===s.sha256 && e?.id===s.id && e.sha256===s.sha256 && e.body===s.body,invalid);
+  }
+  if(cited.length)log(t("Сигналов в версии","Signals in the version")+" · "+cited.length+". "+t("Сумма каждого совпала с его текстом.","Each sum matches its text."));
   if(d.decision?.seq){
     const row=a.rows.find(r=>r.seq===d.decision.seq), close=row && JSON.parse(row.detail);
     expect(close && row.action==="case.close" && close.disposition===d.decision.disposition && close.approval===d.decision.approval &&

@@ -12,7 +12,6 @@ import { graphArrows, transferArrowId } from "@/lib/risk/graph-arrows";
 import { connectionColorKey, MAX_COLORED_CONNECTIONS, type ConnectionColors } from "@/lib/cases/connection-colors";
 import { ConnectionPeriod, GraphEdgeTransactions } from "@/components/GraphEdgeTransactions";
 import { GraphDirectExposure } from "@/components/GraphDirectExposure";
-import { GraphMonitorAlerts } from "@/components/GraphMonitorAlerts";
 import { GraphWalletMonitor } from "@/components/GraphWalletMonitor";
 import { nodeConnectionGroups, changeHiddenConnections, type ConnectionGroup } from "@/lib/cases/connection-groups";
 import { categoryNames, observationsByPeer } from "@/lib/risk/graph-counterparties";
@@ -188,7 +187,6 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
   const visibleNodeIds = useRef<ReadonlySet<string>>(new Set());
   const selectedId = useRef("");
   const [large, setLarge] = useState(false);
-  const [monitorRevision, setMonitorRevision] = useState(0);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [showMinimap, setShowMinimap] = useState(false);
   // Вид «поток средств»: светлое полотно, отправители слева, получатели справа, суммы на стрелках.
@@ -1491,8 +1489,6 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
       </Select>
     </Field>
     <div className="flex basis-full flex-wrap gap-x-5">
-      {monitorAccess?.token && <label className={checkbox}><input type="checkbox" checked={viewSettings.labels.monitoring !== false}
-        onChange={e => changeLabels({ monitoring: e.target.checked ? undefined : false })} />{ru ? "Значки мониторинга" : "Monitoring badges"}</label>}
       <label className={checkbox}><input type="checkbox" checked={viewSettings.labels.activity !== false}
         onChange={e => changeLabels({ activity: e.target.checked ? undefined : false })} />{ru ? "Шкала активности узлов" : "Node activity scale"}</label>
       <label className={checkbox}><input type="checkbox" checked={viewSettings.labels.categoryIcons !== false}
@@ -1647,12 +1643,6 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
           </optgroup>}
         </Select>
   </Field>;
-  const signals = monitorAccess?.token && visible.nodes.some(node => node.address) && <GraphMonitorAlerts key={monitorAccess.token}
-        graph={visible} core={ready && !mapError && !drawingArrow && viewSettings.labels.monitoring !== false ? rendered?.core : undefined} revision={monitorRevision} token={monitorAccess.token} lang={lang} onTransfer={(edge, txId) => {
-          selectFromSearch({ kind: "transaction", id: edge.id, title: txId, txId, endpoints: [edge.source, edge.target] }, false);
-          box.current?.focus({ preventScroll: true });
-          box.current?.scrollIntoView({ block: "center" });
-        }} />;
   const statuses = <>
     {selection.arrow && arrowSource && <GraphArrowForm key={arrowSource} ru={ru} from={arrowSource} targets={arrowTargets}
       to={selection.arrow.to} invalid={selection.arrow.invalid} select={chooseArrowTarget}
@@ -1690,7 +1680,6 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
         {layoutButton}
       </div>
       <GraphMoreMenu label={ru ? "Ещё" : "More"} items={menuItems} />
-      {signals}
     </div>
     {showFilters && <Disclosure summary={ru ? "Фильтры" : "Filters"} count={filterCount || undefined}>{filterFields}</Disclosure>}
     {labelPanel}
@@ -1701,7 +1690,6 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
     {statuses}
   </div> : <div className={`${large ? "sm:sticky sm:top-0 sm:z-10 sm:bg-paper sm:pb-1 " : ""}mb-2 flex flex-col gap-2`}>
     {toolbar?.(showConnection, toolsOpen)}
-    {/* Список сигналов встаёт отдельной строкой (basis-full), поэтому сигналы — прямой потомок строки. */}
     <div className="flex flex-wrap items-end gap-2">
       {desktop && addressField && <div className="min-w-0 flex-[2_1_15rem]">{addressField}</div>}
       {desktop && graphSearch && <div className="min-w-0 flex-[2_1_13rem]">{graphSearch}</div>}
@@ -1719,7 +1707,6 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
         </Button>
         <GraphMoreMenu label={ru ? "Ещё" : "More"} items={menuItems} />
       </div>
-      {signals}
     </div>
     {filtersOpen && showFilters && <div id={filtersId} role="group" aria-label={ru ? "Фильтры" : "Filters"} className="rounded-md border border-rule bg-surface p-3">
       {filterFields}
@@ -1966,7 +1953,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
           {inspectorNode.address && activeTransfers.links.length > 0 && <GraphIndirectExposure pathAction={pathAction} key={`indirect:${inspectorNode.id}`} focus={inspectorNode.id}
             edges={visible.edges} observations={network.categoryObservations} lang={lang}
             open={openNodeTransfer} />}
-          {inspectorNode.address && monitorAccess && <GraphWalletMonitor key={`monitor:${inspectorNode.id}`} address={inspectorNode.address} lang={lang} {...monitorAccess} onChanged={() => setMonitorRevision(value => value + 1)} />}
+          {inspectorNode.address && monitorAccess && <GraphWalletMonitor key={`monitor:${inspectorNode.id}`} address={inspectorNode.address} lang={lang} {...monitorAccess} />}
           {branchAction && inspectorNode.address && <Button size="sm" className="mt-2"
             disabled={Boolean(branch?.pending)} onClick={() => { if (inspectorNode.address) branch?.expand(inspectorNode.address); }}>
             {expandAddressLabel}

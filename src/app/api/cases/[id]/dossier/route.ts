@@ -10,6 +10,8 @@ import { graphXlsx, GRAPH_XLSX_TYPE } from "@/lib/risk/graph-xlsx";
 import { logCaseExport, readAudit } from "@/core/audit/server";
 import { caseDecision, caseHeader, decisionRows } from "@/core/cases/decision";
 import { nodeMarkSheet } from "@/core/cases/desk-sheet";
+import { taskSignalLines, taskSignalSheet } from "@/core/tasks/dossier";
+import { caseTasks } from "@/core/tasks/server";
 
 const query = z.object({
   version: z.string().regex(/^[1-9][0-9]{0,9}$/).transform(Number).pipe(z.number().max(2_147_483_647)),
@@ -36,13 +38,15 @@ async function exportDossier(request: Request, { params }: { params: Promise<{ i
     const header = caseHeader(view.item);
     const [close] = header.status === "closed" ? await readAudit(owner, { object: { kind: "case", id }, action: "case.close", limit: 1 }) : [];
     const decision = caseDecision(header, close);
+    // The tasks linked to the case now, like the decision: their titles and reasons are printed as written (core test 11).
+    const tasks = await caseTasks(owner, id);
     const headers = {
       "Cache-Control": "private, no-store",
       "Content-Disposition": `attachment; filename="${dossierFilename(id, version, format)}"`,
     };
     if (format === "zip") {
       try {
-        const dossier = buildDossier(view, await readDossierCollections(owner, view), decision);
+        const dossier = buildDossier(view, await readDossierCollections(owner, view), decision, tasks);
         const proof = await readPackageProof(owner, view, log.head, close);
         const pkg = createCasePackage(view, dossier, await renderToBuffer(CaseDossierDocument({ dossier, lang })), lang, proof);
         return new Response(new Uint8Array(pkg.bytes), { headers: { ...headers, "Content-Type": "application/zip",
@@ -54,7 +58,7 @@ async function exportDossier(request: Request, { params }: { params: Promise<{ i
         throw error;
       }
     }
-    const dossier = buildDossier(view, format === "xlsx" ? [] : await readDossierCollections(owner, view), decision);
+    const dossier = buildDossier(view, format === "xlsx" ? [] : await readDossierCollections(owner, view), decision, tasks);
     if (format === "json") return Response.json(dossier, { headers });
     if (format === "csv") return new Response(dossierCsv(dossier, lang), { headers: { ...headers, "Content-Type": "text/csv; charset=utf-8" } });
     if (format === "xlsx") {
@@ -62,7 +66,8 @@ async function exportDossier(request: Request, { params }: { params: Promise<{ i
         chains: dossier.addresses.map(entry => entry.chain), transferDecisions: dossier.transferDecisions,
         decision: decisionRows(decision, lang) }, lang,
         dossier.nodeViews, dossier.paths, dossier.evidence, dossier.conclusion, dossier.annotations, dossier.connectionColors,
-        [nodeMarkSheet(dossier, dossier.graph, lang)].filter(sheet => sheet !== undefined));
+        [nodeMarkSheet(dossier, dossier.graph, lang), taskSignalSheet(taskSignalLines(dossier.tasks ?? [], dossier.signals ?? [], lang), lang)]
+          .filter(sheet => sheet !== undefined));
       return new Response(new Uint8Array(bytes), { headers: { ...headers, "Content-Type": GRAPH_XLSX_TYPE } });
     }
     const bytes = await renderToBuffer(CaseDossierDocument({ dossier, lang }));

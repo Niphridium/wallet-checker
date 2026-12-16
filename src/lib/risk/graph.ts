@@ -172,19 +172,6 @@ export interface ReportGraph {
   indexedHistory?: { address: string; updatedAt: string }[];
 }
 
-/** One transaction can involve several visible connections to the monitored address. */
-export function graphAlertTransfers(edges: readonly GraphEdge[], address: string, chain: RiskReport["chain"], hashes: readonly string[]) {
-  const node = "a:" + address;
-  const asset = chain === "bitcoin" ? "BTC" : "USDT";
-  const matches = new Map(hashes.map(hash => [hash.toLowerCase(), new Map<string, { edge: GraphEdge; txId: string }>()]));
-  if (!matches.size) return matches;
-  for (const edge of edges) {
-    if (edge.kind !== "transfer" || edge.asset !== asset || (edge.source !== node && edge.target !== node)) continue;
-    for (const { txId } of edge.transactions ?? []) matches.get(txId.toLowerCase())?.set(edge.id, { edge, txId });
-  }
-  return matches;
-}
-
 export function graphNodeTransfers(node: string, edges: readonly GraphEdge[]) {
   const peers = new Set<string>();
   const hashes = new Set<string>();
