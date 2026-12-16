@@ -81,13 +81,13 @@ const pass3Components = ['WorkspaceShell', 'WorkspaceAlerts', 'WorkspaceSearch',
   'TransferDecisionForm', 'WalletBlockAction', 'WalletRadar'].map(name => `src/components/${name}.tsx`);
 const pass3 = sources.filter(({ file }) => pass3Components.includes(file) || /^src\/components\/Case[A-Z]\w*\.tsx$/.test(file)
   || (file.startsWith('src/app/[lang]/(workspace)/') && !file.includes('/report/'))
-  || ['src/components/workspace-nav.ts', 'src/lib/cases/workspace-text.ts', 'src/lib/analysis/modes.ts'].includes(file));
+  || ['src/programs/graph/nav.ts', 'src/programs/relay/nav.ts', 'src/shared/nav.ts', 'src/lib/cases/workspace-text.ts', 'src/lib/analysis/modes.ts'].includes(file));
 const pass3Matches = pattern => pass3.flatMap(({ file, text }) => { const found = text.match(pattern); return found ? [`${file}: ${found[0]}`] : []; });
 
 test('pass 3 covers the workspace files it names', () => {
   assert.ok(pass3.length >= 60, String(pass3.length));
   for (const file of ['src/components/WorkspaceShell.tsx', 'src/components/CasesWorkspace.tsx', 'src/components/CaseDeepChecks.tsx',
-    'src/app/[lang]/(workspace)/radar/page.tsx', 'src/components/workspace-nav.ts'])
+    'src/app/[lang]/(workspace)/radar/page.tsx', 'src/app/[lang]/(workspace)/nav.ts', 'src/programs/graph/nav.ts', 'src/programs/relay/nav.ts'])
     assert.ok(pass3.some(source => source.file === file), file);
 });
 

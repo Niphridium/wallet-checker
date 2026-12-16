@@ -1,13 +1,12 @@
 import { Notice } from "@/components/ui/Notice";
 import { Tabs } from "@/components/ui/Tabs";
-import { workspaceItem } from "@/components/workspace-nav";
 import { href, type Lang } from "@/lib/i18n";
+import type { NavItem } from "@/shared/nav";
 
-/** Вкладки страницы из меню рабочего места (spec 5.2): ссылки с aria-current. */
-export function WorkspaceTabs({ lang, item, current }: { lang: Lang; item: string; current: string }) {
-  const entry = workspaceItem(item);
-  return <Tabs label={(lang === "ru" ? "Разделы: " : "Sections: ") + entry.label[lang]} current={current}
-    items={(entry.tabs ?? []).map(tab => ({ id: tab.id, label: tab.label[lang], href: href(tab.href, lang) }))} />;
+/** Вкладки страницы из пункта меню её программы (spec 5.2): ссылки с aria-current. */
+export function WorkspaceTabs({ lang, item, current }: { lang: Lang; item: NavItem; current: string }) {
+  return <Tabs label={(lang === "ru" ? "Разделы: " : "Sections: ") + item.label[lang]} current={current}
+    items={(item.tabs ?? []).map(tab => ({ id: tab.id, label: tab.label[lang], href: href(tab.href, lang) }))} />;
 }
 
 /** Хранилище не подключено (нет адреса или ключа Supabase): раздел владельца не работает. */

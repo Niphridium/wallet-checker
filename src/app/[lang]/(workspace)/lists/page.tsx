@@ -3,6 +3,8 @@ import { Suspense } from "react";
 import { PersonalListsPanel } from "@/components/PersonalListsPanel";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StorageNotice, WorkspaceTabs } from "@/components/WorkspacePage";
+import { graphNav } from "@/programs/graph/nav";
+import { navItem } from "@/shared/nav";
 import { validateAddress } from "@/lib/chains/address";
 import type { Lang } from "@/lib/i18n";
 import { langFrom } from "@/lib/i18n/params";
@@ -15,7 +17,7 @@ export default async function ListsPage({ params, searchParams }: {
 }) {
   const lang = await langFrom(params);
   return <>
-    <PageHeader title={lang === "ru" ? "Списки и метки" : "Lists and labels"} tabs={<WorkspaceTabs lang={lang} item="lists" current="lists" />}
+    <PageHeader title={lang === "ru" ? "Списки и метки" : "Lists and labels"} tabs={<WorkspaceTabs lang={lang} item={navItem(graphNav, "lists")} current="lists" />}
       purpose={lang === "ru" ? "Ваши адреса с метками. Они видны только вам и не меняют публичный балл." : "Your own labelled addresses. Only you see them, and they do not change the public score."} />
     <Suspense><ListsContent lang={lang} searchParams={searchParams} /></Suspense>
   </>;

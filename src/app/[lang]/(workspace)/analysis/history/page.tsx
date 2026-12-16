@@ -3,13 +3,15 @@ import { Suspense } from "react";
 import { AnalysisHistory } from "@/components/AnalysisHistory";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StorageNotice, WorkspaceTabs } from "@/components/WorkspacePage";
+import { graphNav } from "@/programs/graph/nav";
+import { navItem } from "@/shared/nav";
 import { langFrom } from "@/lib/i18n/params";
 import type { Lang } from "@/lib/i18n";
 
 export default async function HistoryPage({ params }: { params: Promise<{ lang: string }> }) {
   const lang = await langFrom(params);
   return <>
-    <PageHeader title={lang === "ru" ? "Отчёты" : "Reports"} tabs={<WorkspaceTabs lang={lang} item="reports" current="history" />}
+    <PageHeader title={lang === "ru" ? "Отчёты" : "Reports"} tabs={<WorkspaceTabs lang={lang} item={navItem(graphNav, "reports")} current="history" />}
       purpose={lang === "ru" ? "Ваши прошлые проверки: кошельки, транзакции и списки адресов." : "Your past checks: wallets, transactions and address lists."} />
     <Suspense><HistoryContent lang={lang} /></Suspense>
   </>;

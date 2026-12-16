@@ -70,7 +70,8 @@ src/lib/tron/                TronGrid client (rate limiting, retries)
 src/lib/i18n/                EN / RU dictionaries and report text builders
 src/lib/pdf/                 PDF layout
 scripts/update-ofac.mjs      parse the official OFAC sdn.xml into data/ofac-tron.json
-tests/                       engine and PDF tests (fictional data, no network)
+src/shared/, src/programs/   new code: the shared base, and one folder per program (Graph, Relay) with its menu in nav.ts
+tests/                       engine and PDF tests (fictional data, no network); boundaries.cjs keeps programs apart
 ```
 
 ## Running locally
@@ -129,7 +130,7 @@ Use **Case dossier** to download PDF, CSV or JSON for the saved version shown on
 
 ### Sign-in code
 
-Every workspace page and signed-in API needs a code from an authenticator app (Supabase Auth MFA, TOTP). A password-only session sees the code step; an account without an authenticator adds one there from a QR code. The server serves only the account whose `app_metadata.role` is `owner`, at assurance level `aal2`, with a code entered in the last 12 hours and exactly the authenticators pinned in `app_metadata.factors`: an authenticator added with a stolen session cannot renew it. Imports (batch start, list imports) and data files (dossier CSV, JSON, XLSX and ZIP, batch CSV) also need a code from the last 15 minutes; otherwise the page asks for a new code. PDF downloads need no new code. `src/app/routes.manifest.ts` lists every route handler with its access level, and `tests/routes-manifest.cjs` fails when a handler is missing from it.
+Every workspace page and signed-in API needs a code from an authenticator app (Supabase Auth MFA, TOTP). A password-only session sees the code step; an account without an authenticator adds one there from a QR code. The server serves only the account whose `app_metadata.role` is `owner`, at assurance level `aal2`, with a code entered in the last 12 hours and exactly the authenticators pinned in `app_metadata.factors`: an authenticator added with a stolen session cannot renew it. Imports (batch start, list imports) and data files (dossier CSV, JSON, XLSX and ZIP, batch CSV) also need a code from the last 15 minutes; otherwise the page asks for a new code. PDF downloads need no new code. `src/app/routes.manifest.ts` lists every route handler with its access level and the layer of code it runs, and `tests/routes-manifest.cjs` fails when a handler is missing from it, does not end in its own `ownerRoute` call, or answers without a session.
 
 After adding the first and a backup authenticator, the owner runs `node --env-file=.env.local scripts/owner/pin-factors.mjs <owner email>` on their own computer. It sets the owner role and pins the verified authenticators; after adding or removing one, the workspace stops with `factor_changed` until it runs again. `supabase/migrations/20261216150000_named_entries_wallet_address_only.sql` limits named list entries to wallet addresses, and `20261216150100_close_browser_grants.sql` closes browser access to two trigger functions and a sequence. Apply both after `20261216140000`.
 

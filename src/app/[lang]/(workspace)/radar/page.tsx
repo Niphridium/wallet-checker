@@ -6,6 +6,8 @@ import { WalletRadar } from "@/components/WalletRadar";
 import { ButtonLink } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StorageNotice, WorkspaceTabs } from "@/components/WorkspacePage";
+import { graphNav } from "@/programs/graph/nav";
+import { navItem } from "@/shared/nav";
 import { href } from "@/lib/i18n";
 import { langFrom } from "@/lib/i18n/params";
 
@@ -23,7 +25,7 @@ export default async function RadarPage({ params, searchParams }: Props) {
   const url = process.env.SUPABASE_URL;
   const publicKey = process.env.SUPABASE_PUBLISHABLE_KEY;
   return <>
-    <PageHeader title={ru ? "Радар" : "Radar"} tabs={<WorkspaceTabs lang={lang} item="radar" current="addresses" />}
+    <PageHeader title={ru ? "Радар" : "Radar"} tabs={<WorkspaceTabs lang={lang} item={navItem(graphNav, "radar")} current="addresses" />}
       purpose={ru ? "Раз в сутки проверяем до 5 адресов и сообщаем об изменениях риска." : "Once a day we check up to 5 addresses and report changes in risk."}
       action={url && publicKey && <OwnerOnly url={url} publicKey={publicKey}>
         <ButtonLink variant="primary" href={href("/radar", lang) + "#radar-add"}>{ru ? "Добавить адрес" : "Add address"}</ButtonLink>
