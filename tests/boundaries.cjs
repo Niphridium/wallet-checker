@@ -101,7 +101,6 @@ const TRANSITION = {
   'src/lib/batch/': 'graph',
   'src/lib/lists/': 'graph',
   'src/components/Graph': 'graph',
-  'src/components/WalletRadar.tsx': 'graph',
   'src/components/Monitor': 'graph',
   'src/components/Account.tsx': 'graph',
   'src/components/AddressEntities.tsx': 'graph',

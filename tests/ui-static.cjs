@@ -79,9 +79,9 @@ test('no banned phrases', () => {
 const pass3Components = ['WorkspaceShell', 'WorkspaceSearch', 'WorkspacePage', 'MoreMenu', 'ConfirmDialog', 'OwnerOnly',
   'Account', 'AddressEntities', 'AddressHistory', 'AnalysisHistory', 'AssistantWorkspace', 'BatchChecks',
   'BitcoinOutputReview', 'CasesPage', 'CasesWorkspace', 'EntityLabelReview', 'FundSources', 'GraphLibraryOverview', 'GraphLibraryThumbnail',
-  'MonitoredWallets', 'MonitoringCoverage', 'NamedLists', 'NewAnalysisForm', 'PersonalLists',
+  'MonitoringCoverage', 'NamedLists', 'NewAnalysisForm', 'PersonalLists',
   'PersonalListsPanel', 'ReportInvestigationLinks', 'SavedRiskReports', 'SnapshotRiskProfile', 'SourceAnalysis', 'TransactionAnalysisForm',
-  'TransferDecisionForm', 'WalletBlockAction', 'WalletRadar'].map(name => `src/components/${name}.tsx`);
+  'TransferDecisionForm', 'WalletBlockAction'].map(name => `src/components/${name}.tsx`);
 // The screens of src/core and src/programs (waves C1, C2, G1: the journal, «Входящие», the desk) follow the same rules.
 const pass3 = sources.filter(({ file }) => pass3Components.includes(file) || /^src\/components\/Case[A-Z]\w*\.tsx$/.test(file)
   || /^src\/(?:core|programs\/[a-z]+)\/[a-z-]+\/[A-Z]\w*\.tsx$/.test(file)
@@ -93,7 +93,8 @@ test('pass 3 covers the workspace files it names', () => {
   assert.ok(pass3.length >= 60, String(pass3.length));
   for (const file of ['src/components/WorkspaceShell.tsx', 'src/components/CasesWorkspace.tsx', 'src/components/CaseDeepChecks.tsx',
     'src/app/[lang]/(workspace)/radar/page.tsx', 'src/app/[lang]/(workspace)/nav.ts', 'src/programs/graph/nav.ts', 'src/programs/relay/nav.ts',
-    'src/app/[lang]/(workspace)/inbox/page.tsx', 'src/core/tasks/TaskList.tsx', 'src/programs/relay/inbox/TaskScreen.tsx', 'src/programs/relay/inbox/InboxBadge.tsx'])
+    'src/app/[lang]/(workspace)/inbox/page.tsx', 'src/core/tasks/TaskList.tsx', 'src/programs/relay/inbox/TaskScreen.tsx', 'src/programs/relay/inbox/InboxBadge.tsx',
+    'src/programs/graph/radar/RadarAddresses.tsx', 'src/programs/graph/radar/RadarCard.tsx'])
     assert.ok(pass3.some(source => source.file === file), file);
 });
 

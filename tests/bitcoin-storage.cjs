@@ -249,17 +249,19 @@ test('scoped collection distinguishes provider throttling, unavailable history a
  assert.equal(report.facts.transfersAnalyzed, 0);
 });
 
-test('radar compares saved observations as of the latest report, including zero and exact cutoffs',()=>{
- const {radarComparison}=load('src/lib/monitor/radar.ts');
+test('radar compares saved observations as of the last check, including zero and exact cutoffs',()=>{
+ const {radarComparison}=load('src/programs/graph/radar/history.ts');
  const point=(id,day,score,extra={})=>({id,generated_at:new Date(Date.UTC(2026,10,day)).toISOString(),score,method:'v1',coverage:'monitoring_ofac_onchain',complete:true,verdict:'clean',...extra});
  const latest=point('now',20,19);
  const history=[latest,point('future',21,97),point('recent',19,20),point('wrong',13,45,{method:'v2'}),point('baseline',12,10),point('missing',10,null),point('old',4,0)];
  for(const chain of ['tron','bitcoin']){
-   const wallet={chain,report_id:'now',history};
+   const wallet={chain,report_id:'now',last_checked_at:null,history};
    assert.equal(radarComparison(wallet,1).delta,-1);
    assert.equal(radarComparison(wallet,7).baseline.id,'baseline');
-   assert.equal(radarComparison(wallet,null).delta,19);
+   assert.equal(radarComparison(wallet,16).delta,19);
    assert.equal(radarComparison(wallet,30).baseline,undefined);
+   // Checked two days later without a change: the last day compares the report with itself.
+   assert.equal(radarComparison({...wallet,last_checked_at:new Date(Date.UTC(2026,10,22)).toISOString()},1).delta,0);
    assert.equal(radarComparison({...wallet,history:[latest,point('partial',10,0,{complete:false}),point('other',9,4,{coverage:'other'})]},1).delta,undefined);
    assert.equal(radarComparison({...wallet,history:[{...latest,verdict:'insufficient'}]},1).latest,undefined);
  }
@@ -271,7 +273,7 @@ test('monitor retains score changes in the same risk band only across comparable
  for(const patch of [{complete:false},{methodologyVersion:'v2'},{coverage:'other'}])assert.equal(reportChanges(report,{...report,score:8,...patch}).risk,undefined);
 });
 test('30-day radar timeline keeps missing and incompatible observations as gaps',()=>{
- const {radarTrend}=load('src/lib/monitor/radar.ts');
+ const {radarTrend}=load('src/programs/graph/radar/history.ts');
  const p=(day,score,extra={})=>({id:String(day),generated_at:new Date(Date.UTC(2026,10,day)).toISOString(),complete:true,verdict:'clean',method:'v1',coverage:'monitoring_ofac_onchain',score,...extra});
  const latest=p(30,40);
  const data=[p(-1,7),p(0,0),p(2,22,{method:'v2'}),p(7,28,{complete:false}),p(8,30),latest,p(31,90)];

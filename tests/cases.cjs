@@ -41,6 +41,8 @@ function mockDatabase({ lifecycleRpc, graphVersionMatches = [], graphNameMatches
   // each task holds by its id.
   const tasks = [];
   const taskSignals = new Map();
+  // task_transition: what the task route hands the database (20261217060000_task_reviewed.sql); here a close only.
+  const transitions = [];
   // task_open_case: the first version of a new case from the owner's task; the task goes into work and keeps the case.
   function openTaskCase({ p_owner, p_task, p_rev, p_case, p_document }) {
     const row = tasks.find(item => item.id === p_task && item.owner_id === p_owner);
@@ -244,7 +246,7 @@ function mockDatabase({ lifecycleRpc, graphVersionMatches = [], graphNameMatches
   }
   return {
     fillStorage: () => { storageFull = true; },
-    packages, jobs, jobStates, cases, versions, mentions, transactionAnalyses, personalLabels, reports, searches, journal, tasks, taskSignals,
+    packages, jobs, jobStates, cases, versions, mentions, transactionAnalyses, personalLabels, reports, searches, journal, tasks, taskSignals, transitions,
     race: () => { raced = true; },
     storageClient: () => ({
       from(table) {
@@ -342,6 +344,14 @@ function mockDatabase({ lifecycleRpc, graphVersionMatches = [], graphNameMatches
           return { data: row ? structuredClone({ task: taskOf(row), signals: taskSignals.get(row.id) ?? [], history: [] }) : null };
         }
         if (name === 'task_open_case') return { data: openTaskCase(args) };
+        if (name === 'task_transition') {
+          transitions.push(structuredClone(args));
+          const row = tasks.find(item => item.id === args.p_task && item.owner_id === p_owner);
+          if (!row) return { data: 'not_found' };
+          if (args.p_rev !== row.rev) return { data: 'conflict' };
+          Object.assign(row, { state: 'done', disposition: args.p_detail.disposition, rev: row.rev + 1 });
+          return { data: 'saved' };
+        }
         if (name === 'search_wallet_workspace') {
           searches.push(args);
           return { data: [] };
@@ -1927,6 +1937,49 @@ test('core 11 (C2): hostile strings as signal facts, an own task title and a rea
   }
 });
 
+test('R2: «Просмотрено» is the close of the task route with the code `reviewed` and no reason; the radar\'s list shows it beside «Открыть»', async () => {
+  const db = mockDatabase();
+  const app = loadApp(db);
+  const task = taskFixture({ kind: 'triage', source: 'monitor', origin_ref: 'wallet:tron:' + tron, title: 'wallet.risk_changed · tron', signal_count: 1,
+    max_severity: 'low', priority: 'low' });
+  db.tasks.push(task);
+  const route = app.load('app/api/tasks/[id]/route');
+  const act = (json, owner = 'alice') => route.POST(new Request(`https://wallet.example/api/tasks/${task.id}`, { method: 'POST',
+    headers: { authorization: owner, 'content-type': 'application/json' }, body: JSON.stringify(json) }), { params: Promise.resolve({ id: task.id }) });
+  // «Просмотрено» takes no reason; every other code still needs one; the code is no case decision.
+  for (const body of [{ action: 'close', rev: 0, disposition: 'reviewed', reason: reasonOf('Looked at the wallet') },
+    { action: 'close', rev: 0, disposition: 'reviewed', reason: '' }, { action: 'close', rev: 0, disposition: 'explained' },
+    { action: 'close', rev: 0 }, { action: 'reviewed', rev: 0 }]) {
+    const response = await act(body);
+    assert.equal(response.status, 400, JSON.stringify(body));
+    assert.deepEqual(await response.json(), { error: 'invalid_task' });
+  }
+  assert.deepEqual(db.transitions, []);
+  assert.equal((await act({ action: 'close', rev: 0, disposition: 'reviewed' }, 'bob')).status, 404);
+  const closed = await act({ action: 'close', rev: 0, disposition: 'reviewed' });
+  assert.equal(closed.status, 200);
+  assert.equal((await closed.json()).task.disposition, 'reviewed');
+  assert.deepEqual(db.transitions.map(call => [call.p_owner, call.p_action, call.p_rev, call.p_detail]),
+    [['bob', 'close', 0, { disposition: 'reviewed' }], ['alice', 'close', 0, { disposition: 'reviewed' }]]);
+  // The list: «Просмотрено» only on an open task of radar signals in the radar's view; «Открыть» everywhere.
+  const { createElement } = require('react');
+  const { renderToStaticMarkup } = require('react-dom/server');
+  const { TaskRow } = app.load('core/tasks/TaskList');
+  const open = taskOf({ ...task, state: 'open', disposition: null, rev: 1 });
+  const row = (props, lang = 'ru') => renderToStaticMarkup(createElement(TaskRow, { task: open, lang, review: () => undefined, ...props }));
+  assert.match(row({ view: 'radar' }), />Просмотрено</);
+  assert.match(row({ view: 'radar' }, 'en'), />Reviewed</);
+  assert.match(row({ view: 'radar' }), />Открыть</);
+  assert.doesNotMatch(row({ view: 'inbox' }), /Просмотрено/);
+  assert.doesNotMatch(row({ view: 'radar', task: { ...open, state: 'done', disposition: 'reviewed' } }), />Просмотрено</);
+  assert.doesNotMatch(row({ view: 'radar', task: { ...open, kind: 'todo', source: null, origin_ref: null } }), /Просмотрено/);
+  // The journal names the code like any other.
+  const { detailLines } = app.load('programs/relay/audit/AuditJournal');
+  const journal = { action: 'task.close', detail: JSON.stringify({ rev: 1, from: 'open', to: 'done', disposition: 'reviewed' }) };
+  assert.deepEqual(detailLines(journal, 'ru'), ['Состояние: Новая → Закрыта', 'Код: Просмотрено']);
+  assert.deepEqual(detailLines(journal, 'en'), ['State: New → Closed', 'Code: Reviewed']);
+});
+
 test('core 16 (C2): a case opened from a radar task whose report and personal lists hold traps exports none of them in any format', async () => {
   const renderer = await import('@react-pdf/renderer');
   const documents = [];
@@ -2151,6 +2204,12 @@ test('wallet monitoring enforces limit, ownership, validation and archives witho
   const limitError = { message: 'Maximum 5 active monitors per user' };
   const db = { storageClient: () => ({
     from(table) {
+      if (table === 'wallet_reports') {
+        // The radar history of the list (R2): the owner's radar reports only; this test saves none.
+        const query = { owner: undefined, select() { return query; }, eq(key, value) { if (key === 'owner_id') query.owner = value; return query; },
+          in() { return query; }, order() { return query; }, async range() { assert.ok(query.owner); return { data: [] }; } };
+        return query;
+      }
       if (table === 'core_tasks') {
         let rows = tasks.slice();
         return { select(columns) { assert.equal(columns, 'id,origin_ref,state,signal_count,updated_at'); this.columns = columns.split(','); return this; },

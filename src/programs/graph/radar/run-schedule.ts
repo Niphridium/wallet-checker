@@ -6,10 +6,9 @@ import { rejectUnlessCron } from "@/lib/cron-auth";
 import { NextResponse } from "next/server";
 import { reportDigest, storageClient, storageConfigured } from "@/lib/storage/server";
 import { buildReport } from "@/lib/risk/engine";
-import { monitorChanges } from "@/programs/graph/radar/server";
-import { radarSignal } from "@/programs/graph/radar/signal";
-import type { RiseReason } from "@/programs/graph/radar/rise";
-import { monitorWindow } from "@/lib/monitor/schedule";
+import { monitorChanges } from "./server";
+import { radarSignal } from "./signal";
+import { monitorWindow } from "./schedule";
 import type { RiskReport } from "@/lib/risk/types";
 export async function runMonitorSchedule(request: Request, retries = false) {
   const rejected = rejectUnlessCron(request);
@@ -85,7 +84,7 @@ async function finishCheck(monitor: MonitorClaim, lease: string) {
     reason = "save";
     const digest = reportDigest(current);
     // A rise of risk goes to the core as a signal (ADR-047); the SQL saves the report and names it in the signal.
-    const signal = radarSignal(current, changes.rise as RiseReason[] | undefined, digest);
+    const signal = radarSignal(current, changes.rise, digest);
     const { data: outcome, error: finishError } = await db.rpc("finish_wallet_monitor_scheduled", {
       p_monitor: monitor.id, p_baseline: monitor.current_report_id, p_lease: lease,
       p_report: current, p_digest: digest, p_changes: changes,

@@ -82,16 +82,15 @@ test('hex colours in src/ appear only in palette.ts and globals.css', () => {
   assert.deepEqual(files('src').filter(file => !allowed.has(file) && hex.test(read(file))), []);
 });
 
-test('workspace files of pass 3 carry no hex colours (WalletRadar used fallbacks)', () => {
+test('workspace files of pass 3 carry no hex colours (the old radar used fallbacks)', () => {
   const hex = /(?<![&\w])#(?:[0-9a-fA-F]{3}){1,2}(?![\w-])/;
   const files = dir => fs.readdirSync(path.join(root, dir), { withFileTypes: true })
     .flatMap(entry => entry.isDirectory() ? files(path.posix.join(dir, entry.name)) : [path.posix.join(dir, entry.name)]);
   const workspace = [
     ...files('src/app/[lang]/(workspace)').filter(file => !file.includes('/report/')),
-    ...['WalletRadar', 'MonitoredWallets', 'WorkspaceShell', 'Account', 'CasesWorkspace', 'MoreMenu', 'ConfirmDialog']
-      .map(name => `src/components/${name}.tsx`),
-    ...files('src/programs/relay/inbox'), 'src/core/tasks/TaskList.tsx',
+    ...['WorkspaceShell', 'Account', 'CasesWorkspace', 'MoreMenu', 'ConfirmDialog'].map(name => `src/components/${name}.tsx`),
+    ...files('src/programs/relay/inbox'), ...files('src/programs/graph/radar'), 'src/core/tasks/TaskList.tsx',
   ];
-  assert.ok(workspace.includes('src/components/WalletRadar.tsx'));
+  assert.ok(workspace.includes('src/programs/graph/radar/RadarCard.tsx'));
   assert.deepEqual(workspace.filter(file => hex.test(read(file))), []);
 });

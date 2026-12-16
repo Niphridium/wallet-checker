@@ -10,7 +10,7 @@ import { Notice } from "@/components/ui/Notice";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ACTION_LABELS, ACTOR_LABELS, auditDetail, type AuditCheck, type AuditHead, type AuditPage, type AuditRow } from "@/core/audit/model";
 import { APPROVAL_LABEL, DISPOSITION_LABELS, PRIORITY_LABELS, type Priority, type StoredDisposition } from "@/core/codes";
-import { STATE_ONE, taskPath } from "@/core/tasks/model";
+import { REVIEWED, STATE_ONE, taskDispositionText, taskPath } from "@/core/tasks/model";
 import { ownerJson } from "@/lib/api/client";
 import { statusText } from "@/lib/cases/workspace-text";
 import { fmtDateTime, href, type Lang } from "@/lib/i18n";
@@ -70,6 +70,7 @@ export function detailLines(row: Pick<AuditRow, "action" | "detail">, lang: Lang
   const code = text(detail.disposition) as StoredDisposition;
   if (code && Object.hasOwn(DISPOSITION_LABELS, code)) lines.push(`${ru ? "Код" : "Code"}: ${DISPOSITION_LABELS[code][lang]}`
     + `${detail.approval === "self" ? ` · ${APPROVAL_LABEL[lang]}` : ""}`);
+  else if (text(detail.disposition) === REVIEWED) lines.push(`${ru ? "Код" : "Code"}: ${taskDispositionText(REVIEWED, lang)}`);
   if (text(detail.reason)) lines.push(`${ru ? "Причина" : "Reason"}: ${text(detail.reason)}`);
   const priority = text(detail.priority) as Priority;
   if ((row.action === "case.reopen" || row.action === "task.priority") && Object.hasOwn(PRIORITY_LABELS, priority)) {

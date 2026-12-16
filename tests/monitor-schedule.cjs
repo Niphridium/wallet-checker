@@ -16,8 +16,8 @@ function load(file, imports = {}, Clock = Date, env = {}) {
   return fixture.exports;
 }
 
-const failure = load('src/lib/monitor/failure.ts');
-const schedule = load('src/lib/monitor/schedule.ts');
+const failure = load('src/programs/graph/radar/failure.ts');
+const schedule = load('src/programs/graph/radar/schedule.ts');
 
 test('only the exact cron secret is accepted; any other header gets 401', () => {
   const secret = 'fixture-secret-of-thirty-two-chars';
@@ -130,7 +130,7 @@ test('failed TRON and BTC checks keep reports and retry only due failures or aba
     },
   };
   const env = { CRON_SECRET: 'fixture-secret-of-thirty-two-chars' };
-  const { runMonitorSchedule, checkMonitorNow } = load('src/lib/monitor/run-schedule.ts', {
+  const { runMonitorSchedule, checkMonitorNow } = load('src/programs/graph/radar/run-schedule.ts', {
     'server-only': {},
     '@/lib/cron-auth': load('src/lib/cron-auth.ts', { 'server-only': {} }, Clock, env),
     'next/server': { NextResponse: { json: Response.json } },
@@ -143,11 +143,11 @@ test('failed TRON and BTC checks keep reports and retry only due failures or aba
       if (address === 'btc') throw new Error('Fixture BTC provider failure');
       return { sources: [{id:'tether_blacklist',status:'error'}], complete: address !== 'tron' || Clock.now() >= Date.parse('2026-11-30T15:00:00Z') };
     } },
-    '@/programs/graph/radar/server': { monitorChanges: async () => ({}) },
+    './server': { monitorChanges: async () => ({}) },
     // No rise in these changes: no signal (ADR-047).
-    '@/programs/graph/radar/signal': { radarSignal: (_report, rise) => { assert.equal(rise, undefined); return null; } },
+    './signal': { radarSignal: (_report, rise) => { assert.equal(rise, undefined); return null; } },
     './failure': failure,
-    '@/lib/monitor/schedule': schedule,
+    './schedule': schedule,
   }, Clock, env);
   const request = token => new Request('https://wallet.example/api/cron/monitor', { headers: { authorization: token } });
   const run = retries => runMonitorSchedule(request('Bearer fixture-secret-of-thirty-two-chars'), retries).then(response => response.json());

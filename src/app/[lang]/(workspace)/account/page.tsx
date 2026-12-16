@@ -7,7 +7,7 @@ import { StorageNotice } from "@/components/WorkspacePage";
 import { langFrom } from "@/lib/i18n/params";
 import { href, type Lang } from "@/lib/i18n";
 import { validateAddress } from "@/lib/chains/address";
-import { monitorAddressPath } from "@/lib/monitor/model";
+import { monitorAddressPath } from "@/programs/graph/radar/model";
 import { TASK_STATES, taskPath } from "@/core/tasks/model";
 import { reportSourceQuery } from "@/lib/cases/report-source";
 import { parseCaseReportSource, parseGraphLibraryFocus } from "@/lib/cases/server";

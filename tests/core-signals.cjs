@@ -530,3 +530,41 @@ test('core 14 (C2): the public report, its PDF and XLSX reach neither the core n
   assert.deepEqual(reached.filter(file => file !== 'src/app/routes.manifest.ts'
     && /core_signals|core_tasks|emit_signal|\/api\/tasks/.test(fs.readFileSync(path.join(root, file), 'utf8'))), []);
 });
+
+test('R2: «Просмотрено» closes a task of radar signals through task_transition with the code `reviewed` and no reason; nothing else takes the code', { timeout: 300_000 }, async () => {
+  const db = await migrated();
+  const a = await user(db, 'a@fixture.invalid'), b = await user(db, 'b@fixture.invalid');
+  await db.exec('set role service_role');
+  const { task_id: id } = await emit(db, a, envelope(STRONG));
+  const before = await count(db, a);
+  // Another owner, a reason, a stale revision: refused, nothing written. Every other code still needs its reason.
+  assert.equal(await transition(db, b, id, 0, 'close', { disposition: 'reviewed' }), 'not_found');
+  assert.equal(await transition(db, a, id, 0, 'close', { disposition: 'reviewed', reason: REASON }), 'invalid_reason');
+  assert.equal(await transition(db, a, id, 1, 'close', { disposition: 'reviewed' }), 'conflict');
+  assert.equal(await transition(db, a, id, 0, 'close', { disposition: 'explained' }), 'invalid_reason');
+  assert.equal(await transition(db, a, id, 0, 'close', {}), 'invalid_reason');
+  assert.equal(await transition(db, a, id, 0, 'close', { disposition: 'suspicion', reason: REASON }), 'needs_case');
+  assert.equal(await count(db, a), before);
+  assert.equal(await transition(db, a, id, 0, 'close', { disposition: 'reviewed' }), 'saved');
+  const closed = await task(db, id);
+  assert.deepEqual([closed.state, closed.disposition, closed.rev], ['done', 'reviewed', 1]);
+  // One journal row: the code, no reason and no version of the code list, since it is no decision.
+  assert.equal(await count(db, a), before + 1);
+  const close = (await journal(db, a)).filter(row => row.action === 'task.close');
+  assert.deepEqual(close.map(row => [row.actor_kind, JSON.parse(row.detail)]), [['owner', { rev: 1, from: 'open', to: 'done', disposition: 'reviewed' }]]);
+  // Reopening takes a reason, as after any close; the journal keeps the code the task had.
+  assert.equal(await transition(db, a, id, 1, 'reopen', { reason: REASON }), 'saved');
+  assert.equal(JSON.parse((await journal(db, a)).at(-1).detail).previousDisposition, 'reviewed');
+  // An own task and a notice are no radar task.
+  const todo = await one(db, 'select public.open_todo($1, $2, null, null)', [a, 'Call the exchange']);
+  assert.equal(await transition(db, a, todo.task_id, 0, 'close', { disposition: 'reviewed' }), 'invalid_disposition');
+  const notice = await one(db, `select public.core_notice($1, 'factor_changed')`, [a]);
+  assert.equal(await transition(db, a, notice, 0, 'close', { disposition: 'reviewed' }), 'invalid_transition');
+  // The table refuses the code on any other task, whoever writes it.
+  await db.exec('reset role');
+  await assert.rejects(db.query(`update public.core_tasks set state = 'done', disposition = 'reviewed' where id = $1`, [todo.task_id]),
+    /core_tasks_reviewed_radar/);
+  assert.equal((await task(db, todo.task_id)).state, 'open');
+  assert.equal((await one(db, 'select public.verify_core_audit($1, 1)', [a])).ok, true);
+  await db.close();
+});

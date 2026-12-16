@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { href, type Lang } from "@/lib/i18n";
-import { monitorActionError, monitorAddressPath } from "@/lib/monitor/model";
+import { monitorActionError, monitorAddressPath } from "@/programs/graph/radar/model";
 import { useBrowserSession } from "@/lib/storage/use-session";
 import { ownerFetch } from "@/lib/api/client";
 import { Button } from "@/components/ui/Button";
