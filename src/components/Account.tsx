@@ -153,7 +153,7 @@ export function Account({ url, publicKey, lang, reportId, personal, monitor, ale
     <section aria-labelledby="recent-reports" className="min-w-0 rounded-md border border-rule bg-surface p-5">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
         <h2 id="recent-reports" className="type-h2">{ru ? "Недавние отчёты" : "Recent reports"}</h2>
-        <Link href={href("/analysis/history", lang)} className="link text-sm">{ru ? "Вся история" : "View history"}</Link>
+        <Link href={href("/analysis/history", lang)} className="link inline-flex min-h-11 items-center text-sm">{ru ? "Вся история" : "View history"}</Link>
       </div>
       {data?.reports.length === 0 && <EmptyState title={ru ? "Отчётов пока нет" : "No reports yet"}
         text={ru ? "Здесь появятся сохранённые отчёты. Проверьте адрес и нажмите «Сохранить отчёт»." : "Saved reports appear here. Check an address and choose “Save report”."} />}
@@ -167,7 +167,7 @@ export function Account({ url, publicKey, lang, reportId, personal, monitor, ale
     <section aria-labelledby="recent-cases" className="min-w-0 rounded-md border border-rule bg-surface p-5">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
         <h2 id="recent-cases" className="type-h2">{ru ? "Недавние кейсы" : "Recent cases"}</h2>
-        <Link href={href("/cases", lang)} className="link text-sm">{ru ? "Все кейсы" : "All cases"}</Link>
+        <Link href={href("/cases", lang)} className="link inline-flex min-h-11 items-center text-sm">{ru ? "Все кейсы" : "All cases"}</Link>
       </div>
       {data?.cases?.length === 0 && <p className="text-ink-soft">{ru ? "Сохраните граф или создайте кейс, чтобы продолжить расследование." : "Save a graph or create a case to resume an investigation."}</p>}
       {data?.cases && data.cases.length > 0 && <ul className="divide-y divide-rule">
