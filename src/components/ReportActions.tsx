@@ -2,20 +2,28 @@
 
 import { useEffect, useState } from "react";
 import { rememberCheck } from "@/components/RecentChecks";
-import { ReportInvestigationLinks } from "@/components/ReportInvestigationLinks";
+import { ReportOwnerActions } from "@/components/ReportOwnerActions";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { getDict, href, type Lang } from "@/lib/i18n";
 import { reportTabTitle } from "@/lib/i18n/report";
 import type { RiskLevel, VerdictCode } from "@/lib/risk/types";
+import { useBrowserSession } from "@/lib/storage/use-session";
+
+type Props = {
+  checkId: string; address: string; level: RiskLevel; verdict: string; verdictCode: VerdictCode; lang: Lang; complete: boolean;
+  /** Есть, когда подключено хранилище: тогда владелец с сессией получает меню «Ещё». */
+  url?: string; publicKey?: string;
+};
 
 /**
- * Главные действия с отчётом — рядом с вердиктом:
- * скачать PDF, поделиться ссылкой, проверить заново.
- * Заодно запоминает проверку в истории этого браузера.
+ * Три кнопки: «Скачать PDF», «Ссылка на отчёт» и «Проверить заново». У владельца с сессией третья — меню «Ещё»
+ * («Проверить заново» в нём первым пунктом), чтобы рядом не стояло больше трёх кнопок.
+ * Заодно запоминает проверку в истории этого браузера и ставит заголовок вкладки.
  */
-export function ReportActions({ checkId, address, level, verdict, verdictCode, lang, complete }: { checkId: string; address: string; level: RiskLevel; verdict: string; verdictCode: VerdictCode; lang: Lang; complete: boolean }) {
-  const d = getDict(lang);
-  const [shared, setShared] = useState<"idle" | "copied">("idle");
+export function ReportActions({ checkId, address, level, verdict, verdictCode, lang, complete, url, publicKey }: Props) {
+  const a = getDict(lang).report.actions;
+  const session = useBrowserSession(url, publicKey);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (complete) rememberCheck({ address, level, verdict, at: Date.now() });
@@ -23,35 +31,33 @@ export function ReportActions({ checkId, address, level, verdict, verdictCode, l
   }, [address, level, verdict, verdictCode, lang, complete]);
 
   async function share() {
-    const url = `${window.location.origin}${href(`/report/${checkId}`, lang)}`;
+    const link = `${window.location.origin}${href(`/report/${checkId}`, lang)}`;
     try {
       if (navigator.share) {
-        await navigator.share({ title: d.report.actions.shareTitle, text: verdict, url });
+        await navigator.share({ title: a.shareTitle, text: verdict, url: link });
         return;
       }
-      await navigator.clipboard.writeText(url);
-      setShared("copied");
-      setTimeout(() => setShared("idle"), 1800);
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 4000);
     } catch {
-      /* пользователь закрыл окно «поделиться» — ничего не делаем */
+      /* окно «поделиться» закрыто или буфер недоступен — ничего не делаем */
     }
   }
 
+  const recheck = href(`/report/${address}?fresh=1`, lang);
   return (
-    <div className="flex flex-wrap gap-2">
-      <ReportInvestigationLinks lang={lang} source={{ kind: "check", id: checkId }} />
-      <a href={href(`/report/${checkId}/pdf`, lang)} download className={buttonClass("primary", "sm")}>
-        {d.report.actions.pdf}
-      </a>
-      <Button size="sm" onClick={share}>
-        {shared === "copied" ? d.report.actions.shared : d.report.actions.share}
-      </Button>
-      <a href={href(`/report/${address}?fresh=1`, lang)} className={buttonClass("quiet", "sm")}>
-        {d.report.actions.recheck}
-      </a>
-      <a href={href(`/entities?address=${encodeURIComponent(address)}`, lang)} className={buttonClass("secondary", "sm")}>
-        {lang === "ru" ? "Метки адреса" : "Address labels"}
-      </a>
+    <div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+        <a href={href(`/report/${checkId}/pdf`, lang)} download className={buttonClass("primary")}>{a.pdf}</a>
+        <Button onClick={() => void share()}>{a.share}</Button>
+        {session && url && publicKey
+          ? <ReportOwnerActions checkId={checkId} address={address} recheck={recheck} url={url} publicKey={publicKey} lang={lang} />
+          : <a href={recheck} className={buttonClass("secondary")}>{a.recheck}</a>}
+      </div>
+      <p className="mt-3 text-sm text-ink-mute">
+        {a.shareHint} <span role="status" className="font-medium text-ink">{copied ? a.shared : ""}</span>
+      </p>
     </div>
   );
 }

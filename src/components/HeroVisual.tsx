@@ -1,91 +1,47 @@
-"use client";
-
-import { motion, useReducedMotion } from "motion/react";
+import { RiskScale } from "@/components/RiskScale";
+import { Panel } from "@/components/ui/Panel";
+import { RiskBadge } from "@/components/ui/Badge";
 import { getDict, type Lang } from "@/lib/i18n";
 
-/**
- * «Картинка» в hero — не иллюстрация из шаблона, а карточка отчёта в стиле сайта:
- * вердикт, шкала и две находки. Показывает продукт до первой проверки.
- */
+/** Пример отчёта на главной: статичная панель — уровень, балл, две находки. Иллюстрация, для экранного диктора скрыта. */
 export function HeroVisual({ lang }: { lang: Lang }) {
   const d = getDict(lang);
   const t = d.home.heroVisual;
-  const reduce = useReducedMotion();
-  const fade = (delay: number) => ({
-    initial: reduce ? false : { opacity: 0, y: 20 },
-    animate: { opacity: 1, y: 0 },
-    transition: { duration: 0.6, delay, ease: [0.2, 0.7, 0.2, 1] as const },
-  });
-
+  const flags = [
+    { title: t.flag1, detail: "BANK MARKAZI JOMHOURI ISLAMI IRAN" },
+    { title: t.flag2, detail: t.flag2detail },
+  ];
   return (
-    <div className="relative mx-auto w-full max-w-[520px]" aria-hidden>
-      <motion.div {...fade(0.15)} className="rounded-md border border-rule bg-surface relative p-6 shadow-[0_30px_80px_-30px_rgb(0_0_0/0.8)]">
-        <div className="flex items-center justify-between text-xs text-ink-soft">
-          <span>{t.title}</span>
+    <div aria-hidden className="w-full">
+      <Panel>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-ink-soft">
+          <span className="font-medium text-ink">{t.title}</span>
           <span>{t.network}</span>
         </div>
-        <p className="mt-3 text-xl leading-snug font-semibold tracking-tight">
-          {t.verdict}
-        </p>
-
-        <div className="mt-5">
-          <div className="flex items-baseline justify-between">
-            <span className="text-sm font-medium text-danger-text">{d.level.high}</span>
-            <span className="text-sm text-ink-soft">
-              <span className="text-2xl font-semibold text-ink tabular-nums">100</span> {d.report.outOf}
-            </span>
-          </div>
-          <div className="relative mt-3 h-8">
-            <div className="absolute inset-x-0 top-2 flex h-2 overflow-hidden rounded-full">
-              <div className="h-full w-[35%] bg-safe/70" />
-              <div className="h-full w-[35%] bg-warn/70" />
-              <div className="h-full w-[30%] bg-danger/70" />
-            </div>
-            <motion.span
-              className="absolute top-0 -ml-[7px] block h-6 w-[14px]"
-              initial={reduce ? { left: "100%" } : { left: "0%" }}
-              animate={{ left: "100%" }}
-              transition={{ duration: 1.2, delay: 0.6, ease: [0.2, 0.7, 0.2, 1] }}
-            >
-              <span className="absolute left-1/2 top-0 h-6 w-[3px] -translate-x-1/2 rounded-full bg-ink" />
-              <span className="absolute left-1/2 top-[5px] size-3.5 -translate-x-1/2 rounded-full border-[3px] border-ink bg-paper" />
-            </motion.span>
-          </div>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <RiskBadge level="high" lang={lang} />
+          <p className="flex items-baseline gap-2 text-ink-soft">
+            <span className="type-h1 text-ink">100</span>
+            {d.report.outOf}
+          </p>
         </div>
-
-        <ul className="mt-5 space-y-3 border-t border-rule pt-4 text-sm">
-          <motion.li {...fade(0.9)} className="flex gap-3">
-            <span className="mt-1.5 size-2.5 shrink-0 rounded-full bg-danger" />
-            <span>
-              <span className="font-medium">{t.flag1}</span>
-              <span className="block text-ink-soft">BANK MARKAZI JOMHOURI ISLAMI IRAN</span>
-            </span>
-          </motion.li>
-          <motion.li {...fade(1.1)} className="flex gap-3">
-            <span className="mt-1.5 size-2.5 shrink-0 rounded-full bg-danger" />
-            <span>
-              <span className="font-medium">{t.flag2}</span>
-              <span className="block text-ink-soft">{t.flag2detail}</span>
-            </span>
-          </motion.li>
+        <p className="type-h3 mt-3">{t.verdict}</p>
+        <div className="mt-3">
+          <RiskScale score={100} lang={lang} />
+        </div>
+        <ul className="mt-4 divide-y divide-rule border-t border-rule">
+          {flags.map((flag) => (
+            <li key={flag.title} className="flex gap-3 py-3">
+              <span className="mt-2 size-2.5 shrink-0 rounded-full bg-danger" />
+              <span>
+                <span className="block font-medium">{flag.title}</span>
+                <span className="block text-sm text-ink-soft">{flag.detail}</span>
+              </span>
+            </li>
+          ))}
         </ul>
-
-        <div className="mt-5 flex items-center justify-between font-mono text-xs text-ink-soft">
-          <span>TNiq 9AXB p9Ej UqhD … UQZH 81</span>
-          <span className="rounded-md bg-brand px-2.5 py-1 font-sans text-xs font-semibold text-brand-ink">PDF</span>
-        </div>
-      </motion.div>
-
-      <motion.div
-        {...fade(1.4)}
-        className="rounded-md border border-rule bg-surface absolute -bottom-8 -left-4 flex items-center gap-3 px-4 py-3 text-sm shadow-[0_20px_60px_-24px_rgb(0_0_0/0.8)] sm:-left-10"
-      >
-        <span className="size-2.5 rounded-full bg-safe" />
-        <span>
-          <span className="font-medium">TJvy8h…V4vPW3</span>
-          <span className="block text-xs text-ink-soft">{t.lowCard}</span>
-        </span>
-      </motion.div>
+        <p translate="no" className="type-mono text-ink-soft">TNiq 9AXB p9Ej UqhD … UQZH 81</p>
+      </Panel>
     </div>
   );
 }

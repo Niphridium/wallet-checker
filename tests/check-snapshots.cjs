@@ -27,7 +27,7 @@ function load(file, imports) {
 
 const address = 'fixture-address';
 const origin = 'https://wallet.example';
-const reportRoute = 'src/app/[lang]/(workspace)/report/[id]';
+const reportRoute = 'src/app/[lang]/(report)/report/[id]';
 const i18n = {
   DEFAULT_LANG: 'en',
   getDict: () => ({ report: { snapshotMissing: 'Missing', snapshotUnavailable: 'Unavailable' }, pdf: { fileName: 'wallet-report' } }),
@@ -147,6 +147,12 @@ function reportPage(storage, buildReport, overrides = {}, lang = 'en') {
   for (const name of ['AddressGroups', 'Disclaimer', 'EntitySection', 'RelationGraph', 'Hint', 'ReportActions', 'PersonalMatches', 'SaveReport', 'Evidence', 'RiskScale']) {
     imports[`@/components/${name}`] = {};
   }
+  // Pass 2: the page draws with the shared primitives and a colocated retry button.
+  const real = reportModules();
+  for (const name of ['AddressText', 'Badge', 'Button', 'DataTable', 'Disclosure', 'Notice', 'PageHeader', 'Panel']) {
+    imports[`@/components/ui/${name}`] = real(`components/ui/${name}`);
+  }
+  imports['./RetryButton'] = {};
   const page = load(`${reportRoute}/page.tsx`, { ...imports, ...overrides }).default;
   return async id => {
     const tree = await page({ params: Promise.resolve({ id, lang }), searchParams: Promise.resolve({}) });
@@ -382,6 +388,9 @@ test('a snapshot saved while OpenSanctions was used still shows its finding, own
     'next/link': ({ href, children, ...props }) => react.createElement('a', { href, ...props }, children),
     '@/lib/i18n': appI18n,
     '@/lib/i18n/report': reportI18n,
+    '@/components/ui/AddressText': modules('components/ui/AddressText.tsx'),
+    '@/components/ui/Badge': modules('components/ui/Badge.tsx'),
+    '@/components/ui/Panel': modules('components/ui/Panel.tsx'),
   });
   const overrides = {
     '@/lib/i18n': appI18n,

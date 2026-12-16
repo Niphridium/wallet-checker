@@ -15,7 +15,6 @@ const ALLOWED = {
   'fast-xml-parser': 'the OFAC SDN file',
   fflate: 'OFAC archive and case packages',
   'lucide-react': 'icons',
-  motion: 'interface motion; pass 2 of the redesign removes it',
   next: 'the framework',
   react: 'the framework',
   'react-dom': 'the framework',

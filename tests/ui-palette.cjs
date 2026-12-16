@@ -74,7 +74,7 @@ test(':root in globals.css holds exactly the palette', () => {
   assert.deepEqual(declared, expected);
 });
 
-test('hex colours in src/ appear only in palette.ts and globals.css', { todo: 'проходы 3–4' }, () => {
+test('hex colours in src/ appear only in palette.ts and globals.css', () => {
   const allowed = new Set(['src/lib/ui/palette.ts', 'src/app/globals.css', 'src/app/icon.svg']);
   const files = dir => fs.readdirSync(path.join(root, dir), { withFileTypes: true })
     .flatMap(entry => entry.isDirectory() ? files(path.posix.join(dir, entry.name)) : [path.posix.join(dir, entry.name)]);

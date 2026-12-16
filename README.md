@@ -1,8 +1,8 @@
-# Wallet Checker
+# Nexus
 
 [![CI](https://github.com/Niphridium/wallet-checker/actions/workflows/ci.yml/badge.svg)](https://github.com/Niphridium/wallet-checker/actions/workflows/ci.yml)
 
-**Check a TRON address before you send USDT.** Wallet Checker screens an address against sanctions lists, reads the Tether freeze status straight from the USDT contract, analyses its counterparties and explains the result in plain language — with a downloadable PDF report and an interactive connection map.
+**Check a TRON or Bitcoin address before you send funds.** Nexus screens an address against the OFAC sanctions list, reads the Tether freeze status straight from the USDT contract, analyses its counterparties and explains the result in plain language — with a downloadable PDF report and an interactive connection map.
 
 > Non-commercial portfolio project built by an AML practitioner. Live demo: **https://app-one-alpha-10.vercel.app**
 

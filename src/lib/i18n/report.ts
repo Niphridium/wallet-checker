@@ -34,16 +34,20 @@ export function reportPresentation(report: RiskReport, lang: Lang, savedSnapshot
     if (!keyByUrl.has(href)) keyByUrl.set(href, { txId: tx.txId, href, timestamp: tx.timestamp });
   }
 
-  const sources: { id: SourceStatus["id"]; label: string; status: SourceStatus["status"] | "unknown"; text: string }[] = report.sources.map(source => {
+  // state and note are the two halves of text, for a page that shows the state as a badge.
+  const sources: { id: SourceStatus["id"]; label: string; status: SourceStatus["status"] | "unknown"; state: string; note: string; text: string }[] = report.sources.map(source => {
     const label = sourceDisplayName(source.id, report.chain, lang);
-    const status = source.status === "checked" ? (ru ? "проверено" : "checked")
+    const state = source.status === "checked" ? (ru ? "проверено" : "checked")
       : source.status === "unavailable" ? (ru ? "не проверено" : "not checked")
       : (ru ? "ошибка" : "error");
-    return { id: source.id, label, status: source.status, text: `${status} · ${sourceNoteText(source, lang, report.chain)}` };
+    const note = sourceNoteText(source, lang, report.chain);
+    return { id: source.id, label, status: source.status, state, note, text: `${state} · ${note}` };
   });
   const monitoring = report.coverage === "monitoring_ofac_onchain";
   if (!monitoring && !sources.some(source => source.id === "services")) {
-    sources.push({ id: "services", label: d.sourceName.services, status: "unknown", text: ru ? "Сведения о метках не записаны" : "No service label coverage recorded" });
+    // The engine records this source only when the label catalogue is loaded (engine.ts, bitcoin-engine.ts).
+    const note = ru ? "каталог меток не загружен" : "label catalogue not loaded";
+    sources.push({ id: "services", label: d.sourceName.services, status: "unknown", state: ru ? "нет данных" : "no data", note, text: note });
   }
   const failed = sources.filter(source => source.status === "error");
   const partial = report.complete ? undefined : failed.length
@@ -289,6 +293,12 @@ export function adviceFor(report: RiskReport, lang: Lang): { title: string; step
   if (report.level === "medium") return d.advice.medium;
   if (!report.complete) return transientFailure(report.sources) ? d.advice.insufficient : d.advice.insufficientLater;
   return d.advice.low;
+}
+
+/** Retry advice under the incomplete-check notice: a transient source failure clears in a minute, a lasting one later. */
+export function partialAdvice(report: RiskReport, lang: Lang): string {
+  const r = getDict(lang).report;
+  return transientFailure(report.sources) ? r.partialAdvice : r.partialAdviceLater;
 }
 
 /** Browser tab title. Sanctions, frozen USDT and missing data outrank the risk level, also in an incomplete report. */

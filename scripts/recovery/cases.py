@@ -1,4 +1,4 @@
-"""Back up saved Wallet Checker investigation data and restore it into an empty database."""
+"""Back up saved Nexus investigation data and restore it into an empty database."""
 import argparse
 import base64
 import hashlib

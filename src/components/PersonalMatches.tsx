@@ -54,42 +54,40 @@ export function PersonalMatches({ checkId, url, publicKey, lang, children }: Pro
 
   const blocked = matches?.some(m => m.category === "blacklist" && m.scope === "address");
   const advice = blocked ? (
-    <p role="alert" className="mt-7 rounded-xl border border-warn bg-warn-tint p-5 font-semibold">
+    <p role="alert" className="rounded-md bg-warn-tint p-4 font-semibold">
       {ru
-        ? "Адрес в твоём личном чёрном списке. Проверь причину перед продолжением. Общий балл отражает только публичные проверки."
+        ? "Адрес в вашем личном чёрном списке. Проверьте причину, прежде чем продолжать. Общий балл учитывает только публичные проверки."
         : "This address is in your personal blacklist. Review the reason before proceeding. The public score reflects public checks only."}
     </p>
   ) : error ? (
-    <p role="status" className="mt-7 text-warn-text">
-      {ru ? "Личные списки не проверены. Повтори проверку перед решением." : "Personal lists were not checked. Recheck before deciding."}
+    <p role="status" className="text-warn-text">
+      {ru ? "Личные списки не проверены. Повторите проверку, прежде чем решать." : "Personal lists were not checked. Recheck before deciding."}
     </p>
   ) : matches === null && !anonymous ? (
-    <p role="status" className="mt-7 text-ink-soft">
-      {ru ? "Проверяем личные списки перед рекомендацией…" : "Checking personal lists before showing advice…"}
+    <p role="status" className="text-ink-soft">
+      {ru ? "Проверяем личные списки, затем покажем совет…" : "Checking personal lists before showing advice…"}
     </p>
   ) : children;
-  if (matches === null && !error) return <>{advice}</>;
+  // Loading or failed: one line in place of the advice. The error is not repeated in a matches block below.
+  if (matches === null) return <>{advice}</>;
 
+  // Inside the «Что делать» panel: a line above, no nested panel.
   return (
     <>
       {advice}
-      <section className="mt-6 rounded-xl border border-rule p-5">
-        <h2 className="text-lg font-semibold">{ru ? "Совпадения с моими списками" : "Matches in my lists"}</h2>
-        <p className="mt-2 text-sm text-ink-soft">
+      <div className="mt-5 border-t border-rule pt-4">
+        <h3 className="type-h3">{ru ? "Совпадения с вашими списками" : "Matches in your lists"}</h3>
+        <p className="mt-1 text-sm text-ink-soft">
           {ru
-            ? "Личные метки не являются официальными санкциями. Для PDF с этими метками сохрани отчёт и скачай его в кабинете."
-            : "Personal labels are not official sanctions. For a PDF with these labels, save the report and download it from your account."}
+            ? "Личные метки — не официальные санкции. Чтобы получить PDF с этими метками, сохраните отчёт и скачайте его в рабочем месте."
+            : "Personal labels are not official sanctions. For a PDF with these labels, save the report and download it from your workspace."}
         </p>
-        {error ? (
-          <p className="mt-3 text-warn-text">
-            {ru ? "Личные списки не проверены. Повтори проверку." : "Personal lists were not checked. Recheck the address."}
-          </p>
-        ) : !matches?.length ? (
+        {!matches.length ? (
           <p className="mt-3 text-sm">
-            {ru ? "Совпадений нет в проверенном адресе и показанных контрагентах." : "No matches in the checked address or displayed counterparties."}
+            {ru ? "Совпадений нет ни у проверенного адреса, ни у показанных контрагентов." : "No matches in the checked address or displayed counterparties."}
           </p>
         ) : (
-          <ul className="mt-4 space-y-4">
+          <ul className="mt-3 space-y-4 text-sm">
             {matches.map(m => (
               <li key={m.listId ? m.listId + m.address : m.address}>
                 <p className="break-words font-semibold">
@@ -97,17 +95,17 @@ export function PersonalMatches({ checkId, url, publicKey, lang, children }: Pro
                     : m.category === "custom" ? (ru ? "Пользовательский список" : "Custom list")
                     : (ru ? "Доверенный адрес" : "Trusted address")}
                 </p>
-                <p className="text-xs text-ink-soft">
+                <p className="text-ink-soft">
                   {m.scope === "address" ? (ru ? "Проверяемый адрес" : "Checked address") : (ru ? "Контрагент" : "Counterparty")}
                 </p>
-                <p className="break-all font-mono text-xs">{m.address}</p>
-                {m.reason && <p className="mt-1 break-words text-sm">{m.reason}</p>}
-                {m.source && <p className="break-words text-xs text-ink-soft">{ru ? "Источник" : "Source"}: {m.source}</p>}
+                <p translate="no" className="type-mono break-all">{m.address}</p>
+                {m.reason && <p className="mt-1 break-words">{m.reason}</p>}
+                {m.source && <p className="break-words text-ink-soft">{ru ? "Источник" : "Source"}: {m.source}</p>}
               </li>
             ))}
           </ul>
         )}
-      </section>
+      </div>
     </>
   );
 }

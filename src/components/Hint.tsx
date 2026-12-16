@@ -1,37 +1,49 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { CircleHelp } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/Button";
 
-/** Термин с пояснением: нажатие на «?» раскрывает объяснение простым языком. */
-export function Hint({ children, text, label }: { children: React.ReactNode; text: string; label: string }) {
+/** Кнопка «?» 44 px: показывает пояснение простым языком. Окно не выходит за край экрана; Esc, нажатие вне и уход фокуса закрывают его. */
+export function Hint({ text, label }: { text: string; label: string }) {
   const [open, setOpen] = useState(false);
-  const id = useId();
-  // закрывать по Escape
+  const [shift, setShift] = useState(0);
+  const box = useRef<HTMLSpanElement>(null);
+
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    // iOS не переводит фокус на кнопку при касании, поэтому одного onBlur мало.
+    const onDown = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onDown);
+    };
   }, [open]);
+
+  function toggle() {
+    const left = box.current?.getBoundingClientRect().left ?? 0;
+    // Окно 16rem (не шире экрана без полей 20 px) начинается у кнопки и сдвигается влево ровно настолько, чтобы влезть.
+    const width = Math.min(256, window.innerWidth - 40);
+    setShift(Math.max(0, Math.min(left - 20, left + width - (window.innerWidth - 20))));
+    setOpen((value) => !value);
+  }
+
   return (
-    <span className="relative inline">
-      {children}
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={id}
-        aria-label={label}
-        onClick={() => setOpen((v) => !v)}
-        onBlur={() => setOpen(false)}
-        className="ml-1 inline-flex size-4 translate-y-[-1px] items-center justify-center rounded-full border border-rule align-middle text-xs leading-none text-ink-soft transition-colors hover:border-ink-soft hover:text-ink"
-      >
-        ?
-      </button>
-      {open && (
-        <span id={id} role="note" className="absolute left-0 top-full z-20 mt-1.5 block w-64 max-w-[80vw] rounded-lg bg-surface-2 px-3 py-2 text-xs font-normal leading-relaxed text-ink shadow-[0_0_0_1px_var(--rule),0_12px_32px_-12px_rgb(0_0_0/0.8)]">
-          {text}
-        </span>
-      )}
+    <span ref={box} className="relative inline-flex">
+      <Button variant="quiet" size="sm" aria-expanded={open} aria-label={label} onClick={toggle} onBlur={() => setOpen(false)} className="w-11 shrink-0">
+        <CircleHelp aria-hidden className="size-4 shrink-0" />
+      </Button>
+      <span role="status">
+        {open && (
+          <span style={{ left: -shift }}
+            className="absolute top-full z-20 mt-1 block w-64 max-w-[calc(100vw-2.5rem)] rounded-md border border-rule bg-surface p-3 text-left text-sm font-normal text-ink shadow-pop">
+            {text}
+          </span>
+        )}
+      </span>
     </span>
   );
 }
