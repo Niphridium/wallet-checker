@@ -107,7 +107,7 @@ function versionEntries(doc: CaseDocument, lang: Lang) {
   }
   const report = doc.graphReport;
   if (report) add(["composition"], { group: "graphReport", title: report.title || (ru ? "Без заголовка" : "Untitled"), link: "#case-graph",
-    detail: [report.nodes === "visible" ? (ru ? "Все видимые узлы" : "All visible nodes") : [ru ? "Выбранные узлы" : "Chosen nodes", ...report.nodes.map(node)].join("\n"),
+    detail: [report.nodes === "visible" ? (ru ? "Все узлы, кроме скрытых" : "All nodes except hidden ones") : [ru ? "Выбранные узлы" : "Chosen nodes", ...report.nodes.map(node)].join("\n"),
       (ru ? "Заметки" : "Notes") + " · " + (report.notes ? (ru ? "да" : "yes") : (ru ? "нет" : "no")),
       (ru ? "Переводы" : "Transfers") + " · " + (report.transfers ? (ru ? "да" : "yes") : (ru ? "нет" : "no")),
       report.conclusion].filter(Boolean).join("\n") });

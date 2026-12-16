@@ -41,7 +41,7 @@ function formatValue(conflict: CaseMergeConflict, value: CaseMergeConflict["loca
   if (conflict.field === "graphReport") {
     if (typeof value !== "string") return ru ? "Состав по умолчанию" : "Default composition";
     const report: CaseGraphReport = JSON.parse(value);
-    return [report.title || "—", report.nodes === "visible" ? (ru ? "Все видимые узлы" : "All visible nodes") : (ru ? "Выбрано узлов " : "Chosen nodes ") + report.nodes.length,
+    return [report.title || "—", report.nodes === "visible" ? (ru ? "Все узлы, кроме скрытых" : "All nodes except hidden ones") : (ru ? "Выбрано узлов " : "Chosen nodes ") + report.nodes.length,
       report.notes && (ru ? "Заметки" : "Notes"), report.transfers && (ru ? "Переводы" : "Transfers"),
       report.conclusion && (ru ? "Вывод: " : "Conclusion: ") + report.conclusion.slice(0, 160)].filter(Boolean).join(" · ");
   }

@@ -18,49 +18,50 @@ export function GraphReportPanel({ lang, report }: { lang: Lang; report: GraphDe
   const { value, edit, state } = report;
   const section = useRef<HTMLElement>(null);
   const name = useId();
-  // A list switched off for «все видимые» stays at hand while the panel is open.
+  // A list switched off for «все узлы, кроме скрытых» stays at hand while the panel is open.
   const [kept, setKept] = useState<string[]>([]);
   const chosen = Array.isArray(value.nodes) ? value.nodes : kept;
   const count = value.nodes === "visible" ? report.visible : chosen.length;
   useEffect(() => { section.current?.focus({ preventScroll: true }); }, []);
   const change = (patch: Partial<GraphDeskReport["value"]>) => edit?.({ ...value, ...patch });
 
-  return <section ref={section} tabIndex={-1} aria-label={ru ? "Сборка отчёта" : "Report assembly"} className="space-y-3 text-sm outline-none">
+  return <section ref={section} tabIndex={-1} aria-label={ru ? "Сборка отчёта" : "Report assembly"} className="space-y-3 text-sm">
     <Field label={ru ? "Заголовок" : "Title"}>
-      <Input value={value.title} maxLength={GRAPH_REPORT_LIMITS.title} disabled={!edit} onChange={event => change({ title: event.target.value })} />
+      <Input name="graph-report-title" autoComplete="off" value={value.title} maxLength={GRAPH_REPORT_LIMITS.title} disabled={!edit}
+        onChange={event => change({ title: event.target.value })} />
     </Field>
     <Field label={ru ? "Вывод автора" : "Author's conclusion"}
-      hint={ru ? `В PDF подписан «Вывод автора». До ${GRAPH_REPORT_LIMITS.conclusion} знаков.` : `Signed «Author's conclusion» in the PDF. Up to ${GRAPH_REPORT_LIMITS.conclusion} characters.`}>
-      <Textarea rows={5} value={value.conclusion} maxLength={GRAPH_REPORT_LIMITS.conclusion} disabled={!edit}
+      hint={ru ? `В PDF подписан «Вывод автора». До ${GRAPH_REPORT_LIMITS.conclusion} знаков.` : `Signed “Author's conclusion” in the PDF. Up to ${GRAPH_REPORT_LIMITS.conclusion} characters.`}>
+      <Textarea name="graph-report-conclusion" autoComplete="off" rows={5} value={value.conclusion} maxLength={GRAPH_REPORT_LIMITS.conclusion} disabled={!edit}
         onChange={event => change({ conclusion: event.target.value })} />
     </Field>
     <fieldset className="space-y-2" disabled={!edit}>
       <legend className="font-medium">{ru ? "Узлы" : "Nodes"}</legend>
-      <label className="flex items-center gap-2">
+      <label className="flex min-h-11 cursor-pointer items-center gap-2 has-[:disabled]:cursor-not-allowed has-[:disabled]:text-ink-mute">
         <input type="radio" name={name} className="size-4 accent-brand" checked={value.nodes === "visible"} onChange={() => {
           if (Array.isArray(value.nodes)) setKept(value.nodes);
           change({ nodes: "visible" });
         }} />
-        {ru ? "Все видимые узлы" : "All visible nodes"} · {report.visible}
+        {ru ? "Все узлы, кроме скрытых" : "All nodes except hidden ones"} · {report.visible}
       </label>
-      <label className="flex items-center gap-2">
+      <label className="flex min-h-11 cursor-pointer items-center gap-2 has-[:disabled]:cursor-not-allowed has-[:disabled]:text-ink-mute">
         <input type="radio" name={name} className="size-4 accent-brand" checked={Array.isArray(value.nodes)} disabled={!chosen.length}
           onChange={() => change({ nodes: chosen })} />
         {ru ? "Выбранные узлы" : "Selected nodes"} · {chosen.length}
       </label>
-      <p className="text-xs text-ink-soft">{ru ? "Выбрать узлы: Shift+щелчок на холсте, затем «Ещё» → «В отчёт»."
-        : "To choose nodes: Shift+click them on the canvas, then More → To report."}</p>
+      <p className="text-xs text-ink-soft">{ru ? "Выбрать узлы можно на компьютере: Shift+щелчок на холсте, затем «Ещё» → «В отчёт»."
+        : "To choose nodes on a computer: Shift+click them on the canvas, then “More” → “To report”."}</p>
       {count > GRAPH_REPORT_LIMITS.nodes && <p className="text-xs text-ink-soft">{ru
         ? `В PDF войдут ${GRAPH_REPORT_LIMITS.nodes} из ${count}: сначала проверенные адреса, затем узлы с наибольшим числом связей.`
         : `The PDF takes ${GRAPH_REPORT_LIMITS.nodes} of ${count}: checked addresses first, then the nodes with the most connections.`}</p>}
     </fieldset>
     <fieldset className="space-y-2" disabled={!edit}>
       <legend className="font-medium">{ru ? "Включить" : "Include"}</legend>
-      <label className="flex items-center gap-2">
+      <label className="flex min-h-11 cursor-pointer items-center gap-2 has-[:disabled]:cursor-not-allowed has-[:disabled]:text-ink-mute">
         <input type="checkbox" className="size-4 accent-brand" checked={value.notes} onChange={event => change({ notes: event.target.checked })} />
         {ru ? "Заметки и гипотезы" : "Notes and hypotheses"}
       </label>
-      <label className="flex items-center gap-2">
+      <label className="flex min-h-11 cursor-pointer items-center gap-2 has-[:disabled]:cursor-not-allowed has-[:disabled]:text-ink-mute">
         <input type="checkbox" className="size-4 accent-brand" checked={value.transfers} onChange={event => change({ transfers: event.target.checked })} />
         {ru ? "Таблица переводов" : "Transfer table"}
       </label>
@@ -77,14 +78,15 @@ export function GraphReportPanel({ lang, report }: { lang: Lang; report: GraphDe
       : "The PDF is built from a saved version. With unsaved edits, a new case version is saved first, with the report composition."}</p>
     <Disclosure summary={ru ? "Что попадёт в PDF" : "What goes into the PDF"}>
       <ul className="list-disc space-y-1 pl-5 text-ink-soft">
-        <li>{ru ? "Номер кейса, номер версии и её SHA-256." : "The case number, the version number and its SHA-256."}</li>
+        <li>{ru ? "Номер кейса, версия и её SHA-256; состояние кейса, а у закрытого — решение по нему."
+          : "The case number, the version and its SHA-256; the case status and, for a closed case, its decision."}</li>
         <li>{ru ? `Пометка на каждой странице: рабочий документ автора, не публичный отчёт ${BRAND.name.ru}.`
           : `A mark on every page: the author's working document, not a public ${BRAND.name.en} report.`}</li>
         <li>{ru ? "Вывод автора и схема по сохранённым координатам: группы, цвета, гипотезы." : "The author's conclusion and the scheme at saved coordinates: groups, colours, hypotheses."}</li>
         <li>{ru ? "Адреса: сеть, метка сервиса, уровень и балл публичной проверки на дату её сохранения."
           : "Addresses: network, service label, level and score of the public check as of the date it was saved."}</li>
         <li>{ru ? `Не больше ${GRAPH_REPORT_LIMITS.transfers} переводов и ${GRAPH_REPORT_LIMITS.notes} заметок; сверх этого — «показано N из M».`
-          : `At most ${GRAPH_REPORT_LIMITS.transfers} transfers and ${GRAPH_REPORT_LIMITS.notes} notes; past that, «showing N of M».`}</li>
+          : `At most ${GRAPH_REPORT_LIMITS.transfers} transfers and ${GRAPH_REPORT_LIMITS.notes} notes; past that, “showing N of M”.`}</li>
       </ul>
     </Disclosure>
     <Disclosure summary={ru ? "Чего в PDF нет" : "What the PDF leaves out"}>

@@ -367,7 +367,7 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
   }
 
   const document = preview?.document ?? draft;
-  // «Все видимые» in the report assembly counts as the PDF does: nodes of the version's graph that are not hidden.
+  // «Все узлы, кроме скрытых» in the report assembly counts as the PDF does: nodes of the version's graph that are not hidden.
   const reportVisible = useMemo(() => reportOpen && document
     ? graphReportNodes(buildCaseGraph(document), document.nodeViews, { nodes: "visible" }).total : 0, [reportOpen, document]);
   const graphAddresses = document?.addresses;
