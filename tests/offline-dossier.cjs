@@ -18,7 +18,7 @@ function verifier() {
     } },
   });
   const {verify,unpack} = vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1]+'\n({verify,unpack})',context);
-  return async (files, hash, log) => {
+  const check = async (files, hash, log) => {
     const entries=new Map();
     for(const f of files){
       if(entries.has(f.name))throw Error("duplicate");
@@ -27,6 +27,9 @@ function verifier() {
     const bytes=require("fflate").zipSync(Object.fromEntries(entries));
     return verify(unpack(bytes),hash,log);
   };
+  // The ZIP bytes as given, for crafted archives.
+  check.bytes = async (bytes, hash, log) => verify(unpack(new Uint8Array(bytes)), hash, log);
+  return check;
 }
 
 const sha = data => createHash('sha256').update(data).digest('hex');
@@ -148,4 +151,68 @@ test('offline schema 3 verifies disputed events against the original receipt and
   await assert.rejects(()=>check(decision,{}));
   await assert.rejects(()=>check(decision,{[txId]:source,extra:source}));
   await assert.rejects(()=>check(decision,undefined,1));
+});
+
+// The reviewer's crafted ZIP (review F1, probe-zip.cjs): unzip, ditto, bsdtar and Python open the entry the central
+// directory points at, while a streaming reader finds the genuine one first. Built here byte by byte.
+const zlib = require('node:zlib');
+const u16 = n => { const b = Buffer.alloc(2); b.writeUInt16LE(n); return b; };
+const u32 = n => { const b = Buffer.alloc(4); b.writeUInt32LE(n >>> 0); return b; };
+const localHeader = (name, method, crc, csize, usize) => Buffer.concat([u32(0x04034b50), u16(20), u16(0), u16(method), u16(0), u16(0x21),
+  u32(crc), u32(csize), u32(usize), u16(Buffer.byteLength(name)), u16(0), Buffer.from(name)]);
+const centralEntry = (name, method, crc, csize, usize, offset) => Buffer.concat([u32(0x02014b50), u16(20), u16(20), u16(0), u16(method), u16(0),
+  u16(0x21), u32(crc), u32(csize), u32(usize), u16(Buffer.byteLength(name)), u16(0), u16(0), u16(0), u16(0), u32(0), u32(offset), Buffer.from(name)]);
+/** Stored entries, except `target`: `entry(data, at)` gives its local bytes and its directory entry. */
+function craftZip(files, target, entry) {
+  const parts = [], directory = [];
+  let at = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const data = Buffer.from(text);
+    const [bytes, central] = name === target ? entry(name, data, at)
+      : [Buffer.concat([localHeader(name, 0, zlib.crc32(data), data.length, data.length), data]), centralEntry(name, 0, zlib.crc32(data), data.length, data.length, at)];
+    parts.push(bytes);
+    directory.push(central);
+    at += bytes.length;
+  }
+  const cd = Buffer.concat(directory);
+  return Buffer.concat([...parts, cd, u32(0x06054b50), u16(0), u16(0), u16(directory.length), u16(directory.length), u32(cd.length), u32(at), u16(0)]);
+}
+const fflate = require('fflate');
+
+test('a ZIP whose central directory and local entries disagree is refused, even with the genuine manifest sum (review F1)', async () => {
+  const verify = verifier();
+  const { files, hash } = fixture();
+  const texts = Object.fromEntries(await Promise.all(files.map(async f => [f.name, Buffer.from(await f.arrayBuffer()).toString()])));
+  const genuine = texts['dossier.pdf'];
+  // Same size as the genuine text, so every size the directory and the manifest name still fits.
+  const forged = 'X'.repeat(genuine.length);
+  // 1. probe-zip.cjs: the genuine text deflated, then a hidden stored entry inside the same declared size; the directory points there.
+  const hidden = craftZip(texts, 'dossier.pdf', (name, data, at) => {
+    const deflated = Buffer.from(fflate.deflateSync(data)), fake = Buffer.from(forged);
+    const inner = localHeader(name, 0, zlib.crc32(fake), fake.length, fake.length);
+    const bytes = Buffer.concat([localHeader(name, 8, zlib.crc32(data), deflated.length + inner.length + fake.length, data.length), deflated, inner, fake]);
+    return [bytes, centralEntry(name, 0, zlib.crc32(fake), fake.length, fake.length, at + 30 + name.length + deflated.length)];
+  });
+  assert.equal(Buffer.from(fflate.unzipSync(new Uint8Array(hidden))['dossier.pdf']).toString(), forged, 'what unzip and ditto open');
+  // 2. Every header where the directory points, but the local one says "stored" for deflated bytes: the readings differ.
+  const method = craftZip(texts, 'dossier.pdf', (name, data, at) => {
+    const deflated = Buffer.from(fflate.deflateSync(data));
+    return [Buffer.concat([localHeader(name, 0, zlib.crc32(data), deflated.length, data.length), deflated]),
+      centralEntry(name, 8, zlib.crc32(data), deflated.length, data.length, at)];
+  });
+  // 3. A header the directory does not name, between two entries it does.
+  const extra = craftZip(texts, 'dossier.pdf', (name, data, at) => {
+    const fake = Buffer.from(forged), spare = Buffer.concat([localHeader('notes.txt', 0, zlib.crc32(fake), fake.length, fake.length), fake]);
+    return [Buffer.concat([spare, localHeader(name, 0, zlib.crc32(data), data.length, data.length), data]),
+      centralEntry(name, 0, zlib.crc32(data), data.length, data.length, at + spare.length)];
+  });
+  for (const [label, bytes] of [['hidden entry', hidden], ['method', method], ['extra header', extra]]) {
+    await assert.rejects(verify.bytes(bytes, hash, () => {}), /Invalid ZIP/, label);
+  }
+  // The same files in a plain archive, stored or deflated, still verify.
+  const plain = craftZip(texts, undefined);
+  const lines = [];
+  await verify.bytes(plain, hash, line => lines.push(line));
+  assert.match(lines[0], /Integrity matches/);
+  await verify.bytes(fflate.zipSync(Object.fromEntries(Object.entries(texts).map(([name, text]) => [name, Buffer.from(text)])), { level: 6 }), hash, () => {});
 });

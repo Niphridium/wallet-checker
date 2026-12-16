@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Field, Input, Select, Textarea } from "@/components/ui/Field";
 import { Notice } from "@/components/ui/Notice";
 import { APPROVAL_LABEL, DISPOSITION_LABELS, DISPOSITIONS, DUE_DAYS, NEEDS_EVIDENCE, PRIORITIES, PRIORITY_LABELS, REASON_LENGTH,
-  SELF_APPROVED, STATUS_LABELS, reasonFits, type Disposition, type Priority } from "@/core/codes";
+  SELF_APPROVED, STATUS_LABELS, reasonFits, reasonHasControl, type Disposition, type Priority } from "@/core/codes";
 import { caseHeader } from "@/core/cases/decision";
 import type { CaseListItem } from "@/lib/cases/model";
 import { fmtDate, type Lang } from "@/lib/i18n";
@@ -57,8 +57,10 @@ export function CaseLifecycleDialog({ open, title, busy, error, lang, onCancel, 
   const reasonField = useRef<HTMLTextAreaElement>(null);
   const max = count(REASON_LENGTH.max, lang), now = count([...reason.trim()].length, lang);
   const codeError = checked && open === "close" && !code ? (ru ? "Выберите код закрытия." : "Choose a closing code.") : undefined;
-  const reasonError = checked && open !== "archive" && !reasonFits(reason)
-    ? (ru ? `Нужно от ${REASON_LENGTH.min} до ${max} знаков, сейчас ${now}.` : `Use ${REASON_LENGTH.min} to ${max} characters; now ${now}.`) : undefined;
+  const reasonError = !checked || open === "archive" || reasonFits(reason) ? undefined
+    : reasonHasControl(reason) ? (ru ? "Уберите служебные знаки, например табуляцию: можно обычный текст и переносы строк."
+      : "Remove control characters such as tabs: plain text and line breaks are fine.")
+    : ru ? `Нужно от ${REASON_LENGTH.min} до ${max} знаков, сейчас ${now}.` : `Use ${REASON_LENGTH.min} to ${max} characters; now ${now}.`;
   const codeHint = code && SELF_APPROVED.includes(code)
     ? (ru ? `Решение подпишется: «${APPROVAL_LABEL.ru}». Нужен сохранённый вывод во вкладке «Заметки и вывод».`
       : `The decision is signed “${APPROVAL_LABEL.en}”. It needs the conclusion saved under Notes and conclusion.`)

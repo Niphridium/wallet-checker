@@ -3,8 +3,9 @@ import { createHash } from "node:crypto";
 import { zipSync } from "fflate";
 import type { Lang } from "@/lib/i18n";
 import { storageClient } from "@/lib/storage/server";
-import { auditHashInput, type AuditHead, type AuditRow } from "@/core/audit/model";
+import { auditDetail, auditHashInput, type AuditRow } from "@/core/audit/model";
 import { readAudit } from "@/core/audit/server";
+import type { CaseDecision } from "@/core/cases/decision";
 import type { CaseView } from "./model";
 import { buildDossier, dossierCsv } from "./dossier";
 import { fromEvidence } from "./dossier-collections";
@@ -14,27 +15,50 @@ const json = (value: unknown) => Buffer.from(JSON.stringify(value) + "\n");
 
 /**
  * What ties a package of schema 4 to the journal (01-core-cases.md, «Пакет и проверка без сети»; ADR-005): the exact
- * text of the version whose SHA-256 the database keeps, the journal rows of the case up to this export, and the row of
- * this export as the head. Each package is built anew, so it shows the decision of the case at export time.
+ * text of the version whose SHA-256 the database keeps, and rows of this case only, up to the newest one when the
+ * package is built: the head. Rows of other cases, with their numbers, actions and times, stay out of a file that may
+ * be shared (security review of C1, F2). The export row comes after the build and holds the sums of the package (F5).
+ * Each package is built anew, so it shows the decision of the case at export time.
  */
-export type PackageProof = { owner: string; versionText: string; versionSha256: string; rows: AuditRow[]; head: AuditHead };
+export type PackageProof = { owner: string; versionText: string; versionSha256: string; rows: AuditRow[] };
 
-/** Rows of the case this package shows: the newest 500 up to the head and the decision row, oldest first. */
-export async function readPackageProof(owner: string, view: CaseView, head: AuditHead, close?: AuditRow): Promise<PackageProof> {
+/** The row that saved a version. Versions are saved in order, so the search stops at an older one: then there is none. */
+async function savingRow(owner: string, object: { kind: "case"; id: string }, version: number) {
+  for (let before: number | undefined; ;) {
+    const page = await readAudit(owner, { object, action: "case.version", before, limit: 500 });
+    for (const row of page) {
+      const saved = auditDetail(row).version;
+      if (saved === version) return row;
+      if (typeof saved === "number" && saved < version) return undefined;
+    }
+    if (page.length < 500) return undefined;
+    before = page.at(-1)!.seq;
+  }
+}
+
+/** Rows of the case this package shows: the newest 500, the decision row and the row that saved this version, oldest first. */
+export async function readPackageProof(owner: string, view: CaseView, close?: AuditRow): Promise<PackageProof> {
   const { data, error } = await storageClient().from("wallet_case_versions").select("document_text:document::text,sha256")
     .eq("case_id", view.item.id).eq("version", view.version).maybeSingle();
   if (error || !data) throw new Error("Case version unavailable");
-  const recent = await readAudit(owner, { object: { kind: "case", id: view.item.id }, limit: 500 });
-  const rows = new Map([...recent, ...(close ? [close] : [])].filter(row => row.seq <= head.seq).map(row => [row.seq, row]));
-  return { owner, versionText: data.document_text, versionSha256: data.sha256, rows: [...rows.values()].sort((a, b) => a.seq - b.seq), head };
+  const object = { kind: "case" as const, id: view.item.id };
+  const recent = await readAudit(owner, { object, limit: 500 });
+  const saved = recent.find(row => row.action === "case.version" && auditDetail(row).version === view.version)
+    ?? await savingRow(owner, object, view.version);
+  const rows = new Map([...recent, ...(close ? [close] : []), ...(saved ? [saved] : [])].map(row => [row.seq, row]));
+  return { owner, versionText: data.document_text, versionSha256: data.sha256, rows: [...rows.values()].sort((a, b) => a.seq - b.seq) };
 }
 
-/** A version text or a journal row that does not give its stored sum: the package would not verify, so it is not built. */
-function proofHolds({ owner, versionText, versionSha256, rows, head }: PackageProof) {
+/**
+ * A journal row that does not give its stored sum, or a closed decision whose row is not in the package: the package
+ * would not verify, so it is not built. A version text that no longer gives its sum is refused after the build, when
+ * the export row is written (log_case_export).
+ */
+function proofHolds({ owner, rows }: PackageProof, decision: CaseDecision) {
   const sha = (text: string) => digest(Buffer.from(text));
-  const last = rows.at(-1);
-  return sha(versionText) === versionSha256 && last?.seq === head.seq && last.hash === head.hash
-    && rows.every(row => sha(row.detail) === row.detail_sha256 && sha(auditHashInput(row, owner)) === row.hash);
+  const decided = decision.status === "closed" && decision.disposition !== "not_recorded";
+  return rows.every(row => sha(row.detail) === row.detail_sha256 && sha(auditHashInput(row, owner)) === row.hash)
+    && (!decided || rows.some(row => row.seq === decision.seq));
 }
 
 /**
@@ -47,7 +71,7 @@ function holdsPersonalMatches(versionText: string) {
 }
 
 export function createCasePackage(view: CaseView, dossier: ReturnType<typeof buildDossier>, pdf: Uint8Array, lang: Lang, proof: PackageProof) {
-  if (!proofHolds(proof)) throw new RangeError("package_proof");
+  if (!proofHolds(proof, dossier.decision)) throw new RangeError("package_proof");
   if (holdsPersonalMatches(proof.versionText)) throw new RangeError("package_personal");
   const checks = [
     ...(dossier.collections ?? []).filter(run => run.state === "stopped").map(run => ({
@@ -95,8 +119,9 @@ export function createCasePackage(view: CaseView, dossier: ReturnType<typeof bui
   files["version.json"] = Buffer.from(proof.versionText);
   files["audit.json"] = json({ ...identity, ownerId: proof.owner, rows: proof.rows });
   if (Object.values(files).reduce((n, bytes) => n + bytes.length, 0) > 100 * 1024 * 1024) throw new RangeError("package_size");
+  const head = proof.rows.at(-1);
   const manifest = json({ ...identity, schema: 4, calculator: "case-history-units-v1", savedAt: dossier.versionCreatedAt,
-    scope: "saved-case", versionSha256: proof.versionSha256, auditHead: proof.head,
+    scope: "saved-case", versionSha256: proof.versionSha256, auditHead: head ? { seq: head.seq, hash: head.hash } : null,
     files: Object.entries(files).map(([name, bytes]) => ({name, size: bytes.length, sha256: digest(bytes)})) });
   files["manifest.json"] = manifest;
   const archive = Buffer.from(zipSync(files, { level: 6, mtime: new Date(2000, 0, 1) }));

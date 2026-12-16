@@ -43,7 +43,11 @@ export const STATUS_LABELS: Record<CaseStatus, Record<Lang, string>> = {
 
 /** A reason of a decision: 20 to 2,000 characters (as the database counts them) without the white space around it. */
 export const REASON_LENGTH = { min: 20, max: 2000 } as const;
+/** Control characters C0 and C1 except the line feed; transition_case refuses them too (security review of C1, F8). */
+export function reasonHasControl(text: string) {
+  return /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/.test(text.trim());
+}
 export function reasonFits(text: string) {
   const length = [...text.trim()].length;
-  return length >= REASON_LENGTH.min && length <= REASON_LENGTH.max;
+  return length >= REASON_LENGTH.min && length <= REASON_LENGTH.max && !reasonHasControl(text);
 }
