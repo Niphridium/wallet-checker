@@ -13,6 +13,27 @@ function element(parent: Element, tag: string, attributes: Record<string, string
   return child;
 }
 
+type Label = { numericStyle(name: string): number; style(name: string): string; data(name: string): unknown };
+
+/** Draws a node label where Cytoscape puts it: under the node, in its middle, or above it (the box of a group). */
+function drawLabel(group: Element, node: Label, ruler: CanvasRenderingContext2D, h: number, halo: string) {
+  const font = node.numericStyle("font-size");
+  const family = node.style("font-family");
+  const weight = node.style("font-weight");
+  const lineHeight = node.numericStyle("line-height") || 1.2;
+  ruler.font = `${weight} ${font}px ${family}`;
+  const lines: string[] = String(node.style("label")).split("\n").flatMap(line =>
+    node.data("address") && line ? wrapGraphText(ruler, line, node.numericStyle("text-max-width")) : [line]);
+  const valign = node.style("text-valign");
+  const margin = node.numericStyle("text-margin-y");
+  const start = valign === "bottom" ? h / 2 + margin + font
+    : valign === "top" ? -h / 2 + margin - (lines.length - 1) * font * lineHeight - font * .24
+      : font * .34 - (lines.length - 1) * font * lineHeight / 2;
+  lines.forEach((text, i) => element(group, "text", { x: 0, y: start + i * font * lineHeight, "font-size": font,
+    "font-family": family, "font-weight": weight, "text-anchor": "middle", fill: node.style("color"),
+    stroke: halo, "stroke-width": node.numericStyle("text-outline-width"), "paint-order": "stroke" }, text));
+}
+
 // Cytoscape joins consecutive quadratic curves halfway between their control points.
 function edgePath(start: Position, controls: Position[], end: Position) {
   let path = `M ${start.x} ${start.y}`;
@@ -62,6 +83,16 @@ export function renderGraphSvg(cy: Core, brand: string, title: string, details: 
   element(svg, "rect", { x: 0, y, width, height: graphHeight, fill: "url(#dots)" });
   const graph = element(svg, "svg", { x: 0, y, width, height: graphHeight,
     viewBox: `${box.x1 - pad / scale} ${box.y1 - pad / scale} ${Math.max(1, box.w) + 2 * pad / scale} ${Math.max(1, box.h) + 2 * pad / scale}` });
+  // Groups of the investigation desk: a box behind their nodes and edges, the name above it. The report graph has none.
+  visible.nodes().forEach(node => {
+    if (!node.isParent()) return;
+    const { x, y } = node.position();
+    const group = element(graph, "g", { transform: `translate(${x} ${y})`, opacity: node.style("opacity") });
+    const w = node.width() + 2 * node.numericStyle("padding"), h = node.height() + 2 * node.numericStyle("padding");
+    element(group, "rect", { x: -w / 2, y: -h / 2, width: w, height: h, rx: 10, fill: node.style("background-color"),
+      "fill-opacity": node.numericStyle("background-opacity"), stroke: node.style("border-color"), "stroke-width": node.numericStyle("border-width") });
+    drawLabel(group, node, ruler, h, halo);
+  });
   const markers = new Map<string, string>();
   visible.edges().forEach(edge => {
     const stroke = edge.style("line-color");
@@ -96,11 +127,23 @@ export function renderGraphSvg(cy: Core, brand: string, title: string, details: 
     }
   });
   visible.nodes().forEach(node => {
+    if (node.isParent()) return;
     const { x, y } = node.position();
     const group = element(graph, "g", { transform: `translate(${x} ${y})`, opacity: node.style("opacity") });
     const w = node.width() + 2 * node.numericStyle("padding"), h = node.height() + 2 * node.numericStyle("padding");
-    const paint = { fill: node.style("background-color"), stroke: node.style("border-color"), "stroke-width": node.numericStyle("border-width") };
-    if (node.style("shape") === "round-rectangle") element(group, "rect", { x: -w / 2, y: -h / 2, width: w, height: h, rx: 8, ...paint });
+    const round = node.style("shape") === "round-rectangle";
+    // A node colour of the desk is a ring under the node.
+    const ring = node.numericStyle("underlay-opacity");
+    if (ring > 0) {
+      const spread = 2 * node.numericStyle("underlay-padding");
+      const fill = { fill: node.style("underlay-color"), ...(ring < 1 && { "fill-opacity": ring }) };
+      if (round) element(group, "rect", { x: -(w + spread) / 2, y: -(h + spread) / 2, width: w + spread, height: h + spread, rx: 8 + spread / 2, ...fill });
+      else element(group, "ellipse", { cx: 0, cy: 0, rx: (w + spread) / 2, ry: (h + spread) / 2, ...fill });
+    }
+    const opacity = node.numericStyle("background-opacity");
+    const paint = { fill: node.style("background-color"), ...(opacity < 1 && { "fill-opacity": opacity }),
+      stroke: node.style("border-color"), "stroke-width": node.numericStyle("border-width") };
+    if (round) element(group, "rect", { x: -w / 2, y: -h / 2, width: w, height: h, rx: 8, ...paint });
     else element(group, "ellipse", { cx: 0, cy: 0, rx: w / 2, ry: h / 2, ...paint });
     const network: unknown = node.data("network");
     if (node.hasClass("graph-category-icon")) {
@@ -110,24 +153,7 @@ export function renderGraphSvg(cy: Core, brand: string, title: string, details: 
     } else if (node.data("glyph")) {
       element(group, "image", { href: node.data("glyph"), x: -w * 0.3, y: -h * 0.3, width: w * 0.6, height: h * 0.6 });
     }
-    const font: number = node.numericStyle("font-size");
-    const family = node.style("font-family");
-    const weight = node.style("font-weight");
-    ruler.font = `${weight} ${font}px ${family}`;
-    const lines: string[] = String(node.style("label")).split("\n").flatMap(line =>
-      node.data("address") && line ? wrapGraphText(ruler, line, node.numericStyle("text-max-width")) : [line]);
-    const start = node.style("text-valign") === "bottom" ? h / 2 + node.numericStyle("text-margin-y") + font : font * .34 - (lines.length - 1) * font * .6;
-    if (node.hasClass("graph-category-caption")) {
-      const width = Math.max(...lines.map(line => ruler.measureText(line).width));
-      const padding = node.numericStyle("text-background-padding");
-      element(group, "rect", { x: -width / 2 - padding, y: start - font - padding,
-        width: width + 2 * padding, height: font * (1 + (lines.length - 1) * 1.2) + 2 * padding, rx: padding,
-        fill: node.style("text-background-color"), "fill-opacity": node.style("text-background-opacity"),
-        stroke: node.style("text-border-color"), "stroke-opacity": node.style("text-border-opacity"), "stroke-width": node.numericStyle("text-border-width") });
-    }
-    lines.forEach((text, i) => element(group, "text", { x: 0, y: start + i * font * 1.2, "font-size": font,
-      "font-family": family, "font-weight": weight, "text-anchor": "middle", fill: node.style("color"),
-      stroke: halo, "stroke-width": node.numericStyle("text-outline-width"), "paint-order": "stroke" }, text));
+    drawLabel(group, node, ruler, h, halo);
   });
   return new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml;charset=utf-8" });
 }

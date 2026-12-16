@@ -53,6 +53,18 @@ export const GRAPH = {
 /** Ряды диаграмм; каждый цвет не меньше 3:1 к surface. */
 export const CHART_SERIES = ["#2F4A3A", "#8A5A2B", "#A4442E", "#B07A1E", "#3F5F7A", "#6B4A6E", "#2F6F73", "#6F7A3A", "#7C8580"] as const;
 
+/**
+ * Шесть именованных цветов узлов и групп на столе расследования. В документе кейса хранится только ключ;
+ * цвет берётся здесь, из рядов диаграмм (не меньше 3:1 к surface). Зелёный бренда, красный риска и серый не взяты.
+ */
+export const NODE_MARKS = { blue: CHART_SERIES[4], teal: CHART_SERIES[6], olive: CHART_SERIES[7], plum: CHART_SERIES[5], brown: CHART_SERIES[1], amber: CHART_SERIES[3] } as const;
+export type NodeMark = keyof typeof NODE_MARKS;
+export const NODE_MARK_KEYS = ["blue", "teal", "olive", "plum", "brown", "amber"] as const satisfies readonly NodeMark[];
+export const NODE_MARK_NAMES: Record<NodeMark, { ru: string; en: string }> = {
+  blue: { ru: "Синий", en: "Blue" }, teal: { ru: "Бирюзовый", en: "Teal" }, olive: { ru: "Оливковый", en: "Olive" },
+  plum: { ru: "Сливовый", en: "Plum" }, brown: { ru: "Коричневый", en: "Brown" }, amber: { ru: "Янтарный", en: "Amber" },
+};
+
 /** Цвета пометок на графе. Они сохранены в графах пользователей: значения не менять. */
 export const GRAPH_ANNOTATION_COLORS = ["#70b7ff", "#ad94ff", "#f685ba", "#fd9e66", "#f3d777", "#86db84", "#62d6c2", "#e5eaf2"] as const;
 

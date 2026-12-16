@@ -7,6 +7,7 @@ import { connectionColorsSchema } from "./connection-colors";
 import { caseAnnotations } from "./annotations";
 import { savedRiskProfile } from "./risk-preview";
 import { caseGraphView } from "./graph-view";
+import { caseNodeColors, caseNodeGroups, marksOnGraph } from "@/core/cases/desk-fields";
 
 export const GRAPH_IMPORT_BYTES = 8 * 1024 * 1024;
 export const graphImportSource = z.object({ caseId: z.uuid(), version: z.number().int().min(1).max(2_147_483_647) });
@@ -34,6 +35,8 @@ const fields = z.object({
   addresses: z.array(address).min(1).max(CASE_LIMITS.addresses),
   nodeViews: views.optional(),
   connectionColors: connectionColorsSchema.optional(),
+  groups: caseNodeGroups.optional(),
+  nodeColors: caseNodeColors.optional(),
   annotations: caseAnnotations.optional(),
   riskProfile: savedRiskProfile.optional(),
   graphView: caseGraphView.nullable().optional(),
@@ -89,9 +92,12 @@ export async function parseGraphImport(raw: string): Promise<{ document: CaseDoc
   const positions = exported.success ? exported.data.graph.nodes.map(({ id, x, y }) => [id, { x, y }] as const)
     : Object.entries(local?.data?.editable.positions ?? {});
   const nodeViews = Object.fromEntries(Object.entries(layout.nodeViews ?? {}).filter(([id]) => allowed.has(id)));
+  // Like node labels, groups and colours of a file keep only the file's own addresses until their checks load.
+  const { groups, nodeColors } = marksOnGraph(layout.groups, layout.nodeColors, allowed);
   return {
     document: { title: layout.title, notes: layout.notes, addresses, snapshots: [],
-      positions: Object.fromEntries(positions.filter(([id]) => allowed.has(id))), nodeViews, connectionColors: layout.connectionColors, annotations: layout.annotations,
+      positions: Object.fromEntries(positions.filter(([id]) => allowed.has(id))), nodeViews, connectionColors: layout.connectionColors,
+      ...(groups && { groups }), ...(nodeColors && { nodeColors }), annotations: layout.annotations,
       riskProfile: layout.riskProfile,
       graphView: layout.graphView ? { ...layout.graphView, pathId: undefined } : layout.graphView },
     ...(exported.success && { source: { caseId: exported.data.caseId, version: exported.data.version } }),
@@ -100,8 +106,8 @@ export async function parseGraphImport(raw: string): Promise<{ document: CaseDoc
 
 /** Copy graph data from a version already authorized for the current account. */
 export function copyCaseGraph(document: CaseDocument, source: GraphImportSource): CaseDocument {
-  const { title, notes, addresses, snapshots, positions, nodeViews, connectionColors, annotations, graphView, riskProfile, deepChecks, paths } = document;
-  return { title, notes, addresses, snapshots, positions, nodeViews, connectionColors, annotations, graphView, riskProfile, deepChecks, paths,
+  const { title, notes, addresses, snapshots, positions, nodeViews, connectionColors, groups, nodeColors, annotations, graphView, riskProfile, deepChecks, paths } = document;
+  return { title, notes, addresses, snapshots, positions, nodeViews, connectionColors, groups, nodeColors, annotations, graphView, riskProfile, deepChecks, paths,
     ...(document.transferDecisions?.length && { transferDecisions: document.transferDecisions.map(row =>
       ({ ...row, sourceCaseId: row.sourceCaseId ?? source.caseId })) }),
     ...(document.eventReceiptSources && { eventReceiptSources: document.eventReceiptSources }),

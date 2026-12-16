@@ -6,8 +6,10 @@ import type { SavedCasePath } from "./paths";
 import type { CaseEvidenceItem } from "./evidence";
 import type { CaseAnnotation } from "./annotations";
 import type { CaseGraphView } from "./graph-view";
+import type { NodeMark } from "@/lib/ui/palette";
 
-export const CASE_LIMITS = { addresses: 40, snapshots: 12, deepChecks: 20, paths: 40, positions: 300, nodeViews: 100, nodeLabel: 60, nodeNote: 300, notes: 12_000, title: 100 };
+export const CASE_LIMITS = { addresses: 40, snapshots: 12, deepChecks: 20, paths: 40, positions: 300, nodeViews: 100, nodeLabel: 60, nodeNote: 300, notes: 12_000, title: 100,
+  groups: 12, groupName: 60, groupMembers: 300, nodeColors: 300 };
 
 export const CASE_COORDINATE_LIMIT = 20_000;
 
@@ -15,6 +17,9 @@ export type CaseAddress = { address: string; chain: Chain };
 export type CasePosition = { x: number; y: number };
 export type CaseNodeView = { label?: string; note?: string; pinned?: boolean; hidden?: boolean };
 export type CaseNodeViews = Record<string, CaseNodeView>;
+/** A group of nodes on the investigation desk (G1): a name, one of six colours, its nodes, and whether it is closed into one node. */
+export type CaseNodeGroup = { id: string; name: string; color: NodeMark; members: string[]; collapsed?: true };
+export type CaseNodeColors = Record<string, NodeMark>;
 export type CaseSnapshot = CaseAddress & { id: string; checkedAt: string; graph: ReportGraph };
 export type SnapshotBalanceSource = { snapshotId: string; assessment: GraphAssessment };
 
@@ -68,6 +73,8 @@ export type CaseDocument = {
   positions: Record<string, CasePosition>;
   nodeViews?: CaseNodeViews;
   connectionColors?: import("./connection-colors").ConnectionColors;
+  groups?: CaseNodeGroup[];
+  nodeColors?: CaseNodeColors;
   annotations?: CaseAnnotation[];
   riskProfile?: import("./risk-preview").SavedRiskProfile;
   graphView?: CaseGraphView | null;

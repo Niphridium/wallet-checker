@@ -7,6 +7,7 @@ import { ownerRoute, privateJson } from "@/lib/api/owner-route";
 import { readCase } from "@/lib/cases/server";
 import { CaseDossierDocument } from "@/lib/pdf/CaseDossierDocument";
 import { graphXlsx, GRAPH_XLSX_TYPE } from "@/lib/risk/graph-xlsx";
+import { nodeMarkSheet } from "@/programs/graph/desk/desk-sheet";
 
 const query = z.object({
   version: z.string().regex(/^[1-9][0-9]{0,9}$/).transform(Number).pipe(z.number().max(2_147_483_647)),
@@ -45,7 +46,8 @@ async function exportDossier(request: Request, { params }: { params: Promise<{ i
     if (format === "xlsx") {
       const bytes = await graphXlsx(dossier.graph, { id, version, createdAt: view.versionCreatedAt,
         chains: dossier.addresses.map(entry => entry.chain), transferDecisions: dossier.transferDecisions }, lang,
-        dossier.nodeViews, dossier.paths, dossier.evidence, dossier.conclusion, dossier.annotations, dossier.connectionColors);
+        dossier.nodeViews, dossier.paths, dossier.evidence, dossier.conclusion, dossier.annotations, dossier.connectionColors,
+        [nodeMarkSheet(dossier, dossier.graph, lang)].filter(sheet => sheet !== undefined));
       return new Response(new Uint8Array(bytes), { headers: { ...headers, "Content-Type": GRAPH_XLSX_TYPE } });
     }
     const bytes = await renderToBuffer(CaseDossierDocument({ dossier, lang }));

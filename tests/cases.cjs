@@ -233,7 +233,7 @@ function mockDatabase({ lifecycleRpc, graphVersionMatches = [], graphNameMatches
   };
 }
 
-function loadApp(db, { fetchSolidReceipt, waitForTron, bitcoinOutage, tronHistory, bitcoinHistory, historyCalls = [], renderer, onDossierDocument, monitorAlerts, monitoredWallets, ofacByChain = {}, checkReports = {} } = {}) {
+function loadApp(db, { fetchSolidReceipt, waitForTron, bitcoinOutage, tronHistory, bitcoinHistory, historyCalls = [], renderer, onDossierDocument, monitorAlerts, monitoredWallets, ofacByChain = {}, checkReports = {}, rateLimit } = {}) {
   const root = path.join(__dirname, '..', 'src');
   const modules = new Map();
   const afterTasks = [];
@@ -304,7 +304,7 @@ function loadApp(db, { fetchSolidReceipt, waitForTron, bitcoinOutage, tronHistor
         }];
       },
     },
-    '@/lib/rate-limit': { LIMITS: {}, clientIp: () => 'fixture', rateLimit: () => ({ ok: true }) },
+    '@/lib/rate-limit': { LIMITS: {}, clientIp: () => 'fixture', rateLimit: rateLimit ?? (() => ({ ok: true })) },
   };
   function resolve(file) {
     const target = [file, file + '.ts', file + '.tsx', path.join(file, 'index.ts')].find(candidate => fs.existsSync(candidate) && fs.statSync(candidate).isFile());
@@ -376,6 +376,9 @@ function loadApp(db, { fetchSolidReceipt, waitForTron, bitcoinOutage, tronHistor
     layoutCaseGraph: resolve(path.join(root, 'lib/cases/graph-layout')).layoutCaseGraph,
     buildCaseGraph: resolve(path.join(root, 'lib/cases/model')).buildCaseGraph,
     buildGraph: resolve(path.join(root, 'lib/risk/graph')).buildGraph,
+    caseServer: resolve(path.join(root, 'lib/cases/server')),
+    checkRoute: () => resolve(path.join(root, 'app/api/check/route')),
+    loadGraphHistory: resolve(path.join(root, 'lib/cases/load-graph-history')).loadGraphHistory,
   };
 }
 
@@ -3334,4 +3337,172 @@ test('case transfer USD quotes validate provenance, round in base units and surv
     assert.deepEqual((await app.graphImport.parseGraphImport(JSON.stringify(packet))).document.annotations, [expected]);
   }
   assert.deepEqual(historyCalls, []);
+});
+
+/* Investigation desk (wave G1, 05-app.md §г): node groups, node colours and «По времени» in the case document (CA-4),
+   the size limit of a version, and expanding counterparties under the source limit (CA-5). */
+const deskUuid = index => `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`;
+const RLO = '\u202E';
+
+async function deskCase(options = {}) {
+  const evidence = [[tron, party], [party, tron]].map(([from, to], i) => ({ txId: String(i + 4).repeat(64), asset: 'USDT', amount: 1,
+    timestamp: Date.parse(stamp) + i * 86_400_000, from: [from], to: [to], attribution: 'direct', transfers: [{ from, to, amount: 1 }] }));
+  const report = { id: checkId, address: tron, chain: 'tron', generatedAt: stamp, level: 'low', flags: [], evidence,
+    counterparties: [{ address: party, inUsdt: 1, outUsdt: 1, flags: [] }] };
+  const db = mockDatabase();
+  const app = loadApp(db, { checkReports: { [checkId]: report }, ...options });
+  const base = { title: 'Desk', notes: '', addresses: [tron], positions: {} };
+  const created = await send(app.collection.POST, { method: 'POST', body: { ...base, id, graph: { positions: {}, snapshotIds: [checkId] } } });
+  assert.equal(created.status, 201);
+  const change = (baseVersion, fields, owner) => send(app.detail.PUT, { method: 'PUT', owner, body: { ...base, baseVersion, ...fields } });
+  return { app, db, base, change };
+}
+
+test('desk: groups and node colours save, reopen, merge and clear; members keep only nodes of the graph (CA-4)', async () => {
+  const { app, change } = await deskCase();
+  const pair = { id: deskUuid(1), name: '  Exchange pair ' + RLO, color: 'plum', members: [`a:${tron}`, `a:${party}`, 'a:TMissingNodeOfTheGraphxxxxxxxxxxx'] };
+  const thirteen = Array.from({ length: 13 }, (_, i) => ({ id: deskUuid(i + 1), name: 'G' + i, color: 'blue', members: [`a:T${i}`] }));
+  assert.equal((await change(1, { groups: thirteen })).status, 400);
+  assert.equal((await change(1, { groups: [{ ...pair, name: 'x'.repeat(61) }] })).status, 400);
+  assert.equal((await change(1, { groups: [{ ...pair, color: '#ff0000' }] })).status, 400);
+  assert.equal((await change(1, { nodeColors: { [`a:${tron}`]: 'red; background:url(x)' } })).status, 400);
+  assert.equal((await change(1, { groups: [pair] }, 'bob')).status, 404);
+  const saved = await change(1, { groups: [pair], nodeColors: { [`a:${party}`]: 'amber', 'a:TMissingNodeOfTheGraphxxxxxxxxxxx': 'teal' },
+    graphView: { center: { x: 0, y: 0 }, zoom: 1, direction: 'all', riskOnly: false, order: 'time' } });
+  assert.equal(saved.status, 200);
+  const second = (await saved.json()).document;
+  assert.deepEqual(second.groups, [{ id: deskUuid(1), name: 'Exchange pair', color: 'plum', members: [`a:${tron}`, `a:${party}`] }]);
+  assert.deepEqual(second.nodeColors, { [`a:${party}`]: 'amber' });
+  assert.equal(second.graphView.order, 'time');
+  const reopened = (await (await send(app.detail.GET, { version: 2 })).json()).document;
+  assert.deepEqual([reopened.groups, reopened.nodeColors, reopened.graphView.order], [second.groups, second.nodeColors, 'time']);
+  const first = (await (await send(app.detail.GET, { version: 1 })).json()).document;
+  assert.equal('groups' in first || 'nodeColors' in first, false, 'the first version stays as it was');
+  assert.deepEqual(second.snapshots, first.snapshots);
+
+  const kept = (await (await change(2, { notes: 'kept' })).json()).document;
+  assert.deepEqual([kept.groups, kept.nodeColors], [second.groups, second.nodeColors], 'fields left out keep their value');
+  const collapsed = { ...second.groups[0], collapsed: true };
+  const local = { ...kept, groups: [collapsed], nodeColors: { [`a:${party}`]: 'brown', [`a:${tron}`]: 'teal' } };
+  const merged = app.draftMerge.mergeCaseDraft(kept, local, { ...kept, notes: 'remote' }, {});
+  assert.deepEqual([merged.conflicts, merged.document.groups, merged.document.nodeColors[`a:${tron}`], merged.document.notes],
+    [[], [collapsed], 'teal', 'remote']);
+  const clash = app.draftMerge.mergeCaseDraft(kept, local, { ...kept, groups: [{ ...second.groups[0], color: 'olive' }],
+    nodeColors: { [`a:${party}`]: 'blue' } }, {});
+  assert.deepEqual(clash.conflicts.map(item => item.field).sort(), ['group', 'nodeColor']);
+  assert.deepEqual(clash.document.groups, [{ ...second.groups[0], color: 'olive' }], 'the saved value wins unless chosen');
+  const chosen = app.draftMerge.mergeCaseDraft(kept, local, { ...kept, groups: [{ ...second.groups[0], color: 'olive' }] },
+    { [`group:${deskUuid(1)}`]: 'local' });
+  assert.deepEqual(chosen.document.groups, [collapsed]);
+  const twice = app.draftMerge.mergeCaseDraft(kept, { ...kept, groups: [...kept.groups, { id: deskUuid(2), name: 'B', color: 'teal', members: [`a:${party}`] }] },
+    { ...kept, groups: [] }, {});
+  assert.deepEqual(twice.document.groups.map(item => item.members), [[`a:${party}`]], 'a node stays in one group after a merge');
+  const many = Array.from({ length: 12 }, (_, i) => ({ id: deskUuid(i + 10), name: 'M' + i, color: 'blue', members: [`a:T${i}`] }));
+  assert.equal(app.draftMerge.mergeCaseDraft(kept, { ...kept, groups: [...kept.groups, ...many.slice(0, 6)] },
+    { ...kept, groups: [...kept.groups, ...many.slice(6)] }, {}).exceedsLimit, true);
+
+  const changes = app.versionChanges.compareCaseVersions(first, second, 'ru');
+  assert.ok(changes.some(item => item.group === 'nodeMark' && item.after?.title === 'Exchange pair'));
+  assert.ok(changes.some(item => item.group === 'nodeMark' && item.after?.detail.includes('Янтарный')));
+  const cleared = (await (await change(3, { groups: [], nodeColors: {}, graphView: null })).json()).document;
+  assert.deepEqual([cleared.groups, cleared.nodeColors, cleared.graphView], [undefined, undefined, undefined]);
+  assert.deepEqual((await (await send(app.detail.GET, { version: 2 })).json()).document.groups, second.groups);
+});
+
+test('desk: browser drafts and graph files carry groups, colours and the order; hostile groups are cleaned or refused', async () => {
+  const { app, change } = await deskCase();
+  const pair = { id: deskUuid(1), name: '<img src=x onerror=alert(1)>' + RLO, color: 'teal', members: [`a:${tron}`, `a:${party}`] };
+  const document = (await (await change(1, { groups: [pair], nodeColors: { [`a:${tron}`]: 'olive' },
+    graphView: { center: { x: 0, y: 0 }, zoom: 1, direction: 'all', riskOnly: false, order: 'time' } })).json()).document;
+  assert.equal(document.groups[0].name, '<img src=x onerror=alert(1)>');
+  const { captureCaseDraft, restoreCaseDraft, caseEditRequest, submittedCaseEdit, openBrowserCaseDraft } = app.browserDraft;
+  const fields = { addressText: tron, nextAddress: '', snapshotInput: '', naming: false };
+  const local = { ...document, groups: [{ ...document.groups[0], collapsed: true }], nodeColors: { [`a:${party}`]: 'brown' } };
+  const draft = captureCaseDraft(local, document, 2, fields);
+  const request = caseEditRequest(submittedCaseEdit(draft, deskUuid(9)));
+  assert.deepEqual([request.groups, request.nodeColors, request.graphView.order], [local.groups, local.nodeColors, 'time']);
+  assert.deepEqual(restoreCaseDraft(document, draft).groups, local.groups);
+  const slot = raw => ({ tab: { getItem: () => raw, setItem() {}, removeItem() {} } });
+  assert.deepEqual(openBrowserCaseDraft('k', slot(JSON.stringify(draft))).data.editable.groups, local.groups);
+  for (const groups of [[{ ...pair, color: 'magenta' }], [{ ...pair, name: 'y'.repeat(61) }],
+    Array.from({ length: 13 }, (_, i) => ({ id: deskUuid(i + 1), name: 'G', color: 'blue', members: [`a:T${i}`] }))]) {
+    assert.equal(openBrowserCaseDraft('k', slot(JSON.stringify({ ...draft, editable: { ...draft.editable, groups } }))).data, undefined);
+  }
+
+  const file = (patch = {}) => JSON.stringify({ schema: 1, editable: { title: 'Imported', notes: '', addresses: [{ chain: 'tron', address: tron }],
+    positions: {}, groups: [pair], nodeColors: { [`a:${tron}`]: 'olive', [`a:${party}`]: 'amber' }, futureField: { anything: true }, ...patch } });
+  const imported = (await app.graphImport.parseGraphImport(file())).document;
+  assert.deepEqual(imported.groups, [{ ...pair, name: '<img src=x onerror=alert(1)>', members: [`a:${tron}`] }],
+    'a file keeps members that are addresses of the file, like node labels');
+  assert.deepEqual(imported.nodeColors, { [`a:${tron}`]: 'olive' });
+  assert.equal('futureField' in imported, false);
+  for (const groups of [[{ ...pair, color: 'magenta' }], [{ ...pair, name: 'y'.repeat(61) }],
+    Array.from({ length: 13 }, (_, i) => ({ id: deskUuid(i + 1), name: 'G', color: 'blue', members: [`a:${tron}`] }))]) {
+    await assert.rejects(app.graphImport.parseGraphImport(file({ groups })), /import_format/);
+  }
+  const copy = app.graphImport.copyCaseGraph(document, { caseId: id, version: 2 });
+  assert.deepEqual([copy.groups, copy.nodeColors], [document.groups, document.nodeColors]);
+});
+
+test('desk: an old saved graph opens unchanged; the new fields are optional and unknown fields are ignored (rollback)', async () => {
+  const { app, db, change } = await deskCase();
+  const old = (await (await send(app.detail.GET, { version: 1 })).json()).document;
+  const stored = db.versions.find(row => row.version === 1).document;
+  assert.deepEqual(old, JSON.parse(JSON.stringify(stored)), 'reading adds nothing');
+  const edited = (await (await change(1, { notes: 'old client', futureField: { color: 'chartreuse' } })).json()).document;
+  assert.equal(edited.notes, 'old client');
+  assert.equal('futureField' in edited || 'groups' in edited || 'nodeColors' in edited, false);
+  const later = { ...old, groups: [{ id: deskUuid(1), name: 'Later', color: 'blue', members: [`a:${tron}`] }], futureBlock: [1, 2, 3] };
+  const { caseGraphViewsEqual, caseGraphView } = app.graphView;
+  const view = { center: { x: 0, y: 0 }, zoom: 1, direction: 'all', riskOnly: false };
+  assert.equal(caseGraphView.safeParse({ ...view, order: 'time', futureFlag: true }).success, true);
+  assert.equal('futureFlag' in caseGraphView.parse({ ...view, futureFlag: true }), false);
+  assert.equal(caseGraphView.safeParse({ ...view, order: 'random' }).success, false);
+  assert.equal(caseGraphViewsEqual(view, { ...view, order: 'time' }), false);
+  const older = caseGraphView.parse({ ...view, labels: { names: 'short', scores: true, amounts: 'auto', balances: false, categories: false } });
+  assert.deepEqual(older.labels, { names: 'short', scores: true, amounts: 'auto' }, 'a view saved with the removed canvas captions still opens');
+  const draft = app.browserDraft.restoreCaseDraft(later, { editable: {}, snapshots: [] });
+  assert.deepEqual(draft.futureBlock, [1, 2, 3], 'a draft keeps blocks it does not know');
+});
+
+test('desk: a document at the size limit saves; one byte more is refused with case_size (409)', async () => {
+  const { app } = await deskCase();
+  const { caseTooLarge, createGraphDocument } = app.caseServer;
+  const document = (await (await send(app.detail.GET, { version: 1 })).json()).document;
+  const groups = Array.from({ length: 12 }, (_, i) => ({ id: deskUuid(i + 1), name: 'Я'.repeat(60), color: 'amber', members: [i % 2 ? `a:${tron}` : `a:${party}`] }))
+    .slice(0, 2);
+  const graph = { positions: {}, snapshotIds: [], groups, nodeColors: { [`a:${tron}`]: 'blue', [`a:${party}`]: 'teal' } };
+  const LIMIT = 3 * 1024 * 1024;
+  const probe = await createGraphDocument('alice', { ...document, notes: '' }, graph);
+  const size = Buffer.byteLength(JSON.stringify(probe.document));
+  const atLimit = await createGraphDocument('alice', { ...document, notes: 'x'.repeat(LIMIT - size) }, graph);
+  assert.equal(Buffer.byteLength(JSON.stringify(atLimit.document)), LIMIT);
+  assert.equal(caseTooLarge(atLimit.document), false);
+  assert.deepEqual(atLimit.document.groups.map(item => item.members), groups.map(item => item.members));
+  const over = await createGraphDocument('alice', { ...document, notes: 'x'.repeat(LIMIT - size + 1) }, graph);
+  assert.deepEqual(over, { error: 'case_size', status: 409 });
+});
+
+test('CA-5: with the source limit at zero, expanding stops at the first read; the saved case and a saved report still open', async () => {
+  const reads = [];
+  const { app } = await deskCase({ rateLimit: key => ({ ok: !key.startsWith('check:'), retryAfter: 60 }) });
+  const route = app.checkRoute();
+  const post = address => { reads.push(address); return route.POST(new Request('https://wallet.example/api/check', {
+    method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://wallet.example', 'sec-fetch-site': 'same-origin' },
+    body: JSON.stringify({ address }) })); };
+  const peers = [party, 'TJvy8hFC2BBRLutKd4mYasLJezUFV4vPW3'];
+  const outcomes = [];
+  for (const address of peers) {
+    const result = await app.loadGraphHistory({ address, chain: 'tron' }, () => post(address), () => assert.fail('no retry'));
+    outcomes.push(result.ok ? 'ok' : result.response.status);
+    if (!result.ok && result.response.status === 429) break;
+  }
+  assert.deepEqual(outcomes, [429], 'the first refused read stops the expansion');
+  assert.deepEqual(reads, [party]);
+  const saved = await app.loadGraphHistory({ address: tron, chain: 'tron' }, () => post(tron), () => assert.fail('no retry'), undefined,
+    async () => Response.json({ id: checkId, report: { address: tron, chain: 'tron', facts: {} } }));
+  assert.deepEqual([saved.ok, saved.snapshot?.fromSaved], [true, true], 'a saved report of the address opens instead');
+  const opened = await send(app.detail.GET, {});
+  assert.equal(opened.status, 200);
+  assert.equal((await opened.json()).document.addresses[0].address, tron);
 });

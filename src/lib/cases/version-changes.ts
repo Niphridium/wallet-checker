@@ -7,8 +7,9 @@ import { formatGraphUnits, transactionUnits } from "@/lib/risk/graph-transfer-fi
 import { describeRiskParameters } from "./risk-preview";
 import type { Lang } from "@/lib/i18n";
 import { chainLabel } from "@/lib/chains/chain";
+import { NODE_MARK_NAMES } from "@/lib/ui/palette";
 
-export const changeGroups = ["address", "transfer", "path", "evidence", "riskProfile", "connectionColor", "annotation", "caseText", "entity"] as const;
+export const changeGroups = ["address", "transfer", "path", "evidence", "riskProfile", "connectionColor", "nodeMark", "annotation", "caseText", "entity"] as const;
 export type ChangeGroup = typeof changeGroups[number];
 type Entry = { group: ChangeGroup; title: string; detail: string; link: string; signature?: string };
 export type VersionChange = { key: string; group: ChangeGroup; before?: Entry; after?: Entry };
@@ -93,6 +94,16 @@ function versionEntries(doc: CaseDocument, lang: Lang) {
     const type = item.type === "deep_check" ? (ru ? "Глубокая проверка" : "Deep check") : (ru ? "Снимок отчёта" : "Report snapshot");
     add([item.type, item.id], { group: "evidence", title: type + " · " + item.id,
       detail: [chainLabel(item.chain), item.address, item.at].join(" · "), link: "#" + caseEvidenceAnchor(item.reference) });
+  }
+  const node = (id: string) => id.replace(/^a:/, "");
+  for (const group of doc.groups ?? []) {
+    add([group.id], { group: "nodeMark", title: group.name, link: "#case-graph",
+      detail: [NODE_MARK_NAMES[group.color][lang], group.collapsed ? (ru ? "Свёрнута в один узел" : "Collapsed into one node")
+        : (ru ? "Развёрнута" : "Expanded"), ...group.members.map(node)].join("\n") });
+  }
+  for (const [id, color] of Object.entries(doc.nodeColors ?? {})) {
+    add(["color", id], { group: "nodeMark", title: node(id), link: "#case-graph",
+      detail: (ru ? "Цвет узла" : "Node colour") + " · " + NODE_MARK_NAMES[color][lang] });
   }
   return entries;
 }

@@ -22,6 +22,8 @@ const dateTashkent = new Intl.DateTimeFormat("sv-SE", {
 const localDate = (value: number | string | undefined) => value ? dateTashkent.format(new Date(value)) : null;
 
 type SheetCell = string | number | null;
+/** A sheet the caller adds after the graph's own sheets, such as the desk's node groups and colours. */
+export type GraphXlsxSheet = { name: string; headers: string[]; rows: SheetCell[][]; widths: number[] };
 
 // Preserve decimal text when Excel would round away significant digits.
 function excelDecimal(decimal: string): string | number {
@@ -47,7 +49,8 @@ function sheet(name: string, headers: string[], rows: SheetCell[][], widths: num
 type Snapshot = { id: string; createdAt: string; version?: number; digest?: string; chains?: readonly Chain[]; transferDecisions?: TransferDecision[] };
 
 export function graphXlsx(graph: ReportGraph, snapshot: Snapshot, lang: "ru" | "en", nodeViews?: CaseNodeViews,
-  paths: SavedCasePath[] = [], evidence: CaseEvidenceItem[] = [], conclusion?: CaseConclusion, annotations: CaseAnnotation[] = [], connectionColors?: ConnectionColors) {
+  paths: SavedCasePath[] = [], evidence: CaseEvidenceItem[] = [], conclusion?: CaseConclusion, annotations: CaseAnnotation[] = [], connectionColors?: ConnectionColors,
+  extraSheets: readonly GraphXlsxSheet[] = []) {
   const ru = lang === "ru";
   const nodes = new Map(graph.nodes.map(node => [node.id, node]));
   const address = (id: string) => nodes.get(id)?.address ?? id;
@@ -159,5 +162,6 @@ export function graphXlsx(graph: ReportGraph, snapshot: Snapshot, lang: "ru" | "
         ...conclusion.citations.map(item => [`${item.reference} · ${ru ? "версия" : "version"} ${conclusion.evidenceVersion}`,
           item.id, conclusionEvidenceUrl(snapshot.id, conclusion.evidenceVersion, item.reference, lang)]),
       ], [24, 90, 75])] : []),
+    ...extraSheets.map(extra => sheet(extra.name, extra.headers, extra.rows, extra.widths)),
   ]).toBuffer();
 }

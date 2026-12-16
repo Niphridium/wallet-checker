@@ -14,7 +14,7 @@ const transferInput = z.object({
 
 const labelOptions = z.object({
   names: z.enum(["short", "full", "hidden"]), scores: z.boolean(), networks: z.literal(false).optional(),
-  currency: z.literal("usd").optional(), activity: z.literal(false).optional(), monitoring: z.literal(false).optional(), balances: z.literal(false).optional(), categories: z.literal(false).optional(), categoryIcons: z.literal(false).optional(), amounts: z.enum(["auto", "show", "hide"]),
+  currency: z.literal("usd").optional(), activity: z.literal(false).optional(), monitoring: z.literal(false).optional(), categoryIcons: z.literal(false).optional(), amounts: z.enum(["auto", "show", "hide"]),
 });
 export type GraphLabelOptions = z.infer<typeof labelOptions>;
 export const defaultGraphLabels: GraphLabelOptions = { names: "short", scores: true, amounts: "auto" };
@@ -29,6 +29,8 @@ export const caseGraphView = z.object({
   // Older saved views omit this field and keep their original ranked subset.
   flowPreview: z.boolean().optional(),
   pathId: z.string().min(1).max(128).optional(),
+  // «Расставить: по времени» on the investigation desk; without it the canvas is arranged by steps.
+  order: z.literal("time").optional(),
 });
 export type CaseGraphView = z.infer<typeof caseGraphView>;
 
@@ -45,7 +47,7 @@ export function restoreGraphCamera({ center, zoom }: Camera, width: number, heig
 
 export function captureCaseGraphView(camera: Camera, direction: CaseGraphView["direction"], riskOnly: boolean,
   filter: TransferFilter | undefined, revealed: ReadonlySet<string>, pathId?: string, individualTransfers = false, labels = defaultGraphLabels,
-  hiddenConnections?: ReadonlySet<string>): CaseGraphView {
+  hiddenConnections?: ReadonlySet<string>, order?: CaseGraphView["order"]): CaseGraphView {
   const clamp = (value: number) => Math.max(-limit, Math.min(limit, Math.round(value * 1000) / 1000));
   const center = { x: clamp(camera.center.x), y: clamp(camera.center.y) };
   let transfer: TransferFilterInput | undefined;
@@ -64,9 +66,9 @@ export function captureCaseGraphView(camera: Camera, direction: CaseGraphView["d
   }
   return {
     center, zoom: camera.zoom, direction, riskOnly, ...(individualTransfers && { individualTransfers: true }), ...(transfer && { transfer }),
-    ...((labels.names !== "short" || !labels.scores || labels.currency === "usd" || labels.activity === false || labels.monitoring === false || labels.balances === false || labels.networks === false || labels.categories === false || labels.categoryIcons === false || labels.amounts !== "auto") && { labels: { ...labels } }),
+    ...((labels.names !== "short" || !labels.scores || labels.currency === "usd" || labels.activity === false || labels.monitoring === false || labels.networks === false || labels.categoryIcons === false || labels.amounts !== "auto") && { labels: { ...labels } }),
     ...(hiddenConnections?.size && { hiddenConnections: [...hiddenConnections].sort() }),
-    ...(revealed.size > 0 && { revealed: [...revealed].sort().slice(0, maximumRevealed) }), ...(pathId && { pathId }),
+    ...(revealed.size > 0 && { revealed: [...revealed].sort().slice(0, maximumRevealed) }), ...(pathId && { pathId }), ...(order && { order }),
   };
 }
 
@@ -99,8 +101,6 @@ export function viewConflictValue(value?: CaseGraphView | null, ru = false) {
     value.labels?.names === "hidden" && (ru ? "Названия узлов скрыты" : "Node names hidden"),
     value.labels?.activity === false && (ru ? "Шкала активности скрыта" : "Activity scale hidden"),
     value.labels?.monitoring === false && (ru ? "Значки мониторинга скрыты" : "Monitoring badges hidden"),
-    value.labels?.balances === false && (ru ? "Балансы на узлах скрыты" : "Node balances hidden"),
-    value.labels?.categories === false && (ru ? "Категории на узлах скрыты" : "Node categories hidden"),
     value.labels?.categoryIcons === false && (ru ? "Значки категорий скрыты" : "Category icons hidden"),
     value.labels?.networks === false && (ru ? "Сети на узлах скрыты" : "Network badges hidden"),
     value.labels?.scores === false && (ru ? "Баллы риска скрыты" : "Risk scores hidden"),
@@ -108,5 +108,6 @@ export function viewConflictValue(value?: CaseGraphView | null, ru = false) {
     value.labels?.amounts === "show" && (ru ? "Суммы на стрелках показаны" : "Transfer amounts shown"),
     value.hiddenConnections?.length && (ru ? `Скрыто связей: ${value.hiddenConnections.length}` : `Hidden connections: ${value.hiddenConnections.length}`),
     pathId && (ru ? "Сохранённый путь подсвечен" : "Saved path highlighted"),
+    value.order === "time" && (ru ? "Расстановка по времени" : "Arranged by time"),
   ].filter(Boolean).join("\n");
 }
