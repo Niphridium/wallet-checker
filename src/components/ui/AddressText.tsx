@@ -43,11 +43,11 @@ export function AddressText({ value, kind = "address", display = "full", groups,
       </span>
     ) : value;
   const shown = href ? (
-    <Link href={href} title={short ? value : undefined} aria-label={short ? value : undefined} className="type-mono link break-all">{text}</Link>
+    <Link href={href} title={short ? value : undefined} aria-label={short ? value : undefined} translate="no" className="type-mono link break-all">{text}</Link>
   ) : short ? (
-    <span title={value} className="type-mono"><span aria-hidden>{text}</span><span className="sr-only">{value}</span></span>
+    <span title={value} translate="no" className="type-mono"><span aria-hidden>{text}</span><span className="sr-only">{value}</span></span>
   ) : (
-    <span className="type-mono break-all">{text}</span>
+    <span translate="no" className="type-mono break-all">{text}</span>
   );
 
   return (
