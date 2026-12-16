@@ -1,5 +1,7 @@
 import { Suspense } from "react";
 import { AssistantWorkspace } from "@/components/AssistantWorkspace";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { StorageNotice } from "@/components/WorkspacePage";
 import { langFrom } from "@/lib/i18n/params";
 
 export default async function AssistantPage({ params }: { params: Promise<{ lang: string }> }) {
@@ -7,9 +9,10 @@ export default async function AssistantPage({ params }: { params: Promise<{ lang
   const ru = lang === "ru";
   const url = process.env.SUPABASE_URL;
   const publicKey = process.env.SUPABASE_PUBLISHABLE_KEY;
-  return <main className="mx-auto w-full max-w-5xl flex-1 space-y-5 px-4 py-7 sm:px-7">
-    <h1 className="text-3xl font-semibold">{ru ? "Помощник расследований" : "Investigation assistant"}</h1>
+  return <>
+    <PageHeader title={ru ? "Помощник" : "Assistant"}
+      purpose={ru ? "Ответы только по данным выбранного кейса: адреса, переводы и доказательства." : "Answers drawn only from the chosen case: addresses, transfers and evidence."} />
     {url && publicKey ? <Suspense><AssistantWorkspace lang={lang} url={url} publicKey={publicKey} /></Suspense>
-      : <p>{ru ? "Хранилище кейсов недоступно." : "Case storage is unavailable."}</p>}
-  </main>;
+      : <StorageNotice lang={lang} />}
+  </>;
 }

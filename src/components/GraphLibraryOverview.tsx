@@ -5,6 +5,8 @@ import { ownerJson } from "@/lib/api/client";
 import { withGraphReturn, type GraphLibrarySearch } from "@/lib/cases/graph-library";
 import type { CaseListItem } from "@/lib/cases/model";
 import { fmtDateTime, href, type Lang } from "@/lib/i18n";
+import { Button } from "@/components/ui/Button";
+import { Notice } from "@/components/ui/Notice";
 
 type Overview = { total: number; recent: number; latest: CaseListItem | null };
 
@@ -21,15 +23,13 @@ export function GraphLibraryOverview({ token, lang, search }: { token: string; l
     return () => controller.abort();
   }, [token, attempt]);
 
-  if (failed) return <p className="text-sm text-ink-soft" role="status">
-    {ru ? "Не удалось загрузить сводку графов." : "The graph overview could not be loaded."}{" "}
-    <button type="button" className="text-brand underline" onClick={() => { setFailed(false); setAttempt(value => value + 1); }}>
-      {ru ? "Повторить" : "Retry"}
-    </button>
-  </p>;
+  if (failed) return <Notice kind="error" live action={<Button size="sm" onClick={() => { setFailed(false); setAttempt(value => value + 1); }}>
+    {ru ? "Повторить" : "Retry"}</Button>}>
+    {ru ? "Не удалось загрузить сводку графов." : "The graph overview could not be loaded."}
+  </Notice>;
 
   return <section aria-label={ru ? "Обзор моих графов" : "My graph overview"} aria-busy={!data}
-    className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-rule bg-rule md:grid-cols-[1fr_1fr_2fr]">
+    className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-rule bg-rule md:grid-cols-[1fr_1fr_2fr]">
     <dl className="bg-surface p-3 sm:p-4">
       <dt className="text-sm text-ink-soft">{ru ? "Мои графы" : "My graphs"}</dt>
       <dd className="mt-1 text-2xl font-semibold tabular-nums">{data?.total ?? "—"}</dd>
@@ -41,7 +41,7 @@ export function GraphLibraryOverview({ token, lang, search }: { token: string; l
     <div className="col-span-2 min-w-0 bg-surface p-3 sm:p-4 md:col-span-1">
       <p className="text-sm text-ink-soft">{ru ? "Последнее изменение" : "Most recently updated"}</p>
       {data?.latest ? <>
-        <a className="break-words font-semibold text-brand underline" href={withGraphReturn(
+        <a className="link break-words font-semibold" href={withGraphReturn(
           href(`/cases/${data.latest.id}?version=${data.latest.current_version}#case-graph`, lang), search)}>
           {data.latest.title}
         </a>

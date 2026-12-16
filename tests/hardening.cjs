@@ -292,7 +292,7 @@ test('a case save over the storage budget of its owner answers 409', async () =>
 });
 
 test('a version save over the storage budget tells the owner why, in Russian and English', () => {
-  const { statusText } = load('src/lib/cases/workspace-text.ts', using({ '@/lib/cases/graph-import': { GraphImportAddressError: class {} }, '@/lib/i18n': {} }));
+  const { statusText } = load('src/lib/cases/workspace-text.ts', using({ '@/lib/cases/graph-import': { GraphImportAddressError: class {} }, '@/lib/i18n': {}, '@/lib/site/config': { BRAND: { name: { ru: 'Brand', en: 'Brand' } } } }));
   const fallback = [statusText(new Error('unknown'), true), statusText(new Error('unknown'), false)];
   const ru = statusText(new Error('case_storage_limit'), true), en = statusText(new Error('case_storage_limit'), false);
   assert.ok(!fallback.includes(ru) && !fallback.includes(en));

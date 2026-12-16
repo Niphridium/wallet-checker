@@ -71,3 +71,52 @@ test('no template images and no motion import', { todo: 'проход 2' }, () =
 test('no banned phrases', { todo: 'проходы 2–3' }, () => {
   assert.deepEqual(matches(/Войти через|Email<|Войди(?![а-яё])|Проверь /), []);
 });
+
+/* Pass 3 (workspace, spec 8): the parts of the todo checks above that this pass finished, enforced for its files. */
+const pass3Components = ['WorkspaceShell', 'WorkspaceAlerts', 'WorkspaceSearch', 'WorkspacePage', 'MoreMenu', 'ConfirmDialog', 'OwnerOnly',
+  'Account', 'AddressEntities', 'AddressHistory', 'AlertStatusHistory', 'AnalysisHistory', 'AssistantWorkspace', 'BatchChecks',
+  'BitcoinOutputReview', 'CasesPage', 'CasesWorkspace', 'EntityLabelReview', 'FundSources', 'GraphLibraryOverview', 'GraphLibraryThumbnail',
+  'MonitorAlerts', 'MonitoredWallets', 'MonitoringAlertsPage', 'MonitoringCoverage', 'NamedLists', 'NewAnalysisForm', 'PersonalLists',
+  'PersonalListsPanel', 'ReportInvestigationLinks', 'SavedRiskReports', 'SnapshotRiskProfile', 'SourceAnalysis', 'TransactionAnalysisForm',
+  'TransferDecisionForm', 'WalletBlockAction', 'WalletRadar'].map(name => `src/components/${name}.tsx`);
+const pass3 = sources.filter(({ file }) => pass3Components.includes(file) || /^src\/components\/Case[A-Z]\w*\.tsx$/.test(file)
+  || (file.startsWith('src/app/[lang]/(workspace)/') && !file.includes('/report/'))
+  || ['src/components/workspace-nav.ts', 'src/lib/cases/workspace-text.ts', 'src/lib/analysis/modes.ts'].includes(file));
+const pass3Matches = pattern => pass3.flatMap(({ file, text }) => { const found = text.match(pattern); return found ? [`${file}: ${found[0]}`] : []; });
+
+test('pass 3 covers the workspace files it names', () => {
+  assert.ok(pass3.length >= 60, String(pass3.length));
+  for (const file of ['src/components/WorkspaceShell.tsx', 'src/components/CasesWorkspace.tsx', 'src/components/CaseDeepChecks.tsx',
+    'src/app/[lang]/(workspace)/radar/page.tsx', 'src/components/workspace-nav.ts'])
+    assert.ok(pass3.some(source => source.file === file), file);
+});
+
+test('guests see SignInPrompt: no «Войти через» anywhere', () => {
+  assert.deepEqual(matches(/Войти через|Sign in through your account/), []);
+});
+
+test('the account screen uses the polite form and plain field names', () => {
+  const account = sources.find(({ file }) => file === 'src/components/Account.tsx').text;
+  assert.doesNotMatch(account, /Проверь |Войди(?![а-яё])|Email</);
+});
+
+test('workspace shell, case workspace and case texts take the brand name from config', () => {
+  for (const file of ['src/components/WorkspaceShell.tsx', 'src/components/CasesWorkspace.tsx', 'src/lib/cases/workspace-text.ts'])
+    assert.doesNotMatch(sources.find(source => source.file === file).text, /Wallet Checker/, file);
+});
+
+test('pass 3 files write buttons only through the Button primitive', () => {
+  assert.deepEqual(pass3Matches(/<button\b/), []);
+});
+
+test('pass 3 files use no rounded-lg, -xl, -2xl or -3xl', () => {
+  assert.deepEqual(pass3Matches(/\brounded-(?:lg|xl|2xl|3xl)\b/), []);
+});
+
+test('pass 3 files say «сигнал» and «сохранённый отчёт», not «алерт», «снимок» or «кабинет»', () => {
+  assert.deepEqual(pass3Matches(/[Аа]лерт|[Сс]нимк|[Сс]нимок|кабинет/), []);
+});
+
+test('pass 3 files confirm with ConfirmDialog, never window.confirm', () => {
+  assert.deepEqual(pass3Matches(/\bwindow\.confirm\b|\bconfirm\(/), []);
+});

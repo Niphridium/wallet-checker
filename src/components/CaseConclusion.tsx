@@ -7,6 +7,7 @@ import type { CaseView } from "@/lib/cases/model";
 import { fmtDateTime, href, type Lang } from "@/lib/i18n";
 import { chainLabel } from "@/lib/chains/chain";
 import { Button } from "@/components/ui/Button";
+import { Field, Textarea } from "@/components/ui/Field";
 
 type Props = {
   view: CaseView;
@@ -103,10 +104,9 @@ export function CaseConclusion({ view, lang, readOnly, busy, dirty, save, refres
       ? "Для нового вывода прикрепите проверку или сохраните путь."
       : "Attach a check or save a path to record a new conclusion."}</p>}
     {!readOnly && editing && <form className="space-y-3 border-t border-rule pt-3" onSubmit={submit}>
-      <label className="block text-sm">{ru ? "Текст вывода" : "Conclusion text"}
-        <textarea className="mt-1 block w-full rounded-lg border border-rule bg-paper px-3 py-2"
-          value={text} maxLength={CONCLUSION_LIMIT} rows={4} required disabled={busy} onChange={event => setText(event.target.value)} />
-      </label>
+      <Field label={ru ? "Текст вывода" : "Conclusion text"} required>
+        <Textarea className="w-full" value={text} maxLength={CONCLUSION_LIMIT} rows={4} disabled={busy} onChange={event => setText(event.target.value)} />
+      </Field>
       <fieldset className="divide-y divide-rule" disabled={busy}>
         <legend className="text-sm font-medium">{ru ? "Выберите доказательства из текущей версии" : "Select evidence from the current version"}</legend>
         {items.map(item => {

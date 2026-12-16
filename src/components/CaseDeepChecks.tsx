@@ -12,6 +12,7 @@ import type { RiskReport } from "@/lib/risk/types";
 import { chainLabel } from "@/lib/chains/chain";
 import { ownerFetch } from "@/lib/api/client";
 import { Button } from "@/components/ui/Button";
+import { Field, Input, Select } from "@/components/ui/Field";
 
 type Props = {
   lang: Lang;
@@ -170,22 +171,19 @@ export function CaseDeepChecks({ lang, document, endpoint, caseHref, historyEndp
       <h3 className="text-lg font-semibold">{ru ? "Глубокая проверка" : "Deep check"}</h3>
       {endpoint && !!document.addresses.length && (
         <form className="space-y-3" onSubmit={event => { event.preventDefault(); void run(); }}>
-          <label className="block text-sm">
-            {ru ? "Адрес из кейса" : "Case address"}
-            <select className="mt-2 block w-full rounded-lg border border-rule bg-paper px-3 py-2 font-mono" disabled={disabled} value={selected} onChange={event => setAddress(event.target.value)}>
+          <Field label={ru ? "Адрес из кейса" : "Case address"}>
+            <Select className="w-full font-mono" disabled={disabled} value={selected} onChange={event => setAddress(event.target.value)}>
               {document.addresses.map(entry => <option key={entry.address} value={entry.address}>{chainLabel(entry.chain)} · {entry.address}</option>)}
-            </select>
-          </label>
-          <fieldset className="flex flex-wrap gap-3 text-sm" disabled={disabled}>
-            <legend className="mb-1 font-medium">{ru ? "Период переводов (UTC)" : "Transfer period (UTC)"}</legend>
-            <label>{ru ? "С даты" : "From date"}
-              <input type="date" className="ml-2 rounded border border-rule bg-paper p-2" max={to || today}
-                required={Boolean(to)} value={from} onChange={event => setFrom(event.target.value)} />
-            </label>
-            <label>{ru ? "По дату" : "Through date"}
-              <input type="date" className="ml-2 rounded border border-rule bg-paper p-2" min={from} max={today}
-                required={Boolean(from)} value={to} onChange={event => setTo(event.target.value)} />
-            </label>
+            </Select>
+          </Field>
+          <fieldset className="flex flex-wrap gap-3" disabled={disabled}>
+            <legend className="mb-1 text-sm font-medium">{ru ? "Период переводов (UTC)" : "Transfer period (UTC)"}</legend>
+            <Field label={ru ? "С даты" : "From date"}>
+              <Input type="date" max={to || today} required={Boolean(to)} value={from} onChange={event => setFrom(event.target.value)} />
+            </Field>
+            <Field label={ru ? "По дату" : "Through date"}>
+              <Input type="date" min={from} max={today} required={Boolean(from)} value={to} onChange={event => setTo(event.target.value)} />
+            </Field>
           </fieldset>
           <p className="text-sm text-ink-soft">{!from && !to
             ? (ru ? "Без дат проверяются последние подтверждённые переводы." : "Leave both dates empty to check the latest confirmed transfers.")
@@ -205,7 +203,7 @@ export function CaseDeepChecks({ lang, document, endpoint, caseHref, historyEndp
       )}
       {endpoint && <div aria-live="polite">
         {resumed && !jobs.some(job => job.id === resumed.id) && <p className="text-sm">
-          {resumed.version && caseHref ? <a className="text-brand underline" href={`${caseHref}?version=${resumed.version}#deep-check-${resumed.id}`}>
+          {resumed.version && caseHref ? <a className="link" href={`${caseHref}?version=${resumed.version}#deep-check-${resumed.id}`}>
             {ru ? `Открыть версию ${resumed.version}` : `Open version ${resumed.version}`}
           </a> : (ru ? "Продолжение поставлено в очередь." : "Continuation queued.")}
         </p>}
@@ -224,16 +222,16 @@ export function CaseDeepChecks({ lang, document, endpoint, caseHref, historyEndp
             {job.error_code && <p className="text-warn-text">{errorText(new Error(job.error_code), ru)}</p>}
             {job.state === "failed" && !job.resume_of && document.addresses.some(entry => entry.address === job.address) &&
               <RetryCheck job={job} ru={ru} disabled={disabled || dirty || full || jobs.some(other => other.address === job.address && activeDeepCheck(other))} run={() => void run(job)} />}
-            {job.version && caseHref && <a className="text-brand underline" target={dirty ? "_blank" : undefined} rel={dirty ? "noreferrer" : undefined}
+            {job.version && caseHref && <a className="link" target={dirty ? "_blank" : undefined} rel={dirty ? "noreferrer" : undefined}
               href={`${caseHref}?version=${job.version}#deep-check-${job.id}`}>
               {ru ? `Открыть версию ${job.version}` : `Open version ${job.version}`}
             </a>}
           </li>)}
         </ul>}
         {jobs.some(activeDeepCheck) && <p className="mt-2 text-sm text-ink-soft">{ru ? "Можно закрыть вкладку. Результат появится в кейсе." : "You can close this tab. The result will appear in the case."}</p>}
-        {newer > version && !dirty && !disabled && <button type="button" className="mt-2 text-sm text-brand underline" onClick={() => void refreshCase()}>
+        {newer > version && !dirty && !disabled && <Button size="sm" className="mt-2" onClick={() => void refreshCase()}>
           {ru ? "Обновить кейс" : "Refresh case"}
-        </button>}
+        </Button>}
         {pollFailed && <p className="mt-2 text-sm text-warn-text">{ru ? "Статус временно недоступен. Обновим автоматически." : "Status is temporarily unavailable. It will refresh automatically."}</p>}
         {error && <p className="mt-2 text-sm text-warn-text">{error}</p>}
       </div>}
@@ -255,9 +253,9 @@ function RetryCheck({ job, ru, disabled, run }: { job: DeepCheckJob; ru: boolean
     const timer = setTimeout(() => setReady(true), Math.max(0, until - Date.now()));
     return () => clearTimeout(timer);
   }, [until]);
-  return <button type="button" disabled={disabled || !ready} onClick={run} className="text-brand underline disabled:opacity-50">
+  return <Button size="sm" disabled={disabled || !ready} onClick={run}>
     {ready ? (ru ? "Повторить за тот же период" : "Retry the same period") : (ru ? "Пауза до 10 секунд" : "Waiting up to 10 seconds")}
-  </button>;
+  </Button>;
 }
 
 function StoppedResult({ check, endpoint, token, lang, onResume, disabled, receipt }: { receipt: ReceiptActions; check: StoppedCheck; endpoint: string; token: string; lang: Lang; onResume?: () => void; disabled: boolean }) {
@@ -286,19 +284,19 @@ function StoppedResult({ check, endpoint, token, lang, onResume, disabled, recei
     {onResume && <div><Button size="sm" onClick={onResume} disabled={disabled}>
       {ru ? "Продолжить сбор" : "Resume collection"}
     </Button></div>}
-    {check.count > 0 && !rows && <button type="button" className="text-brand underline" disabled={loading} onClick={() => void load()}>
-      {loading ? (ru ? "Загрузка…" : "Loading…") : (ru ? "Открыть полученную историю" : "Open collected history")}
-    </button>}
+    {check.count > 0 && !rows && <Button variant="quiet" size="sm" loading={loading} loadingLabel={ru ? "Загрузка…" : "Loading…"} onClick={() => void load()}>
+      {ru ? "Открыть полученную историю" : "Open collected history"}
+    </Button>}
     {failed && <p role="alert">{ru ? "Не удалось открыть записи. Попробуйте ещё раз." : "Could not load records. Please try again."}</p>}
     {rows && check.chain === "tron" && <ReceiptControl actions={receipt} ids={rows.map(r => r.txId)} lang={lang} />}
     {rows && <><ul className="divide-y divide-rule">{rows.slice(0, limit).map((row, index) => {
       const amount = collectionAmount(row.amountUnits, check.chain);
       return <li key={index} className="break-all py-2">
-        <a className="text-brand underline" href={transactionUrl({ asset, txId: row.txId })} target="_blank" rel="noreferrer">{row.txId}</a>
+        <a className="link" href={transactionUrl({ asset, txId: row.txId })} target="_blank" rel="noreferrer">{row.txId}</a>
         <div>{row.direction === "incoming" ? (ru ? "Входящий" : "Incoming") : row.direction === "outgoing" ? (ru ? "Исходящий" : "Outgoing") : (ru ? "Себе" : "Self")} · {amount} {asset}{asset === "BTC" && (ru ? " (изменение по адресу)" : " (net address flow)")}{row.timestamp && " · " + fmtDateTime(new Date(row.timestamp).toISOString(), lang) + " UTC"}</div>
         {row.from && row.to && <div>{row.from} → {row.to}</div>}
       </li>;
-    })}</ul>{rows.length > limit && <button type="button" className="text-brand underline" onClick={() => setLimit(limit + 25)}>{ru ? "Ещё 25" : "Show 25 more"}</button>}</>}
+    })}</ul>{rows.length > limit && <Button variant="quiet" size="sm" onClick={() => setLimit(limit + 25)}>{ru ? "Ещё 25" : "Show 25 more"}</Button>}</>}
   </section>;
 }
 
@@ -328,7 +326,7 @@ function DeepCheckResult({ report, lang, receipt }: { report: RiskReport; lang: 
       {report.historyPeriod && <p>{lang === "ru" ? "Период переводов" : "Transfer period"} · {report.historyPeriod.from} — {report.historyPeriod.to} UTC</p>}
       {report.continuedCollection && <p>
         {lang === "ru" ? "История переводов по" : "Transfer history through"} {fmtDateTime(report.continuedCollection.historyCutoff, lang)} UTC ·{" "}
-        <a className="text-brand underline" href={`#deep-check-${report.continuedCollection.stoppedRunId}`}>{lang === "ru" ? "Открыть остановленную проверку" : "Open the stopped check"}</a>
+        <a className="link" href={`#deep-check-${report.continuedCollection.stoppedRunId}`}>{lang === "ru" ? "Открыть остановленную проверку" : "Open the stopped check"}</a>
       </p>}
       <p>{lang === "ru" ? "Результат сохранён" : "Result saved"}</p>
       {report.facts.historyStatus === "checked" && report.facts.transfersAnalyzed === 0 && <p>{lang === "ru" ? "Источник вернул пустую выборку переводов." : "The source returned an empty transfer sample."}</p>}
@@ -340,14 +338,14 @@ function DeepCheckResult({ report, lang, receipt }: { report: RiskReport; lang: 
           return <li key={flag.code}><strong>{text.title}</strong>
             {text.detail && <p>{text.detail}</p>}
             {riskEvidenceItems(flag, report, lang).slice(0, 5).map((item, index) => <p className="break-all" key={index}>
-              {item.href ? <a className="text-brand underline" href={item.href} rel="noreferrer" target="_blank">{item.label}</a> : item.label}
+              {item.href ? <a className="link" href={item.href} rel="noreferrer" target="_blank">{item.label}</a> : item.label}
             </p>)}
           </li>;
         })}
       </ul>}
       {report.chain === "tron" && <ReceiptControl actions={receipt} ids={(report.evidence ?? []).filter(tx => tx.asset === "USDT").map(tx => tx.txId)} lang={lang} />}
       {view.keyTransactions.length > 0 && <ul className="space-y-1">
-        {view.keyTransactions.map(tx => <li key={tx.href}><a className="break-all text-brand underline" href={tx.href} rel="noreferrer" target="_blank">{tx.txId}</a></li>)}
+        {view.keyTransactions.map(tx => <li key={tx.href}><a className="link break-all" href={tx.href} rel="noreferrer" target="_blank">{tx.txId}</a></li>)}
       </ul>}
     </div>
   </details>;
@@ -371,19 +369,19 @@ function ReceiptControl({ ids, actions, lang }: { ids: string[]; actions: Receip
   const txId = hashes.includes(selected) ? selected : hashes[0];
   const saved = actions.saved.find(r => r.txId === txId);
   const ru = lang === "ru";
-  return <div className="space-y-2 rounded-xl border border-rule p-3">
-    <label className="block">{ru ? "Подтверждение перевода USDT" : "USDT transfer receipt"}
-      <select className="mt-1 block w-full min-w-0 rounded-lg border border-rule bg-surface p-2 font-mono text-xs" value={txId}
+  return <div className="space-y-2 rounded-md border border-rule p-3">
+    <Field label={ru ? "Подтверждение перевода USDT" : "USDT transfer receipt"}>
+      <Select className="w-full min-w-0 font-mono" value={txId}
         onChange={e => { setSelected(e.target.value); setError(""); }}>
         {hashes.map(hash => <option key={hash} value={hash}>{hash}</option>)}
-      </select>
-    </label>
+      </Select>
+    </Field>
     {saved ? <p>{ru ? "Сверено с TronGrid. Блок" : "Matched to TronGrid. Block"} {saved.block} · {ru ? "События" : "Log indexes"} {saved.indexes.join(", ")}</p>
-      : actions.onAttach ? <button type="button" className="text-brand underline disabled:opacity-50" disabled={actions.disabled}
+      : actions.onAttach ? <Button size="sm" disabled={actions.disabled}
         onClick={async () => {
           setError("");
           try { await actions.onAttach?.(txId); } catch (failure) { setError(actions.errorText(failure, ru)); }
-        }}>{ru ? "Сверить с TronGrid и сохранить версию" : "Check with TronGrid and save version"}</button>
+        }}>{ru ? "Сверить с TronGrid и сохранить версию" : "Check with TronGrid and save version"}</Button>
       : <p>{ru ? "В этой версии подтверждение не сохранено." : "This version has no saved receipt for this transaction."}</p>}
     {(hashes.length > 1 || actions.review) && <CaseReceiptBatch key={actions.version} hashes={hashes} lang={lang}
       saved={actions.saved.map(r => r.txId)} review={actions.review} submit={actions.onBatch} disabled={actions.disabled} errorText={actions.errorText} />}

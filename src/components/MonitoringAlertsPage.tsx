@@ -1,9 +1,10 @@
 "use client";
 
 import { MonitorAlerts } from "@/components/MonitorAlerts";
-import { href, type Lang } from "@/lib/i18n";
+import type { Lang } from "@/lib/i18n";
 import { alertQueuePath, type AlertStatus } from "@/lib/monitor/model";
 import { useBrowserSession } from "@/lib/storage/use-session";
+import { SignInPrompt } from "@/components/ui/EmptyState";
 
 export function MonitoringAlertsPage({ url, publicKey, lang, monitor, alert, initialStatus }: {
   url: string;
@@ -17,8 +18,7 @@ export function MonitoringAlertsPage({ url, publicKey, lang, monitor, alert, ini
   const ru = lang === "ru";
   if (session === undefined) return <p role="status">{ru ? "Проверяем вход…" : "Checking your session…"}</p>;
   if (!session) {
-    const query = new URLSearchParams({ next: href(alertQueuePath(alert, monitor, initialStatus), lang) });
-    return <a className="text-brand underline" href={`${href("/account", lang)}?${query}`}>{ru ? "Войти через кабинет" : "Sign in through your account"}</a>;
+    return <SignInPrompt lang={lang} next={alertQueuePath(alert, monitor, initialStatus)} what={ru ? "Сигналы" : "Signals"} />;
   }
   return <MonitorAlerts key={JSON.stringify([session.user.id, monitor, alert, initialStatus])} lang={lang} token={session.access_token} monitor={monitor} alert={alert} initialStatus={initialStatus} />;
 }

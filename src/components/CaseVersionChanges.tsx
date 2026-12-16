@@ -5,7 +5,8 @@ import type { CaseView } from "@/lib/cases/model";
 import { changeGroups, compareCaseVersions, type ChangeGroup, type VersionChange } from "@/lib/cases/version-changes";
 import type { Lang } from "@/lib/i18n";
 import { Button } from "@/components/ui/Button";
-import { Input, Select } from "@/components/ui/Field";
+import { Input, Select, Field } from "@/components/ui/Field";
+import { Notice } from "@/components/ui/Notice";
 
 const names = {
   entity: { en: "Entity nodes", ru: "Лица и организации" },
@@ -49,15 +50,15 @@ export function CaseVersionChanges({ current, opened, lang, base, load }: {
   return <details id="case-version-changes" className="rounded-md border border-rule bg-surface scroll-mt-24 p-4">
     <summary className="cursor-pointer font-semibold">{ru ? "Сравнение сохранённых версий" : "Compare saved versions"}</summary>
     <form className="mt-4 flex flex-wrap items-end gap-3 text-sm" onSubmit={e => { e.preventDefault(); void run(); }}>
-      {([["from", from, setFrom], ["to", to, setTo]] as const).map(([key, value, setter]) => <label key={key} className="grid gap-1">
-        {key === "from" ? (ru ? "Было · версия" : "Before · version") : (ru ? "Стало · версия" : "After · version")}
+      {([["from", from, setFrom], ["to", to, setTo]] as const).map(([key, value, setter]) => <Field key={key} required
+        label={key === "from" ? (ru ? "Было · версия" : "Before · version") : (ru ? "Стало · версия" : "After · version")}>
         <Input className="w-28" type="number" min={key === "from" ? 1 : 2} max={key === "from" ? last - 1 : last}
-          required value={value} disabled={busy} onChange={e => { setter(e.target.value); setChanges(undefined); setFailed(false); }} />
-      </label>)}
+          value={value} disabled={busy} onChange={e => { setter(e.target.value); setChanges(undefined); setFailed(false); }} />
+      </Field>)}
       <Button type="submit" size="sm" disabled={busy || !valid}>{busy ? (ru ? "Сравниваем…" : "Comparing…") : (ru ? "Сравнить" : "Compare")}</Button>
     </form>
     {!valid && <p className="mt-2 text-sm" role="status">{ru ? `Укажите две версии от 1 до ${last}, начиная с более ранней.` : `Enter two versions from 1 to ${last}, earlier first.`}</p>}
-    {failed && <p role="alert" className="mt-3">{ru ? "Не удалось загрузить версии. Попробуйте ещё раз." : "Could not load the versions. Try again."}</p>}
+    {failed && <div className="mt-3"><Notice kind="error" live>{ru ? "Не удалось загрузить версии. Попробуйте ещё раз." : "Could not load the versions. Try again."}</Notice></div>}
     {changes && <div className="mt-4 space-y-3 text-sm">
       <p role="status">{changes.length ? (ru ? `Изменений в сравнении · ${changes.length}` : `Changes found · ${changes.length}`)
         : (ru ? "В сравниваемых данных изменений нет." : "No changes in the compared data.")}</p>
@@ -72,8 +73,8 @@ export function CaseVersionChanges({ current, opened, lang, base, load }: {
           <p className="text-ink-soft">{names[row.group][lang]} · {row.before && row.after ? (ru ? "Изменено" : "Changed")
             : row.after ? (ru ? "Добавлено в версию" : "Added to version") : (ru ? "Убрано из версии" : "Removed from version")}</p>
           <p className="break-all font-mono">{(row.after ?? row.before)?.title}</p>
-          <div className="flex flex-wrap gap-3">{([row.before, row.after] as const).map((side, i) => side && <div key={i} className="min-w-0 grow basis-64 rounded-lg border border-rule p-2">
-            <a href={base + "?version=" + (i ? to : from) + side.link} target="_blank" rel="noopener noreferrer" className="text-brand underline">
+          <div className="flex flex-wrap gap-3">{([row.before, row.after] as const).map((side, i) => side && <div key={i} className="min-w-0 grow basis-64 rounded-md border border-rule p-2">
+            <a href={base + "?version=" + (i ? to : from) + side.link} target="_blank" rel="noopener noreferrer" className="link">
               {ru ? "Открыть версию" : "Open version"} {i ? to : from} ↗
             </a>
             <p className="mt-1 whitespace-pre-line break-all text-xs">{side.detail}</p>

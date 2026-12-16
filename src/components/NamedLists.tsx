@@ -10,7 +10,11 @@ import { personalCategoryLabel } from "@/lib/lists/model";
 import { requestNamedList as request, personalListErrorText } from "@/lib/lists/client";
 import { chainLabel } from "@/lib/chains/chain";
 import { Button } from "@/components/ui/Button";
-import { Input, Select } from "@/components/ui/Field";
+import { Input, Select, Field } from "@/components/ui/Field";
+import { Notice } from "@/components/ui/Notice";
+import { Disclosure } from "@/components/ui/Disclosure";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { Plus } from "lucide-react";
 
 const panel = "rounded-md border border-rule bg-surface space-y-3 p-4";
 const categories = { ...personalCategoryLabel, custom: { ru: "Пользовательский", en: "Custom" } };
@@ -51,18 +55,19 @@ export function NamedLists({ token, lang, children }: Props & { children: ReactN
   function refresh() { setRevision(value => value + 1); }
 
   return <div className="space-y-4">
-    <div className="flex flex-wrap items-center gap-2">
-      <label className="min-w-0 max-w-full text-sm">
-        <span className="sr-only">{ru ? "Выбрать список" : "Choose a list"}</span>
-        <Select className="block w-full min-w-0" disabled={busy} value={selected} onChange={event => {
-          select(event.target.value); setCreating(false); setError("");
-        }}>
-          <option value="">{ru ? "Основные списки адресов" : "Default address lists"}</option>
-          {lists.map(list => <option value={list.id} key={list.id}>{list.name} · {categories[list.category][lang]} · {list.entries}</option>)}
-        </Select>
-      </label>
-      <Button size="sm" disabled={busy} aria-expanded={creating}
-        onClick={() => { setCreating(!creating); setError(""); }}>{ru ? "+ Новый список" : "+ New list"}</Button>
+    <div className="flex flex-wrap items-end gap-2">
+      <div className="min-w-0 max-w-full">
+        <Field label={ru ? "Список" : "List"}>
+          <Select className="w-full min-w-0" disabled={busy} value={selected} onChange={event => {
+            select(event.target.value); setCreating(false); setError("");
+          }}>
+            <option value="">{ru ? "Основные списки адресов" : "Default address lists"}</option>
+            {lists.map(list => <option value={list.id} key={list.id}>{list.name} · {categories[list.category][lang]} · {list.entries}</option>)}
+          </Select>
+        </Field>
+      </div>
+      <Button size="sm" disabled={busy} aria-expanded={creating} icon={<Plus aria-hidden className="size-4" />}
+        onClick={() => { setCreating(!creating); setError(""); }}>{ru ? "Новый список" : "New list"}</Button>
     </div>
     {creating && <form className={panel + " flex flex-wrap items-end gap-3 space-y-0"} onSubmit={async event => {
       event.preventDefault();
@@ -75,18 +80,18 @@ export function NamedLists({ token, lang, children }: Props & { children: ReactN
         setError(personalListErrorText(failure, lang));
       } finally { setBusy(false); }
     }}>
-      <label className="min-w-0 flex-1 basis-52 text-sm">{ru ? "Название списка" : "List name"}
-        <Input className="block w-full min-w-0" name="name" required maxLength={80} disabled={busy} />
-      </label>
-      <label className="text-sm">{ru ? "Тип списка" : "List type"}
-        <Select className="block w-full min-w-0" name="category" defaultValue="custom" disabled={busy}>
+      <div className="min-w-0 flex-1 basis-52"><Field label={ru ? "Название списка" : "List name"} required>
+        <Input className="w-full min-w-0" name="name" maxLength={80} disabled={busy} />
+      </Field></div>
+      <Field label={ru ? "Тип списка" : "List type"}>
+        <Select className="w-full min-w-0" name="category" defaultValue="custom" disabled={busy}>
           {namedCategories.map(type => <option value={type} key={type}>{categories[type][lang]}</option>)}
         </Select>
-      </label>
-      <Button type="submit" variant="primary" size="sm" disabled={busy}>{ru ? "Создать" : "Create"}</Button>
+      </Field>
+      <Button type="submit" variant="primary" size="sm" disabled={busy}>{ru ? "Создать список" : "Create list"}</Button>
       <Button size="sm" disabled={busy} onClick={() => setCreating(false)}>{ru ? "Отмена" : "Cancel"}</Button>
     </form>}
-    {error && <p role="alert" className="text-warn-text">{error} <Button size="sm" onClick={() => { setError(""); refresh(); }}>{ru ? "Обновить" : "Refresh"}</Button></p>}
+    {error && <Notice kind="error" live action={<Button size="sm" onClick={() => { setError(""); refresh(); }}>{ru ? "Обновить" : "Refresh"}</Button>}>{error}</Notice>}
     {!selected ? children : active ? <Entries key={JSON.stringify([selected, wallet, record])} wallet={wallet} record={record} showAll={() => select(selected)} list={active} token={token} lang={lang}
       refresh={refresh} deleted={() => { select(""); refresh(); }} /> : loaded ? <div className="space-y-2">
       <p role="status">{ru ? "Список недоступен." : "List unavailable."}</p>
@@ -149,15 +154,24 @@ function Entries({ token, lang, list, refresh, deleted, wallet, record, showAll 
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="min-w-0 break-words text-xl font-semibold">{list.name} · {list.entries}</h2>
       {wallet ? <Button size="sm" onClick={showAll} disabled={busy}>{ru ? "Весь список" : "Show full list"}</Button>
-        : <button type="button" className="text-sm text-warn-text underline" disabled={busy} onClick={() => setConfirm("list")}>{ru ? "Удалить список" : "Delete list"}</button>}
+        : <Button size="sm" disabled={busy} onClick={() => setConfirm("list")}>{ru ? "Удалить список…" : "Delete list…"}</Button>}
     </div>
-    {confirm === "list" && <div className={panel}>
-      <p className="break-words">{ru ? `Удалить список «${list.name}» и все его записи?` : `Delete “${list.name}” and all its entries?`}</p>
-      <Button variant="danger" size="sm" className="mr-2" disabled={busy} onClick={() => void change("delete")}>{ru ? "Удалить со всеми записями" : "Delete with all entries"}</Button>
-      <Button size="sm" onClick={() => setConfirm(undefined)}>{ru ? "Отмена" : "Cancel"}</Button>
-    </div>}
-    {notice && <p role="status" className="text-brand">{notice}</p>}
-    {error && <p role="alert" className="text-warn-text">{error} <Button size="sm" onClick={() => filter({ ...search })}>{ru ? "Обновить" : "Refresh"}</Button></p>}
+    <ConfirmDialog open={confirm === "list"} busy={busy} cancelLabel={ru ? "Отмена" : "Cancel"}
+      title={ru ? `Удалить список «${list.name}»?` : `Delete “${list.name}”?`}
+      confirmLabel={ru ? "Удалить со всеми записями" : "Delete with all entries"}
+      onCancel={() => setConfirm(undefined)} onConfirm={() => void change("delete")}>
+      <p>{ru ? `Вместе со списком удалятся все его записи · ${list.entries}.` : `All its entries are deleted with it · ${list.entries}.`}</p>
+      {error && <p role="alert" className="mt-2 text-danger-text">{error}</p>}
+    </ConfirmDialog>
+    <ConfirmDialog open={Boolean(confirm && confirm !== "list")} busy={busy} cancelLabel={ru ? "Отмена" : "Cancel"}
+      title={ru ? "Убрать запись из списка?" : "Remove this entry from the list?"}
+      confirmLabel={ru ? "Убрать запись" : "Remove entry"}
+      onCancel={() => setConfirm(undefined)} onConfirm={() => { if (confirm) void change("remove", { id: confirm }); }}>
+      <p className="break-all font-mono text-sm">{page?.rows.find(row => row.id === confirm)?.value}</p>
+      {error && <p role="alert" className="mt-2 text-danger-text">{error}</p>}
+    </ConfirmDialog>
+    {notice && <Notice kind="info" live>{notice}</Notice>}
+    {error && <Notice kind="error" live action={<Button size="sm" onClick={() => filter({ ...search })}>{ru ? "Обновить" : "Refresh"}</Button>}>{error}</Notice>}
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,0.48fr)]">
       {!wallet && <aside className="min-w-0 space-y-3 lg:col-start-2 lg:row-start-1">
         <form className={panel} onSubmit={async event => {
@@ -169,37 +183,37 @@ function Entries({ token, lang, list, refresh, deleted, wallet, record, showAll 
         }}>
           <h3 className="font-semibold">{ru ? "Добавить адрес" : "Add address"}</h3>
           <fieldset disabled={busy} className="space-y-3 text-sm">
-            <label className="block">{ru ? "Адрес кошелька" : "Wallet address"}
-              <Input className="block w-full min-w-0" autoComplete="off" required name="value" maxLength={100} placeholder="TRON / BTC" />
-            </label>
-            <label className="block">{ru ? "Причина" : "Reason"}<Input className="block w-full min-w-0" name="reason" maxLength={500} /></label>
-            <label className="block">{ru ? "Действует по дату включительно (UTC)" : "Valid through (UTC, inclusive)"}<Input type="date" className="block w-full min-w-0" name="date" /></label>
-            <Button type="submit" variant="primary" size="sm">{ru ? "Добавить" : "Add"}</Button>
+            <Field label={ru ? "Адрес TRON или Bitcoin" : "TRON or Bitcoin address"} required>
+              <Input className="w-full min-w-0" autoComplete="off" spellCheck={false} name="value" maxLength={100} />
+            </Field>
+            <Field label={ru ? "Причина" : "Reason"} optionalLabel={ru ? "необязательно" : "optional"}><Input className="w-full min-w-0" name="reason" maxLength={500} /></Field>
+            <Field label={ru ? "Действует по дату включительно (UTC)" : "Valid through (UTC, inclusive)"} optionalLabel={ru ? "необязательно" : "optional"}><Input type="date" className="w-full min-w-0" name="date" /></Field>
+            <Button type="submit" variant="primary" size="sm">{ru ? "Добавить в список" : "Add to list"}</Button>
           </fieldset>
         </form>
-        <details className={panel}>
-          <summary className="cursor-pointer font-semibold">{ru ? "Импорт CSV" : "CSV import"}</summary>
-          <p className="break-words text-xs text-ink-soft">{ru ? "До 1000 строк. Адрес обязателен. Дата в формате ГГГГ-ММ-ДД." : "Up to 1,000 rows. Address required. Dates use YYYY-MM-DD."} address,reason,network,valid_until</p>
-          <input type="file" accept=".csv,text/csv" disabled={busy} className="block w-full text-sm" aria-label="CSV" onChange={async event => {
+        <Disclosure tone="panel" summary={ru ? "Импорт из CSV" : "Import from CSV"}><div className="space-y-3">
+          <Field label={ru ? "CSV-файл" : "CSV file"} hint={(ru ? "До 1000 строк. Адрес обязателен. Дата в формате ГГГГ-ММ-ДД. Колонки: " : "Up to 1,000 rows. Address required. Dates use YYYY-MM-DD. Columns: ") + "address, reason, network, valid_until"}>
+          <Input type="file" accept=".csv,text/csv" disabled={busy} className="w-full" onChange={async event => {
             const file = event.target.files?.[0]; event.target.value = "";
             setPreview(undefined); setCsv("");
             if (!file) return;
             if (file.size > 500000) { setError(ru ? "Максимум 500 КБ." : "Maximum 500 KB."); return; }
             try { setCsv(await file.text()); } catch { setError(ru ? "Не удалось прочитать файл." : "Could not read file."); }
           }} />
+          </Field>
           <Button size="sm" disabled={busy || !csv} onClick={() => void change("preview", { csv })}>{ru ? "Проверить CSV" : "Validate CSV"}</Button>
           {preview && <div className="space-y-2 text-sm">
             <p>{ru ? "Готово" : "Ready"} · {preview.ready}</p>
             {preview.invalid.length ? <p className="text-warn-text">{ru ? "Ошибки в строках" : "Invalid rows"} · {preview.invalid.slice(0,10).join(", ")}</p>
-              : <Button variant="primary" size="sm" disabled={busy} onClick={() => void change("import", { csv })}>{ru ? "Импортировать" : "Import"}</Button>}
+              : <Button size="sm" disabled={busy} onClick={() => void change("import", { csv })}>{ru ? "Импортировать" : "Import"}</Button>}
           </div>}
-        </details>
+        </div></Disclosure>
       </aside>}
       <div className="min-w-0 space-y-3 lg:col-start-1 lg:row-start-1">
         {wallet ? <p className="text-sm text-ink-soft">{ru ? "Запись кошелька" : "Wallet entry"} · {categories[list.category][lang]}</p>
           : <form className="flex flex-wrap gap-2" onSubmit={event => { event.preventDefault(); filter({ ...search, query: draft, page: 0 }); }}>
           <Input aria-label={ru ? "Поиск в списке" : "Search list"} className="block w-full min-w-0 flex-1 basis-48" maxLength={254}
-            value={draft} placeholder={ru ? "Адрес или причина" : "Address or reason"} onChange={event => setDraft(event.target.value)} />
+            value={draft} placeholder={ru ? "Адрес или причина…" : "Address or reason…"} onChange={event => setDraft(event.target.value)} />
           <Button type="submit" size="sm">{ru ? "Найти" : "Search"}</Button>
         </form>}
         {wallet && page && !page.total && <p role="status">{ru ? "Запись удалена или недоступна." : "Entry removed or unavailable."}</p>}
@@ -211,16 +225,12 @@ function Entries({ token, lang, list, refresh, deleted, wallet, record, showAll 
               <p className="break-all font-mono text-sm">{row.value}</p>
               <p className="text-xs text-ink-soft">{chainLabel(row.chain)} · {fmtDateTime(row.created_at, lang)} UTC</p>
             </div>
-            <Button size="sm" disabled={busy} onClick={() => setConfirm(row.id)}>{ru ? "Убрать" : "Remove"}</Button>
+            <Button size="sm" disabled={busy} onClick={() => setConfirm(row.id)}>{ru ? "Убрать…" : "Remove…"}</Button>
           </div>
-          <Link className="inline-block text-sm text-brand underline"
-            href={href("/address-history?" + new URLSearchParams({ address: row.value }), lang)}>{ru ? "Где встречался адрес?" : "Find address mentions"}</Link>
+          <Link className="link inline-block text-sm"
+            href={href("/address-history?" + new URLSearchParams({ address: row.value }), lang)}>{ru ? "Где встречался адрес" : "Where the address appears"}</Link>
           {row.reason && <p className="break-words text-sm">{row.reason}</p>}
           {row.valid_until && <p className="text-xs text-ink-soft">{row.valid_until < new Date().toISOString().slice(0,10) ? (ru ? "Срок истёк" : "Expired") : (ru ? "Действует по" : "Valid through")} · {row.valid_until} UTC</p>}
-          {confirm === row.id && <div className="flex flex-wrap gap-2">
-            <Button variant="danger" size="sm" disabled={busy} onClick={() => void change("remove", { id: row.id })}>{ru ? "Убрать запись" : "Remove entry"}</Button>
-            <Button size="sm" onClick={() => setConfirm(undefined)}>{ru ? "Отмена" : "Cancel"}</Button>
-          </div>}
         </li>)}</ul>}
         {page && page.total > 20 && <div className="flex gap-2">
           <Button size="sm" disabled={!search.page} onClick={() => filter({ ...search, page: search.page - 1 })}>{ru ? "Назад" : "Previous"}</Button>

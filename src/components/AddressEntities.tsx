@@ -9,7 +9,9 @@ import { useBrowserSession } from "@/lib/storage/use-session";
 import { chainLabel } from "@/lib/chains/chain";
 import { ownerFetch } from "@/lib/api/client";
 import { Button, buttonClass } from "@/components/ui/Button";
-import { Input, Select } from "@/components/ui/Field";
+import { Input, Select, Field } from "@/components/ui/Field";
+import { SignInPrompt } from "@/components/ui/EmptyState";
+import { Notice } from "@/components/ui/Notice";
 
 type Query = { chain: Chain; source: "ofac" | "personal" | "services"; address: string; name: string; page: number };
 type Picker = { select: (address: string) => void; disabled: boolean; placed: Set<string> };
@@ -17,14 +19,14 @@ type Picker = { select: (address: string) => void; disabled: boolean; placed: Se
 export function AddressEntities({ url, publicKey, lang, address, exactOnly = false }: { url: string; publicKey: string; lang: Lang; address: string; exactOnly?: boolean }) {
   const session = useBrowserSession(url, publicKey);
   if (session === undefined) return <p role="status">{lang === "ru" ? "Проверяем вход…" : "Checking your session…"}</p>;
-  const next = href(exactOnly ? "/analysis/sanctions" : "/entities" + (address ? "?address=" + encodeURIComponent(address) : ""), lang);
-  if (!session) return <a className={buttonClass("secondary", "sm")} href={href("/account", lang) + "?" + new URLSearchParams({ next })}>{lang === "ru" ? "Войти через кабинет" : "Sign in through your account"}</a>;
+  if (!session) return <SignInPrompt lang={lang} what={exactOnly ? (lang === "ru" ? "Санкции и метки" : "Sanctions and labels") : (lang === "ru" ? "Метки адресов" : "Address labels")}
+    next={exactOnly ? "/analysis/sanctions" : "/entities" + (address ? "?address=" + encodeURIComponent(address) : "")} />;
   return <Catalog key={`${session.user.id}:${address}`} token={session.access_token} lang={lang} address={address} exactOnly={exactOnly} />;
 }
 
 export function GraphEntityPicker({ token, lang, chain, pick }: { token: string; lang: Lang; chain?: Chain; pick: Picker }) {
   const [open, setOpen] = useState(false);
-  return <details onToggle={event => setOpen(event.currentTarget.open)} className="rounded-lg border border-rule p-2 text-sm">
+  return <details onToggle={event => setOpen(event.currentTarget.open)} className="rounded-md border border-rule p-2 text-sm">
     <summary className="cursor-pointer text-brand">{lang === "ru" ? "Найти адрес по названию" : "Find an address by name"}</summary>
     {open && <Catalog token={token} lang={lang} address="" exactOnly={false} chain={chain} pick={pick} />}
   </details>;
@@ -69,9 +71,11 @@ function Catalog({ token, lang, address, exactOnly, chain = "tron", pick }: {
       event.preventDefault();
       load({ ...query, address: input.trim(), page: 0 });
     }}>
-      <label className="min-w-0 flex-1 text-sm">{ru ? "Адрес TRON или BTC" : "TRON or BTC address"}
-        <Input mono className="mt-1 block w-full" value={input} maxLength={100} onChange={event => setInput(event.target.value)} required />
-      </label>
+      <div className="min-w-0 flex-1">
+        <Field label={ru ? "Адрес TRON или Bitcoin" : "TRON or Bitcoin address"} required>
+          <Input mono className="w-full" value={input} maxLength={100} autoComplete="off" spellCheck={false} onChange={event => setInput(event.target.value)} />
+        </Field>
+      </div>
       <Button type="submit" size="sm" disabled={loading || !input.trim()}>{exactOnly ? (ru ? "Проверить адрес" : "Screen address") : (ru ? "Найти метки" : "Find labels")}</Button>
       {!exactOnly && query.address && <Button size="sm" onClick={() => {
         setInput("");
@@ -81,31 +85,33 @@ function Catalog({ token, lang, address, exactOnly, chain = "tron", pick }: {
 
     {!exactOnly && !query.address && <form className="flex flex-wrap items-end gap-3 pt-2"
       onSubmit={event => { event.preventDefault(); load({ ...query, name: name.trim(), page: 0 }); }}>
-      <label className="text-sm">{ru ? "Сеть" : "Network"}
-        <Select className="mt-1 block w-full" value={query.chain} onChange={event => load({ ...query, name: name.trim(), chain: event.target.value as Chain, page: 0 })}>
-          <option value="tron">TRON</option><option value="bitcoin">BTC</option>
+      <Field label={ru ? "Сеть" : "Network"}>
+        <Select className="w-full" value={query.chain} onChange={event => load({ ...query, name: name.trim(), chain: event.target.value as Chain, page: 0 })}>
+          <option value="tron">TRON</option><option value="bitcoin">Bitcoin</option>
         </Select>
-      </label>
-      <label className="text-sm">{ru ? "Источник" : "Source"}
-        <Select className="mt-1 block w-full" value={query.source} onChange={event => load({ ...query, name: name.trim(), source: event.target.value as Query["source"], page: 0 })}>
+      </Field>
+      <Field label={ru ? "Источник" : "Source"}>
+        <Select className="w-full" value={query.source} onChange={event => load({ ...query, name: name.trim(), source: event.target.value as Query["source"], page: 0 })}>
           <option value="ofac">OFAC SDN</option><option value="services">{ru ? "Публикации сервисов" : "Service disclosures"}</option><option value="personal">{ru ? "Личные списки" : "Personal lists"}</option>
         </Select>
-      </label>
-      <label className="min-w-0 flex-1 basis-48 text-sm">{ru ? "Название или метка" : "Name or label"}
-        <Input type="search" className="mt-1 block w-full" value={name} maxLength={120} onChange={event => setName(event.target.value)} />
-      </label>
+      </Field>
+      <div className="min-w-0 flex-1 basis-48">
+        <Field label={ru ? "Название или метка" : "Name or label"}>
+          <Input type="search" className="w-full" value={name} maxLength={120} onChange={event => setName(event.target.value)} />
+        </Field>
+      </div>
       <Button type="submit" size="sm" disabled={loading || (Boolean(pick) && !name.trim())}>{ru ? "Найти" : "Search"}</Button>
-      {query.name && <button type="button" className="link font-medium" onClick={() => { setName(""); load({ ...query, name: "", page: 0 }); }}>
-        {ru ? "Сбросить поиск" : "Clear search"}</button>}
+      {query.name && <Button variant="quiet" size="sm" onClick={() => { setName(""); load({ ...query, name: "", page: 0 }); }}>
+        {ru ? "Сбросить поиск" : "Clear search"}</Button>}
     </form>}
 
-    {loading && <p role="status">{ru ? "Загружаем метки…" : "Loading labels…"}</p>}
-    {error && <p role="status" className="text-warn-text">{error === "invalid_address"
-      ? (ru ? "Проверьте адрес основной сети TRON или BTC." : "Enter a valid TRON or BTC mainnet address.")
-      : (ru ? "Не удалось загрузить метки. Попробуйте ещё раз." : "Could not load labels. Try again.")}</p>}
-    {response?.ofacAvailable === false && <p role="status" className="text-warn-text">{ru
-      ? "Актуальность OFAC не подтверждена. Показаны доступные данные последнего снимка."
-      : "OFAC freshness could not be confirmed. Available data from the last snapshot is shown."}</p>}
+    {loading && <p role="status" className="text-ink-soft">{ru ? "Загружаем метки…" : "Loading labels…"}</p>}
+    {error && <Notice kind={error === "invalid_address" ? "warn" : "error"} live>{error === "invalid_address"
+      ? (ru ? "Укажите адрес основной сети TRON или Bitcoin." : "Enter a valid TRON or Bitcoin mainnet address.")
+      : (ru ? "Не удалось загрузить метки. Попробуйте ещё раз." : "Could not load labels. Try again.")}</Notice>}
+    {response?.ofacAvailable === false && <Notice kind="warn" live>{ru
+      ? "Актуальность OFAC не подтверждена. Показана последняя загруженная версия списка."
+      : "OFAC freshness could not be confirmed. The last loaded version of the list is shown."}</Notice>}
 
     {response?.rows.length === 0 && <p>{query.name ? (ru ? "Совпадений в выбранной сети и источнике нет." : "No matches for this network and source.")
       : (ru ? "В этом списке меток нет." : "No labels in this list.")}</p>}
@@ -169,7 +175,7 @@ function AddressCard({ item, lang, browse, reviewToken, open }: { item: EntityAd
       <p>{disclosureRole(disclosure.role, ru)} · {ru ? "по данным самой площадки на" : "reported by the service as of"} {fmtDate(Date.parse(disclosure.sourceDate), lang)}</p>
       <a className="link font-medium" href={disclosure.sourceUrl} target="_blank" rel="noreferrer">{ru ? "Адрес в публикации сервиса" : "Address in the service disclosure"}</a>
     </section>}
-    {!disclosure && !ofac && !personal && <p className="text-sm text-ink-soft">{ru ? "Для этого адреса нет меток в снимке OFAC, публикациях сервисов или ваших списках." : "No labels in the available OFAC snapshot, service disclosures or your lists."}</p>}
+    {!disclosure && !ofac && !personal && <p className="text-sm text-ink-soft">{ru ? "Для этого адреса нет меток в OFAC SDN, публикациях сервисов или ваших списках." : "No labels in OFAC SDN, service disclosures or your lists."}</p>}
     {!browse && !personal && <a className="link inline-block text-sm font-medium" href={href(`/lists?${new URLSearchParams({ address: item.address })}`, lang)}>
       {ru ? "Добавить личную метку" : "Add a personal label"}
     </a>}

@@ -4,8 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { GraphLibraryOverview } from "@/components/GraphLibraryOverview";
 import { GraphLibraryThumbnail } from "@/components/GraphLibraryThumbnail";
-import { Button, buttonClass } from "@/components/ui/Button";
-import { Input, Select } from "@/components/ui/Field";
+import { AddressText } from "@/components/ui/AddressText";
+import { Button } from "@/components/ui/Button";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Field, Input, Select } from "@/components/ui/Field";
+import { Notice } from "@/components/ui/Notice";
+import { Tabs } from "@/components/ui/Tabs";
 import { ownerJson } from "@/lib/api/client";
 import { graphLibraryFocusQuery, graphListPath, graphSearchModes, readGraphSearch, withGraphReturn, type GraphLibraryItem, type GraphLibrarySearch, type GraphSearchMode } from "@/lib/cases/graph-library";
 import { CASE_LIMITS, type CaseListItem, type CaseSnapshot } from "@/lib/cases/model";
@@ -99,7 +103,7 @@ export function CaseList({ token, lang, source, graphLibrary, initialSearch }: S
     } catch (error) {
       if (error instanceof Error && error.message === "already_created" && creationId.current) {
         setCreatedCase(creationId.current);
-        setMessage(ru ? "Кейс со снимком уже создан." : "A case with this snapshot was already created.");
+        setMessage(ru ? "Кейс с этим отчётом уже создан." : "A case with this report was already created.");
       } else setMessage(statusText(error, ru));
       setBusy(false);
     }
@@ -124,77 +128,59 @@ export function CaseList({ token, lang, source, graphLibrary, initialSearch }: S
 
   return (
     <div className={graphLibrary ? "space-y-4" : "grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]"}>
-      {graphLibrary && <div className="flex flex-wrap gap-2">
-        <a className={buttonClass("primary", "sm")} href={withGraphReturn(href(`/graphs/new${source ? `?${reportSourceQuery(source)}` : ""}`, lang), query)}>
-          {ru ? "Новый граф" : "New graph"}
-        </a>
-        <a className={buttonClass("secondary", "sm")} href={withGraphReturn(href("/graphs/new?import=1", lang), query)}>{ru ? "Импорт из JSON" : "Import from JSON"}</a>
-      </div>}
       {graphLibrary && !source && <GraphLibraryOverview lang={lang} token={token} search={query} />}
-      {reportQuery && <section className="rounded-md border border-rule bg-surface min-w-0 space-y-2 p-4 lg:col-span-2" aria-label={ru ? "Исходный снимок" : "Source snapshot"}>
-        {report ? <>
-          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-            <span className="rounded-md border border-rule px-2 py-0.5 font-medium">{chainLabel(report.chain)}</span>
-            <span className="min-w-0 break-all font-mono">{report.address}</span>
-          </p>
-          <p className="text-sm text-ink-soft">
-            {ru ? "Проверка от" : "Checked on"}{" "}<time dateTime={report.checkedAt}>{fmtDateTime(report.checkedAt, lang, true)} UTC</time>
-          </p>
-          <p className="text-sm text-ink-soft">
-            {ru ? "Выберите кейс или создайте новый. В него попадут адрес и переводы из этого снимка."
-              : "Choose a case or create one. The case will include the address and transfers from this snapshot."}
-          </p>
-        </> : reportError ? <>
-          <p className="text-sm text-warn-text" role="alert">{statusText(new Error(reportError), ru)}</p>
-          {reportError !== "snapshot_missing" && <Button size="sm" onClick={() => {
+      {reportQuery && <div className="min-w-0 lg:col-span-2">
+        {report ? <Notice kind="info" title={ru ? "Отчёт для добавления" : "Report to add"}>
+          <p className="text-sm text-ink-soft">{chainLabel(report.chain)} · {ru ? "проверка от" : "checked on"}{" "}<time className="whitespace-nowrap" dateTime={report.checkedAt}>{fmtDateTime(report.checkedAt, lang, true)}&nbsp;UTC</time></p>
+          <div className="mt-1"><AddressText value={report.address} lang={lang} /></div>
+        </Notice> : reportError ? <Notice kind="error" live title={ru ? "Отчёт не загрузился" : "The report did not load"}
+          action={reportError !== "snapshot_missing" && <Button size="sm" onClick={() => {
             setReportError("");
             setReportAttempt(value => value + 1);
-          }}>{ru ? "Повторить загрузку снимка" : "Reload snapshot"}</Button>}
-        </> : <p role="status" className="text-sm text-ink-soft">{ru ? "Загружаем снимок…" : "Loading snapshot…"}</p>}
-      </section>}
+          }}>{ru ? "Повторить" : "Retry"}</Button>}>{statusText(new Error(reportError), ru)}</Notice>
+        : <p role="status" className="text-sm text-ink-soft">{ru ? "Загружаем отчёт…" : "Loading the report…"}</p>}
+      </div>}
       <section className="rounded-md border border-rule bg-surface p-5">
         {graphLibrary ? (
           <div className="space-y-3">
-            <form className="flex flex-wrap items-end gap-2" onSubmit={event => { event.preventDefault(); search(filter.trim(), searchMode, 0); }}>
-              <label className="min-w-0 flex-1 basis-52 text-sm">{ru ? "Поиск графа" : "Find a graph"}
-                <Input className="mt-2 block w-full" value={filter} maxLength={CASE_LIMITS.title}
-                  placeholder={ru ? "Название, подпись, организация, адрес или хеш" : "Name, label, entity, address or hash"}
+            <form role="search" className="flex flex-wrap items-end gap-3" onSubmit={event => { event.preventDefault(); search(filter.trim(), searchMode, 0); }}>
+              <div className="min-w-0 flex-1 basis-60"><Field label={ru ? "Поиск графа" : "Find a graph"}>
+                <Input type="search" value={filter} maxLength={CASE_LIMITS.title} spellCheck={false}
+                  placeholder={ru ? "Название, метка, адрес или хеш…" : "Name, label, address or hash…"}
                   onChange={event => setFilter(event.target.value)} />
-              </label>
-              <label className="text-sm">{ru ? "Искать по" : "Search by"}
-                <Select className="mt-2 block w-full" value={searchMode} onChange={event => setSearchMode(event.target.value as GraphSearchMode)}>
+              </Field></div>
+              <Field label={ru ? "Искать по" : "Search by"}>
+                <Select value={searchMode} onChange={event => setSearchMode(event.target.value as GraphSearchMode)}>
                   {graphSearchModes.map(mode => <option key={mode} value={mode}>{(ru
                     ? { auto: "Авто", title: "Название", label: "Метка узла", entity: "Лицо или организация", address: "Адрес", transaction: "Хеш транзакции" }
                     : { auto: "Auto", title: "Name", label: "Node label", entity: "Entity", address: "Address", transaction: "Transaction hash" })[mode]}</option>)}
                 </Select>
-              </label>
-              <Button type="submit" size="sm" disabled={loading}>{ru ? "Найти" : "Search"}</Button>
-              {(query.q || query.page > 0 || query.mode !== "auto") && <Button size="sm"
+              </Field>
+              <Button type="submit" disabled={loading}>{ru ? "Найти" : "Search"}</Button>
+              {(query.q || query.page > 0 || query.mode !== "auto") && <Button variant="quiet"
                 onClick={() => search("", "auto", 0)}>{ru ? "Сбросить поиск" : "Clear search"}</Button>}
             </form>
-            <a className="text-sm text-brand underline" href={href("/address-history", lang)}>{ru ? "Найти графы и другие упоминания по адресу" : "Find graphs and other mentions by address"}</a>
+            <a className="link text-sm" href={href("/address-history", lang)}>{ru ? "Найти графы и другие упоминания по адресу" : "Find graphs and other mentions by address"}</a>
           </div>
-        ) : <h2 className="text-xl font-semibold">{ru ? "Мои кейсы" : "My cases"}</h2>}
-        {!source && !graphLibrary && <label className="mt-2 flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={archived} onChange={event => { setLoading(true); setArchived(event.target.checked); }} />
-          {ru ? "Открыть архив" : "Browse archive"}
-        </label>}
-        {source && !graphLibrary && Boolean(items?.length) && <label className="mt-3 block text-sm">
-          {ru ? "Найти кейс по названию" : "Find a case by name"}
-          <Input className="mt-2 block w-full" type="search" value={filter} maxLength={CASE_LIMITS.title} onChange={event => setFilter(event.target.value)} />
-        </label>}
-        {loading && <p className="mt-3 text-ink-soft" role="status">{ru ? "Загрузка…" : "Loading…"}</p>}
-        {!loading && items?.length === 0 && <p className="mt-3 text-ink-soft">
-          {graphLibrary
-            ? query.q ? (ru ? "Подходящие графы не найдены." : "No matching graphs.") : (ru ? "Создайте граф, чтобы сохранить адреса и связи в кейсе." : "Create a graph to save addresses and connections in a case.")
-            : archived ? (ru ? "Архив пуст." : "The archive is empty.") : (ru ? "Кейсов пока нет." : "No cases yet.")}
-        </p>}
+        ) : !source && <Tabs label={ru ? "Состояние кейсов" : "Case state"} current={archived ? "archive" : "open"}
+          items={[{ id: "open", label: ru ? "Открытые" : "Open" }, { id: "archive", label: ru ? "Архив" : "Archive" }]}
+          onSelect={id => { if ((id === "archive") !== archived) { setLoading(true); setArchived(id === "archive"); } }} />}
+        {source && !graphLibrary && Boolean(items?.length) && <div className="max-w-md"><Field label={ru ? "Найти кейс по названию" : "Find a case by name"}>
+          <Input type="search" value={filter} maxLength={CASE_LIMITS.title} onChange={event => setFilter(event.target.value)} />
+        </Field></div>}
+        {loading && <p className="mt-3 text-ink-soft" role="status">{ru ? "Загружаем…" : "Loading…"}</p>}
+        {!loading && items?.length === 0 && (graphLibrary
+          ? query.q ? <EmptyState title={ru ? "Ничего не найдено" : "Nothing found"} text={ru ? "Измените запрос или сбросьте поиск." : "Change the query or clear the search."}
+            action={<Button onClick={() => search("", "auto", 0)}>{ru ? "Сбросить поиск" : "Clear search"}</Button>} />
+            : <EmptyState title={ru ? "Графов нет" : "No graphs yet"} text={ru ? "Начните с адреса: нажмите «Новый граф» и вставьте адрес TRON или Bitcoin." : "Start from an address: choose “New graph” and paste a TRON or Bitcoin address."} />
+          : archived ? <EmptyState title={ru ? "Архив пуст" : "The archive is empty"} text={ru ? "Сюда попадают кейсы, которые вы отправили в архив." : "Cases you archive appear here."} />
+          : <EmptyState title={ru ? "Кейсов пока нет" : "No cases yet"} text={ru ? "Кейс можно завести из отчёта или с нуля: введите название в форме «Новый кейс»." : "Start a case from a report or from scratch: enter a name in the “New case” form."} />)}
         {!loading && caseFilter && visibleItems?.length === 0 && <p className="mt-3 text-sm text-ink-soft" role="status">
           {ru ? "Кейсов с таким названием нет." : "No cases match that name."}
         </p>}
         <ul className="mt-2 divide-y divide-rule">
           {!loading && visibleItems?.map(item => (
-            <li key={item.id} className={graphLibrary ? "relative grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-3 rounded-lg px-2 py-3 hover:bg-surface-2 focus-within:bg-surface-2 sm:grid-cols-[7rem_minmax(0,1fr)] sm:gap-4" : "py-3"}>
+            <li key={item.id} className={graphLibrary ? "relative grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-3 rounded-md px-2 py-3 hover:bg-surface-2 focus-within:bg-surface-2 sm:grid-cols-[7rem_minmax(0,1fr)] sm:gap-4" : "py-3"}>
               {graphLibrary && <GraphLibraryThumbnail preview={item.preview} ru={ru} />}
               <div className="min-w-0">
                 {source && !graphLibrary ? <div className="flex flex-wrap items-center justify-between gap-2">
@@ -203,11 +189,11 @@ export function CaseList({ token, lang, source, graphLibrary, initialSearch }: S
                     aria-label={ru ? `Добавить в кейс «${item.title}»` : `Add to case “${item.title}”`}>
                     {attaching === item.id ? (ru ? "Добавляем…" : "Adding…") : (ru ? "Добавить" : "Add")}
                   </Button>
-                </div> : <a className={`break-words font-medium text-brand underline ${graphLibrary ? "after:absolute after:inset-0 after:rounded-lg" : ""}`} href={withGraphReturn(item.match
+                </div> : <a className={`link break-words font-medium ${graphLibrary ? "after:absolute after:inset-0 after:rounded-md" : ""}`} href={withGraphReturn(item.match
                   ? `${casePath(lang, item.id)}?${new URLSearchParams({ version: String(item.match.version), ...Object.fromEntries(graphLibraryFocusQuery(item.match)) })}#case-${item.match.section}`
                   : casePath(lang, item.id) + (source ? `?${reportSourceQuery(source)}` : "") + (graphLibrary && item.nodes ? "#case-graph" : ""), graphLibrary ? query : undefined)}>{item.title}</a>}
-                <p className="mt-1 text-sm text-ink-soft">{item.closed && (ru ? "Закрыт · " : "Closed · ")}{ru ? "Версия" : "Version"} {item.match?.version ?? item.current_version}
-                  {item.updated_at && <> · {fmtDateTime(item.updated_at, lang)} UTC</>}
+                <p className="mt-1 text-sm text-ink-soft tabular-nums">{item.closed && (ru ? "Закрыт · " : "Closed · ")}{ru ? "Версия" : "Version"} {item.match?.version ?? item.current_version}
+                  {item.updated_at && <> · <span className="whitespace-nowrap">{fmtDateTime(item.updated_at, lang)}&nbsp;UTC</span></>}
                   {item.match && item.match.version < item.current_version && (ru ? ` · Текущая версия ${item.current_version}` : ` · Current version ${item.current_version}`)}
                 </p>
                 {item.match && item.match.kind !== "title" && <p className="break-words text-sm text-ink-soft">
@@ -225,21 +211,23 @@ export function CaseList({ token, lang, source, graphLibrary, initialSearch }: S
         </ul>
         {graphLibrary && (query.page > 0 || more) && <div className="mt-3 flex flex-wrap items-center gap-2">
           <span className="text-sm text-ink-soft">{ru ? "Страница" : "Page"} {query.page + 1}</span>
-          <Button size="sm" disabled={loading || query.page === 0} onClick={() => search(query.q, query.mode, query.page - 1)}>{ru ? "Назад" : "Previous"}</Button>
-          <Button size="sm" disabled={loading || !more || query.page >= 1000} onClick={() => search(query.q, query.mode, query.page + 1)}>{ru ? "Далее" : "Next"}</Button>
+          <Button size="sm" disabled={loading || query.page === 0} onClick={() => search(query.q, query.mode, query.page - 1)}>{ru ? "Предыдущая страница" : "Previous page"}</Button>
+          <Button size="sm" disabled={loading || !more || query.page >= 1000} onClick={() => search(query.q, query.mode, query.page + 1)}>{ru ? "Следующая страница" : "Next page"}</Button>
         </div>}
       </section>
-      {!graphLibrary && <form className="rounded-md border border-rule bg-surface p-5" onSubmit={event => { event.preventDefault(); void create(); }}>
-        <label className="block font-medium">{ru ? "Название нового кейса" : "New case name"}
-          <Input className="mt-2 block w-full" value={title} maxLength={CASE_LIMITS.title} onChange={event => setTitle(event.target.value)} required />
-        </label>
-        <Button type="submit" variant="primary" size="sm" className="mt-4" disabled={Boolean(reportQuery && !report) || busy || Boolean(attaching) || Boolean(createdCase) || !title.trim()}>{source
-          ? (ru ? "Создать и добавить снимок" : "Create and attach snapshot") : (ru ? "Создать кейс" : "Create case")}</Button>
-        {createdCase && <a className="mt-4 block text-sm text-brand underline" href={savedGraphPath(lang, createdCase, 1)}>
+      {!graphLibrary && <form id="case-new" className="scroll-mt-24 space-y-4 rounded-md border border-rule bg-surface p-5" onSubmit={event => { event.preventDefault(); void create(); }}>
+        <h2 className="type-h3">{ru ? "Новый кейс" : "New case"}</h2>
+        <Field label={ru ? "Название" : "Name"}>
+          <Input value={title} maxLength={CASE_LIMITS.title} onChange={event => setTitle(event.target.value)} required />
+        </Field>
+        <Button type="submit" variant={source ? "primary" : "secondary"} disabled={Boolean(reportQuery && !report) || Boolean(attaching) || Boolean(createdCase) || !title.trim()}
+          loading={busy} loadingLabel={ru ? "Создаём…" : "Creating…"}>{source
+          ? (ru ? "Создать кейс с отчётом" : "Create a case with the report") : (ru ? "Создать кейс" : "Create case")}</Button>
+        {createdCase && <a className="link block text-sm" href={savedGraphPath(lang, createdCase, 1)}>
           {ru ? "Открыть созданный кейс" : "Open the created case"}
         </a>}
       </form>}
-      {message && <p className="text-sm text-warn-text lg:col-span-2" role="status">{message}</p>}
+      {message && <div className="lg:col-span-2"><Notice kind="warn" live>{message}</Notice></div>}
     </div>
   );
 }

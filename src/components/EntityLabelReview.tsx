@@ -7,7 +7,9 @@ import { fmtDateTime, type Lang } from "@/lib/i18n";
 import { personalCategoryLabel } from "@/lib/lists/model";
 import { ownerFetch } from "@/lib/api/client";
 import { Button } from "@/components/ui/Button";
-import { Input, Select, Textarea } from "@/components/ui/Field";
+import { Input, Select, Textarea, Field } from "@/components/ui/Field";
+import { Notice } from "@/components/ui/Notice";
+import { Disclosure } from "@/components/ui/Disclosure";
 
 const endpoint = "/api/entities/reviews";
 const decisions: Record<LabelReviewDecision, Record<Lang, string>> = {
@@ -133,23 +135,23 @@ export function EntityLabelReview({ address, token, lang, hasPersonal }: { addre
       <fieldset className="space-y-3" disabled={saving || loading || older}>
         <p className="break-words text-ink-soft">{ru ? "Проверяемая метка" : "Label under review"} · {entry.label}</p>
         <div className="grid gap-3 sm:grid-cols-2">
-          <label>{ru ? "Решение" : "Decision"}
-            <Select className="mt-1 block w-full" value={decision} onChange={event => setDecision(event.target.value as LabelReviewDecision)}>
+          <Field label={ru ? "Решение" : "Decision"}>
+            <Select className="w-full" value={decision} onChange={event => setDecision(event.target.value as LabelReviewDecision)}>
               {labelReviewDecisions.map(value => <option key={value} value={value}>{decisions[value][lang]}</option>)}
             </Select>
-          </label>
-          {decision === "confirmed" && <label>{ru ? "Уверенность" : "Confidence"}
-            <Select className="mt-1 block w-full" value={confidence} onChange={event => setConfidence(event.target.value as ReviewConfidence)}>
+          </Field>
+          {decision === "confirmed" && <Field label={ru ? "Уверенность" : "Confidence"}>
+            <Select className="w-full" value={confidence} onChange={event => setConfidence(event.target.value as ReviewConfidence)}>
               {reviewConfidence.map(value => <option key={value} value={value}>{confidenceLabels[value][lang]}</option>)}
             </Select>
-          </label>}
+          </Field>}
         </div>
-        <label className="block">{ru ? "Основание решения" : "Rationale"}
-          <Textarea className="mt-1 block w-full" rows={2} maxLength={500} required value={rationale} onChange={event => setRationale(event.target.value)} />
-        </label>
-        <label className="block">{ru ? "Ссылка на доказательство" : "Evidence URL"}
-          <Input className="mt-1 block w-full" type="url" maxLength={1000} required={decision === "confirmed"} value={evidence} onChange={event => setEvidence(event.target.value)} />
-        </label>
+        <Field label={ru ? "Основание решения" : "Rationale"} required>
+          <Textarea className="w-full" rows={2} maxLength={500} value={rationale} onChange={event => setRationale(event.target.value)} />
+        </Field>
+        <Field label={ru ? "Ссылка на доказательство" : "Evidence URL"} required={decision === "confirmed"} optionalLabel={ru ? "необязательно" : "optional"}>
+          <Input className="w-full" type="url" maxLength={1000} spellCheck={false} value={evidence} onChange={event => setEvidence(event.target.value)} />
+        </Field>
         <div className="flex flex-wrap gap-2">
           <Button type="submit" variant="primary" size="sm" disabled={!rationale.trim()}>{ru ? "Сохранить решение" : "Save decision"}</Button>
           <Button size="sm" onClick={() => setEditing(false)}>{ru ? "Отмена" : "Cancel"}</Button>
@@ -157,10 +159,9 @@ export function EntityLabelReview({ address, token, lang, hasPersonal }: { addre
       </fieldset>
     </form>}
     {notice && <p role="status">{notice}</p>}
-    {error && <p role="alert" className="text-warn-text">{error}</p>}
-    {!data && error && !loading && <Button size="sm" onClick={() => { setError(""); refresh(); }}>{ru ? "Загрузить снова" : "Retry loading"}</Button>}
-    {Boolean(data?.reviews.length) && <details className="rounded-lg border border-rule px-3 py-2">
-      <summary className="cursor-pointer font-medium">{ru ? "История решений" : "Decision history"}</summary>
+    {error && <Notice kind="error" live
+      action={!data && !loading ? <Button size="sm" onClick={() => { setError(""); refresh(); }}>{ru ? "Загрузить снова" : "Retry loading"}</Button> : undefined}>{error}</Notice>}
+    {Boolean(data?.reviews.length) && <Disclosure tone="panel" summary={ru ? "История решений" : "Decision history"} count={data?.reviews.length}>
       <ol className="mt-1 divide-y divide-rule">
         {data?.reviews.map(review => {
           const proof = review.evidence_url && personalSourceUrl(review.evidence_url);
@@ -182,6 +183,6 @@ export function EntityLabelReview({ address, token, lang, hasPersonal }: { addre
       {data?.more && <Button size="sm" className="my-2" disabled={older || loading || saving} onClick={() => void loadOlder()}>
         {ru ? "Показать прежние решения" : "Show earlier decisions"}
       </Button>}
-    </details>}
+    </Disclosure>}
   </section>;
 }

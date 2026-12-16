@@ -13,7 +13,9 @@ import { downloadBlob } from "@/lib/browser/download";
 import { chainLabel } from "@/lib/chains/chain";
 import { ownerFetch } from "@/lib/api/client";
 import { Button } from "@/components/ui/Button";
-import { Input, Select, Textarea } from "@/components/ui/Field";
+import { Input, Select, Textarea, Field } from "@/components/ui/Field";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { Notice } from "@/components/ui/Notice";
 
 const panel = "rounded-md border border-rule bg-surface p-4 sm:p-5";
 const initialQuery = { q: "", chain: "all", category: "all", page: 0 };
@@ -118,23 +120,27 @@ export function PersonalLists({ token, lang, entryId, initialAddress }: { token:
       <div className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-1">
     {!entryId && <form className={`${panel} grid grid-cols-2 items-end gap-3 xl:grid-cols-[minmax(0,1fr)_auto_auto]`}
       onSubmit={event => { event.preventDefault(); setSearch({ ...draft, q: draft.q.trim(), page: 0 }); refresh(); }}>
-      <label className="col-span-2 min-w-0 text-sm xl:col-span-1">{ru ? "Адрес, метка или причина" : "Address, label or reason"}
-        <Input className="mt-1 block w-full" value={draft.q} maxLength={120} onChange={event => setDraft({ ...draft, q: event.target.value })} />
-      </label>
-      <label className="min-w-0 text-sm">{ru ? "Сеть" : "Network"}
-        <Select className="mt-1 block w-full" value={draft.chain} onChange={event => setDraft({ ...draft, chain: event.target.value })}>
-          <option value="all">{ru ? "Все сети" : "All networks"}</option>
-          <option value="tron">TRON</option><option value="bitcoin">BTC</option>
-        </Select>
-      </label>
+      <div className="col-span-2 min-w-0 xl:col-span-1">
+        <Field label={ru ? "Адрес, метка или причина" : "Address, label or reason"}>
+          <Input className="w-full" value={draft.q} maxLength={120} autoComplete="off" spellCheck={false} onChange={event => setDraft({ ...draft, q: event.target.value })} />
+        </Field>
+      </div>
+      <div className="min-w-0">
+        <Field label={ru ? "Сеть" : "Network"}>
+          <Select className="w-full" value={draft.chain} onChange={event => setDraft({ ...draft, chain: event.target.value })}>
+            <option value="all">{ru ? "Все сети" : "All networks"}</option>
+            <option value="tron">TRON</option><option value="bitcoin">Bitcoin</option>
+          </Select>
+        </Field>
+      </div>
       <Button type="submit" size="sm" className="col-span-2 xl:col-span-1">{ru ? "Найти" : "Search"}</Button>
     </form>}
     {notice && <p role="status" className="text-sm text-brand">{notice}</p>}
     {loading && <p role="status" className="text-sm text-ink-soft">{ru ? "Загружаем списки…" : "Loading lists…"}</p>}
-    {!loading && !result && <div className="flex flex-wrap items-center gap-3">
-      <p role="alert" className="text-sm text-warn-text">{ru ? "Не удалось загрузить списки." : "Could not load lists."}</p>
-      <Button size="sm" onClick={refresh}>{ru ? "Повторить" : "Retry"}</Button>
-    </div>}
+    {!loading && !result && <Notice kind="error" live title={ru ? "Списки не загрузились" : "Lists did not load"}
+      action={<Button size="sm" onClick={refresh}>{ru ? "Повторить" : "Retry"}</Button>}>
+      {ru ? "Ваши метки не изменились. Повторите загрузку." : "Your labels are unchanged. Try loading again."}
+    </Notice>}
     {rows && !rows.length && <p className={`${panel} text-sm text-ink-soft`}>{entryId
       ? (ru ? "Запись недоступна." : "The entry is unavailable.") : search.q || search.category !== "all" || search.chain !== "all"
         ? (ru ? "По этим условиям адресов нет." : "No addresses match these filters.")
@@ -164,19 +170,19 @@ export function PersonalLists({ token, lang, entryId, initialAddress }: { token:
             <Button size="sm" disabled={removingBusy} aria-label={`${ru ? "Редактировать" : "Edit"} · ${entry.label}`}
               onClick={() => { setEditor({ action: "edit", entry }); setNotice(""); setRemoving(undefined); }}>{ru ? "Редактировать" : "Edit"}</Button>
             <Button size="sm" disabled={removingBusy} aria-label={`${ru ? "Убрать" : "Remove"} · ${entry.label}`}
-              onClick={() => { setRemoving(entry); setRemoveError(""); setEditor(undefined); }}>{ru ? "Убрать" : "Remove"}</Button>
+              onClick={() => { setRemoving(entry); setRemoveError(""); setEditor(undefined); }}>{ru ? "Убрать…" : "Remove…"}</Button>
           </div>
         </div>
-        {removing?.id === entry.id && <div className="mt-3 space-y-2 rounded-lg border border-rule p-3 text-sm">
-          <p>{ru ? "Убрать метку из личного списка?" : "Remove this label from your personal list?"}</p>
-          {removeError && <p role="alert" className="text-warn-text">{removeError}</p>}
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" disabled={removingBusy} onClick={() => void removeEntry()}>{ru ? "Убрать метку" : "Remove label"}</Button>
-            <Button size="sm" disabled={removingBusy} onClick={() => setRemoving(undefined)}>{ru ? "Отмена" : "Cancel"}</Button>
-          </div>
-        </div>}
       </li>;
     })}</ul>}
+    <ConfirmDialog open={Boolean(removing)} busy={removingBusy} cancelLabel={ru ? "Отмена" : "Cancel"}
+      title={ru ? "Убрать метку из личного списка?" : "Remove this label from your personal list?"}
+      confirmLabel={ru ? "Убрать метку" : "Remove label"}
+      onCancel={() => setRemoving(undefined)} onConfirm={() => void removeEntry()}>
+      <p className="break-words">{removing?.label}</p>
+      <p className="break-all font-mono text-sm text-ink-soft">{removing?.address}</p>
+      {removeError && <p role="alert" className="mt-2 text-danger-text">{removeError}</p>}
+    </ConfirmDialog>
     {!entryId && result && (search.page > 0 || result.more) && <div className="flex flex-wrap items-center gap-3">
       <Button size="sm" disabled={search.page === 0} onClick={() => setSearch({ ...search, page: search.page - 1 })}>{ru ? "Назад" : "Previous"}</Button>
       <span className="text-sm text-ink-soft">{ru ? "Страница" : "Page"} {search.page + 1}</span>
@@ -223,35 +229,35 @@ function ListEntryEditor({ editor, token, lang, cancel, saved }: {
     <h2 className="text-lg font-semibold">{entry ? (ru ? "Редактировать метку" : "Edit label") : (ru ? "Новая метка адреса" : "New address label")}</h2>
     <fieldset disabled={busy} className="min-w-0 space-y-3">
       {entry ? <p className="break-all font-mono text-xs text-ink-soft">{chainLabel(entry.chain)} · {entry.address}</p>
-        : <label className="block text-sm">{ru ? "Адрес TRON или BTC" : "TRON or BTC address"}
-          <Input mono className="mt-1 block w-full" required maxLength={100} autoComplete="off" spellCheck={false}
+        : <Field label={ru ? "Адрес TRON или Bitcoin" : "TRON or Bitcoin address"} required>
+          <Input mono className="w-full" maxLength={100} autoComplete="off" spellCheck={false}
             value={address} onChange={event => setAddress(event.target.value)} />
-        </label>}
+        </Field>}
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
-        <label className="min-w-0 text-sm">{ru ? "Метка" : "Label"}
-          <Input className="mt-1 block w-full" required maxLength={personalLimits.label} value={fields.label} onChange={event => setFields({ ...fields, label: event.target.value })} />
-        </label>
-        <label className="text-sm">{ru ? "Тип списка" : "List type"}
-          <Select className="mt-1 block w-full" value={fields.category} onChange={event => setFields({ ...fields, category: event.target.value as PersonalCategory })}>
+        <Field label={ru ? "Метка" : "Label"} required>
+          <Input className="w-full" maxLength={personalLimits.label} value={fields.label} onChange={event => setFields({ ...fields, label: event.target.value })} />
+        </Field>
+        <Field label={ru ? "Тип списка" : "List type"}>
+          <Select className="w-full" value={fields.category} onChange={event => setFields({ ...fields, category: event.target.value as PersonalCategory })}>
             {personalCategories.map(value => <option key={value} value={value}>{personalCategoryLabel[value][lang]}</option>)}
           </Select>
-        </label>
+        </Field>
       </div>
-      <label className="block text-sm">{ru ? "Действует по дату включительно (UTC)" : "Valid through (UTC, inclusive)"}
-        <Input className="mt-1 block w-full" type="date" value={fields.valid_until ?? ""} onChange={event => setFields({ ...fields, valid_until: event.target.value || null })} />
-      </label>
-      <label className="block text-sm">{ru ? "Причина (необязательно)" : "Reason (optional)"}
-        <Textarea className="mt-1 block w-full" rows={2} maxLength={personalLimits.reason} value={fields.reason} onChange={event => setFields({ ...fields, reason: event.target.value })} />
-      </label>
-      <label className="block text-sm">{ru ? "Источник или ссылка (необязательно)" : "Source or link (optional)"}
-        <Input className="mt-1 block w-full" maxLength={personalLimits.source} value={fields.source} onChange={event => setFields({ ...fields, source: event.target.value })} />
-      </label>
+      <Field label={ru ? "Действует по дату включительно (UTC)" : "Valid through (UTC, inclusive)"} optionalLabel={ru ? "необязательно" : "optional"}>
+        <Input className="w-full" type="date" value={fields.valid_until ?? ""} onChange={event => setFields({ ...fields, valid_until: event.target.value || null })} />
+      </Field>
+      <Field label={ru ? "Причина" : "Reason"} optionalLabel={ru ? "необязательно" : "optional"}>
+        <Textarea className="w-full" rows={2} maxLength={personalLimits.reason} value={fields.reason} onChange={event => setFields({ ...fields, reason: event.target.value })} />
+      </Field>
+      <Field label={ru ? "Источник или ссылка" : "Source or link"} optionalLabel={ru ? "необязательно" : "optional"}>
+        <Input className="w-full" maxLength={personalLimits.source} spellCheck={false} value={fields.source} onChange={event => setFields({ ...fields, source: event.target.value })} />
+      </Field>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" variant="primary" size="sm">{ru ? "Сохранить метку" : "Save label"}</Button>
         <Button size="sm" onClick={cancel}>{ru ? "Отмена" : "Cancel"}</Button>
       </div>
     </fieldset>
-    {error && <p role="alert" className="text-sm text-warn-text">{error}</p>}
+    {error && <Notice kind="error" live>{error}</Notice>}
     {existing && <Link className="link text-sm" href={href(`/lists?entry=${existing}`, lang)}
       onClick={cancel}>{ru ? "Открыть запись" : "Open entry"}</Link>}
   </form>;
@@ -300,8 +306,8 @@ function CsvListImport({ token, lang, imported, details }: {
         ? "UTF-8, запятая или точка с запятой. Обязательные колонки address и label. До 1000 строк за загрузку и 5000 активных адресов. Столбец valid_until задаёт последний день действия в UTC (ГГГГ-ММ-ДД). Пустое значение снимает срок, отсутствие столбца сохраняет прежний срок."
         : "UTF-8, comma or semicolon. Required columns are address and label. Up to 1,000 rows per upload and 5,000 active addresses. The optional valid_until column sets the last UTC day (YYYY-MM-DD). A blank value clears expiry. Omit the column to keep the existing date."}</p>
       <Button size="sm" onClick={readTemplate}>{ru ? "Скачать шаблон CSV" : "Download CSV template"}</Button>
-      <label className="block text-sm">{ru ? "Выбрать файл" : "Choose file"}
-        <input type="file" className="mt-1 block w-full text-sm" accept=".csv,text/csv" onChange={async event => {
+      <Field label={ru ? "Файл CSV" : "CSV file"}>
+        <Input type="file" className="w-full text-sm file:mr-2 file:rounded file:border-0 file:bg-surface-2 file:px-2 file:py-1 file:text-ink" accept=".csv,text/csv" onChange={async event => {
           const file = event.target.files?.[0];
           event.target.value = "";
           if (!file) return;
@@ -313,20 +319,20 @@ function CsvListImport({ token, lang, imported, details }: {
           try { setCsv(await file.text()); }
           catch { setError(ru ? "Не удалось прочитать CSV." : "Could not read the CSV."); }
         }} />
-      </label>
-      <label className="block text-sm">{ru ? "Содержимое CSV" : "CSV contents"}
-        <Textarea className="mt-1 block w-full font-mono" rows={4} value={csv} maxLength={personalLimits.csv}
+      </Field>
+      <Field label={ru ? "Содержимое CSV" : "CSV contents"}>
+        <Textarea className="w-full font-mono" rows={4} value={csv} maxLength={personalLimits.csv} spellCheck={false}
           onChange={event => { setCsv(event.target.value); setPreview(undefined); setStatus(""); }} />
-      </label>
+      </Field>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" disabled={!csv.trim()} onClick={() => void action("preview")}>{ru ? "Проверить CSV" : "Validate CSV"}</Button>
         {preview && <Button variant="primary" size="sm" disabled={!!preview.errors.length || !preview.rows.length}
           onClick={() => void action("import")}>{ru ? "Добавить в списки" : "Import into lists"}</Button>}
       </div>
     </fieldset>
-    {error && <p role="alert" className="mt-3 text-sm text-warn-text">{error}</p>}
+    {error && <div className="mt-3"><Notice kind="error" live>{error}</Notice></div>}
     {status && <p role="status" className="mt-3 text-sm text-brand">{status}</p>}
-    {preview && <div className="mt-3 rounded-lg border border-rule p-3 text-sm">
+    {preview && <div className="mt-3 rounded-md border border-rule p-3 text-sm">
       <p>{ru ? "Готово" : "Ready"} · {preview.rows.length} / {ru ? "дубли" : "duplicates"} · {preview.duplicates} / {ru ? "ошибки" : "errors"} · {preview.errors.length}</p>
       {preview.errors.slice(0, 10).map(item => <p className="mt-1 text-warn-text" key={item.row}>{ru ? "Строка" : "Row"} {item.row} · {item.message}</p>)}
       {preview.rows.slice(0, 10).map(item => <p className="mt-1 break-all" key={item.address}>{personalCategoryLabel[item.category][lang]} · {item.label} · {item.address}</p>)}

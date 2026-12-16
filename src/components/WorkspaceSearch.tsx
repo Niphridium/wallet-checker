@@ -12,30 +12,32 @@ import { useBrowserSession } from "@/lib/storage/use-session";
 import { transactionSearchQuery } from "@/lib/transactions/model";
 import { ownerFetch } from "@/lib/api/client";
 import { Button, ButtonLink } from "@/components/ui/Button";
-import { Input, Select } from "@/components/ui/Field";
+import { Field, Input, Select } from "@/components/ui/Field";
+import { SignInPrompt } from "@/components/ui/EmptyState";
+import { Notice } from "@/components/ui/Notice";
 
 const copy = {
   ru: {
-    search: "Поиск", hint: "Введите адрес TRON или BTC, хеш транзакции или название кейса.",
-    query: "Запрос", type: "Что искать", auto: "Авто", address: "Адрес", transaction: "Транзакция", case: "Кейс",
-    signedOut: "Войдите, чтобы искать по своим материалам", loading: "Ищем в сохранённых материалах…",
-    invalidAddress: "Проверьте адрес основной сети TRON или BTC.", invalidHash: "Введите хеш из 64 шестнадцатеричных символов.",
+    search: "Найти", hint: "Адрес TRON или Bitcoin, хеш транзакции или название кейса.",
+    query: "Запрос", type: "Что искать", auto: "Всё", address: "Адрес", transaction: "Транзакция", case: "Кейс",
+    loading: "Ищем в сохранённых материалах…",
+    invalidAddress: "Проверьте адрес основной сети TRON или Bitcoin.", invalidHash: "Введите хеш из 64 шестнадцатеричных символов.",
     rateLimit: "Слишком много запросов. Повторите через минуту.", error: "Не удалось выполнить поиск.",
     empty: "В сохранённых материалах совпадений нет.", retry: "Повторить", open: "Открыть", results: "Результаты",
     version: "версия", previous: "Назад", next: "Дальше", page: "Страница",
-    report: "Отчёт о риске", alert: "Алерт", monitor: "Отслеживаемый кошелёк", personal_list: "Личный список",
-    labels: "Посмотреть метки адреса", checkAddress: "Проверить адрес", analyzeTron: "Анализ TRON", analyzeBtc: "Анализ BTC",
+    report: "Отчёт", alert: "Сигнал", monitor: "Адрес в радаре", personal_list: "Личный список",
+    labels: "Метки адреса", checkAddress: "Проверить адрес", analyzeTron: "Транзакция в TRON", analyzeBtc: "Транзакция в Bitcoin",
   },
   en: {
-    search: "Search", hint: "Enter a TRON or BTC address, a transaction hash or a case name.",
-    query: "Search query", type: "Search type", auto: "Auto", address: "Address", transaction: "Transaction", case: "Case",
-    signedOut: "Sign in to search your records", loading: "Searching saved records…",
-    invalidAddress: "Enter a valid TRON or BTC mainnet address.", invalidHash: "Enter a 64-character hexadecimal transaction hash.",
+    search: "Search", hint: "A TRON or Bitcoin address, a transaction hash or a case name.",
+    query: "Search query", type: "Search in", auto: "Everything", address: "Address", transaction: "Transaction", case: "Case",
+    loading: "Searching saved records…",
+    invalidAddress: "Enter a valid TRON or Bitcoin mainnet address.", invalidHash: "Enter a 64-character hexadecimal transaction hash.",
     rateLimit: "Too many requests. Try again in a minute.", error: "Could not complete the search.",
     empty: "No matches in your saved records.", retry: "Retry", open: "Open", results: "Results",
     version: "version", previous: "Previous", next: "Next", page: "Page",
-    report: "Risk report", alert: "Alert", monitor: "Monitored wallet", personal_list: "Personal list",
-    labels: "View address labels", checkAddress: "Check address", analyzeTron: "Analyze TRON", analyzeBtc: "Analyze BTC",
+    report: "Report", alert: "Signal", monitor: "Radar address", personal_list: "Personal list",
+    labels: "Address labels", checkAddress: "Check address", analyzeTron: "Transaction in TRON", analyzeBtc: "Transaction in Bitcoin",
   },
 };
 
@@ -76,32 +78,35 @@ export function WorkspaceSearch({ lang, url, publicKey, initial }: {
   const [revision, setRevision] = useState(0);
   const t = copy[lang];
   const current = workspaceSearchPath(initial.query, initial.mode, initial.page);
-  const signIn = `${href("/account", lang)}?${new URLSearchParams({ next: href(current, lang) })}`;
 
   useEffect(() => {
     if (!initial.query && window.matchMedia("(pointer:fine)").matches) input.current?.focus();
   }, [initial.query]);
 
   return <div className="space-y-4">
-    <p className="text-sm text-ink-soft">{t.hint}</p>
-    <form className="rounded-md border border-rule bg-surface grid items-end gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_11rem_auto]"
+    <form role="search" className="grid items-end gap-3 rounded-md border border-rule bg-surface p-4 sm:grid-cols-[minmax(0,1fr)_11rem_auto]"
       onSubmit={event => {
         event.preventDefault();
         const newPath = workspaceSearchPath(query.trim(), mode);
         if (current === newPath) setRevision(previous => previous + 1);
         else router.push(href(newPath, lang));
       }}>
-      <label className="min-w-0 text-sm">{t.query}<Input id="workspace-query" ref={input} className="mt-1 block w-full" maxLength={100} required
-        value={query} onChange={event => setQuery(event.target.value)} autoComplete="off" spellCheck={false} enterKeyHint="search" /></label>
-      <label className="text-sm">{t.type}<Select className="mt-1 block w-full" value={mode} onChange={event => {
-        const selected = workspaceSearchModes.find(value => value === event.target.value);
-        if (selected) setMode(selected);
-      }}>
-        {workspaceSearchModes.map(value => <option value={value} key={value}>{t[value]}</option>)}
-      </Select></label>
-      <button type="submit" className="min-h-11 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-brand-ink disabled:opacity-50" disabled={!query.trim()}>{t.search}</button>
+      <div className="min-w-0 sm:row-start-1"><Field label={t.query} required>
+        <Input id="workspace-query" ref={input} type="search" className="w-full" maxLength={100}
+          value={query} onChange={event => setQuery(event.target.value)} autoComplete="off" spellCheck={false} enterKeyHint="search" />
+      </Field></div>
+      <div className="sm:row-start-1"><Field label={t.type}>
+        <Select className="w-full" value={mode} onChange={event => {
+          const selected = workspaceSearchModes.find(value => value === event.target.value);
+          if (selected) setMode(selected);
+        }}>
+          {workspaceSearchModes.map(value => <option value={value} key={value}>{t[value]}</option>)}
+        </Select>
+      </Field></div>
+      <Button type="submit" variant="primary" className="sm:row-start-1" disabled={!query.trim()}>{t.search}</Button>
+      <p className="text-sm text-ink-mute sm:col-span-3">{t.hint}</p>
     </form>
-    {session === null && <ButtonLink size="sm" href={signIn}>{t.signedOut}</ButtonLink>}
+    {session === null && <SignInPrompt lang={lang} next={current} what={lang === "ru" ? "Поиск" : "Search"} />}
     {initial.query && session === undefined && <p role="status" className="text-sm text-ink-soft">{t.loading}</p>}
     {initial.query && session && <SearchResults key={`${session.user.id}:${current}:${revision}`}
       lang={lang} initial={initial} token={session.access_token} />}
@@ -130,10 +135,10 @@ function SearchResults({ lang, initial, token }: { lang: Lang; initial: SearchPa
 
   if (error) {
     const message = { invalid_address: t.invalidAddress, invalid_hash: t.invalidHash, rate_limit: t.rateLimit, unavailable: t.error }[error];
-    return <div className="flex flex-wrap items-center gap-3">
-      <p role="alert" className="text-sm text-warn-text">{message}</p>
-      {error === "unavailable" && <Button size="sm" onClick={() => { setError(undefined); setRevision(value => value + 1); }}>{t.retry}</Button>}
-    </div>;
+    return <Notice kind={error === "unavailable" ? "error" : "warn"} live
+      action={error === "unavailable" && <Button size="sm" onClick={() => { setError(undefined); setRevision(value => value + 1); }}>{t.retry}</Button>}>
+      {message}
+    </Notice>;
   }
   if (!data) return <p role="status" className="text-sm text-ink-soft">{t.loading}</p>;
   return <div className="space-y-4">
@@ -151,7 +156,7 @@ function SearchResults({ lang, initial, token }: { lang: Lang; initial: SearchPa
     {data.kind !== "case" && <div className="flex flex-wrap gap-2">
       {data.kind === "address" ? <>
         <ButtonLink size="sm" href={href("/address-history?" + new URLSearchParams({ address: data.query }), lang)}>
-          {lang === "ru" ? "Где встречался адрес?" : "Find address mentions"}
+          {lang === "ru" ? "Где встречался адрес" : "Where the address appears"}
         </ButtonLink>
         <ButtonLink size="sm" href={href(`/analysis/wallet?${new URLSearchParams({ address: data.query })}`, lang)}>{t.checkAddress}</ButtonLink>
         <ButtonLink size="sm" href={href(`/entities?${new URLSearchParams({ address: data.query })}`, lang)}>{t.labels}</ButtonLink>
@@ -167,7 +172,7 @@ function ResultRow({ item, search, lang }: { item: WorkspaceSearchResult; search
   const t = copy[lang];
   const kind = t[item.kind];
   const label = item.title ?? kind;
-  const details = [item.title ? kind : null, item.chain === "bitcoin" ? "BTC" : item.chain === "tron" ? "TRON" : null,
+  const details = [item.title ? kind : null, item.chain === "bitcoin" ? "Bitcoin" : item.chain === "tron" ? "TRON" : null,
     item.version ? `${t.version} ${item.version}` : null, `${fmtDateTime(item.observed_at, lang)} UTC`].filter(Boolean).join(" · ");
   return <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-4">
     <div className="min-w-0 flex-1 basis-52">

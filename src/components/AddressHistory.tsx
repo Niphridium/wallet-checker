@@ -11,11 +11,14 @@ import { namedWalletPath, type WalletMembership, type NamedList } from "@/lib/li
 import { useBrowserSession } from "@/lib/storage/use-session";
 import { chainLabel } from "@/lib/chains/chain";
 import { ownerFetch } from "@/lib/api/client";
-import { Button, buttonClass } from "@/components/ui/Button";
+import { Button } from "@/components/ui/Button";
+import { SignInPrompt } from "@/components/ui/EmptyState";
+import { Field, Input } from "@/components/ui/Field";
+import { Notice } from "@/components/ui/Notice";
 
 const sources = {
   report: { ru: "Отчёт", en: "Report" }, case: { ru: "Кейс", en: "Case" },
-  alert: { ru: "Алерт", en: "Alert" }, personal_list: { ru: "Личный список", en: "Personal list" },
+  alert: { ru: "Сигнал", en: "Signal" }, personal_list: { ru: "Личный список", en: "Personal list" },
 };
 const roles = {
   checked: { ru: "Проверяемый адрес", en: "Checked address" },
@@ -46,7 +49,8 @@ export function AddressHistory({ url, publicKey, lang }: { url: string; publicKe
   const initial = raw.length <= 100 ? raw.trim() : "";
   const session = useBrowserSession(url, publicKey);
   if (session === undefined) return <p role="status">{lang === "ru" ? "Проверяем вход…" : "Checking your session…"}</p>;
-  if (!session) return <a className={buttonClass("secondary", "sm")} href={href("/account", lang) + "?" + new URLSearchParams({ next: href("/address-history?" + new URLSearchParams({ address: initial }), lang) })}>{lang === "ru" ? "Войти через кабинет" : "Sign in through your account"}</a>;
+  if (!session) return <SignInPrompt lang={lang} next={"/address-history?" + new URLSearchParams({ address: initial })}
+    what={lang === "ru" ? "Где встречался адрес" : "Where an address appears"} />;
   return <HistorySearch key={session.user.id + ":" + initial} initial={initial} token={session.access_token} lang={lang} />;
 }
 
@@ -75,7 +79,7 @@ function HistorySearch({ initial, token, lang }: { initial: string; token: strin
       if (!signal.aborted) { setResult(data); setPage(query.next); setMessage(""); }
     }).catch(error => {
       if (!signal.aborted) setMessage(error instanceof Error && error.message === "invalid_address"
-        ? (ru ? "Проверьте адрес основной сети TRON или BTC." : "Enter a valid TRON or BTC mainnet address.")
+        ? (ru ? "Укажите адрес основной сети TRON или Bitcoin." : "Enter a valid TRON or Bitcoin mainnet address.")
         : (ru ? "Поиск сейчас недоступен." : "Address history is currently unavailable."));
     });
     return () => controller.abort();
@@ -84,31 +88,30 @@ function HistorySearch({ initial, token, lang }: { initial: string; token: strin
 
   return <div className="space-y-5">
     <form className="rounded-md border border-rule bg-surface space-y-3 p-5" onSubmit={event => { event.preventDefault(); void search(input, 0); }}>
-      <label className="block text-sm">{ru ? "Адрес TRON или BTC" : "TRON or BTC address"}
-        <input className="mt-1 block w-full rounded-lg border border-rule bg-paper px-3 py-2 font-mono" value={input}
-          maxLength={100} required onChange={event => setInput(event.target.value)} />
-      </label>
+      <Field label={ru ? "Адрес TRON или Bitcoin" : "TRON or Bitcoin address"} required>
+        <Input mono className="w-full" value={input} maxLength={100} autoComplete="off" spellCheck={false} onChange={event => setInput(event.target.value)} />
+      </Field>
       <Button type="submit" size="sm" disabled={waiting || !input.trim()}>{ru ? "Найти упоминания" : "Find mentions"}</Button>
     </form>
-    {waiting && <p role="status">{ru ? "Ищем в сохранённых материалах…" : "Searching saved records…"}</p>}
-    {message && <p role="status" className="text-warn-text">{message}</p>}
+    {waiting && <p role="status" className="text-ink-soft">{ru ? "Ищем в сохранённых материалах…" : "Searching saved records…"}</p>}
+    {message && <Notice kind="warn" live>{message}</Notice>}
     {result && <ListMentions key={result.address} address={result.address} lang={lang} token={token} />}
     {result && <TransactionMentions key={result.address} address={result.address} lang={lang} token={token} />}
     {result && <section className="rounded-md border border-rule bg-surface p-5">
       <h2 className="break-all font-mono text-sm">{chainLabel(result.chain)} · {result.address}</h2>
-      {!result.mentions.length && <p className="mt-3 text-sm text-ink-soft">{ru ? "В отчётах, кейсах, алертах и основном списке совпадений нет." : "No matches in reports, cases, alerts or the default list."}</p>}
+      {!result.mentions.length && <p className="mt-3 text-sm text-ink-soft">{ru ? "В отчётах, кейсах, сигналах и основном списке совпадений нет." : "No matches in reports, cases, signals or the default list."}</p>}
       <ul className="mt-2 divide-y divide-rule">
         {result.mentions.map(item => <li key={JSON.stringify(item)} className="space-y-1 py-3 text-sm">
-          <a className="font-medium text-brand underline" href={sourceHref(item, lang) + (item.source_type === "case"
+          <a className="link font-medium" href={sourceHref(item, lang) + (item.source_type === "case"
             ? "&address=" + encodeURIComponent(result.address) + "#case-graph" : "")}>
             {sources[item.source_type][lang]}{item.version ? ` · ${ru ? "версия" : "version"} ${item.version}` : ""}
           </a>
           <p>{roles[item.role][lang]} · {fmtDateTime(item.seen_at, lang)} UTC</p>
           {item.source_type === "case" && item.annotation_ids?.map((id, i, ids) => <a key={id}
-            className="block text-brand underline" href={sourceHref(item, lang) + "&node=" + encodeURIComponent("annotation:" + id) + "#case-graph"}>
+            className="link block" href={sourceHref(item, lang) + "&node=" + encodeURIComponent("annotation:" + id) + "#case-graph"}>
             {ru ? "Открыть заметку" : "Open note"}{ids.length > 1 ? ` ${i + 1}` : ""}
           </a>)}
-          {item.tx_id && <a className="break-all font-mono text-brand underline" target="_blank" rel="noreferrer"
+          {item.tx_id && <a className="link break-all font-mono" target="_blank" rel="noreferrer"
             href={transactionUrl({ txId: item.tx_id, asset: result.chain === "bitcoin" ? "BTC" : "USDT" })}>{item.tx_id}</a>}
         </li>)}
       </ul>
@@ -150,13 +153,13 @@ function TransactionMentions({ address, token, lang }: { address: string; token:
   return <section className="rounded-md border border-rule bg-surface space-y-2 p-5 text-sm" aria-label={title}>
     <h2 className="font-semibold">{title}</h2>
     {data === undefined ? <p role="status">{ru ? "Ищем переводы…" : "Finding transfers…"}</p>
-      : data === null ? <p role="status" className="text-warn-text">{ru ? "Поиск транзакций недоступен. " : "Transaction search unavailable. "}
-        <button type="button" className="underline" onClick={() => { setData(undefined); setRevision(n => n + 1); }}>{ru ? "Повторить" : "Retry"}</button></p>
+      : data === null ? <Notice kind="error" live action={<Button size="sm" onClick={() => { setData(undefined); setRevision(n => n + 1); }}>{ru ? "Повторить" : "Retry"}</Button>}>
+        {ru ? "Поиск транзакций недоступен." : "Transaction search unavailable."}</Notice>
       : <>
         {!data.transactions.length && <p>{ru ? "Совпадений в транзакциях нет." : "No matching transactions."}</p>}
         <ul className="divide-y divide-rule">{data.transactions.map(item => <li key={item.id} className="py-2">
-          <a className="break-all font-mono text-brand underline" href={href("/analysis/transaction?saved=" + item.id, lang)}>{item.hash}</a>
-          <p className="text-ink-soft">{item.roles.map(role => transactionRoles[role][lang]).join(" · ")} · {ru ? "Снимок" : "Snapshot"} {fmtDateTime(item.at, lang)} UTC</p>
+          <a className="link break-all font-mono" href={href("/analysis/transaction?saved=" + item.id, lang)}>{item.hash}</a>
+          <p className="text-ink-soft">{item.roles.map(role => transactionRoles[role][lang]).join(" · ")} · {ru ? "Отчёт от" : "Report of"} {fmtDateTime(item.at, lang)} UTC</p>
         </li>)}</ul>
         {(page > 0 || data.more) && <div className="flex gap-2">
           <Button size="sm" disabled={!page} onClick={() => { setData(undefined); setPage(page - 1); }}>{ru ? "Назад" : "Previous"}</Button>
@@ -200,15 +203,15 @@ function ListMentions({ token, address, lang }: { token: string; address: string
   const active = new Set(rows?.filter(row => !row.expired).map(row => row.list.category));
   return <section className="rounded-md border border-rule bg-surface space-y-2 p-5 text-sm" aria-label={title}>
     <h2 className="font-semibold">{title}</h2>
-    {data === null ? <p role="status" className="text-warn-text">{ru ? "Списки недоступны. " : "Lists unavailable. "}
-      <button type="button" className="underline" onClick={() => { setData(undefined); setRevision(n => n + 1); }}>{ru ? "Повторить" : "Retry"}</button></p>
+    {data === null ? <Notice kind="error" live action={<Button size="sm" onClick={() => { setData(undefined); setRevision(n => n + 1); }}>{ru ? "Повторить" : "Retry"}</Button>}>
+      {ru ? "Списки недоступны." : "Lists unavailable."}</Notice>
       : !rows ? <p role="status">{ru ? "Ищем записи…" : "Finding entries…"}</p>
       : !rows.length ? <p>{ru ? "В именованных списках совпадений нет." : "No matches in named lists."}</p>
       : <>
         {active.has("blacklist") && active.has("trusted") && <p className="text-warn-text">
           {ru ? "Адрес одновременно в чёрном списке и в доверенных." : "Address is both blocked and trusted."}</p>}
         <ul className="divide-y divide-rule">{rows.map(({ entry, list, expired }) => <li className="space-y-1 break-words py-2" key={entry.id}>
-          <a className={expired ? "text-ink-soft underline" : "text-brand underline"} href={href(namedWalletPath(list.id, address, entry.id), lang)}>
+          <a className={expired ? "text-ink-soft underline" : "link"} href={href(namedWalletPath(list.id, address, entry.id), lang)}>
             {list.name} · {list.category === "custom" ? (ru ? "Пользовательский" : "Custom") : personalCategoryLabel[list.category][lang]}
           </a>
           <p className={expired ? "text-ink-soft" : "font-medium"}>{expired ? (ru ? "Срок истёк" : "Expired")

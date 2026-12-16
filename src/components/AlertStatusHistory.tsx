@@ -5,6 +5,7 @@ import { fmtDateTime, type Lang } from "@/lib/i18n";
 import { ALERT_LABELS, type AlertStatusChange, type MonitorAlert } from "@/lib/monitor/model";
 import { ownerFetch } from "@/lib/api/client";
 import { Button } from "@/components/ui/Button";
+import { Notice } from "@/components/ui/Notice";
 
 export function AlertStatusHistory({ item, token, lang }: { item: MonitorAlert; token: string; lang: Lang }) {
   const ru = lang === "ru";
@@ -31,16 +32,15 @@ export function AlertStatusHistory({ item, token, lang }: { item: MonitorAlert; 
     return () => controller.abort();
   }, [open, id, page, key, token, current]);
 
-  return <details className="rounded-lg border border-rule px-3 py-2 text-sm" onToggle={event => {
+  return <details className="rounded-md border border-rule px-3 py-2 text-sm" onToggle={event => {
     setOpen(event.currentTarget.open);
   }}>
     <summary className="cursor-pointer font-medium">{ru ? "История статусов" : "Status history"}</summary>
     {open && <div className="mt-2 space-y-2">
-      <p className="text-ink-soft">{ru ? "Алерт создан" : "Alert created"} · {fmtDateTime(created_at, lang)} UTC</p>
-      {error === key ? <div className="flex flex-wrap items-center gap-2">
-        <p role="status" className="text-warn-text">{ru ? "Не удалось загрузить историю." : "Could not load status history."}</p>
-        <Button size="sm" onClick={() => setRetry(value => value + 1)}>{ru ? "Повторить" : "Retry"}</Button>
-      </div> : !current ? <p role="status" className="text-ink-soft">{ru ? "Загружаем историю…" : "Loading status history…"}</p>
+      <p className="text-ink-soft">{ru ? "Сигнал создан" : "Signal created"} · {fmtDateTime(created_at, lang)} UTC</p>
+      {error === key ? <Notice kind="error" live action={<Button size="sm" onClick={() => setRetry(value => value + 1)}>{ru ? "Повторить" : "Retry"}</Button>}>
+        {ru ? "Не удалось загрузить историю." : "Could not load status history."}
+      </Notice> : !current ? <p role="status" className="text-ink-soft">{ru ? "Загружаем историю…" : "Loading status history…"}</p>
         : current.history.length ? <ol className="divide-y divide-rule">
           {current.history.map(change => <li key={change.revision} className="py-2">
             <p>{ALERT_LABELS[change.previous_status][lang]} → {ALERT_LABELS[change.status][lang]}</p>

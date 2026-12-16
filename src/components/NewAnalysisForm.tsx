@@ -10,7 +10,9 @@ import { addressErrorText } from "@/lib/i18n/report";
 import { useBrowserSession } from "@/lib/storage/use-session";
 import { chainLabel } from "@/lib/chains/chain";
 import { ownerFetch } from "@/lib/api/client";
-import { Input, Select, Textarea } from "@/components/ui/Field";
+import { Input, Select, Textarea, Field } from "@/components/ui/Field";
+import { Button } from "@/components/ui/Button";
+import { Notice } from "@/components/ui/Notice";
 
 export function NewAnalysisForm({ mode, lang, url, publicKey, initialAddress }: {
   mode: "wallet" | "trace"; lang: Lang; url?: string; publicKey?: string; initialAddress?: string;
@@ -100,50 +102,48 @@ export function NewAnalysisForm({ mode, lang, url, publicKey, initialAddress }: 
   return <form className="rounded-md border border-rule bg-surface p-5 sm:p-6" onSubmit={event => { event.preventDefault(); void start(); }}>
     <fieldset disabled={busy} className="min-w-0 space-y-4">
       <div className={`grid gap-4 ${trace ? "sm:grid-cols-2" : ""}`}>
-        <label className="block min-w-0 text-sm">
-          {trace ? (ru ? "Отправитель" : "Sender") : (ru ? "Адрес кошелька TRON или BTC" : "TRON or BTC wallet address")}
-          <Input mono className="mt-1 block w-full" value={first} onChange={event => setFirst(event.target.value)}
-            autoComplete="off" spellCheck={false} required maxLength={100} />
-        </label>
-        {trace && <label className="block min-w-0 text-sm">
-          {ru ? "Получатель" : "Recipient"}
-          <Input mono className="mt-1 block w-full" value={second} onChange={event => setSecond(event.target.value)}
-            autoComplete="off" spellCheck={false} required maxLength={100} />
-        </label>}
+        <div className="min-w-0"><Field label={trace ? (ru ? "Отправитель" : "Sender") : (ru ? "Адрес TRON или Bitcoin" : "TRON or Bitcoin address")} required>
+          <Input mono className="w-full" value={first} onChange={event => setFirst(event.target.value)}
+            autoComplete="off" spellCheck={false} maxLength={100} />
+        </Field></div>
+        {trace && <div className="min-w-0"><Field label={ru ? "Получатель" : "Recipient"} required>
+          <Input mono className="w-full" value={second} onChange={event => setSecond(event.target.value)}
+            autoComplete="off" spellCheck={false} maxLength={100} />
+        </Field></div>}
       </div>
-      {!trace && <label className="block text-sm">
-        {ru ? "Режим проверки" : "Check depth"}
-        <Select className="mt-1 block w-full" value={depth} onChange={event => setDepth(event.target.value)}>
+      {!trace && <Field label={ru ? "Режим проверки" : "Check depth"}
+        hint={depth === "standard" ? (ru ? "Обычная — риск-балл и находки в отчёте. Глубокая — подробный разбор переводов в новом кейсе." : "Standard gives a risk score and findings. Deep analyses transfers in detail in a new case.") : undefined}>
+        <Select className="w-full" value={depth} onChange={event => setDepth(event.target.value)}>
           <option value="standard">{ru ? "Обычная" : "Standard"}</option>
           <option value="sources">{ru ? "Источники средств из сохранённого отчёта" : "Sources of funds from a saved report"}</option>
           <option value="destinations">{ru ? "Куда ушли средства из сохранённого отчёта" : "Fund destinations from a saved report"}</option>
-          <option value="coinjoin">{ru ? "Признаки CoinJoin в снимке BTC" : "CoinJoin patterns in a BTC snapshot"}</option>
+          <option value="coinjoin">{ru ? "Признаки CoinJoin в сохранённом отчёте Bitcoin" : "CoinJoin patterns in a saved Bitcoin report"}</option>
           <option value="deep">{ru ? "Глубокая" : "Deep"}</option>
         </Select>
-      </label>}
-      {needsCase && <label className="block text-sm">
-        {ru ? "Заметка для кейса (необязательно)" : "Case note (optional)"}
-        <Textarea className="mt-1 block w-full" value={notes} onChange={event => setNotes(event.target.value)} maxLength={2000} rows={2} />
-      </label>}
+      </Field>}
+      {needsCase && <Field label={ru ? "Заметка для кейса" : "Case note"} optionalLabel={ru ? "необязательно" : "optional"}>
+        <Textarea className="w-full" value={notes} onChange={event => setNotes(event.target.value)} maxLength={2000} rows={2} />
+      </Field>}
       <div className="space-y-2 border-t border-rule pt-4 text-sm">
         <p><span className="font-medium">{ru ? "Источники" : "Sources"}</span> · {trace
           ? (ru ? "Транзакции блокчейна для поиска пути" : "Blockchain transactions for finding a path")
-          : savedFlow ? (ru ? "Сохранённые отчёты из вашего кабинета" : "Saved reports in your account")
-          : (ru ? "OFAC SDN, блокчейн и доступные источники оценки риска. Для TRON также проверяется заморозка USDT." : "OFAC SDN, blockchain activity and available risk sources. TRON checks also cover USDT freezes.")}</p>
+          : savedFlow ? (ru ? "Ваши сохранённые отчёты" : "Your saved reports")
+          : (ru ? "OFAC SDN, блокчейн (TronGrid / Blockstream), метки сервисов, ваши списки. Для TRON также проверяется заморозка USDT."
+            : "OFAC SDN, the blockchain (TronGrid / Blockstream), service labels, your lists. TRON checks also cover USDT freezes.")}</p>
         {needsCase && <p className="text-ink-soft">{ru
-          ? "Результат сохраняется в новом приватном кейсе. На адрес — до 800 переводов USDT-TRC20 или 100 транзакций BTC."
-          : "Results are saved in a new private case. Each address is checked for up to 800 USDT-TRC20 transfers or 100 BTC transactions."}</p>}
+          ? "Результат сохраняется в новом приватном кейсе. На адрес — до 800 переводов USDT-TRC20 или 100 транзакций Bitcoin."
+          : "Results are saved in a new private case. Each address is checked for up to 800 USDT-TRC20 transfers or 100 Bitcoin transactions."}</p>}
       </div>
       {needsCase && !session && <p className="text-sm text-ink-soft">{!storageReady
         ? (ru ? "Хранилище кейсов не подключено." : "Case storage is not connected.")
         : session === undefined ? (ru ? "Проверяем вход…" : "Checking your session…")
-          : <a className="text-brand underline" href={href("/account", lang)}>{ru ? "Войдите, чтобы сохранить результат в кейсе" : "Sign in to save the result in a case"}</a>}</p>}
-      <button type="submit" disabled={!available} className="rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-brand-ink disabled:opacity-50">
-        {trace ? (ru ? "Найти путь" : "Find path") : savedFlow ? (ru ? "Выбрать снимок" : "Choose snapshot") : (ru ? "Запустить проверку" : "Run check")}
-      </button>
+          : <a className="link" href={href("/account", lang)}>{ru ? "Войдите, чтобы сохранить результат в кейсе" : "Sign in to save the result in a case"}</a>}</p>}
+      <Button type="submit" variant="primary" disabled={!available}>
+        {trace ? (ru ? "Найти связь" : "Find link") : savedFlow ? (ru ? "Выбрать отчёт" : "Choose report") : (ru ? "Проверить" : "Check")}
+      </Button>
     </fieldset>
-    {error && <p className="mt-3 text-sm text-warn-text" role="alert">{error}</p>}
-    {caseUrl && <a className="mt-3 inline-block text-sm text-brand underline" href={caseUrl}>{ru ? "Открыть кейс" : "Open case"}</a>}
+    {error && <div className="mt-3"><Notice kind="error" live>{error}</Notice></div>}
+    {caseUrl && <a className="link mt-3 inline-block text-sm" href={caseUrl}>{ru ? "Открыть кейс" : "Open case"}</a>}
   </form>;
 }
 

@@ -2,14 +2,16 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { AddressEntities } from "@/components/AddressEntities";
-import { AnalysisNavigation, analysisCopy, analysisModes } from "@/components/AnalysisNavigation";
 import { SourceAnalysis } from "@/components/SourceAnalysis";
 import { NewAnalysisForm } from "@/components/NewAnalysisForm";
-import { ButtonLink } from "@/components/ui/Button";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { StorageNotice, WorkspaceTabs } from "@/components/WorkspacePage";
+import { workspaceItem } from "@/components/workspace-nav";
 import { SavedTransactionAnalysis, TransactionAnalysisForm } from "@/components/TransactionAnalysisForm";
 import { validateAddress } from "@/lib/chains/address";
+import { analysisModes, analysisPurpose, reportModes } from "@/lib/analysis/modes";
 import { langFrom } from "@/lib/i18n/params";
-import { href, type Lang } from "@/lib/i18n";
+import type { Lang } from "@/lib/i18n";
 import { parseTransactionLookup } from "@/lib/transactions/model";
 
 type SearchParams = Promise<{ saved?: string | string[]; address?: string | string[]; chain?: string | string[]; tx?: string | string[] }>;
@@ -23,29 +25,22 @@ export default async function AnalysisModePage({ params, searchParams }: { param
   const [{ mode }, lang] = await Promise.all([params, langFrom(params)]);
   const selected = analysisModes.find(value => value === mode);
   if (!selected) notFound();
-  const ru = lang === "ru";
   const url = process.env.SUPABASE_URL;
   const publicKey = process.env.SUPABASE_PUBLISHABLE_KEY;
-  return <main className="mx-auto w-full max-w-5xl flex-1 space-y-5 px-5 py-10 sm:px-7">
-    <AnalysisNavigation lang={lang} current={selected} />
-    <div>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-3xl font-semibold">{analysisCopy[selected][lang][0]}</h1>
-        {selected === "wallet" && <ButtonLink size="sm"
-          href={href("/analysis/history?kind=wallet", lang)}>{ru ? "История проверок" : "Wallet history"}</ButtonLink>}
-      </div>
-      <p className="mt-2 text-sm text-ink-soft">{analysisCopy[selected][lang][1]}</p>
-    </div>
+  const source = (reportModes as readonly string[]).includes(selected) ? selected as typeof reportModes[number] : undefined;
+  const item = workspaceItem(source ? "reports" : "check");
+  return <>
+    <PageHeader title={item.label[lang]} purpose={analysisPurpose[selected][lang]} tabs={<WorkspaceTabs lang={lang} item={item.id} current={selected} />} />
     {selected === "transaction" ? <Suspense><TransactionContent lang={lang} url={url} publicKey={publicKey} searchParams={searchParams} /></Suspense>
-      : (selected === "fund-sources" || selected === "fund-destinations" || selected === "coinjoin") ? url && publicKey
-        ? <Suspense><SourceAnalysis mode={selected} url={url} publicKey={publicKey} lang={lang} /></Suspense>
-        : <p>{ru ? "Хранилище не подключено." : "Storage is not connected."}</p>
+      : source ? url && publicKey
+        ? <Suspense><SourceAnalysis mode={source} url={url} publicKey={publicKey} lang={lang} /></Suspense>
+        : <StorageNotice lang={lang} />
       : selected === "sanctions"
       ? url && publicKey ? <AddressEntities url={url} publicKey={publicKey} lang={lang} address="" exactOnly />
-        : <p>{ru ? "Хранилище не подключено." : "Storage is not connected."}</p>
+        : <StorageNotice lang={lang} />
       : selected === "wallet" ? <Suspense><WalletContent lang={lang} url={url} publicKey={publicKey} searchParams={searchParams} /></Suspense>
         : <NewAnalysisForm mode="trace" lang={lang} url={url} publicKey={publicKey} />}
-  </main>;
+  </>;
 }
 
 async function WalletContent({ lang, url, publicKey, searchParams }: AnalysisContentProps) {
