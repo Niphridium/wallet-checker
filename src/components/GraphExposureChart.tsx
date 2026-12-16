@@ -5,12 +5,16 @@ import { categoryNames, exposureBasisPoints, exposureBreakdown, type directCount
 import { exposureCsv } from "@/lib/risk/graph-counterparties-csv";
 import { formatGraphUnits, graphVolumeUnits } from "@/lib/risk/graph-transfer-filter";
 import { downloadBlob } from "@/lib/browser/download";
+import { CHART_SERIES } from "@/lib/ui/palette";
+import { Button } from "@/components/ui/Button";
+import { Select } from "@/components/ui/Field";
 
 type Exposure = ReturnType<typeof directCounterpartyGroups>[number];
 type Filter = "all" | "labeled" | "unknown";
+// Категории — те же цвета, что у значков на графе: санкции, заморозка, сервис.
 const colors: Record<string, string> = {
-  ofac: "#f97776", frozen: "#82b7ff", service: "#87dcb0", unknown: "#738298",
-  "frozen+ofac": "#c79bfa", "ofac+service": "#f5b979", "frozen+service": "#78d4dc", "frozen+ofac+service": "#e799bf",
+  ofac: CHART_SERIES[2], frozen: CHART_SERIES[4], service: CHART_SERIES[6], unknown: CHART_SERIES[8],
+  "frozen+ofac": CHART_SERIES[5], "ofac+service": CHART_SERIES[3], "frozen+service": CHART_SERIES[7], "frozen+ofac+service": CHART_SERIES[1],
 };
 
 function sector(start: number, end: number, inner: number, outer: number) {
@@ -74,19 +78,18 @@ export function GraphExposureChart({ exposure, direction, focus, lang, open }: {
       {stats.first !== undefined && stats.last !== undefined && " · " + fmtDate(stats.first, lang)
         + (fmtDate(stats.first, lang) !== fmtDate(stats.last, lang) ? " – " + fmtDate(stats.last, lang) : "") + " UTC"}</p>
     <div className="flex flex-wrap items-center gap-2 text-xs">
-      {[true,false].map(value => <button type="button" key={String(value)} aria-pressed={chart === value} onClick={() => setChart(value)}
-        className="min-h-9 rounded-md border border-rule px-2 aria-pressed:border-brand">{value ? (ru ? "Диаграмма" : "Chart") : (ru ? "Таблица" : "Table")}</button>)}
-      <select aria-label={ru ? "Фильтр категорий" : "Category filter"} value={filter} onChange={event => changeFilter(event.target.value as Filter)}
-        className="min-h-9 rounded-md border border-rule bg-paper px-2">
+      {[true,false].map(value => <Button key={String(value)} size="sm" aria-pressed={chart === value} onClick={() => setChart(value)}
+        className="aria-pressed:border-brand aria-pressed:text-brand">{value ? (ru ? "Диаграмма" : "Chart") : (ru ? "Таблица" : "Table")}</Button>)}
+      <Select aria-label={ru ? "Фильтр категорий" : "Category filter"} value={filter} onChange={event => changeFilter(event.target.value as Filter)}>
         {(["all","labeled","unknown"] as const).map(key => <option value={key} key={key}>{labels[key]}</option>)}
-      </select>
-      <button type="button" disabled={!displayed.length} className="min-h-9 text-brand underline disabled:opacity-50" onClick={download}>{ru ? "Скачать CSV" : "Download CSV"}</button>
+      </Select>
+      <Button variant="quiet" size="sm" disabled={!displayed.length} onClick={download}>{ru ? "Скачать CSV" : "Download CSV"}</Button>
     </div>
     {!coverage && total === undefined && <p className="text-xs text-ink-soft">{ru ? "Для части связей нет суммы, поэтому доли неизвестны." : "Some link amounts are unavailable, so shares are unknown."}</p>}
     {chart && total === BigInt(0) && <p className="text-xs text-ink-soft">{ru ? "Общий объём равен нулю. Доли недоступны." : "Total volume is zero. Shares are unavailable."}</p>}
     {chart && total !== undefined && total > BigInt(0) && <>
       <svg viewBox="0 0 200 200" role="group" aria-label={ru ? "Доли объёма по категориям" : "Volume by category"} className="mx-auto block w-40 max-w-full">
-        {arc(labels.labeled, 0, stats.labeledEnd, 49, 69, "#319c86", () => changeFilter(filter === "labeled" ? "all" : "labeled"), filter === "labeled")}
+        {arc(labels.labeled, 0, stats.labeledEnd, 49, 69, CHART_SERIES[0], () => changeFilter(filter === "labeled" ? "all" : "labeled"), filter === "labeled")}
         {arc(labels.unknown, stats.labeledEnd, 360, 49, 69, colors.unknown, () => changeFilter(filter === "unknown" ? "all" : "unknown"), filter === "unknown")}
         {stats.segments.map(({key, start, end}) => {
           const group = groups.find(g => groupKey(g) === key)!;
@@ -102,16 +105,18 @@ export function GraphExposureChart({ exposure, direction, focus, lang, open }: {
       <tbody>{displayed.map(group => {
         const key = groupKey(group);
         return <tr key={key} className="border-t border-rule"><th scope="row" className="px-1 font-normal">
-          <button type="button" aria-pressed={current === group} onClick={() => setSelected(current === group ? undefined : key)}
-            className="min-h-9 text-left text-brand underline"><span aria-hidden="true" className="mr-1 inline-block size-2 rounded-full" style={{ backgroundColor: colors[key] }} />{title(group)}</button>
+          <Button variant="quiet" size="sm" aria-pressed={current === group} onClick={() => setSelected(current === group ? undefined : key)}
+            className="aria-pressed:bg-surface-2"><span aria-hidden="true" className="inline-block size-2 shrink-0 rounded-full" style={{ backgroundColor: colors[key] }} />
+            <span className="min-w-0 text-left font-normal">{title(group)}</span></Button>
         </th><td className="px-1 [overflow-wrap:anywhere]">{asset === "USD" ? format(group.units, group.links.every(link => link.valuation?.estimate?.complete)) : asset && group.units !== undefined ? formatGraphUnits(group.units.toString(), asset, locale) : "—"}</td><td className="whitespace-nowrap px-1">{share(group.units)}</td></tr>;
       })}</tbody></table>
     {!displayed.length && <p role="status" className="text-xs">{ru ? "Для этого фильтра нет связей." : "No connections match this filter."}</p>}
     {current && <div className="space-y-1 rounded-md border border-rule p-2 text-xs">
       <p className="font-medium">{title(current)} · {ru ? "Связей" : "Connections"} · {current.links.length}</p>
       <ul className="max-h-56 overflow-y-auto">{current.links.map(({edge,peer,observations,valuation}) => <li key={edge.id}>
-        <button type="button" className="min-h-9 break-all text-left font-mono text-brand underline"
-          aria-label={(ru ? "Открыть переводы " : "Open transfers ") + peer.slice(2)} onClick={() => open(edge)}>{peer.slice(2)}</button>
+        <Button variant="quiet" size="sm" className="max-w-full"
+          aria-label={(ru ? "Открыть переводы " : "Open transfers ") + peer.slice(2)} onClick={() => open(edge)}>
+          <span translate="no" className="min-w-0 break-all text-left font-mono">{peer.slice(2)}</span></Button>
         <span className="ml-1">{asset === "USD" ? [edge.asset, connectionUsdLabel(valuation?.estimate, ru)].join(" · ") : format(graphVolumeUnits(edge))}</span>
         {observations.map(item => <p key={item.category} className="text-ink-soft">{categoryNames[item.category][lang]}
           {item.observedAt && Number.isFinite(Date.parse(item.observedAt)) && " · " + fmtDate(Date.parse(item.observedAt), lang) + " UTC"}</p>)}

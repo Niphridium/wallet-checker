@@ -10,6 +10,7 @@ import { graphAlertTransfers, shortAddr, type GraphEdge, type ReportGraph } from
 import { chainLabel } from "@/lib/chains/chain";
 import { ownerFetch } from "@/lib/api/client";
 import { Button } from "@/components/ui/Button";
+import { Field, Select } from "@/components/ui/Field";
 
 function useMonitorRead<T>(path: string, token: string, revision: number, retainWhileLoading = false) {
   const [result, setResult] = useState<{ path: string; revision: number; data?: T }>();
@@ -103,33 +104,34 @@ export function GraphMonitorAlerts({ graph, core, token, lang, onTransfer, revis
     {core && !core.destroyed() && wallets && wallets.length > 0 && <MonitorMarkers core={core} wallets={wallets} lang={lang} />}
     <Button size="sm" aria-expanded={open} onClick={() => setOpen(!open)}
       title={ru ? "Алерты на графе" : "Graph alerts"}
+      aria-label={(ru ? "Алерты на графе" : "Graph alerts") + (count ? ` · ${ru ? "Новых" : "New"} · ${count}` : "")}
       className="max-[400px]:min-w-11">
-      <Bell size={16} aria-hidden="true" /><span className="max-[400px]:sr-only">{ru ? "Алерты на графе" : "Graph alerts"}</span>
-      {count !== undefined && count > 0 && <span className="rounded bg-warn/15 px-2 font-medium text-warn-text">{ru ? "Новых" : "New"} · {count}</span>}
+      <Bell size={16} aria-hidden="true" /><span className="max-[400px]:sr-only">{ru ? "Алерты" : "Alerts"}</span>
+      {count !== undefined && count > 0 && <span className="rounded bg-warn-tint px-2 font-medium text-warn-text">{ru ? "Новых" : "New"} · {count}</span>}
     </Button>
-    {open && <section aria-label={ru ? "Мониторинг видимых адресов" : "Visible wallet monitoring"} className="mt-2 max-h-72 basis-full overflow-auto rounded-lg border border-rule bg-paper p-3 text-sm">
+    {open && <section aria-label={ru ? "Мониторинг видимых адресов" : "Visible wallet monitoring"} className="mt-2 max-h-72 basis-full overflow-auto rounded-md border border-rule bg-paper p-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-ink-soft" role="status">{!result ? (ru ? "Загружаем алерты…" : "Loading alerts…") : !wallets
           ? (ru ? "Не удалось загрузить алерты." : "Could not load alerts.")
           : wallets.length ? (ru ? "Отслеживаемых адресов на графе" : "Monitored wallets on graph") + " · " + wallets.length
           : (ru ? "Среди видимых адресов нет отслеживаемых. Мониторинг можно включить в карточке адреса." : "No visible wallets are monitored. Open a wallet on the graph to enable monitoring.")}</p>
-        <button type="button" disabled={!result} className="min-h-9 text-brand underline" onClick={() => setRefresh(value => value + 1)}>{ru ? "Обновить" : "Refresh"}</button>
+        <Button variant="quiet" size="sm" disabled={!result} onClick={() => setRefresh(value => value + 1)}>{ru ? "Обновить" : "Refresh"}</Button>
       </div>
       <ul className="divide-y divide-rule">{wallets?.map(wallet => {
         const latest = wallet.latest_alert;
         return <li key={wallet.id} className="space-y-1 py-2">
-          <p className="break-all">{chainLabel(wallet.chain)} · {wallet.label && wallet.label + " · "}<span className="font-mono">{wallet.address}</span>
+          <p className="break-all">{chainLabel(wallet.chain)} · {wallet.label && wallet.label + " · "}<span translate="no" className="font-mono">{wallet.address}</span>
             {!wallet.active && <span className="ml-2 text-ink-soft">{ru ? "На паузе" : "Paused"}</span>}</p>
           <div className="flex flex-wrap items-center gap-x-4">
-            {wallet.new_alerts > 0 && <a className="text-brand underline" target="_blank" rel="noopener noreferrer" href={href(alertQueuePath(undefined, wallet.id, "new"), lang)}>
+            {wallet.new_alerts > 0 && <a className="inline-flex min-h-11 items-center text-brand underline" target="_blank" rel="noopener noreferrer" href={href(alertQueuePath(undefined, wallet.id, "new"), lang)}>
               {ru ? "Новые алерты" : "New alerts"} · {wallet.new_alerts} ↗</a>}
-            {latest && <button type="button" className="min-h-9 text-brand underline" aria-expanded={selected === wallet.id + "/history"}
+            {latest && <Button variant="quiet" size="sm" aria-expanded={selected === wallet.id + "/history"}
               onClick={() => setSelected(selected === wallet.id + "/history" ? undefined : wallet.id + "/history")}>
-              {ru ? "История алертов" : "Alert history"}</button>}
-            {latest ? <button type="button" className="min-h-9 text-brand underline" aria-expanded={selected === latest.id}
+              {ru ? "История алертов" : "Alert history"}</Button>}
+            {latest ? <Button variant="quiet" size="sm" aria-expanded={selected === latest.id}
               onClick={() => setSelected(selected === latest.id ? undefined : latest.id)}>
-              {ru ? "Последний алерт" : "Latest alert"} · {ALERT_LABELS[latest.status][lang]} · {fmtDateTime(latest.created_at, lang)} UTC
-            </button> : <span className="text-ink-soft">{ru ? "Алертов пока нет" : "No alerts yet"}</span>}
+              <span className="text-left">{ru ? "Последний алерт" : "Latest alert"} · {ALERT_LABELS[latest.status][lang]} · {fmtDateTime(latest.created_at, lang)} UTC</span>
+            </Button> : <span className="text-ink-soft">{ru ? "Алертов пока нет" : "No alerts yet"}</span>}
           </div>
           {latest && selected === wallet.id + "/history" && <WalletAlertHistory wallet={wallet} revision={revision} graph={graph} token={token} lang={lang} onTransfer={onTransfer} />}
           {latest && selected === latest.id && <LatestAlert key={latest.id} wallet={wallet} id={latest.id} revision={revision} graph={graph} token={token} lang={lang} onTransfer={onTransfer} />}
@@ -153,30 +155,30 @@ function WalletAlertHistory({ wallet, revision, graph, token, lang, onTransfer }
   const alerts = result?.data?.alerts.filter(alert => alert.monitor.address === wallet.address && alert.monitor.chain === wallet.chain);
   const last = alerts?.at(-1);
   return <section aria-label={ru ? "История алертов адреса" : "Wallet alert history"} className="space-y-2 border-l border-rule pl-3 text-sm">
-    <label className="flex flex-wrap items-center gap-2">{ru ? "Статус" : "Status"}
-      <select value={status} className="rounded border border-rule bg-paper p-2" onChange={event => {
+    <Field label={ru ? "Статус" : "Status"}>
+      <Select value={status} className="max-w-full self-start" onChange={event => {
         setStatus(event.target.value as typeof status); setCursors([]); setExpanded(undefined);
       }}>
         <option value="all">{ru ? "Все статусы" : "All statuses"}</option>
         {ALERT_STATUSES.map(value => <option value={value} key={value}>{ALERT_LABELS[value][lang]}</option>)}
-      </select>
-    </label>
+      </Select>
+    </Field>
     {!result ? <p role="status">{ru ? "Загружаем историю…" : "Loading history…"}</p>
       : !alerts ? <p role="status">{ru ? "Не удалось загрузить историю." : "Could not load history."}{" "}
-        <button type="button" className="text-brand underline" onClick={() => setRetry(value => value + 1)}>{ru ? "Повторить" : "Retry"}</button></p>
+        <Button variant="quiet" size="sm" onClick={() => setRetry(value => value + 1)}>{ru ? "Повторить" : "Retry"}</Button></p>
       : !alerts.length ? <p role="status">{ru ? "На этой странице алертов нет." : "No alerts on this page."}</p>
       : <ol className="divide-y divide-rule">{alerts.map(alert => <li key={alert.id} className="py-1">
-        <button className="min-h-9 text-left text-brand underline" type="button" aria-expanded={expanded === alert.id} onClick={() => setExpanded(expanded === alert.id ? undefined : alert.id)}>
-          {fmtDateTime(alert.created_at, lang)} UTC · {ALERT_LABELS[alert.status][lang]}
-        </button>
+        <Button variant="quiet" size="sm" aria-expanded={expanded === alert.id} onClick={() => setExpanded(expanded === alert.id ? undefined : alert.id)}>
+          <span className="text-left">{fmtDateTime(alert.created_at, lang)} UTC · {ALERT_LABELS[alert.status][lang]}</span>
+        </Button>
         {expanded === alert.id && <AlertDetail alert={alert} wallet={wallet} graph={graph} lang={lang} onTransfer={onTransfer} />}
       </li>)}</ol>}
     {(page > 0 || result?.data?.more) && <div className="flex flex-wrap items-center gap-3">
-      <button type="button" disabled={page === 0} className="min-h-9 text-brand underline disabled:opacity-45" onClick={() => { setCursors(cursors.slice(0, -1)); setExpanded(undefined); }}>{ru ? "Назад" : "Previous"}</button>
+      <Button variant="quiet" size="sm" disabled={page === 0} onClick={() => { setCursors(cursors.slice(0, -1)); setExpanded(undefined); }}>{ru ? "Назад" : "Previous"}</Button>
       <span>{ru ? "Страница" : "Page"} {page + 1}</span>
-      <button type="button" disabled={!result?.data?.more || !last} className="min-h-9 text-brand underline disabled:opacity-45" onClick={() => {
+      <Button variant="quiet" size="sm" disabled={!result?.data?.more || !last} onClick={() => {
         if (last) { setCursors([...cursors, { before: last.created_at, beforeId: last.id }]); setExpanded(undefined); }
-      }}>{ru ? "Дальше" : "Next"}</button>
+      }}>{ru ? "Дальше" : "Next"}</Button>
     </div>}
   </section>;
 }
@@ -200,15 +202,15 @@ function AlertDetail({ wallet, graph, lang, onTransfer, alert }: Omit<AlertPanel
       : (ru ? "В этом алерте нет новых транзакций." : "This alert contains no new transactions.")}</p>
     <ul>{hashes.map(hash => {
       const matches = connections.get(hash.toLowerCase());
-      return <li key={hash} className="space-y-1 py-1"><span className="block break-all font-mono">{hash}</span>
-        {matches?.size ? Array.from(matches.values(), ({ edge, txId }) => <button key={edge.id} type="button" className="mr-3 min-h-9 text-brand underline"
-          onClick={() => onTransfer(edge, txId)}>{ru ? "На графе" : "On graph"} · {shortAddr(edge.source.slice(2))} → {shortAddr(edge.target.slice(2))}</button>)
+      return <li key={hash} className="space-y-1 py-1"><span translate="no" className="block break-all font-mono">{hash}</span>
+        {matches?.size ? Array.from(matches.values(), ({ edge, txId }) => <Button key={edge.id} variant="quiet" size="sm" className="mr-3"
+          onClick={() => onTransfer(edge, txId)}>{ru ? "На графе" : "On graph"} · {shortAddr(edge.source.slice(2))} → {shortAddr(edge.target.slice(2))}</Button>)
           : <span className="text-ink-soft">{ru ? "Нет на видимых связях снимка" : "Outside the visible snapshot connections"}</span>}
       </li>;
     })}</ul>
-    {alert.case_id && <a className="mr-4 text-brand underline" href={href("/cases/" + alert.case_id, lang)} target="_blank" rel="noopener noreferrer">
+    {alert.case_id && <a className="mr-4 inline-flex min-h-11 items-center text-brand underline" href={href("/cases/" + alert.case_id, lang)} target="_blank" rel="noopener noreferrer">
       {ru ? "Открыть кейс ↗" : "Open case ↗"}</a>}
-    <a className="text-brand underline" href={href(alertQueuePath(alert.id, wallet.id), lang)} target="_blank" rel="noopener noreferrer">
+    <a className="inline-flex min-h-11 items-center text-brand underline" href={href(alertQueuePath(alert.id, wallet.id), lang)} target="_blank" rel="noopener noreferrer">
       {ru ? "Открыть алерт ↗" : "Open alert ↗"}</a>
   </div>;
 }

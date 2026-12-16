@@ -53,7 +53,7 @@ src/lib/risk/engine.ts        — сборка отчёта, скоринг, в�
 src/lib/risk/heuristics.ts    — эвристики (чистые функции)
 src/app/report/[id]/pdf/route.ts — GET → PDF-отчёт (пока бесплатно, тестовый период)
 src/lib/pdf/ReportDocument.tsx   — вёрстка PDF (@react-pdf/renderer)
-assets/fonts/                    — шрифты PDF (Onest, JetBrains Mono, OFL)
+assets/fonts/                    — шрифты PDF и OG (Inter, Cormorant Garamond, JetBrains Mono, OFL)
 scripts/update-ofac.mjs       — загрузка и разбор выгрузки OFAC
 ```
 

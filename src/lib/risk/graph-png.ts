@@ -28,8 +28,6 @@ export function graphPngFilters(lang: Lang, direction: "all" | "in" | "out", ris
 const margin = 32;
 const maxGraphWidth = 3000;
 const maxGraphHeight = 2800;
-const titleFont = "600 30px system-ui, sans-serif";
-const bodyFont = "16px system-ui, sans-serif";
 
 export function wrapGraphText(context: CanvasRenderingContext2D, text: string, width: number) {
   const lines: string[] = [];
@@ -54,7 +52,7 @@ export function wrapGraphText(context: CanvasRenderingContext2D, text: string, w
   return lines;
 }
 
-async function composeGraphPng(bitmap: Blob, title: string, details: string[], palette: CSSStyleDeclaration) {
+async function composeGraphPng(bitmap: Blob, brand: string, title: string, details: string[], palette: CSSStyleDeclaration) {
   const image = await createImageBitmap(bitmap);
   try {
     const canvas = document.createElement("canvas");
@@ -63,6 +61,10 @@ async function composeGraphPng(bitmap: Blob, title: string, details: string[], p
     const context = canvas.getContext("2d");
     if (!context) throw new Error("Canvas unavailable");
     const textWidth = width - margin * 2;
+    // Шрифт интерфейса: next/font задаёт семейство Inter через переменную --font-sans.
+    const family = [palette.getPropertyValue("--font-sans").trim(), "sans-serif"].filter(Boolean).join(", ");
+    const titleFont = "600 30px " + family;
+    const bodyFont = "16px " + family;
     context.font = titleFont;
     const titleLines = wrapGraphText(context, title, textWidth);
     context.font = bodyFont;
@@ -76,8 +78,8 @@ async function composeGraphPng(bitmap: Blob, title: string, details: string[], p
     context.fillRect(0, 0, width, canvas.height);
     context.textBaseline = "top";
     context.fillStyle = color("--brand");
-    context.font = "600 16px system-ui, sans-serif";
-    context.fillText("Wallet Checker", margin, margin);
+    context.font = "600 16px " + family;
+    context.fillText(brand, margin, margin);
     context.fillStyle = color("--ink");
     context.font = titleFont;
     titleLines.forEach((line, index) => context.fillText(line, margin, 61 + index * 35));
@@ -85,11 +87,12 @@ async function composeGraphPng(bitmap: Blob, title: string, details: string[], p
     context.font = bodyFont;
     detailLines.forEach((line, index) => context.fillText(line, margin, 65 + titleLines.length * 35 + index * 23));
 
+    context.fillStyle = color("--surface");
+    context.fillRect(margin, top, textWidth, panelHeight);
     context.strokeStyle = color("--rule");
     context.strokeRect(margin + 0.5, top + 0.5, textWidth - 1, panelHeight - 1);
     context.save();
-    context.fillStyle = color("--ink-soft");
-    context.globalAlpha = 0.24;
+    context.fillStyle = color("--rule");
     for (let y = top + 13; y < top + panelHeight - 8; y += 22) {
       for (let x = margin + 13; x < width - margin - 8; x += 22) context.fillRect(x, y, 2, 2);
     }
@@ -103,17 +106,18 @@ async function composeGraphPng(bitmap: Blob, title: string, details: string[], p
   }
 }
 
-export async function renderGraphPng(cy: Core, title: string, details: string[]) {
-  const edges = cy.edges();
+export async function renderGraphPng(cy: Core, brand: string, title: string, details: string[]) {
+  // На экране мелкие подписи скрыты; в файл попадают все.
+  const elements = cy.elements();
   const bounds = cy.elements().boundingBox();
   const scale = Math.min(2, maxGraphWidth / Math.ceil(bounds.w), maxGraphHeight / Math.ceil(bounds.h));
-  edges.style("min-zoomed-font-size", 0);
+  elements.style("min-zoomed-font-size", 0);
   let image: Promise<Blob>;
   try {
     // Cytoscape draws to its export canvas before returning the encoding promise.
     image = cy.png({ full: true, output: "blob-promise", maxWidth: maxGraphWidth, maxHeight: maxGraphHeight, scale });
   } finally {
-    edges.removeStyle("min-zoomed-font-size");
+    elements.removeStyle("min-zoomed-font-size");
   }
-  return composeGraphPng(await image, title, details, getComputedStyle(cy.container() ?? document.documentElement));
+  return composeGraphPng(await image, brand, title, details, getComputedStyle(cy.container() ?? document.documentElement));
 }

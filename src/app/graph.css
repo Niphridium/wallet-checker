@@ -5,35 +5,42 @@
   align-items: center;
   padding: 0 4px 0 8px;
   border: 1px solid var(--rule);
-  border-radius: 8px;
-  background: var(--paper);
+  border-radius: 6px;
+  background: var(--surface);
 }
 .graph-node-actions[data-docked] .graph-action-wallet {
   display: inline;
   margin-right: 4px;
   font: 0.75rem ui-monospace, monospace;
 }
+/* Кнопки у узла — Button из ui/, но размер и вид задаёт холст: круг растёт вместе с кошельком. */
 .graph-node-action {
   display: grid;
   place-items: center;
   width: max(24px, calc(var(--node-action-size) + 4px));
+  min-height: 0;
   aspect-ratio: 1;
+  padding: 0;
+  border: 0;
   border-radius: 50%;
+  background: transparent;
 }
+.graph-node-action[data-tone="danger"] { color: var(--danger-text); }
+.graph-node-action[data-tone="mute"] { color: var(--ink-soft); }
 .graph-node-action > span {
   display: grid;
   place-items: center;
   width: var(--node-action-size);
   aspect-ratio: 1;
-  border: 1px solid color-mix(in srgb, currentColor 38%, var(--paper));
+  border: 1px solid color-mix(in srgb, currentColor 38%, var(--surface));
   border-radius: 50%;
-  background: var(--paper);
+  background: var(--surface);
 }
 .graph-node-action svg { width: 80%; height: 80%; stroke-width: 2; }
 .graph-node-actions[data-docked] .graph-node-action > span { border-color: transparent; }
 .graph-node-action:is(:hover, :focus-visible, [aria-expanded="true"]) > span {
   border-color: currentColor;
-  background: color-mix(in srgb, currentColor 14%, var(--paper));
+  background: color-mix(in srgb, currentColor 14%, var(--surface));
 }
 @media (pointer: coarse) { .graph-node-action { width: 44px; } }
 
@@ -44,7 +51,7 @@
   width: var(--marker-size, 12px);
   aspect-ratio: 1;
   translate: -50% -50%;
-  border: 1px solid var(--paper);
+  border: 1px solid var(--surface);
   border-radius: 50%;
   pointer-events: auto;
 }
@@ -59,3 +66,15 @@
   bottom: 0;
   left: 0;
 }
+
+/* Столбец гистограммы переводов — Button из ui/ без отступов и рамки: в строке до 28 столбцов. */
+.graph-histogram-bin {
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  align-items: flex-end;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+}
+.graph-histogram-bin:disabled { background: transparent; }

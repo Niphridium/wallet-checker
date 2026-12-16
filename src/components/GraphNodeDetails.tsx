@@ -10,6 +10,7 @@ import { fmtBalance, fmtDate, fmtDateTime, getDict, sourceDisplayName, type Lang
 import { graphNodeTransfers, shortAddr, type GraphAssessment, type GraphBalance, type GraphEdge, type GraphNode } from "@/lib/risk/graph";
 import { categoryNames, graphNodeActivity, observationsByPeer } from "@/lib/risk/graph-counterparties";
 import { formatGraphUnits } from "@/lib/risk/graph-transfer-filter";
+import { Button } from "@/components/ui/Button";
 
 export const activityThresholds = [1, 10, 100, 1000, 10000];
 export function NodeTransferCounts({ summary, ru, unloaded, assessment, showScale }: {
@@ -26,12 +27,12 @@ export function NodeTransferCounts({ summary, ru, unloaded, assessment, showScal
     : assessment?.chain === "bitcoin" ? (ru ? "Транзакции BTC в отчёте" : "BTC transactions in report")
     : (ru ? "Переводы USDT в отчёте" : "USDT transfers in report");
   return <div className="space-y-2 text-xs text-ink-soft">
-    {scale && <section aria-label={ru ? "Шкала активности" : "Activity scale"} className="rounded-md border border-rule bg-paper/60 px-2 py-1.5">
+    {scale && <section aria-label={ru ? "Шкала активности" : "Activity scale"} className="rounded-md border border-rule px-2 py-2">
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <span>{metric}</span>
         <span className="inline-flex items-center gap-2 text-ink">
-          <span aria-hidden="true" className="inline-flex gap-0.5" title={activityThresholds.map(n => n.toLocaleString(locale)).join(" · ")}>
-            {activityThresholds.map(min => <span key={min} className={`size-1.5 rounded-full ${count >= min ? "bg-brand" : "border border-ink-soft/50"}`} />)}
+          <span aria-hidden="true" className="inline-flex gap-1" title={activityThresholds.map(n => n.toLocaleString(locale)).join(" · ")}>
+            {activityThresholds.map(min => <span key={min} className={`size-1.5 rounded-full ${count >= min ? "bg-brand" : "border border-control"}`} />)}
           </span>
           <strong className="tabular-nums">{count.toLocaleString(locale)}</strong>
         </span>
@@ -66,11 +67,11 @@ export function NodeActivity({ summary, lang, usdAnnotations, open }: { summary:
         <dt className="text-ink-soft">{direction === "in" ? (ru ? "Получено" : "Received") : direction === "out" ? (ru ? "Отправлено" : "Sent") : (ru ? "Себе" : "Self-transfer")}</dt>
         <dd className="min-w-0 text-right tabular-nums">
           {connectionUsdLabel(estimate, ru)}
-          {open && <details className="mt-1"><summary className="cursor-pointer text-brand">{ru ? "Из чего сумма" : "Amount breakdown"}</summary>
+          {open && <details className="mt-1"><summary className="min-h-11 cursor-pointer py-3 text-brand">{ru ? "Из чего сумма" : "Amount breakdown"}</summary>
             <p>{ru ? "Связи с сохранённым курсом" : "Links with a saved rate"} · {valued} / {links.length}</p>
-            {links.map(({ edge }) => <button type="button" key={edge.id} className="block text-brand underline" onClick={() => open(edge)}>
-              {shortAddr((direction === "out" ? edge.target : edge.source).replace(/^a:/, ""))} · {edge.asset} · {connectionUsdLabel(connectionUsdEstimate(usdAnnotations ?? [], edge), ru)}
-            </button>)}
+            <div className="grid">{links.map(({ edge }) => <Button variant="quiet" size="sm" key={edge.id} fullWidth onClick={() => open(edge)}>
+              <span className="block w-full min-w-0 text-left">{shortAddr((direction === "out" ? edge.target : edge.source).replace(/^a:/, ""))} · {edge.asset} · {connectionUsdLabel(connectionUsdEstimate(usdAnnotations ?? [], edge), ru)}</span>
+            </Button>)}</div>
           </details>}
         </dd>
       </div>) : totals.map(({ direction, asset, units }) => <div key={direction + (asset ?? "")} className="flex items-baseline justify-between gap-2">
@@ -78,10 +79,11 @@ export function NodeActivity({ summary, lang, usdAnnotations, open }: { summary:
           ? (ru ? "Получено" : "Received") : (ru ? "Себе" : "Self-transfer")}</dt>
         <dd className="min-w-0 text-right tabular-nums [overflow-wrap:anywhere]">{units !== undefined && asset
           ? formatGraphUnits(units.toString(), asset, getDict(lang).locale) : (ru ? "Нет суммы" : "Amount unavailable")}{asset && " " + asset}
-          {open && <details className="mt-1"><summary className="cursor-pointer text-brand">{ru ? "Из чего сумма" : "Amount breakdown"}</summary>
+          {open && <details className="mt-1"><summary className="min-h-11 cursor-pointer py-3 text-brand">{ru ? "Из чего сумма" : "Amount breakdown"}</summary>
             <p>{ru ? "Сумма видимых связей одного актива и направления. Каждая связь учтена один раз." : "Sum of visible links for this asset and direction. Each link counts once."}</p>
-            {summary.links.filter(link => link.direction === direction && link.edge.asset === asset).map(({ edge, peer }) =>
-              <button className="block text-brand underline" type="button" key={edge.id} onClick={() => open(edge)}>{shortAddr(peer.replace(/^a:/, ""))} · {ru ? "Переводы" : "Transfers"}</button>)}
+            <div className="grid">{summary.links.filter(link => link.direction === direction && link.edge.asset === asset).map(({ edge, peer }) =>
+              <Button variant="quiet" size="sm" key={edge.id} fullWidth onClick={() => open(edge)}>
+                <span className="block w-full min-w-0 text-left">{shortAddr(peer.replace(/^a:/, ""))} · {ru ? "Переводы" : "Transfers"}</span></Button>)}</div>
           </details>}
         </dd>
       </div>)}
@@ -118,7 +120,7 @@ export function NodeAssessment({ assessment, node, lang }: { assessment?: GraphA
     {node.risk !== "none" && <>{d.level[node.risk]}{node.address && " · "}</>}
     {node.address && (ru ? "Балл для адреса не сохранён" : "No saved score for this address")}
   </p>;
-  return <div className="space-y-0.5 text-xs">
+  return <div className="space-y-1 text-xs">
     <p className="font-semibold">{assessment.score === null ? d.verdict.insufficient : <>
       {ru ? "Балл риска" : "Risk score"} {assessment.score}/100{assessment.level && <> · {d.level[assessment.level]}</>}
     </>}</p>

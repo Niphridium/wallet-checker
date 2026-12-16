@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, type PointerEvent } from "react";
 import type { Core } from "cytoscape";
+import { X } from "lucide-react";
 import { fitMinimap, minimapGraphPoint, minimapPoint, minimapViewport, type MinimapProjection } from "@/lib/risk/graph-minimap";
+import { Button } from "@/components/ui/Button";
 
 const width = 180;
 const height = 112;
@@ -133,15 +135,15 @@ export function GraphMinimap({ core, id, ru, onClose }: { core: Core; id: string
     center({ x: point.x + current.offset.x, y: point.y + current.offset.y });
   }
 
-  return <aside id={id} className="absolute right-2 bottom-2 z-[2] w-36 overflow-hidden rounded-lg border border-rule bg-paper shadow-lg sm:right-3 sm:bottom-3 sm:w-48"
+  return <aside id={id} className="absolute right-2 bottom-2 z-[2] w-36 overflow-hidden rounded-md border border-rule bg-paper shadow-pop sm:right-3 sm:bottom-3 sm:w-48"
     aria-label={ru ? "Обзор графа" : "Graph overview"}>
-    <div className="flex items-center justify-between gap-1 border-b border-rule pl-2.5 text-xs font-medium">
+    <div className="flex items-center justify-between gap-1 border-b border-rule pl-3 text-xs font-medium">
       <span>{ru ? "Мини-карта" : "Minimap"}</span>
-      <button type="button" onClick={onClose} aria-label={ru ? "Закрыть мини-карту" : "Close minimap"}
-        className="grid size-8 place-items-center text-base text-ink-soft hover:bg-surface-2 hover:text-ink">×</button>
+      <Button variant="quiet" size="sm" onClick={onClose} aria-label={ru ? "Закрыть мини-карту" : "Close minimap"}
+        title={ru ? "Закрыть мини-карту" : "Close minimap"} className="size-11 shrink-0"><X aria-hidden className="size-4 shrink-0" /></Button>
     </div>
     <div role="region" tabIndex={0} aria-label={ru ? "Навигация по графу" : "Graph navigation"} aria-describedby={help}
-      className="relative aspect-[180/112] w-full touch-none overflow-hidden bg-surface-2/70 outline-brand focus-visible:outline-2 focus-visible:-outline-offset-2 hover:cursor-crosshair active:cursor-grabbing"
+      className="relative aspect-[180/112] w-full touch-none overflow-hidden bg-surface-2 focus-visible:-outline-offset-2 hover:cursor-crosshair active:cursor-grabbing"
       onPointerDown={startDrag} onPointerMove={moveDrag} onPointerCancel={() => { drag.current = null; }}
       onLostPointerCapture={() => { drag.current = null; }} onPointerUp={event => {
         if (drag.current?.id === event.pointerId && !drag.current.moved) center(pointerPoint(event));
@@ -157,7 +159,7 @@ export function GraphMinimap({ core, id, ru, onClose }: { core: Core; id: string
       <div ref={windowFrame} data-minimap-viewport aria-hidden
         className="pointer-events-none absolute rounded-[2px] border border-brand bg-brand/10" />
     </div>
-    <p id={help} className="px-2 py-1.5 text-xs leading-tight text-ink-soft">
+    <p id={help} className="px-2 py-1 text-xs leading-tight text-ink-soft">
       {ru ? "Нажмите, перетащите или используйте стрелки" : "Tap, drag, or use arrow keys"}
     </p>
   </aside>;

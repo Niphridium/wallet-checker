@@ -1,4 +1,5 @@
 import { useId, useImperativeHandle, useState, type ReactNode, type Ref } from "react";
+import { Button } from "@/components/ui/Button";
 
 type Tab = "overview" | "transfers" | "peers" | "notes";
 type PeerScope = { id: string; label: string; asset?: string };
@@ -40,11 +41,11 @@ export function GraphNodeTabs({ ru, transfers, peers, notes, children, connectio
     }) },
     { key: "transfers", label: ru ? "Переводы" : "Transfers", content: visited.has("transfers") && <>
       {scope && <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-xs">
-        <button type="button" className="min-h-9 text-brand underline" onClick={() => focusTab("peers")}>
-          {ru ? "← К контрагентам" : "← Back to counterparties"}</button>
+        <Button variant="quiet" size="sm" onClick={() => focusTab("peers")}>
+          {ru ? "← К контрагентам" : "← Back to counterparties"}</Button>
         <span className="min-w-0 break-all font-medium" title={scope.id.replace(/^a:/, "")}>{scope.label}{scope.asset && " · " + scope.asset}</span>
-        <button type="button" className="min-h-9 text-brand underline" onClick={() => { setScope(undefined); focusTab("transfers"); }}>
-          {ru ? "Все переводы адреса" : "All address transfers"}</button>
+        <Button variant="quiet" size="sm" onClick={() => { setScope(undefined); focusTab("transfers"); }}>
+          {ru ? "Все переводы адреса" : "All address transfers"}</Button>
       </div>}
       {transfers(scope)}
     </> },
@@ -53,9 +54,9 @@ export function GraphNodeTabs({ ru, transfers, peers, notes, children, connectio
   const current = tabs.some(tab => tab.key === selected) ? selected : "overview";
   return <>
     <div role="tablist" aria-label={ru ? "Разделы адреса" : "Address sections"} className="flex flex-wrap gap-1 border-b border-rule pb-2">
-      {tabs.map(({ key, label }, index) => <button key={key} type="button" role="tab" id={id + "-tab-" + key}
+      {tabs.map(({ key, label }, index) => <Button key={key} variant="quiet" size="sm" role="tab" id={id + "-tab-" + key}
         aria-controls={id + "-panel-" + key} aria-selected={current === key} tabIndex={current === key ? 0 : -1}
-        className="min-h-9 rounded-md px-2 text-xs hover:bg-surface-2 aria-selected:bg-surface-2 aria-selected:font-semibold aria-selected:text-brand"
+        className="group aria-selected:bg-surface-2"
         onClick={() => select(key)} onKeyDown={event => {
           let next: number;
           switch (event.key) {
@@ -69,7 +70,7 @@ export function GraphNodeTabs({ ru, transfers, peers, notes, children, connectio
           event.stopPropagation();
           select(tabs[next].key);
           document.getElementById(id + "-tab-" + tabs[next].key)?.focus();
-        }}>{label}</button>)}
+        }}><span className="font-normal text-ink group-aria-selected:font-semibold group-aria-selected:text-brand">{label}</span></Button>)}
     </div>
     {tabs.map(({ key, content }) => <div key={key} id={id + "-panel-" + key} role="tabpanel"
       aria-labelledby={id + "-tab-" + key} hidden={current !== key} className="min-w-0 space-y-2" tabIndex={0}>

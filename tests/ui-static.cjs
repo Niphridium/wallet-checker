@@ -71,3 +71,29 @@ test('no template images and no motion import', { todo: 'проход 2' }, () =
 test('no banned phrases', { todo: 'проходы 2–3' }, () => {
   assert.deepEqual(matches(/Войти через|Email<|Войди(?![а-яё])|Проверь /), []);
 });
+
+// Pass 4 owns the graph, the PDF documents and the OG image (spec section 8, «Проход 4»).
+const graphFiles = ['src/app/graph.css', 'src/components/relation-graph-canvas.ts', 'src/components/GraphMoreMenu.tsx', ...[
+  'RelationGraph', 'GraphAddressCommands', 'GraphAnnotations', 'GraphConnectionTable', 'GraphCounterparties', 'GraphDirectExposure',
+  'GraphEdgeTransactions', 'GraphExposureChart', 'GraphIndirectExposure', 'GraphMinimap', 'GraphMonitorAlerts', 'GraphNodeDetails',
+  'GraphNodeTabs', 'GraphNodeTransactions', 'GraphPeerLinks', 'GraphSearch', 'GraphTransferFilters', 'GraphWalletMonitor',
+  'TransferUsdEstimate', 'AnalyzeTransactionLink',
+].map(name => `src/components/${name}.tsx`), ...['graph-network-badge', 'graph-png', 'graph-svg', 'graph-xlsx'].map(name => `src/lib/risk/${name}.ts`)];
+const documentFiles = ['src/lib/pdf/ReportDocument.tsx', 'src/lib/pdf/CaseDossierDocument.tsx', 'src/app/[lang]/opengraph-image.tsx'];
+const within = (pattern, list) => {
+  const missing = list.filter(file => !sources.some(source => source.file === file));
+  assert.deepEqual(missing, [], 'listed files exist');
+  return matches(pattern).filter(line => list.some(file => line.startsWith(file + ': ')));
+};
+
+test('graph, PDF and OG files take every colour from the palette', () => {
+  assert.deepEqual(within(/(?<![&\w])#(?:[0-9a-fA-F]{3}){1,2}(?![\w-])/, [...graphFiles, ...documentFiles]), []);
+});
+
+test('OG image, PDF documents and graph exports take the brand name from BRAND', () => {
+  assert.deepEqual(within(/Wallet Checker/, [...documentFiles, 'src/lib/risk/graph-png.ts', 'src/lib/risk/graph-svg.ts']), []);
+});
+
+test('graph files use the ui primitives: no bare <button> and no rounded-lg, -xl, -2xl or -3xl', () => {
+  assert.deepEqual(within(/<button\b|\brounded-(?:lg|xl|2xl|3xl)\b/, graphFiles), []);
+});

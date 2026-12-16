@@ -8,6 +8,7 @@ import type { CaseAnnotation } from "@/lib/cases/annotations";
 import type { CaseEvidenceItem } from "@/lib/cases/evidence";
 import { conclusionEvidenceUrl } from "@/lib/cases/conclusion";
 import { pathAsset, pathCriteriaText, type SavedCasePath } from "@/lib/cases/paths";
+import { PALETTE } from "@/lib/ui/palette";
 import { transactionUrl } from "./evidence";
 import { rankGraphCounterparties, TRON_VISIBLE_COUNTERPARTIES, type ReportGraph } from "./graph";
 import { graphConnectionCount, graphDecimalAmount, graphTxUnits, graphVolumeUnits, type GraphAsset } from "./graph-transfer-filter";
@@ -37,7 +38,7 @@ function excelAmount(units: bigint | undefined, asset: GraphAsset | undefined, f
 
 function sheet(name: string, headers: string[], rows: SheetCell[][], widths: number[]) {
   const data: SheetData = [
-    headers.map(value => ({ value, fontWeight: "bold", color: "#FFFFFF", backgroundColor: "#213449" })),
+    headers.map(value => ({ value, fontWeight: "bold", textColor: PALETTE.brandInk, backgroundColor: PALETTE.brand })),
     ...rows,
   ];
   return { sheet: name, data, columns: widths.map(width => ({ width })), stickyRowsCount: 1 };

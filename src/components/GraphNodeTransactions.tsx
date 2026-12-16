@@ -9,6 +9,8 @@ import type { CaseAnnotation } from "@/lib/cases/annotations";
 import { savedTransferEstimate } from "@/lib/cases/transfer-estimate";
 import { TransferUsdEstimate } from "./TransferUsdEstimate";
 import { downloadBlob } from "@/lib/browser/download";
+import { Button } from "@/components/ui/Button";
+import { Field, Input, Select } from "@/components/ui/Field";
 
 type Props = {
   links: ReturnType<typeof graphNodeTransfers>["links"];
@@ -62,69 +64,68 @@ export function GraphNodeTransactions({ links, address, lang, open, annotations,
       ? (ru ? "Переводы между выбранными адресами из снимка." : "Transfers between the selected addresses in this snapshot.")
       : (ru ? "Переводы по видимым связям в снимке. Если транзакция затронула несколько связей, для каждой показана своя строка." : "Transfers on visible connections in the snapshot. A transaction involving several connections has a row for each one.")}</p>
     <div className="flex flex-wrap gap-2 text-xs">
-      <label className="min-w-0 grow">{ru ? "Хеш или адрес контрагента" : "Hash or counterparty address"}
-        <input type="search" value={query} onChange={event => { setQuery(event.target.value); setLimit(20); }}
-          className="mt-1 block w-full rounded-md border border-rule bg-paper px-2 py-2" /></label>
-      <label>{ru ? "Направление" : "Direction"}
-        <select className="mt-1 block rounded-md border border-rule bg-paper px-2 py-2" value={direction}
+      <div className="min-w-0 grow"><Field label={ru ? "Хеш или адрес контрагента" : "Hash or counterparty address"}>
+        <Input type="search" value={query} onChange={event => { setQuery(event.target.value); setLimit(20); }}
+          className="w-full min-w-0" /></Field></div>
+      <Field label={ru ? "Направление" : "Direction"}>
+        <Select value={direction}
           onChange={event => { setDirection(event.target.value); setLimit(20); }}>
           {Object.entries(titles).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-        </select></label>
-      {(assets.size > 1 || asset) && <label>{ru ? "Актив" : "Asset"}
-        <select className="mt-1 block rounded-md border border-rule bg-paper px-2 py-2" value={asset}
+        </Select></Field>
+      {(assets.size > 1 || asset) && <Field label={ru ? "Актив" : "Asset"}>
+        <Select value={asset}
           onChange={event => { setAsset(event.target.value); setLimit(20); }}>
           <option value="">{ru ? "Все активы" : "All assets"}</option>
           {[...assets].sort().map(value => <option key={value} value={value}>{value}</option>)}
-        </select></label>}
+        </Select></Field>}
     </div>
     {bins.length > 0 && <figure className="rounded-md border border-rule p-2">
       <figcaption className="text-xs font-medium">{ru ? "Транзакции по времени" : "Transactions over time"} · UTC</figcaption>
       <div className="mt-2 flex h-14 items-end gap-px" role="group" aria-label={ru ? "Выбрать период" : "Select period"}>
         {bins.map(bin => {
           const label = bin.from + (bin.from === bin.through ? "" : " – " + bin.through) + " · " + bin.count;
-          return <button type="button" key={bin.from} title={label} aria-label={label}
+          return <Button variant="quiet" size="sm" key={bin.from} title={label} aria-label={label}
             aria-pressed={from === bin.from && through === bin.through} disabled={!bin.count}
-            onClick={() => dates(bin.from, bin.through)} className="flex h-full min-w-0 flex-1 items-end rounded-sm hover:bg-surface-2 focus-visible:outline">
+            onClick={() => dates(bin.from, bin.through)} className="graph-histogram-bin flex-1">
             <span className="w-full rounded-t-sm bg-brand" style={{ height: bin.count ? Math.max(5, 100 * bin.count / peak) + "%" : 1, opacity: bin.count ? 1 : 0.2 }} />
-          </button>;
+          </Button>;
         })}
       </div>
       <div className="mt-1 flex justify-between text-xs text-ink-soft"><span>{bins[0].from}</span><span>{bins[bins.length - 1].through}</span></div>
     </figure>}
     {(bins.length > 0 || from || through || undated.length > 0 || onlyUndated) && <div className="flex flex-wrap items-end gap-2 text-xs">
-      <label>{ru ? "С даты (UTC)" : "From (UTC)"}<input type="date" value={from} max={through || undefined} onChange={e => dates(e.target.value, through)}
-        className="block rounded-md border border-rule bg-paper px-1 py-1" /></label>
-      <label>{ru ? "По дату (UTC)" : "Through (UTC)"}<input type="date" value={through} min={from || undefined} onChange={e => dates(from, e.target.value)}
-        className="block rounded-md border border-rule bg-paper px-1 py-1" /></label>
-      {(undated.length > 0 || onlyUndated) && <button type="button" aria-pressed={onlyUndated}
-        className="min-h-9 rounded-md border border-rule px-2 aria-pressed:border-brand aria-pressed:text-brand"
+      <Field label={ru ? "С даты (UTC)" : "From (UTC)"}><Input type="date" value={from} max={through || undefined} onChange={e => dates(e.target.value, through)} /></Field>
+      <Field label={ru ? "По дату (UTC)" : "Through (UTC)"}><Input type="date" value={through} min={from || undefined} onChange={e => dates(from, e.target.value)} /></Field>
+      {(undated.length > 0 || onlyUndated) && <Button size="sm" aria-pressed={onlyUndated}
+        className="aria-pressed:border-brand aria-pressed:text-brand"
         onClick={() => { dates("", ""); setOnlyUndated(!onlyUndated); }}>
         {ru ? "Без даты" : "Undated"} · {undated.length}
-      </button>}
-      {(from || through || onlyUndated) && <button type="button" className="min-h-9 text-brand underline" onClick={() => dates("", "")}>{ru ? "За всё время" : "All dates"}</button>}
+      </Button>}
+      {(from || through || onlyUndated) && <Button variant="quiet" size="sm" onClick={() => dates("", "")}>{ru ? "За всё время" : "All dates"}</Button>}
     </div>}
     {"error" in period && <p role="alert" className="text-xs text-warn-text">{ru ? "Конечная дата должна быть не раньше начальной." : "The end date must be on or after the start date."}</p>}
     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
       <span role="status">{ru ? "Строк" : "Rows"} · {matches.length}</span>
-      <button type="button" disabled={!matches.length} className="min-h-9 text-brand underline disabled:opacity-50" onClick={download}>
-        {ru ? "Скачать переводы в CSV" : "Download transfers CSV"}</button>
+      <Button variant="quiet" size="sm" disabled={!matches.length} onClick={download}>
+        {ru ? "Скачать переводы в CSV" : "Download transfers CSV"}</Button>
     </div>
     {missing > 0 && <p className="text-xs text-ink-soft">{ru ? "Связей без сохранённых хешей" : "Connections without saved hashes"} · {missing}</p>}
-    {matches.length ? <ol aria-label={ru ? "Переводы адреса" : "Address transfers"} className="max-h-80 divide-y divide-rule overflow-y-auto text-xs">
+    {matches.length ? <ol aria-label={ru ? "Переводы адреса" : "Address transfers"} className="max-h-80 divide-y divide-rule overflow-y-auto overscroll-contain text-xs tabular-nums">
       {matches.slice(0, limit).map(({ edge, tx, direction, time }) => {
         const units = graphTxUnits(tx, edge.asset);
         const estimate = savedTransferEstimate(annotations, edge, tx);
         return <li key={JSON.stringify([edge.id, tx.txId])} className="py-2">
           <span className="font-medium">{titles[direction]} · {units !== undefined && edge.asset ? formatGraphUnits(units.toString(), edge.asset, locale) + " " + edge.asset : "—"}</span>
-          <span className="block font-mono" title={edge.source.slice(2) + " → " + edge.target.slice(2)}>{shortAddr(edge.source.replace(/^a:/, ""))} → {shortAddr(edge.target.replace(/^a:/, ""))}</span>
+          <span translate="no" className="block font-mono" title={edge.source.slice(2) + " → " + edge.target.slice(2)}>{shortAddr(edge.source.replace(/^a:/, ""))} → {shortAddr(edge.target.replace(/^a:/, ""))}</span>
           <span className="block text-ink-soft">{time === undefined ? (ru ? "Без даты" : "Undated") : fmtDateTime(new Date(time).toISOString(), lang) + " UTC"}</span>
           {estimate && edge.asset && <TransferUsdEstimate asset={edge.asset} ru={ru} quote={estimate.quote}
             transferAt={estimate.quote.transferAt} units={estimate.quote.units} />}
-          <button type="button" className="min-h-9 break-all text-left font-mono text-brand underline"
-            aria-label={(ru ? "Открыть перевод на графе " : "Open transfer on graph ") + tx.txId} onClick={() => open(edge, tx.txId)}>{tx.txId}</button>
+          <Button variant="quiet" size="sm" className="max-w-full"
+            aria-label={(ru ? "Открыть перевод на графе " : "Open transfer on graph ") + tx.txId} onClick={() => open(edge, tx.txId)}>
+            <span translate="no" className="min-w-0 break-all text-left font-mono">{tx.txId}</span></Button>
         </li>;
       })}
     </ol> : <p className="text-xs text-ink-soft">{rows.length ? (ru ? "Совпадений нет." : "No matches.") : (ru ? "В выбранных связях нет переводов с сохранённым хешем." : "No transfers with saved hashes on the selected connections.")}</p>}
-    {matches.length > limit && <button type="button" onClick={() => setLimit(limit + 20)} className="min-h-9 text-xs text-brand underline">{ru ? "Показать ещё" : "Show more"}</button>}
+    {matches.length > limit && <Button variant="quiet" size="sm" onClick={() => setLimit(limit + 20)}>{ru ? "Показать ещё" : "Show more"}</Button>}
   </div>;
 }

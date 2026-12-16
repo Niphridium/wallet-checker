@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { emptyTransferFilter, parseTransferFilter, type GraphAsset, type TransferFilter, type TransferFilterInput } from "@/lib/risk/graph-transfer-filter";
 import { Button } from "@/components/ui/Button";
-import { Input, Select } from "@/components/ui/Field";
+import { Disclosure } from "@/components/ui/Disclosure";
+import { Field, Input, Select } from "@/components/ui/Field";
 
 export function GraphTransferFilters({ ru, assets, applied, initialInput, suspended, hasExports, apply }: {
   ru: boolean; assets: GraphAsset[]; applied?: TransferFilter; initialInput?: TransferFilterInput;
@@ -30,12 +31,11 @@ export function GraphTransferFilters({ ru, assets, applied, initialInput, suspen
           apply(asset || next.from !== undefined || next.until !== undefined ? next : undefined);
         }}>{asset || (ru ? "Все" : "All")}</Button>)}
     </div>}
-    <details className="mb-3 rounded-lg border border-rule px-3 py-2.5 text-sm">
-    <summary className="cursor-pointer font-medium">
+    <div className="mb-3 text-sm"><Disclosure tone="panel" summary={<>
       {ru ? "Фильтры переводов" : "Transfer filters"}
-      {applied && <span className="ml-2 font-normal text-brand">{suspended ? (ru ? "На паузе" : "Paused") : (ru ? "Применены" : "Applied")}</span>}
-    </summary>
-    <form className="mt-3 space-y-2" onSubmit={event => {
+      {applied && <span className="font-normal text-brand">{suspended ? (ru ? "На паузе" : "Paused") : (ru ? "Применены" : "Applied")}</span>}
+    </>}>
+    <form className="space-y-2" onSubmit={event => {
       event.preventDefault();
       const parsed = parseTransferFilter(input, onlyAsset);
       if ("error" in parsed) { setError(parsed.error); return; }
@@ -44,24 +44,23 @@ export function GraphTransferFilters({ ru, assets, applied, initialInput, suspen
       apply(filter.asset || filter.from !== undefined || filter.until !== undefined || filter.minimum !== undefined ? filter : undefined);
     }}>
       <fieldset className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4" disabled={suspended}>
-        <label>{ru ? "Актив" : "Asset"}
-          <Select className="mt-1 block w-full min-w-0" value={input.asset} onChange={event => change({ asset: event.target.value as TransferFilterInput["asset"], minimum: "" })}>
+        <Field label={ru ? "Актив" : "Asset"}>
+          <Select className="w-full min-w-0" value={input.asset} onChange={event => change({ asset: event.target.value as TransferFilterInput["asset"], minimum: "" })}>
             <option value="">{ru ? "Все активы" : "All assets"}</option>
             {input.asset && !assets.includes(input.asset) && <option>{input.asset}</option>}
             {assets.map(asset => <option key={asset}>{asset}</option>)}
           </Select>
-        </label>
-        <label>{ru ? "С даты (UTC)" : "From date (UTC)"}
-          <Input className="mt-1 block w-full min-w-0" type="date" value={input.from} onChange={event => change({ from: event.target.value })} />
-        </label>
-        <label>{ru ? "По дату (UTC)" : "Through date (UTC)"}
-          <Input className="mt-1 block w-full min-w-0" type="date" value={input.through} onChange={event => change({ through: event.target.value })} />
-        </label>
-        <label>
-          {ru ? "От суммы за транзакцию" : "Min. per transaction"}{amountAsset && ` (${amountAsset})`}
-          <Input className="mt-1 block w-full min-w-0" inputMode="decimal" maxLength={40} placeholder="0" value={input.minimum}
+        </Field>
+        <Field label={ru ? "С даты (UTC)" : "From date (UTC)"}>
+          <Input className="w-full min-w-0" type="date" value={input.from} onChange={event => change({ from: event.target.value })} />
+        </Field>
+        <Field label={ru ? "По дату (UTC)" : "Through date (UTC)"}>
+          <Input className="w-full min-w-0" type="date" value={input.through} onChange={event => change({ through: event.target.value })} />
+        </Field>
+        <Field label={(ru ? "От суммы за транзакцию" : "Min. per transaction") + (amountAsset ? ` (${amountAsset})` : "")}>
+          <Input className="w-full min-w-0" inputMode="decimal" maxLength={40} placeholder="0" value={input.minimum}
             disabled={!amountAsset} onChange={event => change({ minimum: event.target.value })} />
-        </label>
+        </Field>
         <div className="flex flex-wrap gap-2 sm:col-span-2 xl:col-span-4">
           <Button type="submit" variant="primary" size="sm">{ru ? "Применить" : "Apply filters"}</Button>
           <Button size="sm" onClick={() => {
@@ -83,5 +82,5 @@ export function GraphTransferFilters({ ru, assets, applied, initialInput, suspen
           : " PNG keeps the filtered view. The dossier and Excel use the full snapshot.")}
       </p>
     </form>
-  </details></>;
+    </Disclosure></div></>;
 }
