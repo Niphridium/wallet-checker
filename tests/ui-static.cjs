@@ -64,6 +64,34 @@ test('the brand name is written only in src/lib/site/config.ts', () => {
   assert.deepEqual(matches(/Wallet Checker/, ['src/lib/site/config.ts', 'src/lib/risk/types.ts']), []);
 });
 
+/** Literals that start with «wallet-» and stay: stored data and labels depend on them, so a rename would orphan what browsers and databases keep. */
+const KEPT_WALLET_NAMES = {
+  'wallet-checker.transfer-table.v1': 'localStorage key of the transfer table view',
+  'wallet-checker:case-draft:v1:': 'localStorage key of unsaved case drafts',
+  'wallet-check-snapshots': 'local folder of public checks when Supabase is not set',
+  'wallet-lists-changed': 'browser event between the list widgets of one page',
+  'wallet-transaction-analysis/save-key/v1': 'HKDF label of the key of saved transaction analyses',
+  'wallet-transaction-analysis/v1': 'digest label of saved transaction analyses',
+};
+
+test('downloads are named nexus-…; a literal that starts with wallet- is a kept key or label', () => {
+  const found = [], seen = new Set();
+  for (const { file, text } of sources.filter(({ file }) => /\.tsx?$/.test(file))) {
+    const tree = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+    (function visit(node) {
+      if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
+        // A download name is a whole literal (`download`, downloadBlob) or follows filename= in a Content-Disposition header.
+        const name = node.text.startsWith('wallet-') ? node.text : /filename="?(wallet-[^"]*)/.exec(node.text)?.[1];
+        if (name !== undefined && Object.hasOwn(KEPT_WALLET_NAMES, name)) seen.add(name);
+        else if (name !== undefined) found.push(`${file}: ${name}`);
+      }
+      ts.forEachChild(node, visit);
+    })(tree);
+  }
+  assert.deepEqual(found, []);
+  assert.deepEqual(Object.keys(KEPT_WALLET_NAMES).filter(name => !seen.has(name)), [], 'every kept name is still in use');
+});
+
 test('no template images and no motion import', () => {
   assert.deepEqual(matches(/images\/tpl|from ["']motion(?:\/[^"']*)?["']/), []);
   assert.equal(fs.existsSync(path.join(root, 'public/images/tpl')), false);
