@@ -8,6 +8,7 @@ import { Notice } from "@/components/ui/Notice";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ACTION_LABELS, ACTOR_LABELS, auditDetail, type AuditCheck, type AuditHead, type AuditPage, type AuditRow } from "@/core/audit/model";
 import { APPROVAL_LABEL, DISPOSITION_LABELS, PRIORITY_LABELS, type Priority, type StoredDisposition } from "@/core/codes";
+import { QUALITY_LABELS } from "@/core/evidence/run";
 import { ownerJson } from "@/lib/api/client";
 import { statusText } from "@/lib/cases/workspace-text";
 import { fmtDateTime, href, type Lang } from "@/lib/i18n";
@@ -58,7 +59,7 @@ function detailLines(row: AuditRow, lang: Lang): string[] {
     + `${detail.approval === "self" ? ` · ${APPROVAL_LABEL[lang]}` : ""}${text(detail.replaced) ? ` · ${ru ? "заменила версию" : "replaced version"} ${text(detail.replaced)}` : ""}`);
   if (row.action === "flow.reject" && text(detail.note)) lines.push(`${ru ? "Комментарий" : "Comment"}: ${text(detail.note)}`);
   if (row.action === "run.decision") lines.push(`${ru ? "Итог" : "Outcome"}: ${text(detail.outcome) || "—"} · ${ru ? "версия" : "version"} ${text(detail.n)}`
-    + ` · ${detail.quality === "complete" ? (ru ? "данные полные" : "complete data") : (ru ? "данные неполные" : "partial data")}`);
+    + ` · ${QUALITY_LABELS[detail.quality === "complete" ? "complete" : "partial"][lang]}`);
   if (row.action === "list.change") lines.push(LIST_CHANGES[text(detail.op)]?.[lang] ?? text(detail.op));
   if (row.action === "list.change" && text(detail.entries)) lines.push(`${ru ? "Записей" : "Entries"}: ${text(detail.entries)}`);
   return lines;

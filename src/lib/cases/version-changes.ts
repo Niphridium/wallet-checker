@@ -2,6 +2,7 @@ import { graphLibraryFocusQuery } from "./graph-library";
 import { connectionColorKey } from "./connection-colors";
 import { buildCaseGraph, type CaseDocument } from "./model";
 import { caseEvidenceAnchor, caseEvidenceItems, caseEvidenceTransfers, casePathAnchor } from "./evidence";
+import { RUN_EVIDENCE_LABEL } from "@/core/evidence/run";
 import { pathAsset, pathCriteriaText } from "./paths";
 import { formatGraphUnits, transactionUnits } from "@/lib/risk/graph-transfer-filter";
 import { describeRiskParameters } from "./risk-preview";
@@ -91,7 +92,8 @@ function versionEntries(doc: CaseDocument, lang: Lang) {
   }
   for (const item of caseEvidenceItems(doc)) {
     if (item.type === "path_saved") continue;
-    const type = item.type === "deep_check" ? (ru ? "Глубокая проверка" : "Deep check") : (ru ? "Снимок отчёта" : "Report snapshot");
+    const type = item.type === "deep_check" ? (ru ? "Глубокая проверка" : "Deep check") : item.type === "run" ? RUN_EVIDENCE_LABEL[lang]
+      : (ru ? "Снимок отчёта" : "Report snapshot");
     add([item.type, item.id], { group: "evidence", title: type + " · " + item.id,
       detail: [chainLabel(item.chain), item.address, item.at].join(" · "), link: "#" + caseEvidenceAnchor(item.reference) });
   }

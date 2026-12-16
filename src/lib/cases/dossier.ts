@@ -12,13 +12,14 @@ import { caseEvidenceItems } from "./evidence";
 import { conclusionEvidenceUrl } from "./conclusion";
 import type { Lang } from "@/lib/i18n";
 import { decisionRows, type CaseDecision } from "@/core/cases/decision";
+import { caseRuns, runExport, runSummary } from "@/core/evidence/run";
 
 export const DOSSIER_FORMATS = ["pdf", "csv", "json", "xlsx", "zip"] as const;
 export type DossierFormat = typeof DOSSIER_FORMATS[number];
 
 type Event = {
   historyPeriod?: import("./deep-check-jobs").HistoryPeriod;
-  type: "attached_check" | "deep_check" | "path_saved" | "path_transfer" | "collection_stopped";
+  type: "attached_check" | "deep_check" | "path_saved" | "path_transfer" | "collection_stopped" | "scheme_run";
   at?: string;
   reference: string;
   chain: Chain;
@@ -69,6 +70,10 @@ export function buildDossier({ item, version, versionCreatedAt, document }: Case
         evidenceRef: refs.get(`deep_check:${hop.reportId}`) ?? evidenceRef });
     }
   }
+  // Scheme runs: only the fields of the export list (02-decisions.md «Доказательство run»; C-33).
+  const runs = caseRuns(document).map(runExport);
+  for (const run of runs) chronology.push({ type: "scheme_run", at: run.finishedAt, reference: run.id, chain: run.chain, address: run.address,
+    evidenceRef: refs.get(`run:${run.id}`) });
   const time = (event: Event) => event.at ? Date.parse(event.at) : Number.MAX_SAFE_INTEGER;
   chronology.sort((a, b) => time(a) - time(b));
   return {
@@ -81,6 +86,7 @@ export function buildDossier({ item, version, versionCreatedAt, document }: Case
       ({ runId, txId, savedAt, block, indexes })) }),
     ...(collections.length > 0 && { collections }),
     caseId: item.id, version, versionCreatedAt, title, notes, addresses, checks, chronology, paths, evidence,
+    ...(runs.length > 0 && { runs }),
     ...(document.conclusion && { conclusion: document.conclusion }),
     graph: layoutCaseGraph(buildCaseGraph(document), document.positions),
     ...(document.connectionColors && { connectionColors: document.connectionColors }),
@@ -126,10 +132,14 @@ export function dossierCsv(dossier: CaseDossier, lang: Lang = "en") {
   for (const item of dossier.addresses) add("address", undefined, item.chain, undefined, undefined, item.address);
   for (const item of dossier.evidence) add("evidence_reference", item.at, item.chain, item.reference, undefined, item.address,
     item.destination, undefined, undefined, undefined, item.type, item.id);
-  for (const event of chronology) add(event.type, event.at, event.chain, event.reference, undefined,
+  // A scheme run has its own row below, with the fields of the export list.
+  for (const event of chronology) if (event.type !== "scheme_run") add(event.type, event.at, event.chain, event.reference, undefined,
     event.from ?? event.address, event.to, event.txId, event.amountUnits && event.chain === "tron" ? collectionAmount(event.amountUnits, event.chain) : event.amount, event.txId ? networkAsset(event.chain) : undefined,
     event.txId ? transactionUrl({ txId: event.txId, asset: networkAsset(event.chain) }) : undefined,
     event.historyPeriod ? `${event.historyPeriod.from} — ${event.historyPeriod.to} UTC` : undefined);
+  for (const run of dossier.runs ?? []) add("scheme_run", run.finishedAt, run.chain, run.id, undefined, run.address, undefined, undefined,
+    undefined, undefined, runSummary(run, lang), JSON.stringify({ versionSha256: run.versionSha256, approval: run.approval, state: run.state,
+      outcome: run.outcome, quality: run.quality, rows: run.rows, startedAt: run.startedAt, runSha256: run.sha256 }));
   for (const path of paths) {
     if (path.criteria) add("path_search", path.savedAt, path.chain, path.id, undefined, path.hops[0]?.from, path.hops.at(-1)?.to,
       undefined, undefined, path.criteria.asset, undefined, JSON.stringify(path.criteria));

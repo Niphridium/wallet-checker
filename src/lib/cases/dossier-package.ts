@@ -8,6 +8,8 @@ import { readAudit } from "@/core/audit/server";
 import type { CaseView } from "./model";
 import { buildDossier, dossierCsv } from "./dossier";
 import { fromEvidence } from "./dossier-collections";
+import { caseRuns, RUN_PROOF_FILE, type RunProof } from "@/core/evidence/run";
+import { runProof } from "@/core/evidence/run-server";
 
 const digest = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 const json = (value: unknown) => Buffer.from(JSON.stringify(value) + "\n");
@@ -17,7 +19,7 @@ const json = (value: unknown) => Buffer.from(JSON.stringify(value) + "\n");
  * text of the version whose SHA-256 the database keeps, the journal rows of the case up to this export, and the row of
  * this export as the head. Each package is built anew, so it shows the decision of the case at export time.
  */
-export type PackageProof = { owner: string; versionText: string; versionSha256: string; rows: AuditRow[]; head: AuditHead };
+export type PackageProof = { owner: string; versionText: string; versionSha256: string; rows: AuditRow[]; head: AuditHead; runs: RunProof | null };
 
 /** Rows of the case this package shows: the newest 500 up to the head and the decision row, oldest first. */
 export async function readPackageProof(owner: string, view: CaseView, head: AuditHead, close?: AuditRow): Promise<PackageProof> {
@@ -26,7 +28,10 @@ export async function readPackageProof(owner: string, view: CaseView, head: Audi
   if (error || !data) throw new Error("Case version unavailable");
   const recent = await readAudit(owner, { object: { kind: "case", id: view.item.id }, limit: 500 });
   const rows = new Map([...recent, ...(close ? [close] : [])].filter(row => row.seq <= head.seq).map(row => [row.seq, row]));
-  return { owner, versionText: data.document_text, versionSha256: data.sha256, rows: [...rows.values()].sort((a, b) => a.seq - b.seq), head };
+  // The scheme runs the version cites: the texts of their segments and versions (02-decisions.md «Доказательство run»).
+  const runs = caseRuns(view.document);
+  return { owner, versionText: data.document_text, versionSha256: data.sha256, rows: [...rows.values()].sort((a, b) => a.seq - b.seq), head,
+    runs: runs.length ? await runProof(owner, runs) : null };
 }
 
 /** A version text or a journal row that does not give its stored sum: the package would not verify, so it is not built. */
@@ -94,6 +99,7 @@ export function createCasePackage(view: CaseView, dossier: ReturnType<typeof bui
   }
   files["version.json"] = Buffer.from(proof.versionText);
   files["audit.json"] = json({ ...identity, ownerId: proof.owner, rows: proof.rows });
+  if (proof.runs) files[RUN_PROOF_FILE] = json({ ...identity, ...proof.runs });
   if (Object.values(files).reduce((n, bytes) => n + bytes.length, 0) > 100 * 1024 * 1024) throw new RangeError("package_size");
   const manifest = json({ ...identity, schema: 4, calculator: "case-history-units-v1", savedAt: dossier.versionCreatedAt,
     scope: "saved-case", versionSha256: proof.versionSha256, auditHead: proof.head,

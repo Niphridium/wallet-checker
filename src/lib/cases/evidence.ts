@@ -3,9 +3,10 @@ import type { GraphTransaction, ReportGraph } from "@/lib/risk/graph";
 import type { Chain } from "@/lib/risk/types";
 import type { Lang } from "@/lib/i18n";
 import { formatGraphUnits, graphTxUnits } from "@/lib/risk/graph-transfer-filter";
+import type { RunEvidence } from "@/core/evidence/run";
 
 type EvidenceItem = {
-  type: "attached_check" | "deep_check" | "path_saved";
+  type: "attached_check" | "deep_check" | "path_saved" | "run";
   id: string;
   chain: Chain;
   at: string;
@@ -17,6 +18,8 @@ export const evidenceKindLabels = {
   attached_check: { ru: "Прикреплённая проверка", en: "Attached check" },
   deep_check: { ru: "Глубокая проверка", en: "Deep check" },
   path_saved: { ru: "Сохранённый путь", en: "Saved path" },
+  // A scheme run (D1a). This file lies on the path of the public XLSX, so it takes only the type of the kind (C-25).
+  run: { ru: "Запуск схемы", en: "Scheme run" },
 } satisfies Record<EvidenceItem["type"], Record<Lang, string>>;
 
 export function caseEvidenceItems(document: CaseDocument) {
@@ -25,6 +28,9 @@ export function caseEvidenceItems(document: CaseDocument) {
     ...(document.deepChecks ?? []).map(({ id, address, chain, generatedAt }) => ({ type: "deep_check" as const, id, address, chain, at: generatedAt })),
     ...(document.paths ?? []).map(({ id, chain, savedAt, hops }) => ({ type: "path_saved" as const, id, chain, at: savedAt,
       address: hops[0]?.from, destination: hops.at(-1)?.to })),
+    // After every older kind, so the references of a version saved before D1a stay the same.
+    ...(document.evidence ?? []).filter((item: RunEvidence) => item.kind === "run")
+      .map(({ id, chain, address, finishedAt }) => ({ type: "run" as const, id, chain, address, at: finishedAt })),
   ];
   return items.map((item, index) => ({ ...item, reference: `E${index + 1}` }));
 }

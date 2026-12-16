@@ -67,6 +67,8 @@ export type CaseDocument = {
   tronReceipts?: { runId: string; txId: string; raw: string; savedAt: string; block: number; indexes: number[] }[];
   stoppedChecks?: import("./deep-check-jobs").StoppedCheck[];
   paths?: SavedCasePath[];
+  /** Scheme runs the case cites (D1a): the fields of the export list and the sum of the last segment, never the run's data. */
+  evidence?: import("@/core/evidence/run").RunEvidence[];
   conclusion?: CaseConclusion;
   monitorAlert?: { id: string; at: string };
   /** Legacy marker of the removed Travel Rule demo. Old versions keep it unchanged, stay read-only and still verify. */

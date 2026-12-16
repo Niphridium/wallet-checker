@@ -57,17 +57,6 @@ export const VERSION_STATE_LABELS: Record<VersionState, Record<Lang, string>> = 
   retired: { ru: "Снята с работы", en: "Taken offline" },
   archived: { ru: "В архиве", en: "Archived" },
 };
-export const RUN_STATE_LABELS: Record<RunState, Record<Lang, string>> = {
-  succeeded: { ru: "Решение принято", en: "Decided" },
-  failed: { ru: "Остановлен", en: "Stopped" },
-  limit: { ru: "Превышен предел", en: "Limit reached" },
-};
-export const QUALITY_LABELS: Record<"complete" | "partial", Record<Lang, string>> = {
-  complete: { ru: "данные полные", en: "complete data" },
-  partial: { ru: "данные неполные", en: "partial data" },
-};
-/** The outcome of a scheme is the owner's own policy, never the public score (C-25). */
-export const POLICY_LABEL: Record<Lang, string> = { ru: "ваша политика", en: "your policy" };
 
 /** Names of the personal lists a scheme reads: the literal `list` of each list.contains call (C-41). */
 export function listNames(doc: FlowDoc): string[] {

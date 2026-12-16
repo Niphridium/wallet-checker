@@ -10,6 +10,7 @@ import { graphXlsx, GRAPH_XLSX_TYPE } from "@/lib/risk/graph-xlsx";
 import { logCaseExport, readAudit } from "@/core/audit/server";
 import { caseDecision, caseHeader, decisionRows } from "@/core/cases/decision";
 import { nodeMarkSheet } from "@/core/cases/desk-sheet";
+import { runSheet } from "@/core/evidence/run";
 
 const query = z.object({
   version: z.string().regex(/^[1-9][0-9]{0,9}$/).transform(Number).pipe(z.number().max(2_147_483_647)),
@@ -51,6 +52,8 @@ async function exportDossier(request: Request, { params }: { params: Promise<{ i
         if (error instanceof RangeError && error.message === "package_size") return privateJson({ error: "package_size" }, 413);
         if (error instanceof RangeError && error.message === "package_proof") return privateJson({ error: "audit_mismatch" }, 409);
         if (error instanceof RangeError && error.message === "package_personal") return privateJson({ error: "case_personal_data" }, 409);
+        // A scheme run the version cites no longer gives its sums: the package would not verify (C-22).
+        if (error instanceof RangeError && error.message === "package_evidence") return privateJson({ error: "evidence_mismatch" }, 409);
         throw error;
       }
     }
@@ -62,7 +65,7 @@ async function exportDossier(request: Request, { params }: { params: Promise<{ i
         chains: dossier.addresses.map(entry => entry.chain), transferDecisions: dossier.transferDecisions,
         decision: decisionRows(decision, lang) }, lang,
         dossier.nodeViews, dossier.paths, dossier.evidence, dossier.conclusion, dossier.annotations, dossier.connectionColors,
-        [nodeMarkSheet(dossier, dossier.graph, lang)].filter(sheet => sheet !== undefined));
+        [nodeMarkSheet(dossier, dossier.graph, lang), runSheet(dossier.runs ?? [], lang)].filter(sheet => sheet !== undefined));
       return new Response(new Uint8Array(bytes), { headers: { ...headers, "Content-Type": GRAPH_XLSX_TYPE } });
     }
     const bytes = await renderToBuffer(CaseDossierDocument({ dossier, lang }));

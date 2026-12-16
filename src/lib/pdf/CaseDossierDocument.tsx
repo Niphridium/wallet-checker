@@ -17,6 +17,8 @@ import { chainLabel } from "@/lib/chains/chain";
 import { BRAND } from "@/lib/site/config";
 import { FONT, PALETTE } from "@/lib/ui/palette";
 import { decisionRows } from "@/core/cases/decision";
+import { APPROVAL_LABEL } from "@/core/codes";
+import { POLICY_LABEL, QUALITY_LABELS, RUN_EVIDENCE_LABEL, RUN_STATE_LABELS } from "@/core/evidence/run";
 
 const s = StyleSheet.create({
   page: { paddingHorizontal: 42, paddingTop: 52, paddingBottom: 52, fontFamily: FONT.sans, fontSize: 9, color: PALETTE.ink, lineHeight: 1.4 },
@@ -42,7 +44,9 @@ export function CaseDossierDocument({ dossier, lang }: { dossier: CaseDossier; l
     deep_check: evidenceKindLabels.deep_check[lang],
     path_saved: ru ? "Путь сохранён" : "Path saved",
     path_transfer: ru ? "Перевод на сохранённом пути" : "Transfer on a saved path",
+    scheme_run: RUN_EVIDENCE_LABEL[lang],
   };
+  const runReferences = new Map(dossier.evidence.filter(item => item.type === "run").map(item => [item.id, item.reference]));
   const pathReferences = new Map(dossier.evidence.filter(item => item.type === "path_saved").map(item => [item.id, item.reference]));
   const utc = (at?: string) => at ? `${new Date(at).toISOString().slice(0, 19).replace("T", " ")} UTC` : "—";
   const head = <Text fixed style={s.head}>{BRAND.name[lang]} · {title} · {version}{dossier.travelRuleDemo && (ru ? " · ДЕМО TRAVEL RULE" : " · TRAVEL RULE DEMO")}</Text>;
@@ -79,6 +83,19 @@ export function CaseDossierDocument({ dossier, lang }: { dossier: CaseDossier; l
         {qualityLines(check.quality, check.chain, dossier.receiptReviews?.find(r => r.runId === check.id), lang,
           dossier.tronReceipts?.filter(r => r.runId === check.id).length).map(line => <Text key={line}>{line}</Text>)}
       </View>)}
+      {!!dossier.runs?.length && <>
+        <Text style={s.section} minPresenceAhead={30}>{ru ? "Запуски схем" : "Scheme runs"}</Text>
+        <Text style={s.muted}>{ru ? "Итог схемы — ваша политика, а не балл риска публичной проверки." : "A scheme's outcome is your policy, not the risk score of the public check."}</Text>
+        {dossier.runs.map(run => <View key={run.id} style={s.row} wrap={false}>
+          <Text>{runReferences.get(run.id)} · {run.scheme} · {ru ? "версия" : "version"} {run.version}{run.approval === "self" ? ` · ${APPROVAL_LABEL[lang]}` : ""}</Text>
+          <Text>{run.outcome === null ? RUN_STATE_LABELS[run.state][lang] : `${ru ? "Итог" : "Outcome"} · ${run.outcome} (${POLICY_LABEL[lang]})`} · {QUALITY_LABELS[run.quality][lang]}</Text>
+          {run.rows.length > 0 && <Text>{ru ? "Сработавшие строки" : "Fired rows"} · {run.rows.join(", ")}</Text>}
+          <Text>{utc(run.startedAt)} — {utc(run.finishedAt)} · {chainLabel(run.chain)}</Text>
+          <Text style={s.hash}>{run.address}</Text>
+          <Text style={s.hash}>{ru ? "Запуск" : "Run"} {run.id} · SHA-256 {run.sha256}</Text>
+          <Text style={s.hash}>{ru ? "Сумма версии" : "Version SHA-256"} {run.versionSha256}</Text>
+        </View>)}
+      </>}
       {dossier.receiptReviews?.map(review => <View key={review.id}>
         <Text style={s.section} minPresenceAhead={30}>{ru ? "Сверка переводов" : "Transfer review"} · {ru ? "версия" : "version"} {review.version}{review.sourceCaseId && ` · ${ru ? "Исходный кейс" : "Source case"} ${review.sourceCaseId}`}</Text>
         <Text style={s.muted}>{utc(review.checkedAt)} · {review.runId}</Text>

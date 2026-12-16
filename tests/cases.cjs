@@ -35,6 +35,8 @@ function mockDatabase({ lifecycleRpc, graphVersionMatches = [], graphNameMatches
   const reports = [];
   const searches = [];
   const journal = [];
+  // Answers of flow_run_read by `owner/run` (D1a): the run's segments and version as the database keeps them.
+  const flowRuns = new Map();
   let raced = false;
   let storageFull = false;
   // One row of the owner's chain, as core_audit writes it (20261217020000_core_audit.sql).
@@ -203,7 +205,7 @@ function mockDatabase({ lifecycleRpc, graphVersionMatches = [], graphNameMatches
   }
   return {
     fillStorage: () => { storageFull = true; },
-    packages, jobs, jobStates, cases, versions, mentions, transactionAnalyses, personalLabels, reports, searches, journal, race: () => { raced = true; },
+    packages, jobs, jobStates, cases, versions, mentions, transactionAnalyses, personalLabels, reports, searches, journal, flowRuns, race: () => { raced = true; },
     storageClient: () => ({
       from(table) {
         const rows = { wallet_case_packages: packages, wallet_deep_check_jobs: jobs, wallet_cases: cases, wallet_case_versions: versions, wallet_address_mentions: mentions, wallet_transaction_analyses: transactionAnalyses,
@@ -288,6 +290,7 @@ function mockDatabase({ lifecycleRpc, graphVersionMatches = [], graphNameMatches
         if (name === 'transition_case') return { data: lifecycleRpc ? lifecycleRpc(args) : transitionCase(args) };
         if (name === 'log_case_export') return { data: logCaseExport(args) };
         if (name === 'read_core_audit') return { data: readCoreAudit(args) };
+        if (name === 'flow_run_read') return { data: structuredClone(flowRuns.get(args.p_owner + '/' + args.p_run) ?? null) };
         if (name === 'search_wallet_workspace') {
           searches.push(args);
           return { data: [] };
@@ -3798,4 +3801,188 @@ test('CA-5: with the source limit at zero, expanding stops at the first read; th
   const opened = await send(app.detail.GET, {});
   assert.equal(opened.status, 200);
   assert.equal((await opened.json()).document.addresses[0].address, tron);
+});
+
+// Wave D1a: a scheme run as evidence of a case (02-decisions.md «Доказательство run»; engine tests 19 and 22; C-22, C-33).
+const A1_TEXT = fs.readFileSync(path.join(__dirname, '../src/programs/relay/flows/demo/a1-report-policy.json'), 'utf8');
+const RUN = 'd1a00000-0000-4000-8000-000000000001', FLOW = 'd1a00000-0000-4000-8000-0000000000f1';
+/** A run of A1 as flow_run_read gives it. Its working document holds query values that no export may show. */
+function flowRun(db, { owner = 'alice', run = RUN, approval = 'self' } = {}) {
+  const versionSha = sha256(A1_TEXT);
+  const body = JSON.stringify({ v: 1, run, seg: 0, key: 'manual:d1a00000-0000-4000-8000-0000000000aa', prev: null,
+    flow: { id: FLOW, n: 1, sha256: versionSha },
+    input: { report: { id: checkId, chain: 'tron', address: tron }, subject: 'wallet:tron:' + tron, sha256: '0'.repeat(64) },
+    at: { started: '2026-12-17T10:00:00.000Z', finished: '2026-12-17T10:00:00.040Z' }, state: 'succeeded', outcome: 'review', quality: 'partial',
+    fault: null, path: ['a1', 'a2', 'a3', 'a6'],
+    trace: [{ s: 'a2', port: 'ok', ms: 3, read: [{ as: 'summary', lookup: 'report.summary', ok: true }, { as: 'trusted', lookup: 'list.contains', ok: true }] },
+      { s: 'a3', port: 'review', ms: 1, hit: ['2'] }],
+    rows: ['a3:2'],
+    doc: { summary: { verdict: 'MARK-QUERY-VALUE', flagCodes: ['MARK-QUERY-CODE'] }, trusted: { hit: false, listId: 'd1a00000-0000-4000-8000-0000000000c1' },
+      memo: 'MARK-WORKING-DOC' },
+    fields: null });
+  const read = { run, sha256: sha256(body), intact: true, journal: { seq: 9, sha256: sha256(body) },
+    flow: { id: FLOW, name: 'А1 · отчёт', n: 1, sha256: versionSha, state: 'live', approval, intact: true, body: A1_TEXT },
+    segments: [{ seg: 0, sha256: sha256(body), prev: null, body, createdAt: '2026-12-17T10:00:00.050Z', intact: true }] };
+  db.flowRuns.set(owner + '/' + run, read);
+  return read;
+}
+
+test('a scheme run joins a case once, with the fields of the export list only; a changed or foreign run is refused (C-22, C-33)', async () => {
+  const db = mockDatabase();
+  const app = loadApp(db);
+  await send(app.collection.POST, { method: 'POST', body: { id, title: 'Policy case' } });
+  const read = flowRun(db);
+  const attach = (body, owner = 'alice') => send(app.attachReport.POST, { method: 'POST', owner, body });
+  assert.equal((await attach({ kind: 'run', id: 'not-a-run' })).status, 400);
+  assert.equal((await attach({ kind: 'run', id: RUN }, 'bob')).status, 404, 'another owner\'s case');
+  assert.equal((await attach({ kind: 'run', id: 'd1a00000-0000-4000-8000-0000000000ff' })).status, 404, 'an unknown run');
+  // A segment text that no longer gives its sum, or a version text changed under its sum: no version names the run.
+  const original = structuredClone(read);
+  for (const change of [run => { run.segments[0].body = run.segments[0].body.replace('review', 'reviEw'); },
+    run => { run.flow.body = run.flow.body.replace('А1', 'A1'); }, run => { run.intact = false; }]) {
+    const changed = structuredClone(original);
+    change(changed);
+    db.flowRuns.set('alice/' + RUN, changed);
+    const refused = await attach({ kind: 'run', id: RUN });
+    assert.equal(refused.status, 409);
+    assert.deepEqual(await refused.json(), { error: 'evidence_mismatch' });
+  }
+  assert.equal(db.versions.length, 1, 'a refused run writes no version');
+  db.flowRuns.set('alice/' + RUN, original);
+  const attached = await attach({ kind: 'run', id: RUN });
+  assert.equal(attached.status, 200);
+  assert.deepEqual(await attached.json(), { id, version: 2 });
+  assert.deepEqual(await (await attach({ kind: 'run', id: RUN })).json(), { id, version: 2 }, 'the same run twice is one evidence');
+  const [item] = db.versions.at(-1).document.evidence;
+  assert.deepEqual(Object.keys(item).sort(), ['addedAt', 'address', 'chain', 'finishedAt', 'id', 'kind', 'outcome', 'quality', 'rows', 'scheme',
+    'sha256', 'startedAt', 'state']);
+  assert.deepEqual({ ...item, addedAt: undefined }, { kind: 'run', id: RUN, sha256: read.sha256, addedAt: undefined, chain: 'tron', address: tron,
+    scheme: { id: FLOW, name: 'А1 · отчёт', n: 1, sha256: read.flow.sha256, approval: 'self' }, state: 'succeeded', outcome: 'review',
+    quality: 'partial', rows: ['a3:2'], startedAt: '2026-12-17T10:00:00.000Z', finishedAt: '2026-12-17T10:00:00.040Z' });
+  assert.doesNotMatch(jsonbText(db.versions.at(-1).document), /MARK-/, 'no query value or working document in the case version');
+  // A version cites at most 20 runs.
+  const full = { ...db.versions.at(-1).document, evidence: Array.from({ length: 20 }, (_, index) => ({ ...item, id: `d1a00000-0000-4000-8000-1${String(index).padStart(11, '0')}` })) };
+  await db.storageClient().rpc('commit_wallet_case', { p_owner: 'alice', p_case: id, p_base: 2, p_document: full });
+  flowRun(db, { run: 'd1a00000-0000-4000-8000-000000000002' });
+  const limited = await attach({ kind: 'run', id: 'd1a00000-0000-4000-8000-000000000002' });
+  assert.equal(limited.status, 400);
+  assert.deepEqual(await limited.json(), { error: 'case_limit' });
+});
+
+test('a case with a run: every export shows «одобрено автором» and the export list, never query values or personal labels (engine 19, 22)', async () => {
+  const renderer = await import('@react-pdf/renderer');
+  const documents = [];
+  const db = mockDatabase();
+  const app = loadApp(db, { renderer, onDossierDocument: value => documents.push(value) });
+  const { unzipSync } = require('fflate');
+  // Personal labels of the run's wallet hold traps: name, category, reason and source of the entry.
+  db.personalLabels.push({ id: checkId, owner_id: 'alice', chain: 'tron', address: tron, active: true, category: 'TRAP-CATEGORY', label: 'TRAP-LABEL',
+    reason: 'TRAP-NOTE', source: 'https://trap.example/TRAP-SOURCE', list_name: 'TRAP-LIST', updated_at: stamp });
+  await send(app.collection.POST, { method: 'POST', body: { id, title: 'Policy case' } });
+  const read = flowRun(db);
+  assert.equal((await send(app.attachReport.POST, { method: 'POST', body: { kind: 'run', id: RUN } })).status, 200);
+  const get = (format, lang) => app.dossier[format === 'zip' ? 'POST' : 'GET'](new Request(
+    `https://wallet.example/api/cases/${id}/dossier?version=2&lang=${lang}&format=${format}`,
+    { method: format === 'zip' ? 'POST' : 'GET', headers: { authorization: 'alice' } }), { params: Promise.resolve({ id }) });
+  const approval = { ru: 'одобрено автором', en: 'approved by the author' };
+  for (const lang of ['ru', 'en']) {
+    const dossier = await (await get('json', lang)).json();
+    assert.deepEqual(dossier.runs, [{ id: RUN, sha256: read.sha256, addedAt: dossier.runs[0].addedAt, chain: 'tron', address: tron, scheme: 'А1 · отчёт',
+      version: 1, versionSha256: read.flow.sha256, approval: 'self', state: 'succeeded', outcome: 'review', quality: 'partial', rows: ['a3:2'],
+      startedAt: '2026-12-17T10:00:00.000Z', finishedAt: '2026-12-17T10:00:00.040Z' }]);
+    assert.deepEqual(dossier.evidence.map(item => [item.reference, item.type, item.id]), [['E1', 'run', RUN]]);
+    const [row] = app.csvCells(await (await get('csv', lang)).text()).filter(cells => cells[2] === 'scheme_run');
+    assert.ok(row[12].includes(approval[lang]) && row[12].includes('А1 · отчёт'), row[12]);
+    assert.deepEqual(JSON.parse(row[13]).rows, ['a3:2']);
+    assert.equal((await get('pdf', lang)).status, 200);
+    assert.ok(pdfText(documents.at(-1)).includes(approval[lang]), 'the PDF names the approval');
+    const { unzipSync: unzipExcel } = require(require.resolve('fflate', { paths: [require.resolve('write-excel-file/node')] }));
+    const sheets = Object.values(unzipExcel(new Uint8Array(await (await get('xlsx', lang)).arrayBuffer()))).map(xml => Buffer.from(xml).toString()).join('');
+    assert.ok(sheets.includes(approval[lang]) && sheets.includes(read.sha256), 'the XLSX sheet of runs');
+  }
+  // No format carries a query value, the working document or a personal label; the package carries the exact run texts as proof.
+  for (const lang of ['ru', 'en']) {
+    for (const format of ['json', 'csv', 'xlsx', 'pdf']) {
+      const response = await get(format, lang);
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      const texts = format === 'xlsx' ? Object.values(require(require.resolve('fflate', { paths: [require.resolve('write-excel-file/node')] }))
+        .unzipSync(bytes)).map(file => Buffer.from(file).toString()) : [Buffer.from(bytes).toString(format === 'pdf' ? 'latin1' : 'utf8')];
+      if (format === 'pdf') texts.push(pdfText(documents.at(-1)));
+      for (const text of texts) assert.doesNotMatch(text, /TRAP|MARK-/, `${format} ${lang}`);
+    }
+    const files = unzipSync(new Uint8Array(await (await get('zip', lang)).arrayBuffer()));
+    for (const [name, bytes] of Object.entries(files)) {
+      const text = Buffer.from(bytes).toString();
+      assert.doesNotMatch(text, /TRAP/, name);
+      if (name !== 'runs.json') assert.doesNotMatch(text, /MARK-/, name);
+    }
+    const proof = JSON.parse(Buffer.from(files['runs.json']));
+    assert.deepEqual(proof.runs, [{ id: RUN, segments: [{ seg: 0, sha256: read.sha256, prev: null, text: read.segments[0].body }] }]);
+    assert.deepEqual(proof.versions, [{ flow: FLOW, n: 1, sha256: read.flow.sha256, text: A1_TEXT }]);
+  }
+  // A run whose segment no longer gives the sum the version names stops the package, not the other formats.
+  db.flowRuns.get('alice/' + RUN).segments[0].body = read.segments[0].body.replace('review', 'reviEw');
+  const refused = await get('zip', 'en');
+  assert.equal(refused.status, 409);
+  assert.deepEqual(await refused.json(), { error: 'evidence_mismatch' });
+  assert.equal((await get('json', 'en')).status, 200);
+});
+
+test('a schema 4 package with a run verifies offline, and each change of the run, its version or its fields is refused', async () => {
+  const vm = require('node:vm');
+  const { webcrypto, createHash } = require('node:crypto');
+  const { unzipSync, zipSync } = require('fflate');
+  const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+  const html = fs.readFileSync(path.join(__dirname, '../assets/verify-case.html'), 'utf8');
+  const context = vm.createContext({
+    matchTronReceipt: require('../src/lib/tron/receipt-proof.cjs').matchTronReceipt, fflate: require('fflate'), Blob, Uint8Array,
+    crypto: webcrypto, URLSearchParams, location: { search: '?lang=en' }, navigator: { language: 'en' },
+    document: { documentElement: {}, getElementById: () => ({ textContent: '' }) },
+  });
+  const offline = vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1] + '\n({verify,unpack})', context);
+  const owner = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  const db = mockDatabase();
+  const app = loadApp(db, { renderer: await import('@react-pdf/renderer') });
+  assert.equal((await send(app.collection.POST, { method: 'POST', owner, body: { id, title: 'Policy case' } })).status, 201);
+  const read = flowRun(db, { owner });
+  assert.equal((await send(app.attachReport.POST, { method: 'POST', owner, body: { kind: 'run', id: RUN } })).status, 200);
+  const response = await app.dossier.POST(new Request(`https://wallet.example/api/cases/${id}/dossier?version=2&format=zip&lang=en`,
+    { method: 'POST', headers: { authorization: owner } }), { params: Promise.resolve({ id }) });
+  assert.equal(response.status, 200);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  const check = async (archive, hash) => {
+    const lines = [];
+    await offline.verify(offline.unpack(new Uint8Array(archive)), hash, line => lines.push(line));
+    return lines;
+  };
+  const lines = await check(bytes, response.headers.get('x-manifest-sha256'));
+  assert.ok(lines.includes('Scheme run А1 · отчёт · version 1 · approved by the author · review · the sums of its segments and of the scheme version match'),
+    lines.join('\n'));
+  const files = unzipSync(bytes);
+  const text = name => Buffer.from(files[name]).toString();
+  const repack = (changes, removed = []) => {
+    const next = { ...files, ...Object.fromEntries(Object.entries(changes).map(([name, value]) => [name, Buffer.from(value)])) };
+    for (const name of removed) delete next[name];
+    const manifest = JSON.parse(text('manifest.json'));
+    manifest.files = manifest.files.filter(entry => !removed.includes(entry.name))
+      .map(entry => ({ ...entry, size: next[entry.name].length, sha256: sha(next[entry.name]) }));
+    next['manifest.json'] = Buffer.from(JSON.stringify(manifest) + '\n');
+    return zipSync(next);
+  };
+  const refused = (archive, pattern = /does not match its sums|Unexpected package contents/) => assert.rejects(check(archive), pattern);
+  const proof = JSON.parse(text('runs.json'));
+  const segment = proof.runs[0].segments[0];
+  const changedText = segment.text.replace('"outcome":"review"', '"outcome":"no_action"');
+  // The text changed under its sum; then with a new sum, which the version no longer names.
+  await refused(repack({ 'runs.json': JSON.stringify({ ...proof, runs: [{ ...proof.runs[0], segments: [{ ...segment, text: changedText }] }] }) }));
+  await refused(repack({ 'runs.json': JSON.stringify({ ...proof, runs: [{ ...proof.runs[0],
+    segments: [{ ...segment, text: changedText, sha256: sha(changedText) }] }] }) }));
+  // The scheme version changed with its own sum; the outcome in dossier.json changed; the proof file left out.
+  const scheme = proof.versions[0].text.replace('Политика', 'Полиитика');
+  await refused(repack({ 'runs.json': JSON.stringify({ ...proof, versions: [{ ...proof.versions[0], text: scheme, sha256: sha(scheme) }] }) }));
+  const dossier = JSON.parse(text('dossier.json'));
+  await refused(repack({ 'dossier.json': JSON.stringify({ ...dossier, runs: [{ ...dossier.runs[0], outcome: 'no_action' }] }) }));
+  await refused(repack({ 'dossier.json': JSON.stringify({ ...dossier, runs: [{ ...dossier.runs[0], approval: null }] }) }));
+  await refused(repack({}, ['runs.json']));
+  assert.equal(read.sha256, segment.sha256);
 });
