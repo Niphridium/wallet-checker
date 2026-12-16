@@ -16,16 +16,16 @@ import { TaskScreen } from "./TaskScreen";
  * «Входящие» (05-app.md, Relay): the list of tasks with tabs by state, one task (`?task=`), or the task of a signal a
  * case cites (`?signal=`).
  */
-export function Inbox({ lang, url, publicKey, state, task, signal }: {
-  lang: Lang; url: string; publicKey: string; state: TaskState; task?: string; signal?: string;
+export function Inbox({ lang, url, publicKey, state, task, signal, fromRadar = false }: {
+  lang: Lang; url: string; publicKey: string; state: TaskState; task?: string; signal?: string; fromRadar?: boolean;
 }) {
   const ru = lang === "ru";
   const session = useBrowserSession(url, publicKey);
   const title = ru ? "Входящие" : "Inbox";
   if (session === undefined) return <><PageHeader title={title} /><p role="status" className="text-ink-soft">{ru ? "Проверяем вход…" : "Checking your session…"}</p></>;
   if (!session) return <><PageHeader title={title} />
-    <SignInPrompt lang={lang} what={title} next={task ? taskPath(task) : signal ? `/inbox?signal=${signal}` : taskListPath("inbox", state)} /></>;
-  if (task) return <TaskScreen key={`${session.user.id}:${task}`} id={task} token={session.access_token} lang={lang} />;
+    <SignInPrompt lang={lang} what={title} next={task ? taskPath(task, fromRadar) : signal ? `/inbox?signal=${signal}` : taskListPath("inbox", state)} /></>;
+  if (task) return <TaskScreen key={`${session.user.id}:${task}`} id={task} token={session.access_token} lang={lang} fromRadar={fromRadar} />;
   if (signal) return <SignalTask key={`${session.user.id}:${signal}`} signal={signal} token={session.access_token} lang={lang} />;
   return <>
     <PageHeader title={title} purpose={ru ? "Сигналы радара, собранные по кошельку, ваши задачи и уведомления сайта. Счётчик в верхней полосе — то, что ждёт вас сейчас."

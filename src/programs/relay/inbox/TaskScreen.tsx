@@ -61,9 +61,12 @@ export function TaskJournalRows({ rows, lang }: { rows: TaskHistoryRow[]; lang: 
   </ol>;
 }
 
-export function TaskScreen({ id, token, lang }: { id: string; token: string; lang: Lang }) {
+/** One task. The way back leads where the task was opened from: the radar's tab «Сигналы» or «Входящие». */
+export function TaskScreen({ id, token, lang, fromRadar = false }: { id: string; token: string; lang: Lang; fromRadar?: boolean }) {
   const ru = lang === "ru";
   const router = useRouter();
+  const back = fromRadar ? { href: href(taskListPath("radar", "open"), lang), label: ru ? "Сигналы радара" : "Radar signals" }
+    : { href: href("/inbox", lang), label: ru ? "Входящие" : "Inbox" };
   const [view, setView] = useState<TaskView | null>();
   const [readError, setReadError] = useState("");
   const [busy, setBusy] = useState<string>();
@@ -90,12 +93,12 @@ export function TaskScreen({ id, token, lang }: { id: string; token: string; lan
   useEffect(() => { void load(); }, [load]);
 
   if (view === undefined) return <>
-    <PageHeader title={ru ? "Задача" : "Task"} back={{ href: href("/inbox", lang), label: ru ? "Входящие" : "Inbox" }} />
+    <PageHeader title={ru ? "Задача" : "Task"} back={back} />
     <div aria-live="polite">{readError ? <Notice kind="error" action={<Button size="sm" onClick={() => { setReadError(""); void load(); }}>{ru ? "Повторить" : "Retry"}</Button>}>
       {taskError(readError, ru)}</Notice> : <p className="text-ink-soft">{ru ? "Загружаем задачу…" : "Loading the task…"}</p>}</div>
   </>;
   if (view === null) return <>
-    <PageHeader title={ru ? "Задача не найдена" : "Task not found"} back={{ href: href("/inbox", lang), label: ru ? "Входящие" : "Inbox" }} />
+    <PageHeader title={ru ? "Задача не найдена" : "Task not found"} back={back} />
     <Notice kind="warn">{ru ? "Такой задачи нет среди ваших. Возможно, ссылка неполная." : "There is no such task among yours. The link may be incomplete."}</Notice>
   </>;
 
@@ -248,7 +251,7 @@ export function TaskScreen({ id, token, lang }: { id: string; token: string; lan
 
   return <>
     <PageHeader title={name} kicker={`${KIND_LABELS[task.kind][lang]} · ${STATE_ONE[task.state][lang]}`}
-      back={{ href: href(task.source === "monitor" ? taskListPath("radar", "open") : "/inbox", lang), label: task.source === "monitor" ? (ru ? "Сигналы радара" : "Radar signals") : (ru ? "Входящие" : "Inbox") }}
+      back={back}
       action={primary || undefined} secondary={<>{secondary}{more}</>} />
     <div className="space-y-5">
       <div aria-live="polite">{message && <Notice kind={message.kind}>{message.text}</Notice>}</div>

@@ -85,12 +85,12 @@ export function taskWallet(task: Pick<Task, "kind" | "origin_ref">) {
   return task.kind === "triage" && task.origin_ref ? subjectWallet(task.origin_ref) : null;
 }
 
-/** The title in the reader's words: the kind and wallet of signals, the notice, or the owner's own title as typed. */
 /** A task not done whose deadline has passed. */
 export function taskOverdue(task: Pick<Task, "state" | "due_at">) {
   return task.state !== "done" && !!task.due_at && Date.parse(task.due_at) < Date.now();
 }
 
+/** The title in the reader's words: the kind and wallet of signals, the notice, or the owner's own title as typed. */
 export function taskTitle(task: Pick<Task, "kind" | "origin_ref" | "title" | "source">, lang: Lang) {
   const ru = lang === "ru";
   const wallet = taskWallet(task);
@@ -141,9 +141,9 @@ export function priorityReason(task: Pick<Task, "kind" | "priority" | "repeat" |
   return ru ? `Важность своей задачи выбираете вы: сейчас «${PRIORITY_LABELS[task.priority].ru.toLowerCase()}».` : `You choose the priority of your own task: now «${PRIORITY_LABELS[task.priority].en.toLowerCase()}».`;
 }
 
-/** The address of a task in «Входящие». */
-export function taskPath(id: string) {
-  return `/inbox?task=${id}`;
+/** The address of a task in «Входящие»; `fromRadar` when the radar links here, so the way back leads to its tab «Сигналы». */
+export function taskPath(id: string, fromRadar = false) {
+  return `/inbox?task=${id}${fromRadar ? "&from=radar" : ""}`;
 }
 
 /** Answers of api/tasks the owner can act on, in words. */

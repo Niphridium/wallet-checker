@@ -28,13 +28,13 @@ export function taskListPath(view: TaskListView, state: TaskState) {
 type Loaded = { rows: Task[]; counts?: TaskPage["counts"]; next: string | null; state: "loading" | "ready" | "more" | "error"; error: string };
 
 /** One row of the list; the title of an own task is the owner's text and is printed as text (core test 11). */
-export function TaskRow({ task, lang }: { task: Task; lang: Lang }) {
+export function TaskRow({ task, lang, view = "inbox" }: { task: Task; lang: Lang; view?: TaskListView }) {
   const ru = lang === "ru";
   const late = taskOverdue(task);
   const meta = [KIND_LABELS[task.kind][lang], `${ru ? "важность" : "priority"} ${PRIORITY_LABELS[task.priority][lang].toLowerCase()}`,
     task.kind === "triage" ? `${ru ? "сигналов" : "signals"} ${task.signal_count}` : "",
-    task.due_at && task.state !== "done" ? `${ru ? "срок" : "due"} ${fmtDateTime(task.due_at, lang)} UTC` : "",
-    `${ru ? "изменена" : "changed"} ${fmtDateTime(task.updated_at, lang)} UTC`].filter(Boolean);
+    task.due_at && task.state !== "done" ? `${ru ? "срок" : "due"} ${fmtDateTime(task.due_at, lang)}\u00a0UTC` : "",
+    `${ru ? "изменена" : "changed"} ${fmtDateTime(task.updated_at, lang)}\u00a0UTC`].filter(Boolean);
   return <li className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-3">
     <div className="min-w-0 flex-1">
       <p className="break-words font-medium">{taskTitle(task, lang)}</p>
@@ -45,7 +45,7 @@ export function TaskRow({ task, lang }: { task: Task; lang: Lang }) {
         {task.repeat && <Badge tone="brand">{ru ? "Повтор: кейс уже был" : "Repeat: the case existed"}</Badge>}
       </p>}
     </div>
-    <ButtonLink size="sm" href={href(taskPath(task.id), lang)} aria-label={`${ru ? "Открыть" : "Open"}: ${taskTitle(task, lang)}`}>{ru ? "Открыть" : "Open"}</ButtonLink>
+    <ButtonLink size="sm" href={href(taskPath(task.id, view === "radar"), lang)} aria-label={`${ru ? "Открыть" : "Open"}: ${taskTitle(task, lang)}`}>{ru ? "Открыть" : "Open"}</ButtonLink>
   </li>;
 }
 
@@ -87,7 +87,7 @@ export function TaskList({ lang, token, view, state }: { lang: Lang; token: stri
     </div>
     {loaded.state !== "loading" && loaded.state !== "error" && (loaded.rows.length
       ? <ol className="divide-y divide-rule rounded-md border border-rule bg-surface px-4 sm:px-5" aria-label={STATE_LABELS[state][lang]}>
-        {loaded.rows.map(task => <TaskRow key={task.id} task={task} lang={lang} />)}
+        {loaded.rows.map(task => <TaskRow key={task.id} task={task} lang={lang} view={view} />)}
       </ol>
       : <EmptyState title={STATE_LABELS[state][lang]} text={empty} />)}
     {loaded.next && <Button size="sm" loading={loaded.state === "more"} loadingLabel={ru ? "Загружаем…" : "Loading…"} onClick={more}>

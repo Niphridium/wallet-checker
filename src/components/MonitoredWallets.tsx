@@ -186,7 +186,7 @@ function WalletList({ token, lang, selected, focusAddress }: { token: string; la
             onClick={() => void act({ action: "check", id: wallet.id, baseline, checkedAt })}>
             {checking === wallet.id ? (ru ? "Проверяем…" : "Checking…") : (ru ? "Проверить сейчас" : "Check now")}
           </Button>}
-          <ButtonLink size="sm" href={href(wallet.task ? taskPath(wallet.task.id) : taskListPath("radar", "open"), lang)}>{ru ? "Сигналы" : "Signals"}</ButtonLink>
+          <ButtonLink size="sm" href={href(wallet.task ? taskPath(wallet.task.id, true) : taskListPath("radar", "open"), lang)}>{ru ? "Сигналы" : "Signals"}</ButtonLink>
           <MoreMenu label={ru ? "Ещё" : "More"}>
             {wallet.report_id && <ButtonLink variant="quiet" size="sm" href={`${href("/account", lang)}?report=${wallet.report_id}#saved-report`}>{ru ? "Последний отчёт" : "Latest report"}</ButtonLink>}
             <Button variant="quiet" size="sm" disabled={busy} onClick={() => setEditing({ id: wallet.id, label: wallet.label ?? "" })}>{ru ? "Изменить подпись" : "Edit label"}</Button>
