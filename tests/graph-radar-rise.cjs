@@ -47,7 +47,7 @@ const report = (score, patch = {}) => ({
 const radar = sources();
 const { riskRise, riseReasons, riseReference, RISE_POINTS } = radar('src/programs/graph/radar/rise.ts');
 const { reportChanges, historyEntry } = radar('src/programs/graph/radar/changes.ts');
-const { radarComparison, riseDays } = radar('src/programs/graph/radar/history.ts');
+const { radarComparison, radarEnd, radarTrend, riseDays } = radar('src/programs/graph/radar/history.ts');
 
 test('score: 40 → 44 is history without a signal, 40 → 45 is a signal', () => {
   assert.equal(RISE_POINTS, 5);
@@ -209,6 +209,12 @@ test('the rise table (R2): windows end at the last full check, a quiet window is
   assert.deepEqual([bars[0].day, bars.at(-1).day], [day(0).slice(0, 10), day(29).slice(0, 10)]);
   assert.deepEqual(bars.filter(bar => bar.wallets.length).map(bar => [bar.day, bar.wallets]),
     [[day(10).slice(0, 10), ['w1']], [day(27).slice(0, 10), ['w2']], [day(28).slice(0, 10), ['w1']]]);
+  // The card's chart of the same 30 days opens with the report the comparison counts from, older than the window.
+  const trend = radarTrend(first.history, first.history[0], 30, radarEnd(first, first.history[0]));
+  assert.deepEqual(trend.map(item => [item.id, item.score]), [['a0', 40], ['a1', 55], ['a2', 50], ['a3', 60]]);
+  assert.equal(trend[0].id, radarComparison(first, 30).baseline.id);
+  assert.deepEqual(radarTrend(second.history, second.history[0], 30, radarEnd(second, second.history[0])).map(item => item.score), [null, null, 47],
+    'another methodology is a gap, never the opening');
 });
 
 /** In-memory tables behind the PostgREST query shapes that the radar check and the routes use. */

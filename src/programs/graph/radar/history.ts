@@ -31,15 +31,20 @@ export function hasRadarScore(point: RadarPoint): point is RadarPoint & { score:
 /** Two points whose scores compare: both scored, with one methodology and one coverage. */
 const comparable = (a: RadarPoint, b: RadarPoint) => hasRadarScore(a) && hasRadarScore(b) && !!a.method && a.method === b.method && a.coverage === b.coverage;
 const byTime = (a: RadarPoint, b: RadarPoint) => Date.parse(a.generated_at) - Date.parse(b.generated_at) || a.id.localeCompare(b.id);
+/** The newest report saved up to `time` whose score compares with `latest`: the score in effect then. */
+const baselineAt = (history: RadarPoint[], latest: RadarPoint, time: number) =>
+  history.filter(point => Date.parse(point.generated_at) <= time && comparable(point, latest)).sort((a, b) => byTime(b, a))[0];
 
 /**
- * The points of the `days` up to `end` (the latest report, or the last full check), oldest first. A missing value breaks the
- * drawn line, including a change of methodology inside the window.
+ * The points of the `days` up to `end` (the latest report, or the last full check), oldest first. The first is the report in
+ * effect at the window's start, the one `radarComparison` takes, so a chart opens with the score the change counts from. A
+ * missing value breaks the drawn line, including a change of methodology inside the window.
  */
 export function radarTrend(history: RadarPoint[], latest: RadarPoint, days: number, end = Date.parse(latest.generated_at)) {
   const start = end - days * DAY;
   const last = Date.parse(latest.generated_at);
-  return history.filter(point => Date.parse(point.generated_at) >= start && Date.parse(point.generated_at) <= last)
+  const opening = baselineAt(history, latest, Math.min(start + SLACK, last));
+  return history.filter(point => point === opening || Date.parse(point.generated_at) >= start && Date.parse(point.generated_at) <= last)
     .sort(byTime)
     .map(point => ({ id: point.id, time: Date.parse(point.generated_at), score: comparable(point, latest) ? point.score : null }));
 }
@@ -56,9 +61,7 @@ export function radarEnd(wallet: Pick<RadarWallet, "last_checked_at">, latest: R
 export function radarComparison(wallet: Pick<RadarWallet, "report_id" | "last_checked_at" | "history">, days: number) {
   const latest = wallet.history.find(point => point.id === wallet.report_id);
   if (!latest || !hasRadarScore(latest)) return {};
-  const cutoff = Math.min(radarEnd(wallet, latest) - days * DAY + SLACK, Date.parse(latest.generated_at));
-  const baseline = wallet.history.filter(point => Date.parse(point.generated_at) <= cutoff && comparable(point, latest))
-    .sort((a, b) => byTime(b, a))[0];
+  const baseline = baselineAt(wallet.history, latest, Math.min(radarEnd(wallet, latest) - days * DAY + SLACK, Date.parse(latest.generated_at)));
   if (!baseline || !hasRadarScore(baseline)) return { latest };
   return { latest, baseline, delta: latest.score - baseline.score };
 }

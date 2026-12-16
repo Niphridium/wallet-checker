@@ -185,20 +185,24 @@ function Rise({ entry, newest, chain, lang }: { entry: HistoryEntry; newest: boo
   </>;
 }
 
-/** The score over the 30 days up to the last full check; the dashed part is the score that held since the latest report. */
+/** The score over the 30 days up to the last full check, in steps: a score holds from its report until the next one, the last until that check. */
 function ScoreTrend({ history, latest, end, lang }: { history: RadarPoint[]; latest: RadarPoint; end: number; lang: Lang }) {
   const ru = lang === "ru";
   const start = end - 30 * DAY;
   const points = radarTrend(history, latest, 30, end);
-  const held = hasRadarScore(latest) ? latest.score : null;
+  const now = hasRadarScore(latest) ? latest.score : null;
   const scores = points.flatMap(point => point.score === null ? [] : [point.score]);
-  const x = (time: number) => 34 + 276 * (time - start) / (end - start);
+  // The report in effect at the start may be older: its score opens the line at the left edge, without a dot.
+  const x = (time: number) => 34 + 276 * (Math.max(time, start) - start) / (end - start);
   const y = (score: number) => 86 - .76 * score;
+  const line = points.map((point, index) => {
+    const before = points[index - 1];
+    return point.score === null ? "" : `${!before || before.score === null ? `M${x(point.time)},` : "V"}${y(point.score)}H${x(points[index + 1]?.time ?? end)}`;
+  }).join("");
   const axis = (time: number) => new Intl.DateTimeFormat(lang, { day: "numeric", month: "short", timeZone: "UTC" }).format(time);
-  const from = Math.max(start, Date.parse(latest.generated_at));
-  const label = held === null ? (ru ? "Балл последнего отчёта не определён." : "The score of the latest report is not known.")
-    : ru ? `Балл за 30 дней: сейчас ${held}, от ${Math.min(held, ...scores)} до ${Math.max(held, ...scores)}.`
-      : `Score over 30 days: now ${held}, from ${Math.min(held, ...scores)} to ${Math.max(held, ...scores)}.`;
+  const label = now === null ? (ru ? "Балл последнего отчёта не определён." : "The score of the latest report is not known.")
+    : ru ? `Балл за 30 дней: сейчас ${now}, от ${Math.min(now, ...scores)} до ${Math.max(now, ...scores)}.`
+      : `Score over 30 days: now ${now}, from ${Math.min(now, ...scores)} to ${Math.max(now, ...scores)}.`;
   return <section aria-labelledby="radar-trend" className="space-y-3 rounded-md border border-rule bg-surface p-5">
     <h2 id="radar-trend" className="type-h3">{ru ? "Балл за 30 дней" : "Score over 30 days"}</h2>
     <figure className="space-y-2">
@@ -207,20 +211,14 @@ function ScoreTrend({ history, latest, end, lang }: { history: RadarPoint[]; lat
           <line x1="30" x2="310" y1={y(tick)} y2={y(tick)} stroke="currentColor" strokeOpacity=".25" />
           <text x="26" y={y(tick) + 4} fill="currentColor" textAnchor="end" fontSize="11">{tick}</text>
         </g>)}
-        {points.map((item, index) => {
-          if (item.score === null) return null;
-          const before = points[index - 1];
-          return <g key={item.id}>
-            {before && before.score !== null && <line x1={x(before.time)} y1={y(before.score)} x2={x(item.time)} y2={y(item.score)} stroke="var(--brand)" strokeWidth="2" />}
-            <circle cx={x(item.time)} cy={y(item.score)} r="3.2" fill="var(--brand)"><title>{axis(item.time)} · {item.score}</title></circle>
-          </g>;
-        })}
-        {held !== null && end > from && <line x1={x(from)} y1={y(held)} x2={x(end)} y2={y(held)} stroke="var(--brand)" strokeWidth="2" strokeDasharray="4 4" />}
+        {line && <path d={line} fill="none" stroke="var(--brand)" strokeWidth="2" strokeLinejoin="round" />}
+        {points.map(item => item.score !== null && item.time >= start && <circle key={item.id} cx={x(item.time)} cy={y(item.score)} r="3.2" fill="var(--brand)">
+          <title>{axis(item.time)} · {item.score}</title></circle>)}
         <text x="34" y="106" fontSize="11" fill="currentColor">{axis(start)}</text>
         <text x="310" y="106" fontSize="11" fill="currentColor" textAnchor="end">{axis(end)}</text>
       </svg>
-      <figcaption className="text-sm text-ink-soft">{label} {ru ? "Точка — сохранённый отчёт; пунктир — балл не менялся до последней проверки; разрыв — смена методики или проверка без балла."
-        : "A dot is a saved report; the dashed line is a score unchanged up to the last check; a gap is a change of methodology or a check without a score."}</figcaption>
+      <figcaption className="text-sm text-ink-soft">{label} {ru ? "Точка — сохранённый отчёт: балл меняется только с новым отчётом и держится до следующего или до последней проверки. Разрыв — смена методики или проверка без балла."
+        : "A dot is a saved report: the score changes only with a new report and holds until the next one or the last check. A gap is a change of methodology or a check without a score."}</figcaption>
     </figure>
   </section>;
 }
