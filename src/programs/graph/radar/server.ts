@@ -48,7 +48,7 @@ export async function monitorChanges(monitor: { id: string; owner_id: string }, 
 }
 
 /** Each radar address with the open task of its signals in «Входящие», if there is one (the newest). */
-export async function withTasks<Wallet extends { chain: Chain; address: string }>(owner: string, wallets: Wallet[]) {
+async function withTasks<Wallet extends { chain: Chain; address: string }>(owner: string, wallets: Wallet[]) {
   const open = new Map<string, RadarTask>();
   const keys = wallets.map(wallet => walletKey(wallet.chain, wallet.address));
   if (keys.length) {

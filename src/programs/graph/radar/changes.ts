@@ -2,7 +2,7 @@ import type { RiskFlag, RiskLevel, RiskReport } from "@/lib/risk/types";
 import { riseReasons, riskRise, sameScale, type RiseReason } from "./rise";
 
 /** What changed since the previous radar check: the address history. `rise` holds the reasons of a signal (ADR-047). */
-export type ReportChanges = {
+type ReportChanges = {
   risk?: { before: RiskLevel; after: RiskLevel; score: number; previousScore?: number };
   methodology?: { before: string | null; after: string | null };
   personalLists?: { before: number; after: number };
