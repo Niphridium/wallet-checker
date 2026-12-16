@@ -8,8 +8,9 @@ export type AuditRow = {
   actor_kind: "owner" | "system";
   actor_id: string | null;
   action: string;
-  /** `task` and `monitor` since C2; `flow`, `run` and `list` since D1a: a scheme, a run of a scheme, a personal list. */
-  object_kind: "case" | "evidence" | "task" | "monitor" | "flow" | "run" | "list";
+  /** `task` and `monitor` since C2; `flow`, `run` and `list` since D1a: a scheme, a run of a scheme, a personal list; `batch`
+   * since MS1: an uploaded market file. */
+  object_kind: "case" | "evidence" | "task" | "monitor" | "flow" | "run" | "list" | "batch";
   object_id: string;
   /** JSON text of the decision; the hash covers its SHA-256, not the text. */
   detail: string;
@@ -83,6 +84,7 @@ export const ACTION_LABELS: Record<string, Record<Lang, string>> = {
   "flow.export": { ru: "Выгрузка схемы", en: "Scheme export" },
   "run.decision": { ru: "Решение схемы", en: "Scheme decision" },
   "list.change": { ru: "Изменён личный список", en: "Personal list changed" },
+  "market.import": { ru: "Загружен файл рынка", en: "Market file uploaded" },
 };
 
 export const ACTOR_LABELS: Record<AuditRow["actor_kind"], Record<Lang, string>> = {

@@ -81,8 +81,14 @@ function declaredTooLarge(request: Request, maxBytes: number) {
  * without reading, and any body is read only up to the cap.
  */
 export async function readBodyText(request: Request, maxBytes: number): Promise<string | null> {
+  const bytes = await readBodyBytes(request, maxBytes);
+  return bytes === null ? null : new TextDecoder().decode(bytes);
+}
+
+/** The body as bytes, exactly as sent (a file whose sum is checked), or null past `maxBytes`, as readBodyText. */
+export async function readBodyBytes(request: Request, maxBytes: number): Promise<Uint8Array | null> {
   if (declaredTooLarge(request, maxBytes)) return null;
-  if (!request.body) return "";
+  if (!request.body) return new Uint8Array();
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -96,7 +102,7 @@ export async function readBodyText(request: Request, maxBytes: number): Promise<
     }
     chunks.push(value);
   }
-  return new TextDecoder().decode(Buffer.concat(chunks));
+  return Buffer.concat(chunks);
 }
 
 /** Request body as JSON; null when it is longer than `maxChars` characters (at most four bytes each are read) or is not JSON. */

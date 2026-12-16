@@ -1,4 +1,5 @@
 import { graphNav } from "@/programs/graph/nav";
+import { marketNav } from "@/programs/market/nav";
 import { relayNav } from "@/programs/relay/nav";
 
 /**
@@ -6,7 +7,7 @@ import { relayNav } from "@/programs/relay/nav";
  * одной строкой здесь, когда у неё есть готовая страница. Меню — удобство, не защита (CA-1): страницы и маршруты закрывает
  * ownerRoute и список маршрутов.
  */
-export const WORKSPACE_NAV = [graphNav, relayNav] as const;
+export const WORKSPACE_NAV = [graphNav, relayNav, marketNav] as const;
 
 export type WorkspaceProgram = (typeof WORKSPACE_NAV)[number];
 export type WorkspaceItem = WorkspaceProgram["items"][number];

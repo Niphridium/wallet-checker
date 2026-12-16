@@ -23,6 +23,8 @@ TABLES = (
     "wallet_personal_addresses", "wallet_monitors",
     "wallet_monitor_seen_transactions",
     "core_budget",
+    # The uploaded market files of 20261217050000_market_batches.sql, before the signals that point at their lines.
+    "market_batches",
     # Signals and tasks of 20261217030000_core_signals_tasks.sql: a task before the signals it holds. They replace the two
     # alert tables that 20261217030200_drop_alerts.sql removed. A backup made before C2 still lists those tables, so this
     # release refuses it: restore it with the release of its time into a database before C2, then apply the C2
@@ -37,10 +39,11 @@ TABLES = (
 )
 # Removed by 20261216140000_drop_unused_tables.sql. Older backups still list them; restore skips their rows with a warning.
 RETIRED = ("wallet_case_reviews", "wallet_demo_transfer_workspaces")
-# Added by 20261217010000_core_budget.sql and 20261217040000_relay_flows.sql. Older backups do not list them; restore
-# leaves them empty, so the default limits apply and there are no schemes. The tables of C2 are not here: a backup
-# without them is older than C2 and still lists the alert tables, which this release refuses (above).
-ADDED = ("core_budget", "flow_defs", "flow_versions", "flow_runs")
+# Added by 20261217010000_core_budget.sql, 20261217040000_relay_flows.sql and 20261217050000_market_batches.sql. Older
+# backups do not list them; restore leaves them empty, so the default limits apply and there are no schemes and no market
+# files. The tables of C2 are not here: a backup without them is older than C2 and still lists the alert tables, which this
+# release refuses (above).
+ADDED = ("core_budget", "flow_defs", "flow_versions", "flow_runs", "market_batches")
 # Guest network rows are deleted after two days by the daily job. A backup keeps only the pool rows (caps and counters).
 ROWS = {"core_budget": sql.SQL(" where subject = ''")}
 # The transaction that wrote a journal row is not part of the record (outside its hash): a restore writes it again,
@@ -105,6 +108,9 @@ def rows_digest(db, table, spec, out=None):
                 require(digest(snapshot["payload"].encode()) == snapshot["digest"], "Saved report checksum mismatch")
             if table == "wallet_case_packages":
                 check_package(json.loads(line))
+            if table == "market_batches":
+                batch = json.loads(line)
+                require(digest(batch["body"].encode()) == batch["sha256"], "Market file checksum mismatch")
             if out is not None:
                 out.write(data)
             check.update(data)

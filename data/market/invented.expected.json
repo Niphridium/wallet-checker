@@ -1,0 +1,17 @@
+{
+  "about": "INVENTED DATA, NOT A MARKET. invented.ndjson was made up by a seeded script for tests and the demo: no engine ran and no exchange or market data was read. The venue syn-demo and the pairs SYN1USDT, SYN2USDT and SYN3USDT do not exist; every price, volume and time is made up. This file says what importing invented.ndjson gives: one batch, 43 signals, one task per pair and UTC day.",
+  "file": { "name": "invented.ndjson", "bytes": 183068, "lines": 44, "sha256": "c6ef8873220eb1db3c0ed711595767dcaf4dc9edb14851ad665b1ef5c98f8877" },
+  "batches": 1,
+  "signals": { "total": 43, "high": 3, "medium": 35, "low": 5 },
+  "tasks": [
+    { "groupKey": "market:syn-demo:SYN1USDT:2026-11-02", "signals": 4, "severity": "high" },
+    { "groupKey": "market:syn-demo:SYN1USDT:2026-11-03", "signals": 8, "severity": "medium" },
+    { "groupKey": "market:syn-demo:SYN1USDT:2026-11-04", "signals": 4, "severity": "medium" },
+    { "groupKey": "market:syn-demo:SYN2USDT:2026-11-02", "signals": 5, "severity": "high" },
+    { "groupKey": "market:syn-demo:SYN2USDT:2026-11-03", "signals": 5, "severity": "medium" },
+    { "groupKey": "market:syn-demo:SYN2USDT:2026-11-04", "signals": 5, "severity": "medium" },
+    { "groupKey": "market:syn-demo:SYN3USDT:2026-11-02", "signals": 5, "severity": "medium" },
+    { "groupKey": "market:syn-demo:SYN3USDT:2026-11-03", "signals": 4, "severity": "medium" },
+    { "groupKey": "market:syn-demo:SYN3USDT:2026-11-04", "signals": 3, "severity": "high" }
+  ]
+}

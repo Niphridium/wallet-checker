@@ -13,6 +13,7 @@ export function setCodePrompt(prompt: CodePrompt | undefined) {
 /**
  * Request from the browser to our own API with the session of the signed-in user.
  * `json` becomes the body. The token never leaves the site: any path outside /api/ is refused.
+ * A body is sent as JSON unless the caller names its own Content-Type in a plain `headers` object (a market file is NDJSON).
  * When the server asks for the app code, the code window opens and the request is sent once more with the new session.
  */
 export async function ownerFetch(path: string, token: string, { json, ...options }: OwnerRequest = {}): Promise<Response> {
@@ -20,7 +21,7 @@ export async function ownerFetch(path: string, token: string, { json, ...options
   const body = json === undefined ? options.body : JSON.stringify(json);
   const send = (token: string) => fetch(path, {
     ...options, body, cache: "no-store",
-    headers: { ...options.headers, Authorization: `Bearer ${token}`, ...(body ? { "Content-Type": "application/json" } : {}) },
+    headers: { ...(body ? { "Content-Type": "application/json" } : {}), ...options.headers, Authorization: `Bearer ${token}` },
   });
   const response = await send(token);
   if (response.status !== 401 || !askForCode) return response;

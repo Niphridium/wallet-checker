@@ -32,8 +32,8 @@ export function Inbox({ lang, url, publicKey, state, task, signal, fromRadar = f
   if (task) return <TaskScreen key={`${session.user.id}:${task}`} id={task} token={session.access_token} lang={lang} fromRadar={fromRadar} />;
   if (signal) return <SignalTask key={`${session.user.id}:${signal}`} signal={signal} token={session.access_token} lang={lang} />;
   return <>
-    <PageHeader title={title} purpose={ru ? "Сигналы радара, собранные по кошельку, ваши задачи и уведомления сайта. Счётчик в верхней полосе — то, что ждёт вас сейчас."
-      : "Radar signals grouped by wallet, your own tasks and the site's notices. The counter in the top bar is what waits for you now."} />
+    <PageHeader title={title} purpose={ru ? "Сигналы радара, собранные по кошельку, ситуации рынка по паре и дню, ваши задачи и уведомления сайта. Счётчик в верхней полосе — то, что ждёт вас сейчас."
+      : "Radar signals grouped by wallet, market situations by pair and day, your own tasks and the site's notices. The counter in the top bar is what waits for you now."} />
     <TaskList key={session.user.id} lang={lang} token={session.access_token} view="inbox" state={state} />
   </>;
 }

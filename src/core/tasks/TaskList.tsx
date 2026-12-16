@@ -103,8 +103,8 @@ export function TaskList({ lang, token, view, state }: { lang: Lang; token: stri
   }
   const empty = state === "open" ? (view === "radar"
     ? (ru ? "Новых сигналов нет. Когда риск адреса на радаре вырастет, здесь появится задача с его сигналами." : "No new signals. When the risk of a radar address rises, a task with its signals appears here.")
-    : (ru ? "Новых задач нет. Сюда приходят сигналы радара, сгруппированные по кошельку, ваши задачи и уведомления сайта."
-      : "No new tasks. Radar signals grouped by wallet, your own tasks and the site's notices arrive here."))
+    : (ru ? "Новых задач нет. Сюда приходят сигналы радара, сгруппированные по кошельку, ситуации рынка по паре и дню, ваши задачи и уведомления сайта."
+      : "No new tasks. Radar signals grouped by wallet, market situations by pair and day, your own tasks and the site's notices arrive here."))
     : state === "in_work" ? (ru ? "В работе ничего нет. Задача попадает сюда, когда вы берёте её в работу или открываете из неё кейс."
       : "Nothing in work. A task comes here when you start it or open a case from it.")
       : (ru ? "Закрытых задач нет. Закрытая задача хранит код и причину; её можно открыть снова." : "No closed tasks. A closed task keeps its code and reason and can be reopened.");

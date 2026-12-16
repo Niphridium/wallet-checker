@@ -69,6 +69,23 @@ export function detailLines(row: Pick<AuditRow, "action" | "detail">, lang: Lang
     lines.push(...legacyLines(alert, lang));
     return lines;
   }
+  if (row.action === "market.import") {
+    lines.push(ru ? `Ситуаций в файле: ${text(detail.items)} · новых сигналов: ${text(detail.stored)} · повторов: ${text(detail.duplicate)}`
+      : `Situations in the file: ${text(detail.items)} · new signals: ${text(detail.stored)} · repeats: ${text(detail.duplicate)}`);
+    lines.push(ru ? `Задач во «Входящих»: ${text(detail.tasks)}, из них новых: ${text(detail.opened)}` : `Inbox tasks: ${text(detail.tasks)}, new: ${text(detail.opened)}`);
+    if (text(detail.sha256)) lines.push(`SHA-256 ${ru ? "файла" : "of the file"}: ${text(detail.sha256)}`);
+    return lines;
+  }
+  // A line of a market file that no longer gives its sum (read_market_item): the line and the three sums of the file.
+  if (row.action === "evidence.mismatch" && typeof detail.line === "number") {
+    lines.push(`${ru ? "Строка файла" : "File line"} ${detail.line}`);
+    for (const [key, label] of [["sha256", ru ? "файла при загрузке" : "of the file at upload"], ["computed", ru ? "файла сейчас" : "of the file now"],
+      ["journal", ru ? "файла в журнале" : "of the file in the journal"], ["lineSha256", ru ? "строки при загрузке" : "of the line at upload"],
+      ["lineComputed", ru ? "строки сейчас" : "of the line now"]]) {
+      if (text(detail[key])) lines.push(`SHA-256 ${label}: ${text(detail[key])}`);
+    }
+    return lines;
+  }
   if (row.action === "monitor.change") {
     lines.push(`${detail.change === "remove" ? (ru ? "Снят с радара" : "Removed from the radar") : (ru ? "Добавлен на радар" : "Added to the radar")}`
       + ` · ${text(detail.chain) === "bitcoin" ? "Bitcoin" : "TRON"} · ${text(detail.address)}`);
@@ -115,7 +132,10 @@ const LIST_CHANGES: Record<string, Record<Lang, string>> = {
   archive: { ru: "Список убран в архив, срок записей закончен", en: "List archived, its entries ended" },
 };
 
-/** Where a row's object lives: a case, a task of «Входящие», an address of the radar, a scheme, a run, a personal list. */
+/**
+ * Where a row's object lives: a case, a task of «Входящие», an address of the radar, a scheme, a run, a personal list or an
+ * upload of «Рынок».
+ */
 function objectLink(row: AuditRow, lang: Lang) {
   const ru = lang === "ru";
   const short = <span translate="no">{row.object_id.slice(0, 8)}</span>;
@@ -125,6 +145,7 @@ function objectLink(row: AuditRow, lang: Lang) {
   if (row.object_kind === "flow") return <a className="link" href={href(`/flows/${row.object_id}`, lang)}>{ru ? "схема" : "scheme"} {short}</a>;
   if (row.object_kind === "run") return <a className="link" href={href(`/runs/${row.object_id}`, lang)}>{ru ? "запуск" : "run"} {short}</a>;
   if (row.object_kind === "list") return <a className="link" href={href(`/lists?${new URLSearchParams({ list: row.object_id })}`, lang)}>{ru ? "список" : "list"} {short}</a>;
+  if (row.object_kind === "batch") return <a className="link" href={href(`/market?batch=${row.object_id}`, lang)}>{ru ? "загрузка рынка" : "market upload"} {short}</a>;
   return null;
 }
 

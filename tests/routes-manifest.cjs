@@ -409,14 +409,14 @@ test('handlers without sign-in are exactly the seven public ones; the scheduler 
 test('every signed-in handler ends in its own ownerRoute call with its path; public and cron files never call it (test 17)', () => {
   assert.deepEqual(wrappers(routes, ROUTES), []);
   const handlers = routes.flatMap(route => route.handlers.filter(({ method }) => rowsOf(route.path, method).every(signed) && rowsOf(route.path, method).length));
-  assert.equal(handlers.length, 53); // file and method pairs (R2 removed GET /api/monitoring/radar)
-  assert.equal(new Set(handlers.map(handler => handler.fn)).size, 52); // the dossier's one function serves GET and POST
+  assert.equal(handlers.length, 55); // file and method pairs: R2 removed GET /api/monitoring/radar, wave MS1 adds GET and POST of /api/market
+  assert.equal(new Set(handlers.map(handler => handler.fn)).size, 54); // the dossier's one function serves GET and POST
 });
 
 test('every signed-in handler answers 401 without a session, and every cron handler without the secret, before storage or network', async () => {
   const before = calls.count;
   assert.deepEqual(await behaviour(files, routes, ROUTES), []);
-  assert.equal(calls.count - before, 53 + 4 * 2); // each signed-in file and method once; each cron handler without and with a wrong secret
+  assert.equal(calls.count - before, 55 + 4 * 2); // each signed-in file and method once; each cron handler without and with a wrong secret
 });
 
 test('no signed-in handler reads the request body before the sign-in check (review L-1 of S1)', () => {
@@ -611,8 +611,9 @@ test('the count of signed-in actions', () => {
   // 81 before C2 and G2; G2 adds the graph-pdf format (+1), C2 the task actions (+13) and removes the alert ones (−3);
   // D1a the actions of schemes, runs and personal lists (+14, four of them fresh).
   // R2 removes /api/monitoring/radar (−1): the address card is GET /api/monitoring?wallet=.
-  assert.equal(owner + fresh, 105);
-  assert.equal(fresh, 12);
+  // MS1 the market's two (+2): reading the uploads at the owner level and the import of a file with a fresh code.
+  assert.equal(owner + fresh, 107);
+  assert.equal(fresh, 13);
 });
 
 test('the route files of the core: the case routes from before, /api/audit (wave C1), /api/tasks and /api/tasks/[id] (wave C2) (test 13)', () => {

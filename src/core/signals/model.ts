@@ -1,11 +1,13 @@
 import { z } from "@/lib/zod";
 import type { Lang } from "@/lib/i18n";
 import type { Chain } from "@/lib/risk/types";
+import { MARKET_SITUATION_LABEL, marketEnvelope, marketItemPath, marketLines, type MarketEnvelope } from "@/core/kinds/market";
 
 /**
  * A signal: the envelope of contract §6, version 1, as core_signals keeps its exact text. emit_signal checks the same
- * closed lists (core_signal_fault in 20261217030000_core_signals_tasks.sql); this reader only shows a stored body and
- * returns null for anything it does not know. The radar has two kinds (ADR-047); `wallet.new_transfer` does not exist.
+ * closed lists (core_signal_fault in 20261217030000_core_signals_tasks.sql, and for the market 20261217050000_market_batches.sql);
+ * this reader only shows a stored body and returns null for anything it does not know. The radar has two kinds (ADR-047);
+ * `wallet.new_transfer` does not exist. The market has one, `market.situation` (core/kinds/market.ts).
  */
 export const SIGNAL_KINDS = ["wallet.risk_changed", "wallet.listed"] as const;
 export type SignalKind = (typeof SIGNAL_KINDS)[number];
@@ -51,13 +53,18 @@ export type SignalEnvelope = z.infer<typeof envelope>;
 /** What the radar hands to its SQL: everything but `sourceRef`, which names the report that SQL saves. */
 export type SignalDraft = Omit<SignalEnvelope, "sourceRef">;
 
+/** The envelope of any source this reader knows: the radar's or the market's. */
+export type AnyEnvelope = SignalEnvelope | MarketEnvelope;
+
 /** A stored signal: its row and its body as read; `envelope` is null when the body is not one this reader knows. */
 export type StoredSignal = { id: string; received_at: string; body: string; sha256: string };
-export function readSignal(row: StoredSignal) {
+export function readSignal(row: StoredSignal): StoredSignal & { envelope: AnyEnvelope | null } {
   let value: unknown;
   try { value = JSON.parse(row.body); } catch { value = null; }
-  const parsed = envelope.safeParse(value);
-  return { ...row, envelope: parsed.success ? parsed.data : null };
+  const radar = envelope.safeParse(value);
+  if (radar.success) return { ...row, envelope: radar.data };
+  const market = marketEnvelope.safeParse(value);
+  return { ...row, envelope: market.success ? market.data : null };
 }
 export type ShownSignal = ReturnType<typeof readSignal>;
 /** A signal a case cites (its document keeps `receivedAt`): the envelope, or null when the text is of an unknown kind. */
@@ -99,13 +106,23 @@ export function riseText(item: RiseFact, lang: Lang) {
 }
 
 /** The kind and strength of a signal in words, or what a body this reader does not know is. */
-export function signalHeading(signal: SignalEnvelope | null, lang: Lang) {
+export function signalHeading(signal: AnyEnvelope | null, lang: Lang) {
   if (!signal) return lang === "ru" ? "Сигнал неизвестного вида" : "Signal of an unknown kind";
-  return `${SIGNAL_KIND_LABELS[signal.kind][lang]} · ${SEVERITY_LABELS[signal.severity][lang]}`;
+  const kind = signal.source === "market" ? MARKET_SITUATION_LABEL[lang] : SIGNAL_KIND_LABELS[signal.kind][lang];
+  return `${kind} · ${SEVERITY_LABELS[signal.severity][lang]}`;
+}
+
+/** Where the evidence of a signal is shown: the check report of the radar, or the exact line of the market file. */
+export function signalSource(signal: AnyEnvelope, lang: Lang) {
+  const ru = lang === "ru";
+  return signal.source === "market"
+    ? { path: marketItemPath(signal.sourceRef.id, signal.sourceRef.item), label: ru ? "Строка файла рынка" : "Line of the market file" }
+    : { path: `/account?report=${signal.sourceRef.id}#saved-report`, label: ru ? "Отчёт проверки" : "Check report" };
 }
 
 /** The facts of a signal as lines of text, the same on the page and in every export. */
-export function signalLines(signal: SignalEnvelope, lang: Lang) {
+export function signalLines(signal: AnyEnvelope, lang: Lang) {
+  if (signal.source === "market") return marketLines(signal, lang);
   const ru = lang === "ru";
   return [
     `${ru ? "Уровень после проверки" : "Level after the check"} · ${LEVEL_LABELS[signal.facts.level][lang]}${typeof signal.facts.score === "number" ? ` · ${signal.facts.score}/100` : ""}`,
