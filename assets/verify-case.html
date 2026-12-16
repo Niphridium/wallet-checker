@@ -101,17 +101,21 @@ async function verify(entries,expectedHash,log) {
   }
   log(expectedHash?t("Целостность подтверждена по описи из рабочего места.","Integrity matches the manifest from Nexus."):
     t("Файлы совпадают с вложенной описью. Контрольная сумма из рабочего места не указана.","Files match the enclosed manifest. No independent manifest checksum was supplied."));
-  if(![1,2,3].includes(m.schema) || m.scope!=="saved-case" || m.calculator!=="case-history-units-v1"){
+  if(![1,2,3,4].includes(m.schema) || m.scope!=="saved-case" || m.calculator!=="case-history-units-v1"){
     log(t("Пересчёт недоступен для этой версии методики или формата.","Unsupported format or methodology. Recalculation unavailable."));return;
   }
   const names=["dossier.pdf","dossier.csv","dossier.json","history.json","metrics.json"];
-  if(m.schema===3) names.push("event-receipts.json");
-  const hasRunReceipts=m.schema===2 || (m.schema===3 && entries.has("receipts.json"));
+  // Schema 4 names its receipt files by their presence; schemas 2 and 3 by the number.
+  const hasEventReceipts=m.schema===3 || (m.schema===4 && entries.has("event-receipts.json"));
+  if(hasEventReceipts) names.push("event-receipts.json");
+  if(m.schema===4) names.push("version.json","audit.json");
+  const hasRunReceipts=m.schema===2 || (m.schema>=3 && entries.has("receipts.json"));
   if(hasRunReceipts)names.push("receipts.json",...m.files.map(f=>f.name).filter(n=>/^receipt-[a-f0-9]{64}\.json$/.test(n)));
   expect(names.length===m.files.length && names.every(n=>entries.has(n)),invalid);
   const read=async n=>JSON.parse(await entries.get(n+".json").text());
   const [d,h,k]=await Promise.all(["dossier","history","metrics"].map(read));
   expect([d,h,k].every(x=>x.caseId===m.caseId && x.version===m.version) && h.lang===m.lang && k.lang===m.lang,invalid);
+  if(m.schema===4) await proveVersion(m,entries,d,read,log);
   const nodes=new Set(d.graph.nodes.map(n=>n.id));
   expect(nodes.size===d.graph.nodes.length && d.graph.edges.every(e=>nodes.has(e.source)&&nodes.has(e.target)),invalid);
   const checksById=new Map(d.checks.filter(r=>r.type==="deep_check").map(r=>[r.id,r]));
@@ -179,7 +183,7 @@ async function verify(entries,expectedHash,log) {
   const decisions=d.transferDecisions??[];
   expect(Array.isArray(decisions),invalid);
   const confirmed=decisions.filter(row=>row.match), replayable=confirmed.filter(row=>row.match.receiptHash);
-  if(m.schema===3){
+  if(hasEventReceipts){
     const packet=await read("event-receipts");
     expect(packet.caseId===m.caseId && packet.version===m.version && packet.lang===m.lang &&
       packet.decoder==="tron-usdt-log-v1" && packet.sources && typeof packet.sources==="object" && replayable.length>0,invalid);
@@ -228,6 +232,40 @@ async function verify(entries,expectedHash,log) {
   log(t("Версия","Version")+" "+m.version+" · "+t("узлов","nodes")+" "+k.nodes+" · "+t("связей","edges")+" "+k.edges+" · "+t("путей","paths")+" "+k.paths);
   log(t("Сборов с пересчитанными суммами","Checks with recalculated totals")+" · "+(history.size-missing));
   if(missing)log(t("Сборов без сохранённых строк для пересчёта","Checks without saved rows for recalculation")+" · "+missing);
+}
+// Schema 4: version.json is the exact text whose SHA-256 the database keeps, and audit.json holds the journal rows of
+// the case up to the row of this export, whose number and hash the manifest names. Each row is recomputed here.
+async function proveVersion(m,entries,d,read,log){
+  const invalid=t("Сумма версии или строки журнала не сходятся.","The version sum or the journal rows do not match.");
+  const hex=/^[a-f0-9]{64}$/, text=s=>sha(new Blob([s]));
+  expect(hex.test(m.versionSha256) && Number.isSafeInteger(m.auditHead?.seq) && m.auditHead.seq>0 && hex.test(m.auditHead.hash),invalid);
+  expect(await sha(entries.get("version.json"))===m.versionSha256,t("version.json отличается от суммы версии.","version.json differs from the version sum."));
+  const a=await read("audit");
+  expect(a.caseId===m.caseId && a.version===m.version && a.lang===m.lang && /^[a-f0-9-]{36}$/.test(a.ownerId) &&
+    Array.isArray(a.rows) && a.rows.length>0 && a.rows.length<=501,invalid);
+  let previous;
+  for(const r of a.rows){
+    expect(Number.isSafeInteger(r.seq) && r.seq>0 && (!previous || r.seq>previous.seq) && r.object_kind==="case" && r.object_id===m.caseId &&
+      ["owner","system"].includes(r.actor_kind) && typeof r.at==="string" && typeof r.action==="string" && typeof r.detail==="string" &&
+      hex.test(r.prev_hash) && hex.test(r.hash) && await text(r.detail)===r.detail_sha256 &&
+      await text([r.prev_hash,String(r.seq),a.ownerId,r.at,r.actor_kind,r.actor_id??"",r.action,r.object_kind,r.object_id,r.detail_sha256].join("\n"))===r.hash &&
+      (!previous || previous.seq!==r.seq-1 || r.prev_hash===previous.hash),invalid);
+    previous=r;
+  }
+  const head=a.rows.at(-1), exported=JSON.parse(head.detail);
+  expect(head.seq===m.auditHead.seq && head.hash===m.auditHead.hash && head.action==="case.export" && exported.version===m.version &&
+    exported.format==="zip" && exported.lang===m.lang && exported.sha256===m.versionSha256,invalid);
+  log(t("Текст версии совпал с суммой в журнале · строка ","The version text matches its sum in the journal · row ")+head.seq+" · "+head.hash);
+  if(d.decision?.seq){
+    const row=a.rows.find(r=>r.seq===d.decision.seq), close=row && JSON.parse(row.detail);
+    expect(close && row.action==="case.close" && close.disposition===d.decision.disposition && close.approval===d.decision.approval &&
+      close.reason===d.decision.reason,invalid);
+    log(t("Решение по кейсу совпало со строкой журнала ","The case decision matches journal row ")+row.seq+" · "+close.disposition+
+      (close.approval==="self"?t(" · одобрено автором"," · approved by the author"):""));
+  }
+  log(t("Строк журнала по кейсу","Journal rows of the case")+" · "+a.rows.length+". "+t(
+    "Это доказывает целость показанных строк, а не то, что ни одна не пропущена: всю цепочку проверяет владелец на странице «Журнал».",
+    "This proves the integrity of the rows shown, not that none is missing: the owner checks the whole chain on the Journal page."));
 }
 for(const id of ["archive","receipt","hash"])el(id).oninput=()=>{el("results").textContent="";};
 el("check").onclick=async()=>{

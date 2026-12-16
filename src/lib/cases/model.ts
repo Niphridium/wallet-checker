@@ -1,6 +1,7 @@
 import { buildGraph, graphTransferWindows, graphAssessments, graphCategoryObservations, mergeGraphTransaction, reconcileGraphTransfers, placeBitcoinTransfers, shortAddr, type GraphAssessment, type GraphEdge, type GraphNode, type GraphTransaction, type ReportGraph } from "@/lib/risk/graph";
 import { graphTransactionsUnits, graphVolumeUnits } from "@/lib/risk/graph-transfer-filter";
 import type { Chain, RiskReport } from "@/lib/risk/types";
+import type { CaseHeader } from "@/core/cases/decision";
 
 import type { SavedCasePath } from "./paths";
 import type { CaseEvidenceItem } from "./evidence";
@@ -82,10 +83,14 @@ export type CaseDocument = {
   editReceipt?: { attemptId: string; version: number; digest: string };
   importedFrom?: { caseId: string; version: number };
 };
+/** The mark of a version that a status change copied before C1. Old versions keep it; nothing writes it now. */
 export type LifecycleAction = "close" | "reopen" | "archive" | "restore";
-export type CaseListItem = { closed?: boolean; archived?: boolean; id: string; title: string; current_version: number; updated_at: string };
+/** `closed` is computed from `status` (20261217020100); the header fields come from wallet_cases since C1 (ADR-003). */
+export type CaseListItem = { closed?: boolean; archived?: boolean; id: string; title: string; current_version: number; updated_at: string }
+  & Partial<CaseHeader>;
 export type CaseVersion = { lifecycle_action?: LifecycleAction | null; version: number; created_at: string };
-export type CaseView = { item: CaseListItem; version: number; versionCreatedAt: string; document: CaseDocument; history: CaseVersion[] };
+/** `sha256`: the sum the database keeps for the text of this version (ADR-005). */
+export type CaseView = { item: CaseListItem; version: number; versionCreatedAt: string; document: CaseDocument; history: CaseVersion[]; sha256?: string | null };
 
 // Snapshots can overlap or retain only a sample of the hashes behind a reported total.
 function keepLargerVolume(edge: GraphEdge, approximate: number | undefined, exact: bigint | undefined) {

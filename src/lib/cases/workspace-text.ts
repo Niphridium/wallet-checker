@@ -26,7 +26,37 @@ export function statusText(error: unknown, ru: boolean): string {
     case "history_unavailable":
       return ru ? "Не удалось получить продолжение истории. Сохранённая часть доступна. Повторите позже." : "Could not retrieve more history. The stopped result is available. Try again later.";
     case "case_locked":
-      return ru ? "Кейс доступен для чтения. Для правок верните его из архива или переоткройте." : "This case is read-only. Restore or reopen it to edit.";
+      return ru ? "Кейс доступен только для чтения. Для правок верните его из архива или в работу." : "This case is read-only. Restore it or return it to work to edit.";
+    case "case_changed":
+      return ru ? "Кейс изменился в другой вкладке. Обновите страницу и повторите." : "The case changed in another tab. Reload the page and try again.";
+    case "invalid_reason":
+      return ru ? "Причина — от 20 до 2\u00a0000 знаков." : "The reason must be 20 to 2,000 characters.";
+    case "invalid_disposition":
+      return ru ? "Выберите код закрытия из списка." : "Choose a closing code from the list.";
+    case "invalid_priority":
+      return ru ? "Выберите важность из списка." : "Choose a priority from the list.";
+    case "invalid_due":
+      return ru ? "Срок — день в будущем, не дальше года." : "The deadline must be a future day within a year.";
+    case "needs_conclusion":
+      return ru ? "Для этого кода сначала сохраните вывод во вкладке «Заметки и вывод»." : "Save the conclusion under Notes and conclusion before using this code.";
+    case "needs_evidence":
+      return ru ? "Для этого кода в текущей версии нужно доказательство: проверка, глубокая проверка или сохранённый путь." : "This code needs evidence in the current version: a check, a deep check or a saved path.";
+    case "audit_daily_limit":
+      return ru ? "Сегодня в журнал уже записано 2\u00a0000 действий. Закрыть кейс можно и сейчас, остальное — после 00:00\u00a0UTC."
+        : "2,000 actions were already written to the journal today. You can still close a case; the rest works after 00:00\u00a0UTC.";
+    case "audit_storage_limit":
+      return ru ? "Действие не выполнено: база дошла до 450\u00a0МБ, и журнал больше не пишет строки. Занятость по частям видна в «Кабинете»."
+        : "The action was not done: the database has reached 450\u00a0MB, and the journal writes no more rows. Usage by part is shown under Account.";
+    case "evidence_mismatch":
+      return ru ? "Текст этой версии не совпал с сохранённой суммой. Выгрузка остановлена, расхождение записано в «Журнал»."
+        : "The text of this version does not match its stored sum. The export stopped, and the mismatch is in the Journal.";
+    case "audit_mismatch":
+      return ru ? "Строка журнала не сходится. Откройте «Журнал» и проверьте цепочку." : "A journal row does not hold. Open the Journal and verify the chain.";
+    case "case_personal_data":
+      return ru ? "Пакет не собран: эта версия хранит совпадения с личными списками, а пакет выносит её точный текст. PDF, CSV, JSON и XLSX их не содержат."
+        : "The package was not built: this version holds personal list matches, and a package carries its exact text. PDF, CSV, JSON and XLSX leave them out.";
+    case "invalid_audit":
+      return ru ? "Журнал не открылся: проверьте адрес страницы." : "The journal did not open: check the page address.";
     case "collection_active":
       return ru ? "Идёт сбор данных. Изменить статус можно после окончания проверки." : "Collection is active. Change the status once the check finishes.";
     case "invalid_transition":
@@ -100,10 +130,7 @@ export function casePath(lang: Lang, id?: string) {
 export function savedGraphPath(lang: Lang, id: string, version: number) {
   return `${casePath(lang, id)}?version=${version}#case-graph`;
 }
-export const lifecycleLabels = {
-  close: ["Закрыть кейс", "Close case"], reopen: ["Переоткрыть кейс", "Reopen case"],
-  archive: ["В архив", "Archive case"], restore: ["Вернуть из архива", "Restore from archive"],
-};
+/** The mark of versions that a status change copied before C1; such versions are only read now. */
 export const lifecycleHistory = {
   close: ["Кейс закрыт", "Case closed"], reopen: ["Кейс переоткрыт", "Case reopened"],
   archive: ["Перемещён в архив", "Archived"], restore: ["Возвращён из архива", "Restored from archive"],

@@ -46,7 +46,9 @@ function sheet(name: string, headers: string[], rows: SheetCell[][], widths: num
   return { sheet: name, data, columns: widths.map(width => ({ width })), stickyRowsCount: 1 };
 }
 
-type Snapshot = { id: string; createdAt: string; version?: number; digest?: string; chains?: readonly Chain[]; transferDecisions?: TransferDecision[] };
+/** `decision`: labelled lines of the case decision at export time (src/core/cases/decision.ts), printed on the first sheet. */
+type Snapshot = { id: string; createdAt: string; version?: number; digest?: string; chains?: readonly Chain[]; transferDecisions?: TransferDecision[];
+  decision?: [string, string][] };
 
 export function graphXlsx(graph: ReportGraph, snapshot: Snapshot, lang: "ru" | "en", nodeViews?: CaseNodeViews,
   paths: SavedCasePath[] = [], evidence: CaseEvidenceItem[] = [], conclusion?: CaseConclusion, annotations: CaseAnnotation[] = [], connectionColors?: ConnectionColors,
@@ -95,6 +97,7 @@ export function graphXlsx(graph: ReportGraph, snapshot: Snapshot, lang: "ru" | "
     [ru ? "Версия кейса" : "Case version", snapshot.version ?? null],
     [ru ? "Создан, UTC" : "Created, UTC", snapshot.createdAt],
     ["SHA-256", snapshot.digest ?? null],
+    ...snapshot.decision ?? [],
     ...graph.indexedHistory?.map(item => [ru ? "Обновление индекса, UTC" : "Index updated, UTC", item.address, item.updatedAt]) ?? [],
   ];
   const editedRows: SheetCell[][] = graph.nodes.flatMap(node => {

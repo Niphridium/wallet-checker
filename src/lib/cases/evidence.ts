@@ -38,7 +38,8 @@ export const caseSections = {
   graph: ["Граф", "Graph"],
   evidence: ["Доказательства", "Evidence"],
   notes: ["Заметки и вывод", "Notes and conclusion"],
-  versions: ["Версии", "Versions"],
+  // «История»: the case's journal rows and its versions (01-core-cases.md; 05-app.md, Relay → Кейс).
+  versions: ["История", "History"],
   dossier: ["Досье", "Dossier"],
   assistant: ["Помощник", "Assistant"],
 } as const;

@@ -60,6 +60,10 @@ async function answered(run: () => Promise<Response>) {
     if (code === "WC413") return privateJson({ error: "case_storage_limit" }, 409);
     // WC414: 20 MiB of new case versions were saved today (C-12).
     if (code === "WC414") return privateJson({ error: "case_daily_limit" }, 409);
+    // WC429: 2,000 journal rows of the owner today; closing a case still works (20261217020000_core_audit.sql, C-12).
+    if (code === "WC429") return privateJson({ error: "audit_daily_limit" }, 429);
+    // WC415: the database has reached 450 MB, past which no journal row is written (C-39).
+    if (code === "WC415") return privateJson({ error: "audit_storage_limit" }, 409);
     return privateJson({ error: "unavailable" }, 503);
   }
 }

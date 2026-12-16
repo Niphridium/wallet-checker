@@ -432,7 +432,7 @@ function analyse(files, publicFiles = PUBLIC_FILES) {
       else if (!seen.has(target)) { seen.add(target); queue.push(target); }
     }
   }
-  return { pairs, problems, layer, entries };
+  return { pairs, problems, layer, entries, edges };
 }
 
 /** Pairs that are not in the list, and listed pairs that no longer exist. */
@@ -470,6 +470,26 @@ test('probe: a public entry that no longer exists, or a listed route the list do
   assert.ok(analyse(files).problems.includes(`the public entry ${PUBLIC_FILES[0].join(' or ')} does not exist: name its new path in PUBLIC_FILES`));
   const signed = analyse(sources(), [...PUBLIC_FILES, ['src/app/api/cases/route.ts']]);
   assert.deepEqual(signed.problems, ['src/app/api/cases/route.ts is in PUBLIC_FILES, but the route list does not mark it public']);
+});
+
+/** Files a file reaches through value imports (type-only imports ship no code). */
+function reach(analysis, from) {
+  const seen = new Set(from), queue = [...from];
+  while (queue.length) {
+    for (const { target, typeOnly } of analysis.edges[queue.shift()] ?? []) {
+      if (!typeOnly && !seen.has(target)) { seen.add(target); queue.push(target); }
+    }
+  }
+  return seen;
+}
+
+test('core test 12: the code of src/core never reaches the module of outbound requests (C-29)', () => {
+  const core = Object.keys(sources()).filter(file => file.startsWith('src/core/'));
+  assert.ok(core.length >= 7, String(core.length));
+  assert.equal(reach(today, core).has('src/lib/outbound.ts'), false);
+  // Probe: one import of a network client from the core is found.
+  const leaked = probe({ 'src/core/codes.ts': `import { getAccount } from "@/lib/tron/client";\n${text('src/core/codes.ts')}` });
+  assert.equal(reach(leaked, core).has('src/lib/outbound.ts'), true);
 });
 
 test('no new violation, and every known one is still there: the list only shrinks', () => {

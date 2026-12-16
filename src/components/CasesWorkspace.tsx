@@ -26,7 +26,7 @@ import {
     GRAPH_ADDRESS_INPUT_LIMIT, captureCaseDraft, caseDraftStorageKey, openBrowserCaseDraft, restoreCaseDraft, sameCaseCheckpoint,
     caseEditRequest, submittedCaseEdit, followingCaseDraft, type SubmittedCaseEdit, type BrowserCaseDraft, type DraftStorageStatus,
 } from "@/lib/cases/browser-draft";
-import { needsSnapshotBalances, withSavedBalances, type SnapshotBalanceSource, buildCaseGraph, CASE_LIMITS, type CaseAddress, type CaseDocument, type CaseNodeView, type CasePosition, type CaseSnapshot, type CaseView, type LifecycleAction } from "@/lib/cases/model";
+import { needsSnapshotBalances, withSavedBalances, type SnapshotBalanceSource, buildCaseGraph, CASE_LIMITS, type CaseAddress, type CaseDocument, type CaseNodeView, type CasePosition, type CaseSnapshot, type CaseView } from "@/lib/cases/model";
 import { reportSourceQuery, type CaseReportSource } from "@/lib/cases/report-source";
 import { canvasMatchIndex, type CanvasMatch } from "@/lib/cases/canvas-search";
 import { arrangeCounterparties, buildCaseCanvas, caseAddressConnections, caseBranchAction, savedBitcoinPeers, type SnapshotPeer } from "@/lib/cases/graph-layout";
@@ -60,7 +60,9 @@ import { Notice } from "@/components/ui/Notice";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Tabs } from "@/components/ui/Tabs";
 import { BRAND } from "@/lib/site/config";
-import { casePath, confirmedSaveText, lifecycleHistory, lifecycleLabels, savedGraphPath, statusText } from "@/lib/cases/workspace-text";
+import { casePath, confirmedSaveText, lifecycleHistory, savedGraphPath, statusText } from "@/lib/cases/workspace-text";
+import { CaseHeaderBadges, CaseLifecycleDialog, type LifecycleDialog, type LifecycleRequest } from "@/components/CaseLifecycle";
+import { CaseHistory } from "@/programs/relay/audit/AuditJournal";
 import { CaseList, type SignedProps } from "@/components/CaseList";
 
 const emptyDraft: CaseDocument = { title: "", notes: "", addresses: [], snapshots: [], positions: {} };
@@ -127,7 +129,7 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
   const locked = Boolean(current?.item.closed || current?.item.archived);
   const preview = requestedPreview ?? (locked ? current : undefined);
   const [lifecycleError, setLifecycleError] = useState("");
-  const [confirmLifecycle, setConfirmLifecycle] = useState<"close" | "archive">();
+  const [lifecycleDialog, setLifecycleDialog] = useState<LifecycleDialog>();
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [searchPreview, setSearchPreview] = useState<{ scope: string; focus: GraphLibraryFocus }>();
   const [peerPreview, setPeerPreview] = useState<{ scope: string; choice: SnapshotPeer }>();
@@ -1121,15 +1123,17 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
     if (sourceQuery || copyFrom) setLoaded(false);
   }
 
-  async function transition(action: LifecycleAction) {
+  // A change of the header carries the revision this page shows; a stale one is refused (ADR-003, core test 18).
+  async function transition(request: LifecycleRequest) {
     if (!current || requestedPreview || busy || checkingAddress || (!locked && (meaningfulDraft || conflict))) return;
     setBusy(true);
     setLifecycleError("");
     try {
       const next = await ownerJson<CaseView>(endpoint + "/lifecycle", token, {
-        method: "POST", body: JSON.stringify({ baseVersion: current.version, action }),
+        method: "POST", body: JSON.stringify({ ...request, rev: current.item.rev ?? 0 }),
       });
       accept(next);
+      setLifecycleDialog(undefined);
       if (olderDraft) setConflict(true);
     } catch (error) {
       setLifecycleError(statusText(error, ru));
@@ -1230,28 +1234,31 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
         </Button> : undefined}
         secondary={id && current ? <>
           <Button disabled={Boolean(exporting) || busy} loading={exporting === "pdf"} loadingLabel={ru ? "Готовим PDF…" : "Preparing PDF…"}
-            onClick={() => void downloadDossier("pdf")}>{ru ? "Скачать PDF" : "Download PDF"}</Button>
+            onClick={() => void downloadDossier("pdf")}>{ru ? "Досье PDF" : "Dossier PDF"}</Button>
           <MoreMenu label={ru ? "Ещё" : "More"}>
-            <Button variant="quiet" size="sm" disabled={Boolean(exporting) || busy} onClick={() => void downloadDossier("json")}>
-              {exporting === "json" ? "JSON…" : (ru ? "Скачать JSON" : "Download JSON")}</Button>
-            {!requestedPreview && (current.item.archived ? ["restore"] as const : [current.item.closed ? "reopen" : "close", "archive"] as const).map(action =>
-              <Button key={action} variant="quiet" size="sm" className={action === "close" ? "text-danger-text" : undefined}
-                disabled={busy || Boolean(checkingAddress) || (!locked && (meaningfulDraft || conflict))}
-                onClick={() => action === "close" || action === "archive" ? setConfirmLifecycle(action) : void transition(action)}>
-                {lifecycleLabels[action][ru ? 0 : 1]}{action === "close" || action === "archive" ? "…" : ""}</Button>)}
+            <Button variant="quiet" size="sm" disabled={Boolean(exporting) || busy} onClick={() => void downloadDossier("zip")}>
+              {exporting === "zip" ? (ru ? "Готовим ZIP…" : "Preparing ZIP…") : (ru ? "Пакет ZIP" : "ZIP package")}</Button>
+            {!requestedPreview && <Button variant="quiet" size="sm" className={current.item.archived ? undefined : "text-danger-text"}
+              disabled={busy || Boolean(checkingAddress) || (!locked && (meaningfulDraft || conflict))}
+              onClick={() => { setLifecycleError(""); if (current.item.archived) void transition({ action: "restore" }); else setLifecycleDialog("archive"); }}>
+              {current.item.archived ? (ru ? "Вернуть из архива" : "Restore from archive") : (ru ? "В архив…" : "Archive…")}</Button>}
           </MoreMenu>
         </> : undefined}
         tabs={<div className="space-y-4">
-          <p className="flex flex-wrap gap-2">
+          {/* The status line ends with its change: closing is dangerous and stands last, behind a window (rule 14). */}
+          <div className="flex flex-wrap items-center gap-2">
             <Badge tone="neutral">{displayed ? `${ru ? "Версия" : "Version"} ${displayed}` : (ru ? "Черновик" : "Draft")}</Badge>
-            {current && <Badge tone={current.item.archived || current.item.closed ? "neutral" : "safe"}>{current.item.archived
-              ? (ru ? "В архиве" : "Archived") : current.item.closed ? (ru ? "Закрыт" : "Closed") : (ru ? "Открыт" : "Open")}</Badge>}
-          </p>
+            {current && <CaseHeaderBadges item={current.item} lang={lang} />}
+            {id && current && !requestedPreview && !current.item.archived && <Button variant="quiet" size="sm" className={current.item.closed ? undefined : "text-danger-text"}
+              disabled={busy || Boolean(checkingAddress) || (!locked && (meaningfulDraft || conflict))}
+              onClick={() => { setLifecycleError(""); setLifecycleDialog(current.item.closed ? "reopen" : "close"); }}>
+              {current.item.closed ? (ru ? "Вернуть в работу…" : "Return to work…") : (ru ? "Закрыть кейс…" : "Close case…")}</Button>}
+          </div>
           {current && <Tabs label={ru ? "Разделы кейса" : "Case sections"} current={section}
             items={(Object.keys(caseSections) as CaseSection[]).map(key => ({ id: key, label: caseSections[key][ru ? 0 : 1] }))}
             onSelect={key => { window.location.hash = "case-tab-" + key; }} />}
         </div>} />
-      {lifecycleError && <Notice kind="error" live>{lifecycleError}</Notice>}
+      {lifecycleError && !lifecycleDialog && <Notice kind="error" live>{lifecycleError}</Notice>}
       {current && !requestedPreview && !locked && (meaningfulDraft || conflict) && <p className="text-sm text-ink-soft">{ru
         ? "Закрыть кейс или отправить его в архив можно после сохранения или разбора правок черновика." : "Close or archive the case once draft changes are saved or resolved."}</p>}
       <ConfirmDialog open={confirmDiscard} cancelLabel={ru ? "Отмена" : "Cancel"}
@@ -1259,13 +1266,8 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
         onCancel={() => setConfirmDiscard(false)} onConfirm={() => { setConfirmDiscard(false); discardDraft(); }}>
         {ru ? "Правки, которые не сохранены в версии, пропадут." : "Edits that are not saved in a version will be lost."}
       </ConfirmDialog>
-      <ConfirmDialog open={Boolean(confirmLifecycle)} busy={busy} cancelLabel={ru ? "Отмена" : "Cancel"}
-        title={confirmLifecycle === "archive" ? (ru ? `Отправить в архив «${document.title}»?` : `Archive “${document.title}”?`) : (ru ? `Закрыть кейс «${document.title}»?` : `Close “${document.title}”?`)}
-        confirmLabel={confirmLifecycle ? lifecycleLabels[confirmLifecycle][ru ? 0 : 1] : ""}
-        onCancel={() => setConfirmLifecycle(undefined)}
-        onConfirm={() => { const action = confirmLifecycle; setConfirmLifecycle(undefined); if (action) void transition(action); }}>
-        {ru ? "Кейс станет доступен только для чтения. Вернуть его можно в меню «Ещё»." : "The case becomes read-only. You can undo this from the More menu."}
-      </ConfirmDialog>
+      {current && <CaseLifecycleDialog key={`${lifecycleDialog}:${current.item.rev ?? 0}`} open={lifecycleDialog} title={document.title} busy={busy}
+        error={lifecycleError} lang={lang} onCancel={() => setLifecycleDialog(undefined)} onSubmit={request => void transition(request)} />}
       {document.importedFrom && <a className="link inline-block text-sm"
         href={withGraphReturn(savedGraphPath(lang, document.importedFrom.caseId, document.importedFrom.version), librarySearch)}>
         {ru ? `Исходный граф · версия ${document.importedFrom.version}` : `Source graph · version ${document.importedFrom.version}`}
@@ -1603,6 +1605,8 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
           }} />
       </div>
       <div hidden={section !== "versions"} className="space-y-5">
+        {id && section === "versions" && <CaseHistory key={`${current.item.rev ?? 0}:${current.item.current_version}`} caseId={id} token={token} lang={lang}
+          version={(preview ?? current).version} versionSha256={(preview ?? current).sha256} />}
         {id && displayed > 0 && (preview ?? current)?.document.addresses.length ? <ButtonLink size="sm"
           href={withGraphReturn(href(graphCopyPath({ caseId: id, version: displayed }), lang), librarySearch)}>
           {ru ? `Копировать граф из версии ${displayed}` : `Copy graph from version ${displayed}`}

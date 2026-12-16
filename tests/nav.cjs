@@ -115,7 +115,7 @@ test('programs are Graph and Relay; Market waits for its first page', () => {
   assert.deepEqual(WORKSPACE_NAV.map(program => program.id), ['graph', 'relay']);
   assert.deepEqual(WORKSPACE_NAV.map(program => program.label.ru), ['Граф', 'Relay']);
   assert.deepEqual(WORKSPACE_NAV.flatMap(program => program.items.map(item => item.label.ru)),
-    ['Проверить', 'Расследования', 'Радар', 'Отчёты', 'Списки и метки', 'Кейсы', 'Помощник']);
+    ['Проверить', 'Расследования', 'Радар', 'Отчёты', 'Списки и метки', 'Кейсы', 'Помощник', 'Журнал']);
   assert.equal(WORKSPACE_HOME.href, '/account');
   assert.equal(WORKSPACE_HOME.label.ru, 'Сегодня');
 });
@@ -158,7 +158,7 @@ test('probe: a menu item without a page, a seventh item and a shared segment fai
   assert.deepEqual(menuProblems([...WORKSPACE_NAV, probe], pages), ['probe: /probe-without-page has no page.tsx in src/app/[lang]/(workspace)']);
   const tab = { ...WORKSPACE_NAV[0], items: [{ ...WORKSPACE_NAV[0].items[0], tabs: [...WORKSPACE_NAV[0].items[0].tabs, { id: 'probe', label, href: '/analysis/probe' }] }, ...WORKSPACE_NAV[0].items.slice(1)] };
   assert.deepEqual(menuProblems([tab, WORKSPACE_NAV[1]], pages), ['check: /analysis/probe has no page.tsx in src/app/[lang]/(workspace)']);
-  const crowded = { ...WORKSPACE_NAV[1], items: [...WORKSPACE_NAV[1].items, ...['a', 'b', 'c', 'd', 'e'].map(id => ({ id, label, href: '/assistant', icon: id }))] };
+  const crowded = { ...WORKSPACE_NAV[1], items: [...WORKSPACE_NAV[1].items, ...['a', 'b', 'c', 'd'].map(id => ({ id, label, href: '/assistant', icon: id }))] };
   const problems = menuProblems([WORKSPACE_NAV[0], crowded], pages);
   assert.ok(problems.includes('relay has 7 items; at most 6'), problems.join('\n'));
   assert.ok(problems.includes('/assistant belongs to two items: assistant and a'), problems.join('\n'));
@@ -185,6 +185,7 @@ test('each tab of a page lights its menu item (spec 5.2)', () => {
     'graph/lists': ['/lists', '/entities'],
     'relay/cases': ['/cases', '/cases/' + caseId],
     'relay/assistant': ['/assistant'],
+    'relay/audit': ['/audit'],
   };
   for (const [location, pages] of Object.entries(expected)) {
     for (const page of pages) {

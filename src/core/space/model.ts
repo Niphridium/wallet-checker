@@ -1,8 +1,9 @@
 /**
  * Space in the database by part (00-security.md, section 8; C-39), as core_space() measures it. `database` is the
- * whole database against the 400 MB mark; the other parts are the tables of today's site.
+ * whole database against the 400 MB mark; the other parts are the tables of today's site. `audit` is the journal (C1):
+ * past its 20 MB its rows are still written from the reserve up to 450 MB.
  */
-export const SPACE_PARTS = ["database", "cases", "guest_copies", "other"] as const;
+export const SPACE_PARTS = ["database", "cases", "audit", "guest_copies", "other"] as const;
 export type SpacePart = { part: (typeof SPACE_PARTS)[number]; bytes: number; cap: number; added30d: number | null };
 /** One measurement: the parts and when they were measured (ISO time of the server). */
 export type Space = { measuredAt: string; parts: SpacePart[] };
