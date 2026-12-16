@@ -489,6 +489,20 @@ test('core test 12: the code of src/core never reaches the module of outbound re
   assert.equal(reach(leaked, core).has('src/lib/outbound.ts'), true);
 });
 
+/** The tables, functions and routes of the decision engine (D1a): what a run writes and how it is read. */
+const ENGINE = /\bflow_(?:defs|versions|runs|list|read|version|create|save_draft|request_release|decide|take_offline|archive|log_export|commit_segment|run_read|run_list|report|list_contains|subject_history|named_entries)\b|\/api\/(?:flows|runs)\b|@\/programs\/relay\//;
+
+test('engine 21: everything the public check and the public report run, known violations included, names no table, function or route of the decision engine, so a live scheme cannot change a byte of them (C-25)', () => {
+  const closure = [...reach(today, today.entries)];
+  assert.ok(closure.length > 100, String(closure.length));
+  assert.ok(closure.some(file => file.startsWith('src/lib/cases/')), 'the closure goes through the known violations into the core');
+  // The list of routes names every path, the engine's too, and reads nothing.
+  assert.deepEqual(closure.filter(file => file !== 'src/app/routes.manifest.ts' && ENGINE.test(text(file))).sort(), []);
+  // Probe: one value import of the engine's store from a file of the closure is found, even behind a known violation.
+  const leaked = probe({ 'src/lib/cases/model.ts': `import { runList } from "@/programs/relay/flows/store";\nvoid runList;\n${text('src/lib/cases/model.ts')}` });
+  assert.ok(reach(leaked, leaked.entries).has('src/programs/relay/flows/store.ts'));
+});
+
 test('no new violation, and every known one is still there: the list only shrinks', () => {
   const { added, gone } = compare(today.pairs, KNOWN);
   assert.deepEqual(added, [], `New imports across a boundary. Import through a layer the table allows, or move the code (05-app.md §ж):\n${lines(today.pairs, added)}`);

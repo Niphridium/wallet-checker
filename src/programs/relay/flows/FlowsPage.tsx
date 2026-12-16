@@ -14,13 +14,14 @@ import { ownerJson } from "@/lib/api/client";
 import { fmtDateTime, href, type Lang } from "@/lib/i18n";
 import { useBrowserSession } from "@/lib/storage/use-session";
 import { relayNav } from "@/programs/relay/nav";
+import { navItem } from "@/shared/nav";
 import { DRAFT_BYTES, type FlowListItem } from "./model";
 
-const SCHEMES = relayNav.items.find(item => item.id === "flows")!;
+const SCHEMES = navItem(relayNav, "flows");
 const ERRORS: Record<string, Record<Lang, string>> = {
   invalid_flow: { ru: "Файл не похож на схему: нужен JSON с полем name.", en: "The file is not a scheme: a JSON with a name is needed." },
   flow_too_large: { ru: "Схема больше 256 КБ.", en: "The scheme is over 256 KB." },
-  name_taken: { ru: "Схема с таким именем уже есть.", en: "A scheme with this name exists." },
+  name_taken: { ru: "Схема с таким именем уже есть: смените name в файле.", en: "A scheme with this name exists: change the name in the file." },
   flow_limit: { ru: "Уже 50 схем: уберите лишние в архив.", en: "50 schemes already: archive some." },
   flow_storage_limit: { ru: "Место для схем и запусков закончилось.", en: "The space for schemes and runs is full." },
 };
@@ -82,7 +83,7 @@ function Schemes({ token, lang, tabs }: { token: string; lang: Lang; tabs: React
           text={ru ? "Создайте схему из файла JSON, например из демо-схемы А1." : "Create a scheme from a JSON file, such as demo scheme A1."} />}
         columns={[
           { key: "name", header: ru ? "Схема" : "Scheme", primary: true, render: flow =>
-            <Link className="link" href={href(`/flows/${flow.id}`, lang)}>{flow.name}</Link> },
+            <Link className="link wrap-anywhere" href={href(`/flows/${flow.id}`, lang)}>{flow.name}</Link> },
           { key: "live", header: ru ? "Работает" : "Live", render: flow => flow.live
             ? `${ru ? "версия" : "version"} ${flow.live.n} · ${APPROVAL_LABEL[lang]}` : flow.archived ? (ru ? "в архиве" : "archived") : "—" },
           { key: "requested", header: ru ? "Ждёт одобрения" : "Awaiting approval", hideOnPhone: true, render: flow =>

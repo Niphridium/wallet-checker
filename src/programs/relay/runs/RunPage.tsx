@@ -76,7 +76,7 @@ function AddToCase({ token, lang, run }: { token: string; lang: Lang; run: strin
     let live = true;
     ownerJson<{ cases: CaseListItem[] }>("/api/cases", token).then(answer => {
       if (!live) return;
-      const open = answer.cases.filter(item => !item.closed && item.status !== "closed");
+      const open = answer.cases.filter(item => !item.closed && !item.archived);
       setCases(open);
       setChosen(open[0]?.id ?? "");
     }, () => { if (live) setCases([]); });
@@ -99,10 +99,11 @@ function AddToCase({ token, lang, run }: { token: string; lang: Lang; run: strin
   return <Panel title={ru ? "Добавить в кейс" : "Add to a case"}>
     <form className="space-y-3" onSubmit={event => void add(event)}>
       {cases === null ? <p role="status" className="text-sm text-ink-soft">{ru ? "Загружаем кейсы…" : "Loading cases…"}</p>
-        : cases.length === 0 ? <p className="text-sm">{ru ? "Открытых кейсов нет." : "No open cases."}</p>
+        : cases.length === 0 ? <p className="text-sm">{ru ? "Открытых кейсов нет. " : "No open cases. "}
+          <Link className="link" href={href("/cases", lang)}>{ru ? "Открыть «Кейсы»" : "Open «Cases»"}</Link></p>
         : <>
           <Field label={ru ? "Кейс" : "Case"}>
-            <Select className="w-full" value={chosen} onChange={event => setChosen(event.target.value)}>
+            <Select className="w-full" name="case" value={chosen} onChange={event => setChosen(event.target.value)}>
               {cases.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
             </Select>
           </Field>

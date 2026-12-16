@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { MoreMenu } from "@/components/MoreMenu";
 import { Button } from "@/components/ui/Button";
@@ -10,6 +10,7 @@ import { Field, Input, Textarea } from "@/components/ui/Field";
 import { Notice } from "@/components/ui/Notice";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Panel } from "@/components/ui/Panel";
+import { reasonHasControl } from "@/core/codes";
 import { POLICY_LABEL, QUALITY_LABELS } from "@/core/evidence/run";
 import { ownerFetch, ownerJson } from "@/lib/api/client";
 import { downloadBlob } from "@/lib/browser/download";
@@ -24,7 +25,8 @@ type Dialog = "reject" | "offline" | "export" | "archive";
 const MESSAGES: Record<string, Record<Lang, string>> = {
   release_checks: { ru: "Сервер не принял проверки: откройте «Проверить».", en: "The server did not accept the checks: press «Check»." },
   list_missing: { ru: "Нет личного списка, который читает схема. Создайте его в «Списках».", en: "A personal list the scheme reads is missing. Create it in «Lists»." },
-  conflict: { ru: "Черновик изменили в другой вкладке. Страница обновлена.", en: "The draft changed in another tab. The page is updated." },
+  conflict: { ru: "Черновик изменили в другой вкладке. Ваши правки на месте: «Сохранить черновик» заменит ими тот текст.",
+    en: "The draft changed in another tab. Your edits stay: «Save draft» replaces that text with them." },
   pending: { ru: "Уже есть версия, которая ждёт одобрения.", en: "A version is already awaiting approval." },
   not_requested: { ru: "Версия уже не ждёт одобрения.", en: "The version no longer awaits approval." },
   evidence_mismatch: { ru: "Сумма текста версии не сходится: файл не выдан.", en: "The version's text no longer gives its sum: no file." },
@@ -59,14 +61,28 @@ function Scheme({ id, token, lang, back }: { id: string; token: string; lang: La
   const [message, setMessage] = useState<{ kind: "info" | "error"; text: string }>();
   const [dialog, setDialog] = useState<Dialog>();
   const [note, setNote] = useState("");
+  const [noteChecked, setNoteChecked] = useState(false);
+  const noteField = useRef<HTMLTextAreaElement>(null);
   const [trying, setTrying] = useState(false);
   const [report, setReport] = useState("");
-  const [tried, setTried] = useState<{ plan: RunPlan; rows: string[] } | { problems: ReleaseCheck["problems"] }>();
-  const load = useCallback(() => ownerJson<{ flow: FlowRecord }>(`/api/flows?id=${id}`, token).then(answer => {
+  const [tried, setTried] = useState<{ plan: RunPlan; rows: string[] } | { problems: ReleaseCheck["problems"] } | { error: string }>();
+  // The editor takes the stored text on opening, after a save and whenever it holds no edits of its own; unsaved edits stay.
+  const stored = useRef("");
+  const load = useCallback((fresh: boolean) => ownerJson<{ flow: FlowRecord }>(`/api/flows?id=${id}`, token).then(answer => {
+    const before = stored.current;
+    stored.current = answer.flow.draft;
     setRecord(answer.flow);
-    setDraft(answer.flow.draft);
+    setDraft(current => fresh || current === before ? answer.flow.draft : current);
   }, () => setRecord(null)), [id, token]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(true); }, [load]);
+  // Unsaved edits of the draft are not lost by leaving the page unawares.
+  const edited = record ? draft !== record.draft : false;
+  useEffect(() => {
+    if (!edited) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [edited]);
 
   async function act(name: string, run: () => Promise<string>) {
     setBusy(name);
@@ -74,11 +90,10 @@ function Scheme({ id, token, lang, back }: { id: string; token: string; lang: La
     try {
       setMessage({ kind: "info", text: await run() });
       setDialog(undefined);
-      setNote("");
-      await load();
+      await load(name === "save");
     } catch (reason) {
       setMessage({ kind: "error", text: failure(reason, lang) });
-      if (reason instanceof Error && reason.message === "conflict") await load();
+      if (reason instanceof Error && reason.message === "conflict") await load(false);
     } finally {
       setBusy("");
     }
@@ -91,13 +106,28 @@ function Scheme({ id, token, lang, back }: { id: string; token: string; lang: La
   const requested = record.versions.find(version => version.state === "requested");
   const live = record.versions.find(version => version.state === "live");
   const exported = live ?? record.versions.at(-1);
-  const edited = draft !== record.draft;
   const checked = check && check.rev === record.rev && !edited ? check : undefined;
   const runCheck = async () => {
     setBusy("check");
-    const result = await checkRelease(draft);
-    setCheck({ ...result, rev: record.rev });
-    setBusy("");
+    try {
+      setCheck({ ...await checkRelease(draft), rev: record.rev });
+    } finally {
+      setBusy("");
+    }
+  };
+  const openDialog = (next: Dialog) => {
+    setNote("");
+    setNoteChecked(false);
+    setDialog(next);
+  };
+  // The comment of a refusal and the reason of taking offline: plain text of 1 to 2000 characters, as the server checks it.
+  const noteError = !noteChecked ? undefined : !note.trim() ? (ru ? "Напишите текст: он останется в журнале." : "Write the text: it stays in the journal.")
+    : reasonHasControl(note) ? (ru ? "Уберите служебные знаки, например табуляцию: можно обычный текст и переносы строк."
+      : "Remove control characters such as tabs: plain text and line breaks are fine.") : undefined;
+  const confirmNote = (run: () => void) => {
+    setNoteChecked(true);
+    if (!note.trim() || reasonHasControl(note)) return noteField.current?.focus();
+    run();
   };
   const primary = record.archived ? undefined : requested
     ? <Button variant="primary" loading={busy === "approve"} loadingLabel={ru ? "Одобряем…" : "Approving…"} disabled={Boolean(busy)}
@@ -114,24 +144,24 @@ function Scheme({ id, token, lang, back }: { id: string; token: string; lang: La
       : <Button variant="primary" loading={busy === "check"} loadingLabel={ru ? "Проверяем…" : "Checking…"} disabled={Boolean(busy) || edited}
         onClick={() => void runCheck()}>{ru ? "Проверить" : "Check"}</Button>;
   const secondary = <>
-    {requested && <Button disabled={Boolean(busy)} onClick={() => setDialog("reject")}>{ru ? "Отклонить" : "Reject"}</Button>}
+    {requested && <Button disabled={Boolean(busy)} onClick={() => openDialog("reject")}>{ru ? "Отклонить…" : "Reject…"}</Button>}
     <Button disabled={Boolean(busy)} aria-expanded={trying} onClick={() => setTrying(!trying)}>{ru ? "Запустить на отчёте" : "Try on a report"}</Button>
     <MoreMenu label={ru ? "Ещё" : "More"}>
-      {exported && <Button variant="quiet" size="sm" disabled={Boolean(busy)} onClick={() => setDialog("export")}>{ru ? "Выгрузить схему" : "Export the scheme"}</Button>}
-      {live && <Button variant="quiet" size="sm" disabled={Boolean(busy)} onClick={() => setDialog("offline")}>{ru ? "Снять с работы" : "Take offline"}</Button>}
+      {exported && <Button variant="quiet" size="sm" disabled={Boolean(busy)} onClick={() => openDialog("export")}>{ru ? "Выгрузить схему…" : "Export the scheme…"}</Button>}
+      {live && <Button variant="quiet" size="sm" disabled={Boolean(busy)} onClick={() => openDialog("offline")}>{ru ? "Снять с работы…" : "Take offline…"}</Button>}
       {!record.archived && !live && !requested && <Button variant="quiet" size="sm" className="text-danger-text" disabled={Boolean(busy)}
-        onClick={() => setDialog("archive")}>{ru ? "В архив" : "Archive"}</Button>}
+        onClick={() => openDialog("archive")}>{ru ? "В архив…" : "Archive…"}</Button>}
     </MoreMenu>
   </>;
 
   async function tryOnReport(event: FormEvent) {
     event.preventDefault();
     setBusy("test");
-    setMessage(undefined);
+    setTried(undefined);
     try {
       setTried(await post({ action: "test", draft, report: report.trim() }));
     } catch (reason) {
-      setMessage({ kind: "error", text: failure(reason, lang) });
+      setTried({ error: failure(reason, lang) });
     } finally {
       setBusy("");
     }
@@ -149,30 +179,42 @@ function Scheme({ id, token, lang, back }: { id: string; token: string; lang: La
         : live ? (ru ? `Работает версия ${live.n} · одобрено автором.` : `Version ${live.n} is live · approved by the author.`)
         : (ru ? "Ни одна версия не работает." : "No version is live.")} />
     <div aria-live="polite" className="space-y-3">{message && <Notice kind={message.kind}>{message.text}</Notice>}</div>
+    {edited && !record.archived && <p className="text-sm text-ink-soft">{ru ? "В черновике есть несохранённые правки: сохраните его, затем нажмите «Проверить»."
+      : "The draft has unsaved edits: save it, then press «Check»."}</p>}
     {checked && <Panel title={checked.ok ? (ru ? "Проверки пройдены" : "Checks passed") : (ru ? "Проверки не пройдены" : "Checks failed")}>
       <ul className="space-y-1 text-sm">
         {checked.problems.map((problem, index) => <li key={index} className="text-danger-text">{problem.check} · {problem.code}{problem.at && ` · ${problem.at}`}</li>)}
-        {checked.tests.map(test => <li key={test.name}>{test.ok ? "✓" : "✗"} {test.name}{test.mismatches.length > 0 && ` · ${test.mismatches.join("; ")}`}</li>)}
+        {checked.tests.map(test => <li key={test.name}><span aria-hidden>{test.ok ? "✓" : "✗"}</span>
+          <span className="sr-only">{test.ok ? (ru ? "пройден:" : "passed:") : (ru ? "не пройден:" : "failed:")}</span> {test.name}
+          {test.mismatches.length > 0 && ` · ${test.mismatches.join("; ")}`}</li>)}
       </ul>
     </Panel>}
     {trying && <Panel title={ru ? "Пробный запуск" : "Trial run"}>
       <form className="space-y-3" onSubmit={event => void tryOnReport(event)}>
         <p className="text-sm text-ink-soft">{ru ? "Черновик проходит по сохранённому отчёту; ничего не записывается." : "The draft runs on a saved report; nothing is written."}</p>
         <Field label={ru ? "Номер сохранённого отчёта" : "Saved report number"}>
-          <Input mono required value={report} onChange={event => setReport(event.target.value)} pattern="[0-9a-fA-F-]{36}" />
+          <Input mono required name="report" autoComplete="off" spellCheck={false} value={report} onChange={event => setReport(event.target.value)}
+            pattern="[0-9a-fA-F-]{36}" placeholder="00000000-0000-4000-8000-000000000000" />
         </Field>
         <Button type="submit" loading={busy === "test"} loadingLabel={ru ? "Запускаем…" : "Running…"} disabled={Boolean(busy)}>{ru ? "Запустить" : "Run"}</Button>
       </form>
-      {tried && "plan" in tried && <p className="mt-3 text-sm" role="status">
-        {ru ? "Итог" : "Outcome"}: <span className="font-mono">{tried.plan.outcome ?? "—"}</span> · {POLICY_LABEL[lang]} · {QUALITY_LABELS[tried.plan.quality][lang]}
-        {tried.rows.length > 0 && ` · ${ru ? "сработали" : "fired"} ${tried.rows.join(", ")}`}</p>}
-      {tried && "problems" in tried && <p className="mt-3 text-sm text-danger-text" role="status">{ru ? "Черновик не прошёл разбор." : "The draft did not parse."}</p>}
+      <div aria-live="polite" className="mt-3 text-sm">
+        {tried && "plan" in tried && <p>
+          {ru ? "Итог" : "Outcome"}: <span className="font-mono">{tried.plan.outcome ?? "—"}</span> · {POLICY_LABEL[lang]} · {QUALITY_LABELS[tried.plan.quality][lang]}
+          {tried.rows.length > 0 && ` · ${ru ? "сработали" : "fired"} ${tried.rows.join(", ")}`}</p>}
+        {tried && "problems" in tried && <div className="text-danger-text">
+          <p>{ru ? "Черновик не прошёл разбор: исправьте его в «JSON схемы» и запустите снова." : "The draft did not parse: fix it under «Scheme JSON» and run again."}</p>
+          <ul className="mt-1 list-disc pl-5">{tried.problems.map((problem, index) => <li key={index}>{problem.check} · {problem.code}{problem.at && ` · ${problem.at}`}</li>)}</ul>
+        </div>}
+        {tried && "error" in tried && <Notice kind="error">{tried.error}</Notice>}
+      </div>
     </Panel>}
     <VersionTable versions={record.versions} lang={lang} />
     <Disclosure tone="panel" summary={ru ? "JSON схемы" : "Scheme JSON"}>
       <div className="space-y-3 pb-4">
         <Field label={ru ? "Черновик" : "Draft"} hint={ru ? "Версия не меняется: правка идёт в черновик, а он выпускается следующей версией." : "A version never changes: edits go to the draft, released as the next version."}>
-          <Textarea className="min-h-80 w-full font-mono text-xs" value={draft} readOnly={record.archived} onChange={event => setDraft(event.target.value)} />
+          <Textarea className="min-h-80 w-full font-mono text-xs" name="draft" autoComplete="off" spellCheck={false} value={draft} readOnly={record.archived}
+            onChange={event => setDraft(event.target.value)} />
         </Field>
         {!record.archived && <Button disabled={!edited || Boolean(busy)} loading={busy === "save"} loadingLabel={ru ? "Сохраняем…" : "Saving…"}
           onClick={() => void act("save", async () => {
@@ -186,19 +228,23 @@ function Scheme({ id, token, lang, back }: { id: string; token: string; lang: La
     </Disclosure>
     <ConfirmDialog open={dialog === "reject"} title={ru ? `Отклонить версию ${requested?.n ?? ""}` : `Reject version ${requested?.n ?? ""}`}
       confirmLabel={ru ? "Отклонить" : "Reject"} cancelLabel={ru ? "Отмена" : "Cancel"} busy={busy === "reject"}
-      onCancel={() => setDialog(undefined)} onConfirm={() => requested && note.trim() && void act("reject", async () => {
+      onCancel={() => setDialog(undefined)} onConfirm={() => confirmNote(() => requested && void act("reject", async () => {
         await post({ action: "reject", n: requested.n, note });
         return ru ? `Версия ${requested.n} отклонена.` : `Version ${requested.n} rejected.`;
-      })}>
-      <Field label={ru ? "Комментарий" : "Comment"} required><Textarea className="w-full" value={note} maxLength={2000} onChange={event => setNote(event.target.value)} /></Field>
+      }))}>
+      <Field label={ru ? "Комментарий" : "Comment"} required error={noteError} hint={ru ? "До 2000 знаков. Он останется в журнале." : "Up to 2000 characters. It stays in the journal."}>
+        <Textarea ref={noteField} className="w-full" name="note" autoComplete="off" rows={4} value={note} maxLength={2000} onChange={event => setNote(event.target.value)} />
+      </Field>
     </ConfirmDialog>
     <ConfirmDialog open={dialog === "offline"} title={ru ? "Снять схему с работы" : "Take the scheme offline"}
       confirmLabel={ru ? "Снять с работы" : "Take offline"} cancelLabel={ru ? "Отмена" : "Cancel"} busy={busy === "offline"}
-      onCancel={() => setDialog(undefined)} onConfirm={() => note.trim() && void act("offline", async () => {
+      onCancel={() => setDialog(undefined)} onConfirm={() => confirmNote(() => void act("offline", async () => {
         await post({ action: "take_offline", reason: note });
         return ru ? "Схема снята с работы; новые запуски не начнутся." : "The scheme is offline; no new run starts.";
-      })}>
-      <Field label={ru ? "Причина" : "Reason"} required><Textarea className="w-full" value={note} maxLength={2000} onChange={event => setNote(event.target.value)} /></Field>
+      }))}>
+      <Field label={ru ? "Причина" : "Reason"} required error={noteError} hint={ru ? "До 2000 знаков. Она останется в журнале." : "Up to 2000 characters. It stays in the journal."}>
+        <Textarea ref={noteField} className="w-full" name="reason" autoComplete="off" rows={4} value={note} maxLength={2000} onChange={event => setNote(event.target.value)} />
+      </Field>
     </ConfirmDialog>
     <ConfirmDialog open={dialog === "export"} tone="primary" title={ru ? `Выгрузить версию ${exported?.n ?? ""}` : `Export version ${exported?.n ?? ""}`}
       confirmLabel={ru ? "Выгрузить" : "Export"} cancelLabel={ru ? "Отмена" : "Cancel"} busy={busy === "export"}

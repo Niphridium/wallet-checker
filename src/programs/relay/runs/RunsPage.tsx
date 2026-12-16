@@ -18,8 +18,9 @@ import { fmtDateTime, href, type Lang } from "@/lib/i18n";
 import { useBrowserSession } from "@/lib/storage/use-session";
 import type { FlowListItem, RunListItem } from "@/programs/relay/flows/model";
 import { relayNav } from "@/programs/relay/nav";
+import { navItem } from "@/shared/nav";
 
-const SCHEMES = relayNav.items.find(item => item.id === "flows")!;
+const SCHEMES = navItem(relayNav, "flows");
 const REFUSALS: Record<string, Record<Lang, string>> = {
   not_live: { ru: "Схема больше не работает.", en: "The scheme is no longer live." },
   report_missing: { ru: "Нет сохранённого отчёта с таким номером.", en: "No saved report with this number." },
@@ -53,7 +54,7 @@ function Runs({ token, lang, tabs, report }: { token: string; lang: Lang; tabs: 
     <PageHeader title={ru ? "Запуски" : "Runs"} tabs={tabs}
       purpose={ru ? "Решения ваших схем по сохранённым отчётам. Итог — ваша политика, а не оценка сервиса." : "Your schemes' decisions on saved reports. An outcome is your policy, not the service's rating."} />
     {report && <StartRun token={token} lang={lang} report={report} />}
-    {failed ? <Notice kind="error">{ru ? "Не удалось загрузить запуски." : "Could not load the runs."}</Notice>
+    {failed ? <Notice kind="error">{ru ? "Не удалось загрузить запуски. Обновите страницу." : "Could not load the runs. Reload the page."}</Notice>
       : runs === null ? <p role="status" className="text-ink-soft">{ru ? "Загружаем запуски…" : "Loading runs…"}</p>
       : <DataTable caption={ru ? "Запуски" : "Runs"} rows={runs} rowKey={run => run.run}
         empty={<EmptyState title={ru ? "Запусков пока нет" : "No runs yet"}
@@ -61,20 +62,20 @@ function Runs({ token, lang, tabs, report }: { token: string; lang: Lang; tabs: 
         columns={[
           { key: "when", header: ru ? "Когда (UTC)" : "When (UTC)", primary: true, render: run =>
             <Link className="link" href={href(`/runs/${run.run}`, lang)}>{fmtDateTime(run.createdAt, lang)}</Link> },
-          { key: "flow", header: ru ? "Схема" : "Scheme", render: run => `${run.flowName} · ${ru ? "версия" : "version"} ${run.n}` },
+          { key: "flow", header: ru ? "Схема" : "Scheme", render: run => <span className="wrap-anywhere">{run.flowName} · {ru ? "версия" : "version"} {run.n}</span> },
           { key: "outcome", header: ru ? "Итог" : "Outcome", render: run => <><span className="font-mono">{run.outcome ?? "—"}</span> · {QUALITY_LABELS[run.quality][lang]}</> },
           { key: "subject", header: ru ? "Объект" : "Subject", mono: true, hideOnPhone: true, render: run => <span className="break-all">{run.subject ?? "—"}</span> },
         ]} />}
   </>;
 }
 
-/** «Запустить политику» on one saved report: a live scheme is chosen; one key per form, so a second press returns the first run. */
+/** «Запустить политику» on one saved report: a live scheme is chosen; one key per choice, so a second press returns the first run. */
 function StartRun({ token, lang, report }: { token: string; lang: Lang; report: string }) {
   const ru = lang === "ru";
   const router = useRouter();
   const [flows, setFlows] = useState<FlowListItem[] | null>(null);
   const [flow, setFlow] = useState("");
-  const [key] = useState(() => crypto.randomUUID());
+  const [key, setKey] = useState(() => crypto.randomUUID());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -108,7 +109,7 @@ function StartRun({ token, lang, report }: { token: string; lang: Lang; report: 
           <Link className="link" href={href("/flows", lang)}>{ru ? "Открыть «Схемы»" : "Open «Schemes»"}</Link></p>
         : <>
           <Field label={ru ? "Схема" : "Scheme"}>
-            <Select className="w-full" value={flow} onChange={event => setFlow(event.target.value)}>
+            <Select className="w-full" name="flow" value={flow} onChange={event => { setFlow(event.target.value); setKey(crypto.randomUUID()); }}>
               {flows.map(item => <option key={item.id} value={item.id}>{item.name} · {ru ? "версия" : "version"} {item.live!.n} · {APPROVAL_LABEL[lang]}</option>)}
             </Select>
           </Field>
