@@ -60,6 +60,10 @@ const nextConfig: NextConfig = {
       // Радар заменил мониторинг: старые ссылки (с ?wallet= и ?address=) ведут в новый раздел
       { source: "/:lang(ru|en)/monitoring", destination: "/:lang/radar", permanent: false },
       { source: "/:lang(ru|en)/monitoring/radar", destination: "/:lang/radar", permanent: false },
+      // Сигналы радара стали задачами «Входящих» (волна C2): ссылка на сигнал открывает его задачу, остальные — вкладку «Сигналы»
+      { source: "/:lang(ru|en)/monitoring/alerts", has: [{ type: "query", key: "alert", value: "(?<alert>[0-9a-f-]{36})" }],
+        destination: "/:lang/inbox?signal=:alert", permanent: false },
+      { source: "/:lang(ru|en)/monitoring/alerts", destination: "/:lang/radar?view=signals", permanent: false },
       // Интеграции и публичный API убраны: старые ссылки ведут в кабинет
       { source: "/:lang(ru|en)/integrations", destination: "/:lang/account", permanent: false },
     ];

@@ -7,7 +7,8 @@ import { StorageNotice } from "@/components/WorkspacePage";
 import { langFrom } from "@/lib/i18n/params";
 import { href, type Lang } from "@/lib/i18n";
 import { validateAddress } from "@/lib/chains/address";
-import { ALERT_STATUSES, alertQueuePath, monitorAddressPath, type AlertStatus } from "@/lib/monitor/model";
+import { monitorAddressPath } from "@/lib/monitor/model";
+import { TASK_STATES, taskPath } from "@/core/tasks/model";
 import { reportSourceQuery } from "@/lib/cases/report-source";
 import { parseCaseReportSource, parseGraphLibraryFocus } from "@/lib/cases/server";
 import { graphLibraryFocusQuery, readGraphSearch, graphListPath, withGraphReturn } from "@/lib/cases/graph-library";
@@ -29,16 +30,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function AccountPage({ params, searchParams }: Props) {
   const lang = await langFrom(params);
   const query = await searchParams;
-  const alert = typeof query.alert === "string" ? query.alert : undefined;
   const personal = typeof query.personal === "string" ? query.personal : undefined;
   const report = typeof query.report === "string" ? query.report : undefined;
-  const monitor = typeof query.monitor === "string" ? query.monitor : undefined;
   const next = typeof query.next === "string" ? await requestedPage(query.next, lang) : undefined;
-  const alertStatus = ALERT_STATUSES.find(value => value === query.status) as AlertStatus | undefined;
   const url = process.env.SUPABASE_URL;
   const publicKey = process.env.SUPABASE_PUBLISHABLE_KEY;
   const ru = lang === "ru";
-  return url && publicKey ? <Account url={url} publicKey={publicKey} lang={lang} reportId={report} personal={personal} monitor={monitor} alert={alert} alertStatus={alertStatus} next={next} />
+  return url && publicKey ? <Account url={url} publicKey={publicKey} lang={lang} reportId={report} personal={personal} next={next} />
     : <><PageHeader title={ru ? "Вход для владельца" : "Owner sign-in"} /><StorageNotice lang={lang} /></>;
 }
 
@@ -58,7 +56,7 @@ async function requestedPage(next: string, lang: Lang): Promise<string | undefin
     const focus = await parseGraphLibraryFocus(params.get("address") ?? undefined, params.get("tx") ?? undefined, params.get("node") ?? undefined);
     return href(withGraphReturn(`${caseVersionPath(caseId, Number(version), parseThreadId(params.get("thread")))}${trace ? "&trace=1" : ""}${focus ? `&${graphLibraryFocusQuery(focus)}` : ""}${caseFocusHash(`#${hash ?? ""}`)}`, search), lang);
   }
-  const destination = returnPath.match(/^\/(?:ru|en)\/(entities|address-history|assistant|cases|graphs(?:\/new)?|risk-reports|analysis\/(?:history|sanctions|transaction|batch|fund-sources|fund-destinations|coinjoin)|radar|monitoring(?:\/(?:alerts|radar))?|search|lists)$/)?.[1];
+  const destination = returnPath.match(/^\/(?:ru|en)\/(entities|address-history|assistant|cases|graphs(?:\/new)?|risk-reports|analysis\/(?:history|sanctions|transaction|batch|fund-sources|fund-destinations|coinjoin)|radar|monitoring(?:\/radar)?|inbox|search|lists)$/)?.[1];
   const returnParams = new URLSearchParams(returnQuery);
   switch (destination) {
     case "assistant":
@@ -83,15 +81,21 @@ async function requestedPage(next: string, lang: Lang): Promise<string | undefin
       const page = /^\d{1,4}$/.test(returnParams.get("page") ?? "") ? Math.min(1000, Number(returnParams.get("page"))) : 0;
       return href(workspaceSearchPath(query, mode, page), lang);
     }
-    case "monitoring/alerts": {
-      const alert = z.uuid().safeParse(returnParams.get("alert")).data;
-      const monitor = z.uuid().safeParse(returnParams.get("monitor")).data;
-      if ((returnParams.has("alert") && !alert) || (returnParams.has("monitor") && !monitor)) return undefined;
-      const status = ALERT_STATUSES.find(value => value === returnParams.get("status"));
-      return href(alertQueuePath(alert, monitor, status), lang);
+    case "inbox": {
+      const task = z.uuid().safeParse(returnParams.get("task")).data;
+      const signal = z.uuid().safeParse(returnParams.get("signal")).data;
+      if ((returnParams.has("task") && !task) || (returnParams.has("signal") && !signal)) return undefined;
+      if (task) return href(taskPath(task), lang);
+      if (signal) return href(`/inbox?signal=${signal}`, lang);
+      const state = TASK_STATES.find(value => value === returnParams.get("state"));
+      return href(state && state !== "open" ? `/inbox?state=${state}` : "/inbox", lang);
     }
     case "radar":
     case "monitoring": {
+      if (returnParams.get("view") === "signals") {
+        const state = TASK_STATES.find(value => value === returnParams.get("state"));
+        return href(`/radar?view=signals${state && state !== "open" ? `&state=${state}` : ""}`, lang);
+      }
       const wallet = z.uuid().safeParse(returnParams.get("wallet")).data;
       if (wallet) return href(`/radar?wallet=${wallet}`, lang);
       const address = returnParams.get("address");

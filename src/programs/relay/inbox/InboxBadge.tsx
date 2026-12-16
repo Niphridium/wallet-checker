@@ -1,13 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { Bell } from "lucide-react";
+import { Inbox } from "lucide-react";
 import { useEffect, useState } from "react";
-import { browserStorage } from "@/lib/storage/browser";
-import { href, type Lang } from "@/lib/i18n";
 import { ownerFetch } from "@/lib/api/client";
+import { href, type Lang } from "@/lib/i18n";
+import { browserStorage } from "@/lib/storage/browser";
 
-export function WorkspaceAlerts({ url, publicKey, lang }: { url: string; publicKey: string; lang: Lang }) {
+/**
+ * The counter of the top bar (05-app.md, «Входящие»; 01-core-cases.md, «Счётчик»): open high tasks not started, overdue
+ * tasks and open notices. It reads api/tasks?count=badge on sign-in, every minute while the tab is visible and on the
+ * window event `tasks-changed`.
+ */
+export function InboxBadge({ url, publicKey, lang }: { url: string; publicKey: string; lang: Lang }) {
   const [count, setCount] = useState<number | null>();
   useEffect(() => {
     let token = "";
@@ -17,11 +22,11 @@ export function WorkspaceAlerts({ url, publicKey, lang }: { url: string; publicK
       pending?.abort();
       const controller = pending = new AbortController();
       try {
-        const response = await ownerFetch("/api/monitor-alerts?count=new", token, { signal: controller.signal });
+        const response = await ownerFetch("/api/tasks?count=badge", token, { signal: controller.signal });
         if (!response.ok) throw new Error();
-        const { count } = await response.json();
-        if (!Number.isSafeInteger(count) || count < 0) throw new Error();
-        if (!controller.signal.aborted) setCount(count);
+        const { badge } = await response.json();
+        if (!Number.isSafeInteger(badge) || badge < 0) throw new Error();
+        if (!controller.signal.aborted) setCount(badge);
       } catch {
         if (!controller.signal.aborted) setCount(null);
       }
@@ -34,23 +39,24 @@ export function WorkspaceAlerts({ url, publicKey, lang }: { url: string; publicK
       setCount(undefined);
       void refresh();
     });
-    window.addEventListener("wallet-alerts-changed", refresh);
+    window.addEventListener("tasks-changed", refresh);
     document.addEventListener("visibilitychange", refresh);
     const timer = window.setInterval(refresh, 60_000);
     return () => {
       pending?.abort();
       data.subscription.unsubscribe();
       window.clearInterval(timer);
-      window.removeEventListener("wallet-alerts-changed", refresh);
+      window.removeEventListener("tasks-changed", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
   }, [url, publicKey]);
   if (count === undefined) return <span aria-hidden className="size-11 shrink-0" />;
-  const label = count === null ? (lang === "ru" ? "Сигналы · счётчик недоступен" : "Signals · count unavailable")
-    : (lang === "ru" ? "Новые сигналы · " : "New signals · ") + count;
-  return <Link href={href("/monitoring/alerts", lang)} aria-label={label} title={label}
+  const ru = lang === "ru";
+  const label = count === null ? (ru ? "Входящие · счётчик недоступен" : "Inbox · count unavailable")
+    : (ru ? "Входящие · требуют внимания: " : "Inbox · need attention: ") + count;
+  return <Link href={href("/inbox", lang)} aria-label={label} title={label}
     className="relative grid size-11 shrink-0 place-items-center rounded border border-control text-ink-soft transition-colors duration-150 hover:border-ink hover:bg-surface-2 hover:text-ink">
-    <Bell size={19} aria-hidden />
+    <Inbox size={19} aria-hidden />
     {count !== 0 && <span aria-hidden className="absolute -right-1 -top-1 min-w-5 rounded-full bg-brand px-1 text-center text-xs font-bold leading-5 text-brand-ink tabular-nums">
       {count === null ? "?" : count > 99 ? "99+" : count}
     </span>}

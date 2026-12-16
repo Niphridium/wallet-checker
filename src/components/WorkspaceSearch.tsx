@@ -25,7 +25,7 @@ const copy = {
     error: "Не удалось выполнить поиск.",
     empty: "В сохранённых материалах совпадений нет.", retry: "Повторить", open: "Открыть", results: "Результаты",
     version: "версия", previous: "Назад", next: "Дальше", page: "Страница",
-    report: "Отчёт", alert: "Сигнал", monitor: "Адрес в радаре", personal_list: "Личный список",
+    report: "Отчёт", task: "Задача во «Входящих»", monitor: "Адрес в радаре", personal_list: "Личный список",
     labels: "Метки адреса", checkAddress: "Проверить адрес", analyzeTron: "Транзакция в TRON", analyzeBtc: "Транзакция в Bitcoin",
   },
   en: {
@@ -36,7 +36,7 @@ const copy = {
     error: "Could not complete the search.",
     empty: "No matches in your saved records.", retry: "Retry", open: "Open", results: "Results",
     version: "version", previous: "Previous", next: "Next", page: "Page",
-    report: "Report", alert: "Signal", monitor: "Radar address", personal_list: "Personal list",
+    report: "Report", task: "Inbox task", monitor: "Radar address", personal_list: "Personal list",
     labels: "Address labels", checkAddress: "Check address", analyzeTron: "Transaction in TRON", analyzeBtc: "Transaction in Bitcoin",
   },
 };

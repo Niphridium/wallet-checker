@@ -257,11 +257,14 @@ test('the account overview lists saved reports without their full content; the r
       limit: () => chain, maybeSingle: () => chain, then: resolve => resolve({ data: table === 'wallet_reports' ? [{ id: 'r', verdict: 'clean', level: 'low', score: 5 }] : [], error: null }) };
     return chain;
   };
-  const owner = load('src/lib/api/owner-route.ts', using(ownerFixtures({ from: query })));
+  // The counter of «Входящие» comes from core_inbox_badge with the signed-in owner (C2).
+  const calls = [];
+  const rpc = async (name, args) => { calls.push([name, args]); return { data: 3, error: null }; };
+  const owner = load('src/lib/api/owner-route.ts', using(ownerFixtures({ from: query, rpc })));
   const space = { measuredAt: '2026-12-17T03:00:00.000Z', parts: [{ part: 'database', bytes: 1, cap: 2, added30d: null }] };
-  const route = load('src/app/api/account/route.ts', using({ ...ownerFixtures({ from: query }), '@/lib/api/owner-route': owner,
+  const route = load('src/app/api/account/route.ts', using({ ...ownerFixtures({ from: query, rpc }), '@/lib/api/owner-route': owner,
     '@/lib/risk/engine': {}, '@/lib/monitor/server': {}, '@/lib/lists/server': {}, '@/lib/storage/check-snapshots': {},
-    '@/programs/graph/radar/signals': real('src/programs/graph/radar/signals.ts'), '@/core/space/space': { readSpace: async () => space } }));
+    '@/core/space/space': { readSpace: async () => space } }));
   const reply = await route.GET(new Request('https://wallet.example/api/account?report=3c76cc06-7921-47cf-a502-4c423f5d9782', { headers: { authorization: 'Bearer owner' } }));
   assert.equal(reply.status, 200);
   const [list, requested] = selects.filter(([table]) => table === 'wallet_reports').map(([, columns]) => columns.split(','));
@@ -271,12 +274,13 @@ test('the account overview lists saved reports without their full content; the r
   assert.deepEqual(body.reports, [{ id: 'r', report: { verdict: 'clean', level: 'low', score: 5 } }]);
   // Database space travels only in this signed-in reply (C-39).
   assert.deepEqual(body.space, space);
+  assert.deepEqual([body.inboxCount, calls], [3, [['core_inbox_badge', { p_owner: 'owner-id' }]]]);
 });
 
 test('account actions accept only a check ID: a submitted report with a signature or a malformed body is refused', async () => {
   let resolved = 0;
   const route = load('src/app/api/account/route.ts', using({ ...ownerFixtures({}), '@/lib/api/owner-route': load('src/lib/api/owner-route.ts', using(ownerFixtures({}))),
-    '@/lib/risk/engine': {}, '@/lib/monitor/server': {}, '@/lib/lists/server': {}, '@/programs/graph/radar/signals': {},
+    '@/lib/risk/engine': {}, '@/lib/monitor/server': {}, '@/lib/lists/server': {},
     '@/lib/storage/check-snapshots': { resolveSubmittedReport: async () => { resolved++; return null; } } }));
   const post = body => route.POST(new Request('https://wallet.example/api/account', { method: 'POST', headers: { authorization: 'Bearer owner' }, body: JSON.stringify(body) }));
   for (const body of [{ action: 'save', report: { id: 'x' }, signature: 'a'.repeat(64) }, { action: 'stop', monitorId: { $ne: null } }, { action: 'save', checkId: 7 }, { action: 'other' }]) {

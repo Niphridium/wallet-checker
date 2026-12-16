@@ -4,7 +4,7 @@ export const workspaceSearchModes = ["auto", "address", "transaction", "case"] a
 export type WorkspaceSearchMode = typeof workspaceSearchModes[number];
 
 export type WorkspaceSearchResult = {
-  kind: "case" | "report" | "transaction" | "alert" | "monitor" | "personal_list";
+  kind: "case" | "report" | "transaction" | "task" | "monitor" | "personal_list";
   id: string;
   version: number;
   chain: Chain | null;
@@ -45,7 +45,7 @@ export function workspaceResultPath(item: WorkspaceSearchResult, search: Workspa
       return `/risk-reports?${params}`;
     }
     case "transaction": return `/analysis/transaction?saved=${item.id}`;
-    case "alert": return `/monitoring/alerts?alert=${item.id}#monitoring-alerts`;
+    case "task": return `/inbox?task=${item.id}`;
     case "monitor": return `/radar?wallet=${item.id}`;
     case "personal_list": return `/lists?entry=${item.id}`;
   }

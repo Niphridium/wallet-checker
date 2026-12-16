@@ -170,19 +170,7 @@ test('core 5: each mutating function writes exactly one journal row; a refusal o
   assert.deepEqual(lines.map(row => `${row.actor_kind} ${row.action}`), ['owner case.version', 'owner case.version', 'owner case.close',
     'owner case.archive', 'owner case.restore', 'owner case.reopen', 'owner case.export', 'owner case.version', 'system case.version']);
   assert.ok(lines.every(row => row.actor_kind === 'system' ? row.actor_id === null : row.actor_id === owner));
-  // A monitor alert opens a case through the same function: one row; the second call finds the case and writes none.
-  await db.exec('reset role');
-  const report = await one(db, `insert into public.wallet_reports(owner_id, chain, address, report, digest, generated_at)
-    values ($1, 'tron', $2, '{}'::jsonb, 'fixture', now()) returning id`, [owner, address]);
-  const monitor = await one(db, `insert into public.wallet_monitors(owner_id, chain, address, current_report_id) values ($1, 'tron', $2, $3) returning id`,
-    [owner, address, report]);
-  const event = await one(db, `insert into public.wallet_monitor_events(owner_id, monitor_id, report_id, changes) values ($1, $2, $3, '[]'::jsonb) returning id`,
-    [owner, monitor, report]);
-  await db.exec('set role service_role');
-  let opened;
-  await step(async () => { opened = await one(db, 'select public.open_wallet_monitor_case($1, $2, $3::jsonb)', [owner, event, JSON.stringify({ title: 'Alert case' })]); }, 1);
-  await step(async () => assert.equal(await one(db, 'select public.open_wallet_monitor_case($1, $2, $3::jsonb)', [owner, event, JSON.stringify({ title: 'Again' })]), opened), 0);
-  assert.equal((await journal(db, owner)).at(-1).object_id, opened);
+  // Opening a case from a task (task_open_case, which replaced open_wallet_monitor_case in C2): tests/core-signals.cjs, core 5.
   await db.close();
 });
 
@@ -415,7 +403,8 @@ async function substituteCaps(db, caps) {
     language sql stable set search_path = '' as $$ values ${values} $$;`);
   return () => db.exec(original);
 }
-const CAPS = { database: 400 * MiB, reserve: 450 * MiB, guest_copies: 60 * MiB, cases: 100 * MiB, cases_day: 20 * MiB, audit: 20 * MiB, other: 60 * MiB };
+const CAPS = { database: 400 * MiB, reserve: 450 * MiB, guest_copies: 60 * MiB, cases: 100 * MiB, cases_day: 20 * MiB, audit: 20 * MiB,
+  signals: 30 * MiB, other: 60 * MiB };
 
 test('core 23: above the 400 MB mark a version is refused while closing and its journal row work; above 450 MB the journal stops too', { timeout: 300_000 }, async () => {
   const db = await migrated();
@@ -424,7 +413,8 @@ test('core 23: above the 400 MB mark a version is refused while closing and its 
   const id = randomUUID();
   assert.equal(await commit(db, owner, id, 0, { title: 'Mark' }), 1);
   const parts = await rows(db, 'select part, cap::bigint / 1048576 as mib from public.core_space() order by part');
-  assert.deepEqual(parts.map(row => [row.part, Number(row.mib)]), [['audit', 20], ['cases', 100], ['database', 400], ['guest_copies', 60], ['other', 60]]);
+  assert.deepEqual(parts.map(row => [row.part, Number(row.mib)]),
+    [['audit', 20], ['cases', 100], ['database', 400], ['guest_copies', 60], ['other', 60], ['signals', 30]]);
   await db.exec('reset role');
   let restore = await substituteCaps(db, { ...CAPS, database: 1 });
   await db.exec('set role service_role');
