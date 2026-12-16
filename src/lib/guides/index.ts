@@ -1,6 +1,6 @@
 import type { Lang } from "@/lib/i18n";
 
-/** Образовательные статьи («гид»): контент для поисковых запросов вокруг проверки кошельков. Факты — только те, что уже описаны на странице «Как это работает». */
+/** Образовательные статьи («гид»): контент для поисковых запросов вокруг проверки кошельков. Факты — только те, что уже описаны на странице «Методика». */
 export type GuideSection = { h: string; p?: string[]; ul?: string[]; ol?: string[] };
 export type GuideFaq = { q: string; a: string };
 export type Guide = {
@@ -84,14 +84,14 @@ const RU: Guide[] = [
       { h: "Что такое OFAC SDN", p: ["OFAC — управление Минфина США по контролю за иностранными активами. Список SDN (Specially Designated Nationals) содержит людей, компании и с 2018 года — криптовалютные адреса, с которыми запрещены операции лицам под юрисдикцией США. На практике большинство бирж и платёжных сервисов по всему миру блокируют такие адреса, чтобы не потерять доступ к долларовой инфраструктуре."] },
       { h: "Другие списки", p: ["Свои санкционные списки ведут ЕС, Великобритания, ООН и другие страны. Сервис сверяет адрес только со списком OFAC SDN: совпадения с другими списками в отчёте не показываются."] },
       { h: "Как сервис использует списки", ul: [
-        "OFAC SDN загружается из официальной выгрузки; число TRON-адресов в базе и дата публикации указаны на странице «Как это работает».",
+        "OFAC SDN загружается из официальной выгрузки; число TRON-адресов в базе и дата публикации указаны на странице «Методика».",
         "Совпадение адреса — серьёзный флаг весом 90. Санкционный кошелёк среди контрагентов — предупреждение весом 45 (при объёме от 1 USDT в окне наблюдения).",
       ] },
-      { h: "Чем санкции отличаются от меток сервисов", p: ["Кроме санкций, сервис использует импортированные метки сервисов (биржи, миксеры, площадки повышенного риска). Метки — это атрибуция из файлов, без независимой проверки. Они влияют на балл, но не являются официальными санкциями и не подтверждают владение или нарушение. В отчёте эти два типа находок разделены."] },
+      { h: "Чем санкции отличаются от меток сервисов", p: ["Кроме санкций, сервис использует импортированные метки сервисов (биржи, миксеры, площадки повышенного риска). Метки — это атрибуция из файлов, без независимой проверки. В отчёте они идут как наблюдения и на балл не влияют; это не официальные санкции, и они не подтверждают владение или нарушение. В отчёте эти два типа находок разделены."] },
     ],
     faq: [
       { q: "Если адрес есть в OFAC, можно ли с ним работать не из США?", a: "Формально санкции США обязательны для лиц под юрисдикцией США, но биржи и банки в других странах обычно тоже блокируют такие операции. Для любой лицензированной организации это как минимум основание для отказа и внутреннего расследования." },
-      { q: "Как часто обновляется список?", a: "OFAC публикует обновления нерегулярно. Сервис загружает официальную выгрузку; дата публикации загруженной версии видна на странице «Как это работает»." },
+      { q: "Как часто обновляется список?", a: "OFAC публикует обновления нерегулярно. Сервис загружает официальную выгрузку; дата публикации загруженной версии видна на странице «Методика»." },
       { q: "Почему адрес из новостей о санкциях не находится?", a: "В SDN попадают не все адреса, упомянутые в новостях, а только включённые в официальную выгрузку. Кроме того, сервис проверяет сейчас только адреса TRON." },
     ],
     related: ["how-to-check-usdt-address", "tether-freeze-blacklist", "low-risk-does-not-mean-clean"],
@@ -136,7 +136,7 @@ const EN: Guide[] = [
     lede: "Before you send USDT to someone you don't know or accept a payment, the address can be checked in a minute. Here is what to look at and how to read the result.",
     updated: UPDATED,
     sections: [
-      { h: "What a USDT address on TRON is", p: ["USDT on the TRON network (the TRC-20 standard) is the most common way to move \"dollars in crypto\". A TRON address starts with T and is 34 characters long. The same-looking address can belong to an exchange, an OTC desk, a private person or a scammer; you cannot tell by looking at it."] },
+      { h: "What a USDT address on TRON is", p: ["USDT on the TRON network (the TRC-20 standard) is the most common way to move “dollars in crypto”. A TRON address starts with T and is 34 characters long. The same-looking address can belong to an exchange, an OTC desk, a private person or a scammer; you cannot tell by looking at it."] },
       { h: "Step 1. Paste the address on the home page", p: ["No sign-up is needed. The service checks the address against several sources and builds a snapshot: what is known about the address, who it has exchanged USDT with, and whether anything serious was found."] },
       { h: "Step 2. Look at four things", ol: [
         "Sanctions. Is the address on the official OFAC SDN list (US Treasury)? A match is the most serious flag.",
@@ -146,7 +146,7 @@ const EN: Guide[] = [
       ] },
       { h: "Step 3. Read the score correctly", p: [
         "The score runs from 0 to 100: 0–34 low risk, 35–69 medium, 70–100 high. A serious finding weighs 90, a warning 45 or 15, an observation 0; the total is the heaviest finding plus 15% of the rest.",
-        "Low risk does not mean \"this address is definitely clean\". It means nothing of medium or high risk was found within the checked scope. A scammer can use a brand-new address with no history, and then there is nothing to check.",
+        "Low risk does not mean “this address is definitely clean”. It means nothing of medium or high risk was found within the checked scope. A scammer can use a brand-new address with no history, and then there is nothing to check.",
       ] },
       { h: "Step 4. For a large amount, send a test transfer first", p: ["Send a small amount and wait for the recipient to confirm. This protects you against clipboard address substitution and typos, which no check can catch."] },
       { h: "What the check does not do", ul: ["It does not identify the owner; it shows attribution and links from source records.", "It is not a legal opinion and does not replace the checks that licensed institutions must perform.", "It does not notify the address owner and sends nothing to the address."] },
@@ -161,7 +161,7 @@ const EN: Guide[] = [
   },
   {
     slug: "tether-freeze-blacklist",
-    title: "What \"address on Tether's blacklist\" means, and whether frozen USDT can be recovered",
+    title: "What “address on Tether's blacklist” means, and whether frozen USDT can be recovered",
     metaTitle: "USDT freeze: Tether's blacklist explained",
     description: "How Tether freezes USDT, how to check whether an address is blacklisted, and why you must not send to a frozen wallet.",
     lede: "The issuer of USDT can block tokens on any address. This can be checked directly in the contract, which is exactly what the service does.",
@@ -174,10 +174,10 @@ const EN: Guide[] = [
         "Frozen wallets among the counterparties signal a risky environment, even if the address itself is still clean.",
         "A freeze is one of the heaviest flags in the score: it weighs 90 out of 100.",
       ] },
-      { h: "Can it be unfrozen", p: ["Only Tether decides. The owner has to approach the issuer with documents proving the funds are legitimate; the service plays no part in this and gives no advice on unfreezing. Anyone offering to \"recover frozen USDT for a fee\" is very likely a scammer."] },
+      { h: "Can it be unfrozen", p: ["Only Tether decides. The owner has to approach the issuer with documents proving the funds are legitimate; the service plays no part in this and gives no advice on unfreezing. Anyone offering to “recover frozen USDT for a fee” is very likely a scammer."] },
     ],
     faq: [
-      { q: "How do I know whether my address is frozen?", a: "Paste the address on the home page. The report has a separate \"Freeze\" finding if the address is on the USDT contract's blacklist." },
+      { q: "How do I know whether my address is frozen?", a: "Paste the address on the home page. The report has a separate “Freeze” finding if the address is on the USDT contract's blacklist." },
       { q: "Does the freeze affect all coins on the address?", a: "No, only USDT. TRX and other tokens on the same address are not affected." },
       { q: "If the address was unfrozen, will the report show it?", a: "Yes, on a new check. A re-check bypasses the cache after a minimum interval of 20 seconds." },
     ],
@@ -194,35 +194,35 @@ const EN: Guide[] = [
       { h: "What OFAC SDN is", p: ["OFAC is the US Treasury's Office of Foreign Assets Control. Its SDN (Specially Designated Nationals) list contains people, companies and, since 2018, cryptocurrency addresses that US persons are prohibited from dealing with. In practice most exchanges and payment services worldwide block such addresses to keep access to dollar infrastructure."] },
       { h: "Other lists", p: ["The EU, the UK, the UN and other countries keep their own sanctions lists. The service checks the address against the OFAC SDN list only: matches on other lists are not shown in the report."] },
       { h: "How the service uses the lists", ul: [
-        "OFAC SDN is loaded from the official export; the number of TRON addresses in the database and the publication date are shown on the \"How it works\" page.",
+        "OFAC SDN is loaded from the official export; the number of TRON addresses in the database and the publication date are shown on the “Methodology” page.",
         "An address match is a serious flag weighing 90. A sanctioned wallet among counterparties is a warning weighing 45 (with volume of 1 USDT or more in the observation window).",
       ] },
-      { h: "How sanctions differ from service labels", p: ["Besides sanctions, the service uses imported service labels (exchanges, mixers, high-risk venues). Labels are attribution from files without independent verification. They affect the score but are not official sanctions and do not prove ownership or wrongdoing. The report keeps the two kinds of findings apart."] },
+      { h: "How sanctions differ from service labels", p: ["Besides sanctions, the service uses imported service labels (exchanges, mixers, high-risk venues). Labels are attribution from files without independent verification. The report shows them as notes that do not change the score; they are not official sanctions and do not prove ownership or wrongdoing. The report keeps the two kinds of findings apart."] },
     ],
     faq: [
       { q: "If an address is on OFAC, can I deal with it from outside the US?", a: "Formally, US sanctions bind US persons, but exchanges and banks elsewhere usually block such transactions too. For any licensed institution it is at least grounds for refusal and an internal investigation." },
-      { q: "How often is the list updated?", a: "OFAC publishes updates irregularly. The service loads the official export; the publication date of the loaded version is shown on the \"How it works\" page." },
+      { q: "How often is the list updated?", a: "OFAC publishes updates irregularly. The service loads the official export; the publication date of the loaded version is shown on the “Methodology” page." },
       { q: "Why isn't an address from the news about sanctions found?", a: "Not every address mentioned in the news is on SDN, only those included in the official export. The service also currently checks TRON addresses only." },
     ],
     related: ["how-to-check-usdt-address", "tether-freeze-blacklist", "low-risk-does-not-mean-clean"],
   },
   {
     slug: "low-risk-does-not-mean-clean",
-    title: "Why \"low risk\" does not mean \"clean address\"",
+    title: "Why “low risk” does not mean “clean address”",
     metaTitle: "Low-risk wallet score: what it really means",
     description: "How to read a crypto address risk score, why a scammer's new wallet looks clean, and what to do when the check finds nothing.",
-    lede: "The most common mistake is to treat a green score as a guarantee. The check answers \"are there known problems\", not \"there are no problems\".",
+    lede: "The most common mistake is to treat a green score as a guarantee. The check answers “are there known problems”, not “there are no problems”.",
     updated: UPDATED,
     sections: [
       { h: "How the score is calculated", p: ["Every finding has a weight: serious 90, warning 45 or 15, observation 0. The total is the heaviest finding plus 15% of the rest, capped at 100. Levels: 0–34 low, 35–69 medium, 70–100 high."] },
-      { h: "What \"low\" means", p: ["Within the checked scope (sanctions, freeze, counterparties, behaviour) nothing of medium or high risk was found. Minor warnings are possible. It is not an assessment of the owner or of the legality of the funds."] },
-      { h: "Three cases where \"low\" misleads", ol: [
+      { h: "What “low” means", p: ["Within the checked scope (sanctions, freeze, counterparties, behaviour) nothing of medium or high risk was found. Minor warnings are possible. It is not an assessment of the owner or of the legality of the funds."] },
+      { h: "Three cases where “low” misleads", ol: [
         "A new address. A scammer always has a fresh wallet with no history. There is nothing to check, so the score is low. The tell: address age in hours or days and almost no transfers.",
         "A pass-through address. Funds arrive and leave at once. The address itself is clean but serves as a hop. The service flags pass-through movement as behaviour.",
         "Source lag. Sanctions lists update with a delay; service labels update on import. An address may have been listed yesterday and not be in the database yet.",
       ] },
       { h: "What to do when the score is low but you have doubts", ul: [
-        "Look at the address age and number of transfers: \"new and empty\" is a reason for caution with a large amount.",
+        "Look at the address age and number of transfers: “new and empty” is a reason for caution with a large amount.",
         "Send a test transfer and wait for the recipient's confirmation.",
         "Re-check right before sending: the report may have come from the cache (up to 5 minutes).",
         "For a deal with a stranger, use escrow or a platform with buyer protection instead of a direct transfer.",
@@ -250,6 +250,6 @@ export function getGuide(lang: Lang, slug: string): Guide | undefined {
 }
 
 export const GUIDE_INDEX = {
-  ru: { title: "Гид по проверке кошельков", metaTitle: "Гид: как проверять крипто-адреса", description: "Короткие статьи о том, как проверять USDT-адреса, читать оценку риска, что такое санкционные списки и заморозка Tether.", lede: "Короткие статьи о том, как устроена проверка адреса и как читать результат.", readMore: "Читать", updated: "Обновлено", relatedTitle: "Читайте также", faqTitle: "Частые вопросы", checkCta: "Проверить адрес", all: "Все статьи" },
-  en: { title: "Wallet check guide", metaTitle: "Guide: how to check crypto addresses", description: "Short articles on checking USDT addresses, reading the risk score, sanctions lists and Tether freezes.", lede: "Short articles on how the address check works and how to read the result.", readMore: "Read", updated: "Updated", relatedTitle: "Related", faqTitle: "Frequently asked questions", checkCta: "Check an address", all: "All articles" },
+  ru: { title: "Гид по проверке кошельков", metaTitle: "Гид: как проверять крипто-адреса", description: "Короткие статьи о том, как проверять USDT-адреса, читать оценку риска, что такое санкционные списки и заморозка Tether.", lede: "Короткие статьи о том, как устроена проверка адреса и как читать результат.", updated: "Обновлено", relatedTitle: "Читайте также", faqTitle: "Частые вопросы", ctaTitle: "Проверьте адрес", ctaText: "Вставьте адрес TRON или Bitcoin: отчёт будет готов за несколько секунд. Бесплатно и без регистрации.", checkCta: "Проверить адрес", back: "Гид" },
+  en: { title: "Wallet check guide", metaTitle: "Guide: how to check crypto addresses", description: "Short articles on checking USDT addresses, reading the risk score, sanctions lists and Tether freezes.", lede: "Short articles on how the address check works and how to read the result.", updated: "Updated", relatedTitle: "Related", faqTitle: "Frequently asked questions", ctaTitle: "Check the address before you send", ctaText: "Paste a TRON or Bitcoin address and get the report in a few seconds. Free, no sign-up.", checkCta: "Check an address", back: "Guide" },
 } as const;

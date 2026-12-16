@@ -82,7 +82,7 @@ export function NewAnalysisForm({ mode, lang, url, publicKey, initialAddress }: 
       const network = chainLabel(source.chain);
       const title = trace ? (ru ? "Трассировка" : "Transfer tracing") : (ru ? "Глубокая проверка" : "Deep check");
       const response = await ownerFetch("/api/cases", session.access_token, { method: "POST", json: { id, addresses, notes: notes.trim(), title: `${title} · ${network} · ${source.address.slice(0, 10)}…` } });
-      if (!response.ok) throw new Error(response.status === 429 ? "rate_limit" : "case_unavailable");
+      if (!response.ok) throw new Error("case_unavailable");
       const path = href(`/cases/${id}`, lang);
       setCaseUrl(path);
       await requestDeepChecks(`/api/cases/${id}/deep-check/jobs`, session.access_token, runs);
@@ -90,7 +90,7 @@ export function NewAnalysisForm({ mode, lang, url, publicKey, initialAddress }: 
       pending.current = null;
     } catch (failure) {
       setError(failure instanceof Error && failure.message === "rate_limit"
-        ? (ru ? "Достигнут лимит проверок. Повторите позже." : "Check limit reached. Try again later.")
+        ? (ru ? "Дневной лимит проверок исчерпан. Новые проверки — после 00:00\u00a0UTC." : "The daily check limit is used up. New checks start after 00:00\u00a0UTC.")
         : (ru ? "Анализ не завершился. Можно повторить запуск или открыть созданный кейс, если он уже доступен."
           : "The analysis did not finish. Retry, or open the case if one was created."));
     } finally {

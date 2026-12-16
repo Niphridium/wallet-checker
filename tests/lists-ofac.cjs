@@ -24,7 +24,6 @@ test('Manual list mutations authenticate, normalize TRON and BTC, and preserve c
   if(name==='@/lib/chains/chain')return load('src/lib/chains/chain.ts',require);
   if(name==='@/lib/lists/csv')return csv;
   if(name==='@/lib/lists/model')return listModel;
-  if(name==='@/lib/rate-limit')return {LIMITS:{},clientIp:()=> 'fixture',rateLimit:()=>({ok:true})};
   if(name==='@/lib/api/owner-route')return load('src/app/../lib/api/owner-route.ts',n=>n==='server-only'?{}:resolveFixture(n));
   if(name==='@/app/routes.manifest')return load('src/app/routes.manifest.ts',require);
   if(name==='@/lib/storage/server')return {
@@ -154,6 +153,13 @@ test('address CSV supports an optional header and rejects wrong networks, imposs
  assert.deepEqual(legacy.invalid,[1,2,3]);
 });
 
+/** The signed-in wrapper as a fixture: the owner is signed in, and a body without an action is the reply of `parse`. */
+const ownerStub={
+ ownerRoute:(_,__,fn)=>fn('owner'),
+ ownerActionRoute:async(request,_path,_max,parse,handler)=>{const input=parse(await request.text());return input?.action===undefined?input:handler('owner',input);},
+ parseJsonText:text=>{try{return JSON.parse(text);}catch{return null;}},
+ privateJson:(data,status=200)=>({data,status}),
+};
 test('stored named list rows of removed kinds are ignored in search and exact wallet links', async () => {
  const list='c4bd34cd-cd40-4507-973c-4f21adaf888a';
  const stamp='2026-12-01T00:00:00Z';
@@ -173,7 +179,7 @@ test('stored named list rows of removed kinds are ignored in search and exact wa
   if(name==='@/lib/lists/named')return namedModel;
   if(name==='@/lib/lists/named-input')return named;
   if(name==='@/lib/storage/server')return {storageClient:()=>db};
-  if(name==='@/lib/api/owner-route')return {ownerRoute:(_,__,fn)=>fn('owner'),privateJson:(data,status=200)=>({data,status})};
+  if(name==='@/lib/api/owner-route')return ownerStub;
   return require(name);
  });
  const post=body=>route.POST(new Request('https://example.org',{method:'POST',body:JSON.stringify(body)}));
@@ -209,7 +215,7 @@ test('Graph list status limits both sources to the owner and selected wallet, an
   if(name==='@/lib/lists/named')return named;
   if(name==='@/lib/lists/named-input')return {namedInput:require('zod').z.object({})};
   if(name==='@/lib/storage/server')return {storageClient:()=>db};
-  if(name==='@/lib/api/owner-route')return {ownerRoute:(_,__,fn)=>fn('owner'),privateJson:(data,status=200)=>({data,status})};
+  if(name==='@/lib/api/owner-route')return ownerStub;
   return require(name);
  });
  const read=value=>route.POST(new Request('https://example.org',{method:'POST',body:JSON.stringify({action:'walletStatus',address:value})}));

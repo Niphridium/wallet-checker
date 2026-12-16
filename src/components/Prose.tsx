@@ -1,27 +1,26 @@
-/** Обёртка для текстовых страниц: заголовок, дата, узкая колонка с типографикой. */
-export function Prose({
-  title,
-  lede,
-  updated,
-  wide,
-  children,
-}: {
+import type { ReactNode } from "react";
+import { PageHeader } from "@/components/ui/PageHeader";
+
+type ProseProps = {
   title: string;
   lede?: string;
+  /** «Редакция от …», «Обновлено …» — строкой под заголовком. */
   updated?: string;
-  /** Блок на всю ширину между заголовком и текстом (например, карточки тарифов) */
-  wide?: React.ReactNode;
-  children: React.ReactNode;
-}) {
+  back?: { href: string; label: string };
+  /** Текст оборачивается в .prose-wc на странице; таблицы DataTable стоят вне него. */
+  children: ReactNode;
+};
+
+/** Текстовая страница: заголовок, дата, одна колонка шириной 64 знака. */
+export function Prose({ title, lede, updated, back, children }: ProseProps) {
   return (
-    <main className="relative mx-auto w-full max-w-6xl flex-1 overflow-x-clip px-5 py-12 sm:px-7 sm:py-16">
-      <header className="max-w-[60ch]">
-        <h1 className="text-3xl leading-tight font-semibold tracking-[-0.02em] text-balance sm:text-4xl">{title}</h1>
-        {lede && <p className="mt-4 text-lg leading-relaxed text-ink-soft">{lede}</p>}
-        {updated && <p className="mt-3 text-sm text-ink-soft">{updated}</p>}
-      </header>
-      {wide && <div className="mt-10">{wide}</div>}
-      <div className="prose-wc mt-10 max-w-[64ch]">{children}</div>
-    </main>
+    <div className="mx-auto w-full max-w-6xl px-5 py-10 sm:px-7 sm:py-14">
+      {/* break-words: длинное слово («конфиденциальности» в h1) переносится, а не раздвигает страницу на телефоне. */}
+      <div className="max-w-[64ch] break-words">
+        <PageHeader title={title} purpose={lede} back={back} />
+        {updated && <p className="-mt-6 mb-8 text-sm text-ink-mute">{updated}</p>}
+        {children}
+      </div>
+    </div>
   );
 }

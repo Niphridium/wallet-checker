@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { WorkspaceSearch } from "@/components/WorkspaceSearch";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -7,6 +8,10 @@ import { langFrom } from "@/lib/i18n/params";
 import type { Lang } from "@/lib/i18n";
 
 type SearchParams = Promise<{ q?: string | string[]; mode?: string | string[]; page?: string | string[] }>;
+
+export async function generateMetadata({ params }: { params: Promise<{ lang: string }> }): Promise<Metadata> {
+  return { title: (await langFrom(params)) === "ru" ? "Поиск" : "Search" };
+}
 
 export default async function SearchPage({ params, searchParams }: { params: Promise<{ lang: string }>; searchParams: SearchParams }) {
   const lang = await langFrom(params);

@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { refuseOtherSite } from "@/lib/api/cross-site";
-import { clientIp, rateLimit, LIMITS } from "@/lib/rate-limit";
 import { normalizeTransactionHash } from "@/lib/transactions/model";
 import { analyzeTransaction } from "@/lib/transactions/server";
 import { issueTransactionSaveKey } from "@/lib/transactions/snapshots";
+import { limitReply, reserveGuest } from "@/shared/budget/budget";
 
 export const maxDuration = 30;
 
@@ -17,10 +17,9 @@ export async function GET(request: Request) {
   if (!txId || (chain !== "tron" && chain !== "bitcoin")) {
     return NextResponse.json({ error: "invalid_query" }, { headers, status: 400 });
   }
-  const limit = rateLimit(`transaction-analysis:${clientIp(request.headers)}`, LIMITS.transactionAnalysis);
-  if (!limit.ok) {
-    return NextResponse.json({ error: "rate_limit" }, { headers: { ...headers, "Retry-After": String(limit.retryAfter) }, status: 429 });
-  }
+  // One unit of the guest pool before the source is asked (C-11).
+  const limited = await reserveGuest(request.headers);
+  if (limited) return limitReply(limited);
   try {
     const result = await analyzeTransaction(chain, txId);
     return result ? NextResponse.json({ ...result, saveKey: issueTransactionSaveKey(result) }, { headers })

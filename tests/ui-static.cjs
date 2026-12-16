@@ -51,24 +51,27 @@ test('no copied class constants', () => {
   assert.deepEqual(matches(/\bconst (?:button|btn|field|input|control|controls|action|link|primary) = "[^"\n]*";/), []);
 });
 
-test('no rounded-lg, -xl, -2xl or -3xl', { todo: 'проходы 2–4' }, () => {
+test('no rounded-lg, -xl, -2xl or -3xl', () => {
   assert.deepEqual(matches(/\brounded-(?:lg|xl|2xl|3xl)\b/), []);
 });
 
-test('<button> is written only inside src/components/ui/', { todo: 'проходы 2–4' }, () => {
+test('<button> is written only inside src/components/ui/', () => {
   assert.deepEqual(matches(/<button\b/).filter(line => !line.startsWith('src/components/ui/')), []);
 });
 
-test('the brand name is written only in src/lib/site/config.ts', { todo: 'проходы 2–4' }, () => {
+test('the brand name is written only in src/lib/site/config.ts', () => {
   // types.ts mentions the name in its doc comment and must stay unchanged (spec 9.3).
   assert.deepEqual(matches(/Wallet Checker/, ['src/lib/site/config.ts', 'src/lib/risk/types.ts']), []);
 });
 
-test('no template images and no motion import', { todo: 'проход 2' }, () => {
+test('no template images and no motion import', () => {
   assert.deepEqual(matches(/images\/tpl|from ["']motion(?:\/[^"']*)?["']/), []);
+  assert.equal(fs.existsSync(path.join(root, 'public/images/tpl')), false);
+  const { dependencies = {}, devDependencies = {} } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  assert.equal('motion' in { ...dependencies, ...devDependencies }, false);
 });
 
-test('no banned phrases', { todo: 'проходы 2–3' }, () => {
+test('no banned phrases', () => {
   assert.deepEqual(matches(/Войти через|Email<|Войди(?![а-яё])|Проверь /), []);
 });
 
@@ -81,13 +84,13 @@ const pass3Components = ['WorkspaceShell', 'WorkspaceAlerts', 'WorkspaceSearch',
   'TransferDecisionForm', 'WalletBlockAction', 'WalletRadar'].map(name => `src/components/${name}.tsx`);
 const pass3 = sources.filter(({ file }) => pass3Components.includes(file) || /^src\/components\/Case[A-Z]\w*\.tsx$/.test(file)
   || (file.startsWith('src/app/[lang]/(workspace)/') && !file.includes('/report/'))
-  || ['src/components/workspace-nav.ts', 'src/lib/cases/workspace-text.ts', 'src/lib/analysis/modes.ts'].includes(file));
+  || ['src/programs/graph/nav.ts', 'src/programs/relay/nav.ts', 'src/shared/nav.ts', 'src/lib/cases/workspace-text.ts', 'src/lib/analysis/modes.ts'].includes(file));
 const pass3Matches = pattern => pass3.flatMap(({ file, text }) => { const found = text.match(pattern); return found ? [`${file}: ${found[0]}`] : []; });
 
 test('pass 3 covers the workspace files it names', () => {
   assert.ok(pass3.length >= 60, String(pass3.length));
   for (const file of ['src/components/WorkspaceShell.tsx', 'src/components/CasesWorkspace.tsx', 'src/components/CaseDeepChecks.tsx',
-    'src/app/[lang]/(workspace)/radar/page.tsx', 'src/components/workspace-nav.ts'])
+    'src/app/[lang]/(workspace)/radar/page.tsx', 'src/app/[lang]/(workspace)/nav.ts', 'src/programs/graph/nav.ts', 'src/programs/relay/nav.ts'])
     assert.ok(pass3.some(source => source.file === file), file);
 });
 
@@ -145,4 +148,33 @@ test('OG image, PDF documents and graph exports take the brand name from BRAND',
 
 test('graph files use the ui primitives: no bare <button> and no rounded-lg, -xl, -2xl or -3xl', () => {
   assert.deepEqual(within(/<button\b|\brounded-(?:lg|xl|2xl|3xl)\b/, graphFiles), []);
+});
+
+/* Pass 2 (spec 8): the rules above that are still todo for the whole tree already hold for the public pages and the report. */
+const PASS2_COMPONENTS = ['SiteHeader', 'SiteFooter', 'AddressForm', 'HeroVisual', 'RecentChecks', 'Prose', 'LegalSections', 'Disclaimer', 'Hint',
+  'RiskScale', 'EntitySection', 'Evidence', 'TronReportTransfers', 'TronTransferConflicts', 'PersonalMatches', 'ReportActions', 'ReportOwnerActions', 'SaveReport'];
+const pass2 = ({ file }) => /^src\/app\/\[lang\]\/(?:\((?:site|report)\)\/|(?:error|not-found)\.tsx$)/.test(file)
+  || PASS2_COMPONENTS.some(name => file === `src/components/${name}.tsx`)
+  || /^src\/lib\/(?:i18n\/(?:ru|en|report|index)\.ts$|guides\/|site\/config\.ts$)/.test(file);
+const pass2Matches = pattern => sources.filter(pass2)
+  .flatMap(({ file, text }) => { const found = text.match(pattern); return found ? [`${file}: ${found[0]}`] : []; });
+
+test('pass 2 covers its files', () => {
+  assert.equal(sources.filter(pass2).filter(({ file }) => file.startsWith('src/components/')).length, PASS2_COMPONENTS.length);
+});
+
+test('pass 2: no rounded-lg, -xl, -2xl or -3xl', () => {
+  assert.deepEqual(pass2Matches(/\brounded-(?:lg|xl|2xl|3xl)\b/), []);
+});
+
+test('pass 2: <button> only through ui/Button', () => {
+  assert.deepEqual(pass2Matches(/<button\b/), []);
+});
+
+test('pass 2: the brand name comes from BRAND', () => {
+  assert.deepEqual(pass2Matches(/Wallet Checker/), []);
+});
+
+test('pass 2: no banned phrases', () => {
+  assert.deepEqual(pass2Matches(/Войти через|Email<|Войди(?![а-яё])|Проверь /), []);
 });

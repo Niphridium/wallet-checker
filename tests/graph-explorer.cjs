@@ -291,9 +291,16 @@ test('expansion route checks membership and chain before loading TRON and BTC br
   const loaded = [];
   let blocked = false;
   let failHistory = false;
+  const reservations = [];
+  const budget = load('src/shared/budget/budget.ts', { 'server-only': {}, 'node:crypto': require('node:crypto'), 'node:net': require('node:net'),
+    '@/lib/storage/server': { storageConfigured: () => true, storageClient: () => ({ rpc: async (fn, args) => {
+      reservations.push([fn, args.p_pool, args.p_cost]);
+      return { data: blocked ? 'pool' : 'ok', error: null };
+    } }) } });
   const route = load('src/app/api/graph/[id]/neighbors/route.ts', {
     '@/lib/chains/address': { validateAddress: async value => ({ ok: true, address: value.split(':')[1], chain: value.split(':')[0] }) },
-    '@/lib/rate-limit': { LIMITS: {}, clientIp: () => 'test', rateLimit: () => ({ ok: !blocked, retryAfter: 5 }) },
+    '@/lib/api/owner-route': load('src/lib/api/owner-route.ts', { 'server-only': {}, '@/app/routes.manifest': {}, '@/lib/storage/server': {} }),
+    '@/shared/budget/budget': budget,
     '@/lib/api/cross-site': { refuseOtherSite: () => null },
     '@/lib/risk/engine': { buildReport: async address => {
       loaded.push(address);
@@ -324,8 +331,12 @@ test('expansion route checks membership and chain before loading TRON and BTC br
   failHistory = true;
   assert.equal((await send('tron', 'tron:alpha')).status, 502);
   blocked = true;
-  assert.equal((await send('tron', 'tron:alpha')).status, 429);
+  const limited = await send('tron', 'tron:alpha');
+  assert.equal(limited.status, 429);
+  assert.ok(Number(limited.headers.get('Retry-After')) > 0);
   assert.equal(loaded.length, 3);
+  // Only an expansion that reaches the sources takes a unit of the guest pool, and a refused one builds nothing.
+  assert.deepEqual(reservations, Array(4).fill(['reserve_budget', 'guest', 1]));
 });
 
 const { graphActivityBins, graphTransferDays, graphTransferPeriod, orderGraphTransactions } = load('src/lib/risk/graph-timeline.ts', { './graph-transfer-filter': transferFilters });

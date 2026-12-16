@@ -3,13 +3,13 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { parseBatchCsv } from "@/lib/batch/input";
 import { batchCsv, type Batch, type BatchRow, type BatchSummary } from "@/lib/batch/model";
-import { ownerRoute, privateJson, readJsonBody } from "@/lib/api/owner-route";
+import { ownerActionRoute, ownerRoute, parseJsonText, privateJson } from "@/lib/api/owner-route";
 import { href, isLang } from "@/lib/i18n";
 import { withPersonalMatches } from "@/lib/lists/server";
-import { clientIp, LIMITS, rateLimit } from "@/lib/rate-limit";
 import { buildReport } from "@/lib/risk/engine";
 import type { RiskReport } from "@/lib/risk/types";
 import { reportDigest, storageClient } from "@/lib/storage/server";
+import { limitReply, reserveOwner } from "@/shared/budget/budget";
 
 export const maxDuration = 300;
 
@@ -65,13 +65,15 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const parsed = mutation.safeParse(await readJsonBody(request));
-  return ownerRoute(request, { path: "/api/batch-checks", action: parsed.data?.action }, async owner => {
-    if (!parsed.success) return privateJson({ error: "invalid_batch" }, 400);
-    const { action, id } = parsed.data;
+  // A CSV import needs a fresher code than a step; the wrapper reads the action only after sign-in (L-1).
+  return ownerActionRoute(request, "/api/batch-checks", 400_000, text => {
+    const parsed = mutation.safeParse(parseJsonText(text));
+    return parsed.success ? parsed.data : privateJson({ error: "invalid_batch" }, 400);
+  }, async (owner, input) => {
+    const { action, id } = input;
     const db = storageClient();
     if (action === "start") {
-      const csv = await parseBatchCsv(parsed.data.text);
+      const csv = await parseBatchCsv(input.text);
       if ("error" in csv) return privateJson({ error: csv.error }, 400);
       const digest = createHash("sha256").update(JSON.stringify(csv.rows)).digest("hex");
       const { data, error } = await db.rpc("create_wallet_check_batch", {
@@ -83,8 +85,9 @@ export async function POST(request: Request) {
       return privateJson({ batch: await readBatch(owner, id) }, 201);
     }
 
-    const rate = rateLimit(`check:${clientIp(request.headers)}`, LIMITS.check);
-    if (!rate.ok) return privateJson({ error: "rate_limit" }, 429, { "Retry-After": String(rate.retryAfter) });
+    // Each step checks one row against the sources: one unit of the owner pool (C-11).
+    const refused = await reserveOwner();
+    if (refused) return limitReply(refused);
     const { data, error } = await db.rpc("claim_wallet_check_batch_row", { p_owner: owner, p_batch: id });
     if (error) throw error;
     const claim = data as Claim;

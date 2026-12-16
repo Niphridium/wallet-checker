@@ -41,7 +41,7 @@ function message(code: string, ru: boolean) {
     case "csv_format": return ru ? "Проверьте кавычки и формат CSV." : "Check the CSV format and quotes.";
     case "report_limit": return ru ? "Достигнут лимит сохранённых отчётов. Готовые результаты доступны для выгрузки." : "You have reached the saved report limit. Completed rows are available to download.";
     case "not_found": return ru ? "Этот пакет недоступен." : "This batch is unavailable.";
-    case "rate_limit": return ru ? "Достигнут лимит проверок. Продолжим после паузы." : "Check limit reached. The batch will resume after a pause.";
+    case "rate_limit": return ru ? "Дневной лимит проверок исчерпан. Продолжите пакет после 00:00\u00a0UTC." : "The daily check limit is used up. Continue the batch after 00:00\u00a0UTC.";
     default: return ru ? "Действие не выполнено. Попробуйте ещё раз." : "The action failed. Please try again.";
   }
 }
@@ -176,12 +176,7 @@ function BatchDetail({ id, lang, token }: { id: string; lang: Lang; token: strin
       while (keepGoing.current) {
         const response = await request(token, "", { action: "step", id });
         const data = await response.json();
-        if (response.status === 429 && data.error === "rate_limit") {
-          setNotice(message("rate_limit", ru));
-          const delay = Math.max(5, Math.min(60, Number(response.headers.get("Retry-After")) || 10));
-          await new Promise(resolve => window.setTimeout(resolve, delay * 1000));
-          continue;
-        }
+        // A refused row is the daily limit (until 00:00 UTC): the batch stops and keeps its finished rows.
         if (!response.ok) throw new Error(data.error ?? "unavailable");
         if (data.state === "waiting") {
           setNotice(ru ? "Ждём завершения уже начатой проверки." : "Waiting for the current check to finish.");

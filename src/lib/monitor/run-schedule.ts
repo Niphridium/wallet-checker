@@ -14,16 +14,20 @@ export async function runMonitorSchedule(request: Request, retries = false) {
   if (rejected) return rejected;
   if (!storageConfigured()) return NextResponse.json({ error: "Storage unavailable" }, { status: 503 });
   // No monitor starts after 180 s of the 300 s function: one slow report (8 TronGrid rounds, up to 10 s of
-  // suspension waits each, plus the requests and the save) normally still fits. A run that is stopped anyway
+  // queue and suspension waits each, plus the requests and the save) normally still fits. A run that is stopped anyway
   // keeps check_lease_until, so the retry cron picks the monitor up again.
   const deadline = Date.now() + 180_000;
   const db = storageClient();
   let ofac: unknown = "skipped";
   let snapshotCleanup = "skipped";
+  let budgetCleanup = "skipped";
   if (!retries) {
     try { ofac = await refreshOfac(); } catch { ofac = { error: "Refresh failed; previous snapshot retained" }; }
     const { error } = await db.from("wallet_check_snapshots").delete().lte("expires_at", new Date().toISOString());
     snapshotCleanup = error ? "failed" : "ok";
+    // Guest network counts older than two days go (C-11 step 6); the daily pools stay.
+    const { error: budgetError } = await db.rpc("core_budget_sweep", {});
+    budgetCleanup = budgetError ? "failed" : "ok";
   }
   const now = new Date().toISOString();
   let due = db.from("wallet_monitors").select("id,owner_id,address,current_report_id")
@@ -49,7 +53,7 @@ export async function runMonitorSchedule(request: Request, retries = false) {
     if (result === "changed" || result === "unchanged") checked++;
     if (result === "changed") changed++;
   }
-  return NextResponse.json({ checked, failed, changed, ofac, snapshotCleanup, retries, retryWriteFailures });
+  return NextResponse.json({ checked, failed, changed, ofac, snapshotCleanup, budgetCleanup, retries, retryWriteFailures });
 }
 
 type MonitorClaim = { id: string; owner_id: string; address: string; current_report_id: string };

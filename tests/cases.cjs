@@ -233,7 +233,7 @@ function mockDatabase({ lifecycleRpc, graphVersionMatches = [], graphNameMatches
   };
 }
 
-function loadApp(db, { fetchSolidReceipt, waitForTron, bitcoinOutage, tronHistory, bitcoinHistory, historyCalls = [], renderer, onDossierDocument, monitorAlerts, monitoredWallets, ofacByChain = {}, checkReports = {}, rateLimit } = {}) {
+function loadApp(db, { fetchSolidReceipt, waitForTron, bitcoinOutage, tronHistory, bitcoinHistory, historyCalls = [], renderer, onDossierDocument, monitorAlerts, monitoredWallets, ofacByChain = {}, checkReports = {}, budget = {} } = {}) {
   const root = path.join(__dirname, '..', 'src');
   const modules = new Map();
   const afterTasks = [];
@@ -304,7 +304,7 @@ function loadApp(db, { fetchSolidReceipt, waitForTron, bitcoinOutage, tronHistor
         }];
       },
     },
-    '@/lib/rate-limit': { LIMITS: {}, clientIp: () => 'fixture', rateLimit: rateLimit ?? (() => ({ ok: true })) },
+    '@/shared/budget/budget': { reserveGuest: async () => null, reserveOwner: async () => null, ...budget },
   };
   function resolve(file) {
     const target = [file, file + '.ts', file + '.tsx', path.join(file, 'index.ts')].find(candidate => fs.existsSync(candidate) && fs.statSync(candidate).isFile());
@@ -3485,7 +3485,9 @@ test('desk: a document at the size limit saves; one byte more is refused with ca
 
 test('CA-5: with the source limit at zero, expanding stops at the first read; the saved case and a saved report still open', async () => {
   const reads = [];
-  const { app } = await deskCase({ rateLimit: key => ({ ok: !key.startsWith('check:'), retryAfter: 60 }) });
+  // The daily pool at 0 is the emergency stop: every check is refused with 429 until the next UTC day.
+  const { app } = await deskCase({ budget: { reserveGuest: async () => 'pool', reserveOwner: async () => 'pool',
+    limitReply: () => Response.json({ error: 'rate_limit' }, { status: 429, headers: { 'Retry-After': '60' } }) } });
   const route = app.checkRoute();
   const post = address => { reads.push(address); return route.POST(new Request('https://wallet.example/api/check', {
     method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://wallet.example', 'sec-fetch-site': 'same-origin' },

@@ -25,7 +25,6 @@ export function personalListErrorText(error: unknown, lang: Lang) {
     case "list_limit": return ru ? "В списках уже 5000 активных адресов." : "Your lists already hold 5,000 active addresses.";
     case "invalid_csv": return ru ? "Проверьте колонки, формат CSV и лимит 1000 строк." : "Check the columns, CSV format and the 1,000-row limit.";
     case "too_large": return ru ? "Файл слишком большой." : "The file is too large.";
-    case "rate_limit": return ru ? "Слишком много запросов. Повторите через минуту." : "Too many requests. Try again in a minute.";
     default: return ru ? "Действие не выполнено. Попробуйте ещё раз." : "The action failed. Try again.";
   }
 }

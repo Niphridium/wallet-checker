@@ -6,7 +6,9 @@ import { SourceAnalysis } from "@/components/SourceAnalysis";
 import { NewAnalysisForm } from "@/components/NewAnalysisForm";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StorageNotice, WorkspaceTabs } from "@/components/WorkspacePage";
-import { workspaceItem } from "@/components/workspace-nav";
+import { graphNav } from "@/programs/graph/nav";
+import { navItem, navTitle } from "@/shared/nav";
+import type { Metadata } from "next";
 import { SavedTransactionAnalysis, TransactionAnalysisForm } from "@/components/TransactionAnalysisForm";
 import { validateAddress } from "@/lib/chains/address";
 import { analysisModes, analysisPurpose, reportModes } from "@/lib/analysis/modes";
@@ -21,6 +23,13 @@ export function generateStaticParams() {
   return analysisModes.map(mode => ({ mode }));
 }
 
+export async function generateMetadata({ params }: { params: Promise<{ lang: string; mode: string }> }): Promise<Metadata> {
+  const [{ mode }, lang] = await Promise.all([params, langFrom(params)]);
+  const selected = analysisModes.find(value => value === mode);
+  if (!selected) return {};
+  return { title: navTitle(navItem(graphNav, (reportModes as readonly string[]).includes(selected) ? "reports" : "check"), lang, selected) };
+}
+
 export default async function AnalysisModePage({ params, searchParams }: { params: Promise<{ lang: string; mode: string }>; searchParams: SearchParams }) {
   const [{ mode }, lang] = await Promise.all([params, langFrom(params)]);
   const selected = analysisModes.find(value => value === mode);
@@ -28,9 +37,9 @@ export default async function AnalysisModePage({ params, searchParams }: { param
   const url = process.env.SUPABASE_URL;
   const publicKey = process.env.SUPABASE_PUBLISHABLE_KEY;
   const source = (reportModes as readonly string[]).includes(selected) ? selected as typeof reportModes[number] : undefined;
-  const item = workspaceItem(source ? "reports" : "check");
+  const item = navItem(graphNav, source ? "reports" : "check");
   return <>
-    <PageHeader title={item.label[lang]} purpose={analysisPurpose[selected][lang]} tabs={<WorkspaceTabs lang={lang} item={item.id} current={selected} />} />
+    <PageHeader title={item.label[lang]} purpose={analysisPurpose[selected][lang]} tabs={<WorkspaceTabs lang={lang} item={item} current={selected} />} />
     {selected === "transaction" ? <Suspense><TransactionContent lang={lang} url={url} publicKey={publicKey} searchParams={searchParams} /></Suspense>
       : source ? url && publicKey
         ? <Suspense><SourceAnalysis mode={source} url={url} publicKey={publicKey} lang={lang} /></Suspense>

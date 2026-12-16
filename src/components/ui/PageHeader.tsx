@@ -26,7 +26,7 @@ export function PageHeader({ title, purpose, kicker, back, action, secondary, ta
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           {kicker && <p className="type-kicker mb-2">{kicker}</p>}
-          <h1 className="type-h1 text-balance">{title}</h1>
+          <h1 className="type-h1 text-balance break-words">{title}</h1>
           {purpose && <p className="mt-2 text-ink-soft">{purpose}</p>}
         </div>
         {(secondary || action) && <div className="flex flex-wrap items-center gap-3 sm:shrink-0 sm:justify-end">{secondary}{action}</div>}

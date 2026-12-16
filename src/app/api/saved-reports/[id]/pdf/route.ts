@@ -2,14 +2,10 @@ import { renderToBuffer } from "@react-pdf/renderer";
 import { z } from "zod";
 import { ownerRoute, privateJson } from "@/lib/api/owner-route";
 import { ReportDocument } from "@/lib/pdf/ReportDocument";
-import { clientIp, LIMITS, rateLimit } from "@/lib/rate-limit";
 import { storageClient } from "@/lib/storage/server";
 import type { RiskReport } from "@/lib/risk/types";
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  // Rendering is the costly part: the same budget per IP as the public PDF.
-  const limit = rateLimit(`pdf:${clientIp(request.headers)}`, LIMITS.file);
-  if (!limit.ok) return privateJson({ error: "rate_limit" }, 429, { "Retry-After": String(limit.retryAfter) });
   return ownerRoute(request, "/api/saved-reports/[id]/pdf", async owner => {
     const id = z.uuid().safeParse((await params).id);
     if (!id.success) return privateJson({ error: "not_found" }, 404);

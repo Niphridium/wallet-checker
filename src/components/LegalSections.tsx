@@ -1,4 +1,4 @@
-/** Разделы юридических страниц из словаря: заголовок + абзацы или список. */
+/** Разделы юридических страниц из словаря: заголовок + абзацы или список. Стоят внутри .prose-wc. */
 export type LegalSection = { h: string; p: readonly string[] } | { h: string; ul: readonly string[] };
 
 export function LegalSections({ sections }: { sections: readonly LegalSection[] }) {

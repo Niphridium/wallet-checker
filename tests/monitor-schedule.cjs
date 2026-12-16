@@ -71,7 +71,7 @@ test('failed TRON and BTC checks keep reports and retry only due failures or aba
   });
   const monitors = [tron, btc, healthy, paused, interrupted];
   const calls = [], finalized = [];
-  let refreshed = 0, cleanups = 0;
+  let refreshed = 0, cleanups = 0, sweeps = 0;
   const db = {
     from(table) {
       if (table === 'wallet_check_snapshots') return { delete: () => ({ lte: async () => { cleanups++; return {}; } }) };
@@ -112,6 +112,8 @@ test('failed TRON and BTC checks keep reports and retry only due failures or aba
       };
     },
     async rpc(name, args) {
+      // The daily run also clears guest network counts older than two days (C-11 step 6).
+      if (name === 'core_budget_sweep') { sweeps++; return { data: 0, error: null }; }
       assert.equal(name, 'finish_wallet_monitor_scheduled');
       const row = monitors.find(item => item.id === args.p_monitor);
       assert.equal(row.check_lease_until, args.p_lease);
@@ -146,7 +148,9 @@ test('failed TRON and BTC checks keep reports and retry only due failures or aba
   const request = token => new Request('https://wallet.example/api/cron/monitor', { headers: { authorization: token } });
   const run = retries => runMonitorSchedule(request('Bearer fixture-secret-of-thirty-two-chars'), retries).then(response => response.json());
   assert.equal((await runMonitorSchedule(request('Bearer wrong'), true)).status, 401);
-  assert.equal((await run(false)).failed, 2);
+  const daily = await run(false);
+  assert.equal(daily.failed, 2);
+  assert.deepEqual([daily.snapshotCleanup, daily.budgetCleanup, sweeps], ['ok', 'ok', 1]);
   assert.deepEqual(calls, ['tron', 'btc']);
   for (const item of [tron, btc]) {
     assert.equal(item.current_report_id, 'snapshot-' + item.id);
@@ -162,6 +166,7 @@ test('failed TRON and BTC checks keep reports and retry only due failures or aba
   assert.equal(retry.checked, 1);
   assert.equal(retry.failed, 1);
   assert.equal(retry.snapshotCleanup, 'skipped');
+  assert.deepEqual([retry.budgetCleanup, sweeps], ['skipped', 1]);
   assert.deepEqual(finalized, ['interrupted', 'tron']);
   assert.equal(tron.last_error, null);
   assert.ok(btc.last_error);

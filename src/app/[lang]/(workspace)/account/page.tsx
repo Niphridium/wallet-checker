@@ -1,4 +1,5 @@
 import { graphCopyPath, graphCopySource } from "@/lib/cases/graph-import";
+import type { Metadata } from "next";
 import { z } from "zod";
 import { Account } from "@/components/Account";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -19,6 +20,11 @@ import { caseFocusHash } from "@/lib/cases/evidence";
 export const instant = false;
 
 type Props = { params: Promise<{ lang: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+/** The owner sees «Сегодня», a guest the sign-in; the tab names the place for both (the session is known only in the browser). */
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  return { title: (await langFrom(params)) === "ru" ? "Рабочее место" : "Workspace" };
+}
 
 export default async function AccountPage({ params, searchParams }: Props) {
   const lang = await langFrom(params);

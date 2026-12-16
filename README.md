@@ -1,8 +1,8 @@
-# Wallet Checker
+# Nexus
 
 [![CI](https://github.com/Niphridium/wallet-checker/actions/workflows/ci.yml/badge.svg)](https://github.com/Niphridium/wallet-checker/actions/workflows/ci.yml)
 
-**Check a TRON address before you send USDT.** Wallet Checker screens an address against sanctions lists, reads the Tether freeze status straight from the USDT contract, analyses its counterparties and explains the result in plain language — with a downloadable PDF report and an interactive connection map.
+**Check a TRON or Bitcoin address before you send funds.** Nexus screens an address against the OFAC sanctions list, reads the Tether freeze status straight from the USDT contract, analyses its counterparties and explains the result in plain language — with a downloadable PDF report and an interactive connection map.
 
 > Non-commercial portfolio project built by an AML practitioner. Live demo: **https://app-one-alpha-10.vercel.app**
 
@@ -70,7 +70,8 @@ src/lib/tron/                TronGrid client (rate limiting, retries)
 src/lib/i18n/                EN / RU dictionaries and report text builders
 src/lib/pdf/                 PDF layout
 scripts/update-ofac.mjs      parse the official OFAC sdn.xml into data/ofac-tron.json
-tests/                       engine and PDF tests (fictional data, no network)
+src/shared/, src/programs/   new code: the shared base, and one folder per program (Graph, Relay) with its menu in nav.ts
+tests/                       engine and PDF tests (fictional data, no network); boundaries.cjs keeps programs apart
 ```
 
 ## Running locally
@@ -131,7 +132,7 @@ Use **Case dossier** to download PDF, CSV or JSON for the saved version shown on
 
 ### Sign-in code
 
-Every workspace page and signed-in API needs a code from an authenticator app (Supabase Auth MFA, TOTP). A password-only session sees the code step; an account without an authenticator adds one there from a QR code. The server serves only the account whose `app_metadata.role` is `owner`, at assurance level `aal2`, with a code entered in the last 12 hours and exactly the authenticators pinned in `app_metadata.factors`: an authenticator added with a stolen session cannot renew it. Imports (batch start, list imports) and data files (dossier CSV, JSON, XLSX and ZIP, batch CSV) also need a code from the last 15 minutes; otherwise the page asks for a new code. PDF downloads need no new code. `src/app/routes.manifest.ts` lists every route handler with its access level, and `tests/routes-manifest.cjs` fails when a handler is missing from it.
+Every workspace page and signed-in API needs a code from an authenticator app (Supabase Auth MFA, TOTP). A password-only session sees the code step; an account without an authenticator adds one there from a QR code. The server serves only the account whose `app_metadata.role` is `owner`, at assurance level `aal2`, with a code entered in the last 12 hours and exactly the authenticators pinned in `app_metadata.factors`: an authenticator added with a stolen session cannot renew it. Imports (batch start, list imports) and data files (dossier CSV, JSON, XLSX and ZIP, batch CSV) also need a code from the last 15 minutes; otherwise the page asks for a new code. PDF downloads need no new code. `src/app/routes.manifest.ts` lists every route handler with its access level and the layer of code it runs, and `tests/routes-manifest.cjs` fails when a handler is missing from it, does not end in its own `ownerRoute` call, or answers without a session.
 
 After adding the first and a backup authenticator, the owner runs `node --env-file=.env.local scripts/owner/pin-factors.mjs <owner email> <factor id>...` on their own computer. The script first prints the account's authenticators (ID, kind, state, date added, name; the account page shows the same IDs) and writes only when the IDs given are exactly the verified ones; `--subset` pins some of them on purpose (PT-31). It sets the owner role and the pinned list. After an authenticator is added or removed, the workspace stops with `factor_changed` until the list is pinned again. A stolen session can add an authenticator too: if the list has one you did not add yourself, do not pin. Remove it in Supabase (Authentication → Users → the account → MFA factors), sign out everywhere (the app's Sign out ends every session of the account), change the password, and only then pin.
 

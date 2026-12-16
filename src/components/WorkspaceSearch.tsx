@@ -22,7 +22,7 @@ const copy = {
     query: "Запрос", type: "Что искать", auto: "Всё", address: "Адрес", transaction: "Транзакция", case: "Кейс",
     loading: "Ищем в сохранённых материалах…",
     invalidAddress: "Проверьте адрес основной сети TRON или Bitcoin.", invalidHash: "Введите хеш из 64 шестнадцатеричных символов.",
-    rateLimit: "Слишком много запросов. Повторите через минуту.", error: "Не удалось выполнить поиск.",
+    error: "Не удалось выполнить поиск.",
     empty: "В сохранённых материалах совпадений нет.", retry: "Повторить", open: "Открыть", results: "Результаты",
     version: "версия", previous: "Назад", next: "Дальше", page: "Страница",
     report: "Отчёт", alert: "Сигнал", monitor: "Адрес в радаре", personal_list: "Личный список",
@@ -33,7 +33,7 @@ const copy = {
     query: "Search query", type: "Search in", auto: "Everything", address: "Address", transaction: "Transaction", case: "Case",
     loading: "Searching saved records…",
     invalidAddress: "Enter a valid TRON or Bitcoin mainnet address.", invalidHash: "Enter a 64-character hexadecimal transaction hash.",
-    rateLimit: "Too many requests. Try again in a minute.", error: "Could not complete the search.",
+    error: "Could not complete the search.",
     empty: "No matches in your saved records.", retry: "Retry", open: "Open", results: "Results",
     version: "version", previous: "Previous", next: "Next", page: "Page",
     report: "Report", alert: "Signal", monitor: "Radar address", personal_list: "Personal list",
@@ -42,7 +42,7 @@ const copy = {
 };
 
 type SearchPage = { query: string; mode: WorkspaceSearchMode; page: number };
-type SearchError = "invalid_address" | "invalid_hash" | "rate_limit" | "unavailable";
+type SearchError = "invalid_address" | "invalid_hash" | "unavailable";
 
 export function WorkspaceSearchLink({ lang }: { lang: Lang }) {
   const router = useRouter();
@@ -128,13 +128,13 @@ function SearchResults({ lang, initial, token }: { lang: Lang; initial: SearchPa
         const json = await response.json();
         if (controller.signal.aborted) return;
         if (response.ok) setData(json as WorkspaceSearchResponse);
-        else setError(["invalid_address", "invalid_hash", "rate_limit"].includes(json.error) ? json.error : "unavailable");
+        else setError(["invalid_address", "invalid_hash"].includes(json.error) ? json.error : "unavailable");
       }).catch(() => { if (!controller.signal.aborted) setError("unavailable"); });
     return () => controller.abort();
   }, [query, mode, page, token, revision]);
 
   if (error) {
-    const message = { invalid_address: t.invalidAddress, invalid_hash: t.invalidHash, rate_limit: t.rateLimit, unavailable: t.error }[error];
+    const message = { invalid_address: t.invalidAddress, invalid_hash: t.invalidHash, unavailable: t.error }[error];
     return <Notice kind={error === "unavailable" ? "error" : "warn"} live
       action={error === "unavailable" && <Button size="sm" onClick={() => { setError(undefined); setRevision(value => value + 1); }}>{t.retry}</Button>}>
       {message}

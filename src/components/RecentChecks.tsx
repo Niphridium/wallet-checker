@@ -1,7 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useSyncExternalStore } from "react";
+import { AddressText } from "@/components/ui/AddressText";
+import { RiskBadge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import { getDict, href, type Lang } from "@/lib/i18n";
 import type { RiskLevel } from "@/lib/risk/types";
 
@@ -50,8 +52,7 @@ function subscribe(cb: () => void) {
   return () => listeners.delete(cb);
 }
 
-const DOT: Record<RiskLevel, string> = { low: "bg-safe", medium: "bg-warn", high: "bg-danger" };
-
+/** «Недавние проверки на этом устройстве»: адрес и уровень. Без записей блока нет совсем. */
 export function RecentChecks({ lang }: { lang: Lang }) {
   const d = getDict(lang);
   const raw = useSyncExternalStore(subscribe, read, () => "[]");
@@ -64,26 +65,23 @@ export function RecentChecks({ lang }: { lang: Lang }) {
   if (!list.length) return null;
 
   return (
-    <div className="mt-8">
-      <div className="flex items-baseline justify-between">
-        <h2 className="text-sm font-medium">{d.recent.title}</h2>
-        <button type="button" onClick={clearChecks} className="text-xs text-ink-soft hover:text-ink">
-          {d.recent.clear}
-        </button>
-      </div>
-      <ul className="rounded-md border border-rule bg-surface mt-2 divide-y divide-rule">
-        {list.map((c) => (
-          <li key={c.address}>
-            <Link href={href(`/report/${c.address}`, lang)} className="flex items-center gap-3 px-4 py-3 hover:bg-white/5">
-              <span className={`size-2.5 shrink-0 rounded-full ${DOT[c.level]}`} aria-hidden />
-              <span className="font-mono text-sm">
-                {c.address.slice(0, 6)}…{c.address.slice(-6)}
+    <section aria-labelledby="recent-title" className="mx-auto w-full max-w-6xl px-5 pb-10 sm:px-7">
+      <div className="max-w-3xl">
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="recent-title" className="type-h3">{d.recent.title}</h2>
+          <Button variant="quiet" size="sm" onClick={clearChecks}>{d.recent.clear}</Button>
+        </div>
+        <ul className="mt-2 divide-y divide-rule border-y border-rule">
+          {list.map((c) => (
+            <li key={c.address} className="flex flex-wrap items-center justify-between gap-x-4 py-1">
+              <span translate="no" className="[&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center">
+                <AddressText value={c.address} display="short" href={href(`/report/${c.address}`, lang)} lang={lang} />
               </span>
-              <span className="ml-auto text-xs text-ink-soft">{d.recent.risk} {d.levelShort[c.level]}</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </div>
+              <RiskBadge level={c.level} lang={lang} size="sm" />
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
   );
 }

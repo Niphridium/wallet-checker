@@ -18,7 +18,29 @@ const graphDeps = { './heuristics': heuristics, './graph-transfer-filter': load(
 const graphLib = load('src/lib/risk/graph.ts', name => graphDeps[name] ?? withUsdt(name));
 const tronFormat = load('src/lib/chains/tron.ts', require);
 const outbound = load('src/lib/outbound.ts', name => name === 'server-only' ? {} : require(name));
-const tronClient = () => load('src/lib/tron/client.ts', name => name === 'server-only' ? {} : name === '@/lib/chains/tron' ? tronFormat : name === '@/lib/outbound' ? outbound : withUsdt(name));
+/**
+ * The shared TronGrid queue as core_source_slot and core_source_hold keep it (tests/core-budget.cjs runs the SQL), in
+ * memory: one queue per client, as one database serves every instance.
+ */
+function memoryPace() {
+ let next = 0, heldUntil = 0;
+ return {
+  sourceSlot: async (source, gap, maxWait) => {
+   const now = Date.now(), start = Math.max(now, next, heldUntil);
+   if (start - now > maxWait) return null;
+   next = start + gap;
+   return start - now;
+  },
+  sourceHold: async (source, ms) => {
+   if (ms > 0) heldUntil = Math.max(heldUntil, Date.now() + Math.min(ms, 300_000));
+   return Math.max(0, Math.ceil(heldUntil - Date.now()));
+  },
+ };
+}
+const tronClient = () => {
+ const pace = memoryPace();
+ return load('src/lib/tron/client.ts', name => name === 'server-only' ? {} : name === '@/lib/chains/tron' ? tronFormat : name === '@/lib/outbound' ? outbound : name === '@/shared/budget/pace' ? pace : withUsdt(name));
+};
 /** Loads a source module with its real dependencies (one module graph per call). */
 function srcModule(file) {
  const root = path.join(__dirname, '..');
@@ -929,12 +951,12 @@ test('the tab title follows the verdict, so an incomplete sanctioned or frozen r
  const insufficient = await engine({ outage: true }).buildReport('target');
  const clean = await engine().buildReport('target');
  assert.deepEqual([sanctioned, frozen, insufficient].map(r => [r.verdict, r.complete]), [['sanctioned', false], ['frozen', false], ['insufficient', false]]);
- assert.equal(reportTabTitle(sanctioned, 'ru'), 'Под санкциями США: target…rget — Wallet Checker');
- assert.equal(reportTabTitle(frozen, 'ru'), 'USDT заморожены: target…rget — Wallet Checker');
- assert.equal(reportTabTitle(insufficient, 'ru'), 'Недостаточно данных: target…rget — Wallet Checker');
- assert.equal(reportTabTitle(clean, 'ru'), 'Низкий риск: target…rget — Wallet Checker');
- assert.equal(reportTabTitle(sanctioned, 'en'), 'Under US sanctions: target…rget — Wallet Checker');
- assert.equal(reportTabTitle(frozen, 'en'), 'USDT frozen: target…rget — Wallet Checker');
+ assert.equal(reportTabTitle(sanctioned, 'ru'), 'Под санкциями США: target…rget — Nexus');
+ assert.equal(reportTabTitle(frozen, 'ru'), 'USDT заморожены: target…rget — Nexus');
+ assert.equal(reportTabTitle(insufficient, 'ru'), 'Недостаточно данных: target…rget — Nexus');
+ assert.equal(reportTabTitle(clean, 'ru'), 'Низкий риск: target…rget — Nexus');
+ assert.equal(reportTabTitle(sanctioned, 'en'), 'Under US sanctions: target…rget — Nexus');
+ assert.equal(reportTabTitle(frozen, 'en'), 'USDT frozen: target…rget — Nexus');
 });
 
 /** Moves mocked time forward in small steps and lets pending promises settle before each step. */

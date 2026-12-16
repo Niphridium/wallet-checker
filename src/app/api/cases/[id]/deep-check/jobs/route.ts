@@ -3,8 +3,8 @@ import { after } from "next/server";
 import { z } from "zod";
 import { ownerRoute, privateJson, readJsonBody } from "@/lib/api/owner-route";
 import { deepCheckJobFields, processDeepChecks } from "@/lib/cases/deep-check-worker";
-import { rateLimit, LIMITS } from "@/lib/rate-limit";
 import { storageClient } from "@/lib/storage/server";
+import { limitReply, reserveOwner } from "@/shared/budget/budget";
 
 export const maxDuration = 300;
 type Context = { params: Promise<{ id: string }> };
@@ -36,8 +36,9 @@ export async function POST(request: Request, { params }: Context) {
     if (new Set(runs.map(run => run.runId)).size !== runs.length || new Set(runs.map(run => run.address)).size !== runs.length) {
       return privateJson({ error: "invalid_address" }, 400);
     }
-    const limit = rateLimit(`deep-check:${owner}`, LIMITS.deepCheckPerOwner);
-    if (!limit.ok) return privateJson({ error: "rate_limit" }, 429, { "Retry-After": String(limit.retryAfter) });
+    // Each job reads the sources: one unit of the owner pool per job (C-11, C-35).
+    const refused = await reserveOwner(runs.length);
+    if (refused) return limitReply(refused);
     const db = storageClient();
     const { data, error } = await db.rpc("enqueue_wallet_deep_checks", {
       p_owner: owner, p_case: id, p_runs: runs.map(run => ({ id: run.runId, address: run.address, ...(run.period && { period: run.period }) })),

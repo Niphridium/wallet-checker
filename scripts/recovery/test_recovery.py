@@ -104,6 +104,9 @@ def drill(root, env):
         for migration in migrations:
             if migration.name >= DROP:
                 db.execute(migration.read_text())
+        # The backup keeps a pool row of core_budget; a guest network row is deleted after two days and stays out.
+        db.execute("insert into core_budget(pool, day, cap) values ('guest', current_date, 0)")
+        db.execute("insert into core_budget(pool, day, subject, used) values ('guest', current_date, %s, 1)", ("a" * 64,))
     backup = ["backup",backup_file,"--recipient",recipient]
     checksum = command(source,backup).split()[-1]
     assert sha(backup_file.read_bytes()) == checksum
@@ -145,6 +148,7 @@ def drill(root, env):
         seq=db.execute("insert into wallet_assistant_questions(case_id,version,request_id,thread_id,question) values (%s,2,%s,%s,'{}') returning seq",
                        (case,uuid4(),thread)).fetchone()[0]
         assert seq == 2
+        assert db.execute("select pool, subject, cap from core_budget").fetchall() == [("guest", "", 0)]
     print("Corrupt file, wrong target, missing owner and nonempty destination refused; verified rollback, both versions and next identity value.")
 
     # The backup taken before DROP restores into a database without the removed tables. Any other unknown table is refused.
@@ -165,9 +169,11 @@ def drill(root, env):
     restored = command(older, ["restore", old_file, "--identity", key, "--sha256", old_checksum, "--target-db", older])
     for table in ("wallet_case_reviews", "wallet_demo_transfer_workspaces"):
         assert f"Warning: skipped table {table} (removed by {DROP}), rows not restored: 1" in restored, restored
+    assert "Warning: table core_budget is not in this backup" in restored, restored
     print(restored.strip())
     with connect(older) as db:
         assert db.execute("select to_regclass('public.wallet_case_reviews'), to_regclass('public.wallet_demo_transfer_workspaces')").fetchone() == (None, None)
+        assert db.execute("select count(*) from core_budget").fetchone()[0] == 0
         assert db.execute("select document->>'notes' from wallet_case_versions where case_id=%s order by version",(case,)).fetchall()==[("first",),("second",)]
         assert base64.b64decode(db.execute("select archive_base64 from wallet_case_packages where case_id=%s",(case,)).fetchone()[0]) == issued
     print("A backup with the removed tables restored without them; one with an unknown table refused.")

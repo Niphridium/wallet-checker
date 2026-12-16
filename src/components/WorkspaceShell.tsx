@@ -13,17 +13,17 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { MoreMenu } from "@/components/MoreMenu";
 import { WorkspaceAlerts } from "@/components/WorkspaceAlerts";
 import { WorkspaceSearchLink } from "@/components/WorkspaceSearch";
-import { WORKSPACE_HOME, WORKSPACE_NAV, workspaceLocation, type WorkspaceIcon, type WorkspaceLocation, type WorkspaceProgram } from "@/components/workspace-nav";
+import { WORKSPACE_HOME, WORKSPACE_NAV, currentNav, type NavLocation, type WorkspaceItem, type WorkspaceProgram } from "@/app/[lang]/(workspace)/nav";
 import { ownerCaseDraftKeys } from "@/lib/cases/browser-draft";
 import { href, type Lang } from "@/lib/i18n";
 import { browserStorage } from "@/lib/storage/browser";
 import { useBrowserSession } from "@/lib/storage/use-session";
 
-const ICONS: Record<WorkspaceIcon, LucideIcon> = {
+const ICONS: Record<WorkspaceItem["icon"], LucideIcon> = {
   check: ScanSearch, investigations: Network, radar: Radar, reports: FileText, lists: ListChecks, cases: FolderOpen, assistant: MessagesSquare,
 };
 
-type Located = (location: WorkspaceLocation, home: boolean) => ReactNode;
+type Located = (location: NavLocation, home: boolean) => ReactNode;
 
 const noSubscription = () => () => {};
 /** До гидрации вход считается «проверяется»: разметка сервера не зависит от того, были ли ключи Supabase при сборке. */
@@ -38,26 +38,27 @@ function Location({ render }: { render: Located }) {
 
 function PathLocation({ render }: { render: Located }) {
   const pathname = usePathname();
-  const location = workspaceLocation(pathname);
+  const location = currentNav(pathname);
   if (location.item?.id === "cases" && !/\/cases\/?$/.test(pathname)) return <GraphCaseLocation pathname={pathname} render={render} />;
   return render(location, /^\/(?:ru|en)\/account\/?$/.test(pathname));
 }
 
 /** Кейс, открытый из «Расследований» (`from=graphs`), остаётся в программе «Граф». */
 function GraphCaseLocation({ pathname, render }: { pathname: string; render: Located }) {
-  return render(workspaceLocation(pathname, useSearchParams().get("from")), false);
+  return render(currentNav(pathname, useSearchParams()), false);
 }
 
 const sideItem = "flex min-h-11 items-center gap-3 rounded px-3 text-sm font-medium transition-colors duration-150";
 const sideState = (current: boolean) => current ? "bg-brand-tint text-ink shadow-[inset_2px_0_0_var(--accent)]" : "text-ink-soft hover:bg-surface-2 hover:text-ink";
 
 function ProgramItems({ program, location, lang, onNavigate, heading }: {
-  program: WorkspaceProgram; location: WorkspaceLocation; lang: Lang; onNavigate?: () => void; heading: boolean;
+  program: WorkspaceProgram; location: NavLocation; lang: Lang; onNavigate?: () => void; heading: boolean;
 }) {
+  const items: readonly WorkspaceItem[] = program.items;
   return <div>
     {heading && <p className="type-kicker px-3 pb-2">{program.label[lang]}</p>}
     <ul className="space-y-1">
-      {program.items.map(item => {
+      {items.map(item => {
         const Icon = ICONS[item.icon];
         const current = location.item?.id === item.id;
         return <li key={item.id}>
@@ -71,14 +72,14 @@ function ProgramItems({ program, location, lang, onNavigate, heading }: {
 }
 
 /** Пункты текущей программы; на «Сегодня» и в поиске программы нет — тогда обе программы с заголовками. */
-function SectionNav({ location, lang, onNavigate }: { location: WorkspaceLocation; lang: Lang; onNavigate?: () => void }) {
+function SectionNav({ location, lang, onNavigate }: { location: NavLocation; lang: Lang; onNavigate?: () => void }) {
   const programs = location.program ? [location.program] : WORKSPACE_NAV;
   return <nav aria-label={lang === "ru" ? "Разделы" : "Sections"} className="space-y-6">
     {programs.map(program => <ProgramItems key={program.id} program={program} location={location} lang={lang} onNavigate={onNavigate} heading />)}
   </nav>;
 }
 
-function ProgramSwitcher({ location, lang, onNavigate, phone }: { location: WorkspaceLocation; lang: Lang; onNavigate?: () => void; phone?: boolean }) {
+function ProgramSwitcher({ location, lang, onNavigate, phone }: { location: NavLocation; lang: Lang; onNavigate?: () => void; phone?: boolean }) {
   return <nav aria-label={lang === "ru" ? "Программы" : "Programs"}>
     <ul className={phone ? "grid grid-cols-2 gap-2" : "flex h-16 items-stretch"}>
       {WORKSPACE_NAV.map(program => {

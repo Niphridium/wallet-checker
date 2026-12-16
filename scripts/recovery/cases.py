@@ -1,4 +1,4 @@
-"""Back up saved Wallet Checker investigation data and restore it into an empty database."""
+"""Back up saved Nexus investigation data and restore it into an empty database."""
 import argparse
 import base64
 import hashlib
@@ -22,9 +22,14 @@ TABLES = (
     "wallet_assistant_threads", "wallet_assistant_questions", "wallet_case_packages",
     "wallet_personal_addresses", "wallet_monitors", "wallet_monitor_events",
     "wallet_monitor_alert_history", "wallet_monitor_seen_transactions",
+    "core_budget",
 )
 # Removed by 20261216140000_drop_unused_tables.sql. Older backups still list them; restore skips their rows with a warning.
 RETIRED = ("wallet_case_reviews", "wallet_demo_transfer_workspaces")
+# Added by 20261217010000_core_budget.sql. Older backups do not list it; restore leaves it empty, so the default limits apply.
+ADDED = ("core_budget",)
+# Guest network rows are deleted after two days by the daily job. A backup keeps only the pool rows (caps and counters).
+ROWS = {"core_budget": sql.SQL(" where subject = ''")}
 FORMAT = "wallet-checker-investigations-v1"
 DRAFT_SCOPE = "Server-committed versions only. Unsynced browser drafts and local storage are excluded."
 
@@ -71,8 +76,8 @@ def schema(db, table):
 
 
 def rows_digest(db, table, spec, out=None):
-    statement = sql.SQL("select to_jsonb(t)::text from {} t order by {}").format(
-        sql.Identifier("public", table), sql.SQL(",").join(map(sql.Identifier, spec["keys"])))
+    statement = sql.SQL("select to_jsonb(t)::text from {} t{} order by {}").format(
+        sql.Identifier("public", table), ROWS.get(table, sql.SQL("")), sql.SQL(",").join(map(sql.Identifier, spec["keys"])))
     count, check = 0, hashlib.sha256()
     with db.cursor(name="backup_rows") as cur:
         cur.execute(statement)
@@ -140,11 +145,16 @@ def restore(args):
             manifest = json.loads(archive.read("manifest.json"))
             listed = set(manifest.get("tables", ()))
             skipped = sorted(listed - set(TABLES))
-            require(manifest.get("format") == FORMAT and set(TABLES) <= listed and set(skipped) <= set(RETIRED), "Unsupported backup schema")
+            present = [table for table in TABLES if table in listed]
+            missing = [table for table in TABLES if table not in listed]
+            require(manifest.get("format") == FORMAT and set(missing) <= set(ADDED) and set(skipped) <= set(RETIRED), "Unsupported backup schema")
             require(sorted(archive.namelist()) == sorted(["manifest.json"] + [t + ".jsonl" for t in listed]), "Invalid backup contents")
             for table in skipped:
                 print("Warning: skipped table %s (removed by 20261216140000_drop_unused_tables.sql), rows not restored: %d"
                       % (table, manifest["tables"][table]["count"]), file=sys.stderr)
+            for table in missing:
+                print("Warning: table %s is not in this backup (made before 20261217010000_core_budget.sql), it stays empty"
+                      % table, file=sys.stderr)
             settings(db)
             require(db.execute("select current_database()").fetchone()[0] == args.target_db, "Target database name mismatch")
             db.execute("set local lock_timeout='5s'")
@@ -153,10 +163,11 @@ def restore(args):
             for table in TABLES:
                 ident = sql.Identifier("public", table)
                 require(not db.execute(sql.SQL("select 1 from {} limit 1").format(ident)).fetchone(), "Target already contains " + table)
-                signature = schema(db, table)
-                require(all(manifest["tables"][table].get(k) == v for k,v in signature.items()), "Schema mismatch: " + table)
+                if table in listed:
+                    signature = schema(db, table)
+                    require(all(manifest["tables"][table].get(k) == v for k,v in signature.items()), "Schema mismatch: " + table)
             db.execute("create temporary table recovery_rows (ordinal bigint generated always as identity, data jsonb not null) on commit drop")
-            for table in TABLES:
+            for table in present:
                 spec = manifest["tables"][table]
                 with archive.open(table + ".jsonl") as member, db.cursor() as cur:
                     with cur.copy("copy pg_temp.recovery_rows(data) from stdin") as copy:
@@ -171,7 +182,7 @@ def restore(args):
                                        ident, columns, values, ident))
                 db.execute("truncate pg_temp.recovery_rows")
             check_history(db)
-            for table in TABLES:
+            for table in present:
                 spec = manifest["tables"][table]
                 actual = rows_digest(db, table, spec)
                 require(all(spec.get(k) == v for k,v in actual.items()), "Restored rows differ: " + table)

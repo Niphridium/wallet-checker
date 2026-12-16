@@ -2,19 +2,19 @@ import Link from "next/link";
 import { href, type Lang } from "@/lib/i18n";
 import type { Chain } from "@/lib/risk/types";
 import { parseTransactionLookup, transactionSearchQuery } from "@/lib/transactions/model";
-import { buttonClass } from "@/components/ui/Button";
 
+/** A link, not a button: it opens the transaction page in a new tab, and a list of transfers shows one per row (redesign-spec §2.1). */
 export function AnalyzeTransactionLink({ chain, txId, lang }: { chain?: Chain; txId: string; lang: Lang }) {
   const lookup = parseTransactionLookup(chain, txId);
   if (!lookup) return null;
   const shortHash = `${lookup.hash.slice(0, 8)}…${lookup.hash.slice(-6)}`;
   const ru = lang === "ru";
   return <Link
-    className={buttonClass("secondary", "sm")}
+    className="link inline-flex min-h-11 items-center gap-1 text-sm"
     href={href(`/analysis/transaction?${transactionSearchQuery(lookup.chain, lookup.hash)}`, lang)}
     prefetch={false} target="_blank" rel="noopener"
     aria-label={ru ? `Анализ транзакции ${shortHash} в новой вкладке` : `Analyze transaction ${shortHash} in a new tab`}>
     {ru ? "Анализ транзакции" : "Analyze transaction"}
-    <span className="ml-1" aria-hidden="true">↗</span>
+    <span aria-hidden="true">↗</span>
   </Link>;
 }

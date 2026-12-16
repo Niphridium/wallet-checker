@@ -1,10 +1,17 @@
 import { MonitoringAlertsPage } from "@/components/MonitoringAlertsPage";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StorageNotice, WorkspaceTabs } from "@/components/WorkspacePage";
+import { graphNav } from "@/programs/graph/nav";
+import { navItem, navTitle } from "@/shared/nav";
+import type { Metadata } from "next";
 import { langFrom } from "@/lib/i18n/params";
 import { ALERT_STATUSES } from "@/lib/monitor/model";
 
 export const instant = false;
+
+export async function generateMetadata({ params }: { params: Promise<{ lang: string }> }): Promise<Metadata> {
+  return { title: navTitle(navItem(graphNav, "radar"), await langFrom(params), "signals") };
+}
 
 export default async function AlertsPage({ params, searchParams }: {
   params: Promise<{ lang: string }>;
@@ -18,7 +25,7 @@ export default async function AlertsPage({ params, searchParams }: {
   const alert = typeof query.alert === "string" ? query.alert : undefined;
   const initialStatus = ALERT_STATUSES.find(status => status === query.status);
   return <>
-    <PageHeader title={ru ? "Радар" : "Radar"} tabs={<WorkspaceTabs lang={lang} item="radar" current="signals" />}
+    <PageHeader title={ru ? "Радар" : "Radar"} tabs={<WorkspaceTabs lang={lang} item={navItem(graphNav, "radar")} current="signals" />}
       purpose={ru ? "Изменения риска у адресов под наблюдением: возьмите сигнал в работу или закройте его." : "Risk changes on watched addresses: take a signal into review or close it."} />
     {url && publicKey
       ? <MonitoringAlertsPage url={url} publicKey={publicKey} lang={lang} monitor={monitor} alert={alert} initialStatus={initialStatus} />

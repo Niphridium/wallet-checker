@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Prose } from "@/components/Prose";
+import { ButtonLink } from "@/components/ui/Button";
+import { Disclosure } from "@/components/ui/Disclosure";
+import { Panel } from "@/components/ui/Panel";
 import { fmtDate, href, LANGS } from "@/lib/i18n";
 import { langFrom } from "@/lib/i18n/params";
 import { GUIDE_INDEX, GUIDE_SLUGS, getGuide } from "@/lib/guides";
@@ -47,34 +50,53 @@ export default async function GuidePage({ params }: PageProps<"/[lang]/guide/[sl
   };
 
   return (
-    <Prose title={g.title} lede={g.lede} updated={`${t.updated} ${fmtDate(Date.parse(g.updated), lang, "long")}`}>
+    <Prose
+      title={g.title}
+      lede={g.lede}
+      updated={`${t.updated} ${fmtDate(Date.parse(g.updated), lang, "long")}`}
+      back={{ href: href("/guide", lang), label: t.back }}
+    >
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
-      <p className="not-prose"><Link href={href("/guide", lang)} className="text-sm text-ink-soft transition-colors hover:text-brand">← {t.all}</Link></p>
-      {g.sections.map((s) => (
-        <section key={s.h}>
-          <h2>{s.h}</h2>
-          {s.p?.map((p) => <p key={p}>{p}</p>)}
-          {s.ol && <ol>{s.ol.map((i) => <li key={i}>{i}</li>)}</ol>}
-          {s.ul && <ul>{s.ul.map((i) => <li key={i}>{i}</li>)}</ul>}
-        </section>
-      ))}
-      <p className="not-prose mt-8">
-        <Link href={href("/", lang)} className="inline-flex items-center rounded-full bg-brand px-5 py-2.5 font-medium text-paper transition-opacity hover:opacity-90">{t.checkCta}</Link>
-      </p>
-      <h2>{t.faqTitle}</h2>
-      {g.faq.map((f) => (
-        <details key={f.q} className="not-prose mb-3 rounded-xl border border-rule p-4">
-          <summary className="cursor-pointer font-medium">{f.q}</summary>
-          <p className="mt-2 text-ink-soft">{f.a}</p>
-        </details>
-      ))}
-      <h2>{t.relatedTitle}</h2>
-      <ul>
-        {g.related.map((r) => {
-          const rg = getGuide(lang, r);
-          return rg ? <li key={r}><Link href={href(`/guide/${r}`, lang)}>{rg.title}</Link></li> : null;
-        })}
-      </ul>
+      <div className="prose-wc">
+        {g.sections.map((s) => (
+          <section key={s.h}>
+            <h2>{s.h}</h2>
+            {s.p?.map((p) => <p key={p}>{p}</p>)}
+            {s.ol && <ol>{s.ol.map((i) => <li key={i}>{i}</li>)}</ol>}
+            {s.ul && <ul>{s.ul.map((i) => <li key={i}>{i}</li>)}</ul>}
+          </section>
+        ))}
+      </div>
+
+      <div className="mt-10">
+        <Panel as="section" title={t.ctaTitle} titleId="guide-check">
+          <p className="text-ink-soft">{t.ctaText}</p>
+          <div className="mt-4">
+            <ButtonLink href={href("/", lang)} variant="primary">{t.checkCta}</ButtonLink>
+          </div>
+        </Panel>
+      </div>
+
+      <section aria-labelledby="guide-faq" className="mt-10">
+        <h2 id="guide-faq" className="type-h3">{t.faqTitle}</h2>
+        <div className="mt-2 divide-y divide-rule border-y border-rule">
+          {g.faq.map((f) => (
+            <Disclosure key={f.q} summary={f.q}>
+              <p className="max-w-prose pl-6 text-ink-soft">{f.a}</p>
+            </Disclosure>
+          ))}
+        </div>
+      </section>
+
+      <section aria-labelledby="guide-related" className="mt-10">
+        <h2 id="guide-related" className="type-h3">{t.relatedTitle}</h2>
+        <ul className="mt-2">
+          {g.related.map((r) => {
+            const rg = getGuide(lang, r);
+            return rg ? <li key={r}><Link href={href(`/guide/${r}`, lang)} className="link inline-flex min-h-11 items-center">{rg.title}</Link></li> : null;
+          })}
+        </ul>
+      </section>
     </Prose>
   );
 }

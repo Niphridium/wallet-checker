@@ -3,20 +3,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
-<title>Wallet Checker · Проверка досье</title>
+<title>Nexus · Проверка досье</title>
 <style>
-:root{color-scheme:dark;font:1rem/1.55 system-ui;background:#0b1423;color:#e9eef7}
+:root{color-scheme:light;font:1rem/1.55 system-ui;background:#F4F1EA;color:#1F2A24}
 main{max-width:43rem;margin:7vh auto;padding:1.5rem}h1{line-height:1.2}
-label{display:block;margin-top:1.4rem}input,button{font:inherit;border:1px solid #637189;background:#142135;color:inherit;border-radius:.5rem;padding:.55rem}
-input[type=text]{box-sizing:border-box;width:100%;font-family:monospace}button{cursor:pointer}button:focus-visible,input:focus-visible{outline:3px solid #90dfa7}
-#results{white-space:pre-line;border-left:3px solid #86dbac;padding-left:1rem}p{color:#c6d0df}
+label{display:block;margin-top:1.4rem}input,button{font:inherit;border:1px solid #7F7868;background:#FBFAF6;color:inherit;border-radius:.375rem;padding:.55rem;min-height:2.75rem}
+input[type=text]{box-sizing:border-box;width:100%;font-family:monospace}button{cursor:pointer}button:focus-visible,input:focus-visible{outline:3px solid #2F4A3A;outline-offset:2px}
+#results{white-space:pre-line;border-left:3px solid #3E6B4F;padding-left:1rem}p{color:#4A544D}
 </style>
 <main>
 <button type="button" id="language">English</button>
 <h1 id="heading">Проверка досье без сети</h1>
-<p id="help">Выберите скачанный ZIP. Вставьте SHA-256 описи из кабинета Wallet Checker, чтобы сверить пакет с выданной версией.</p>
-<label><span id="hashLabel">SHA-256 описи из кабинета</span><input id="hash" type="text" spellcheck="false" maxlength="64"></label>
-<label><span id="receiptLabel">Или выберите квитанцию из кабинета</span> <input id="receipt" type="file" accept=".json"></label>
+<p id="help">Выберите скачанный ZIP. Вставьте SHA-256 описи из рабочего места Nexus, чтобы сверить пакет с выданной версией.</p>
+<label><span id="hashLabel">SHA-256 описи из рабочего места</span><input id="hash" type="text" spellcheck="false" maxlength="64"></label>
+<label><span id="receiptLabel">Или выберите квитанцию из рабочего места</span> <input id="receipt" type="file" accept=".json"></label>
 <label><span id="folderLabel">Файл ZIP</span> <input id="archive" type="file" accept=".zip"></label>
 <p><button type="button" id="check">Проверить</button></p>
 <div id="results" role="status" aria-live="polite"></div>
@@ -28,16 +28,16 @@ input[type=text]{box-sizing:border-box;width:100%;font-family:monospace}button{c
 const el = id => document.getElementById(id);
 const ui = {
   heading:["Проверка досье без сети","Verify a case dossier offline"],
-  help:["Выберите скачанный ZIP. Вставьте SHA-256 описи из кабинета Wallet Checker, чтобы сверить пакет с выданной версией.","Choose the downloaded ZIP. Paste the manifest SHA-256 from Wallet Checker to compare it with the issued version."],
-  hashLabel:["SHA-256 описи из кабинета","Manifest SHA-256 from Wallet Checker"], folderLabel:["Файл ZIP","Dossier ZIP"],
-  receiptLabel:["Или выберите квитанцию из кабинета","Or choose the checksum receipt from Wallet Checker"],
+  help:["Выберите скачанный ZIP. Вставьте SHA-256 описи из рабочего места Nexus, чтобы сверить пакет с выданной версией.","Choose the downloaded ZIP. Paste the manifest SHA-256 from the Nexus workspace to compare it with the issued version."],
+  hashLabel:["SHA-256 описи из рабочего места","Manifest SHA-256 from Nexus"], folderLabel:["Файл ZIP","Dossier ZIP"],
+  receiptLabel:["Или выберите квитанцию из рабочего места","Or choose the checksum receipt from Nexus"],
   check:["Проверить","Verify"], limits:[el("limits").textContent,"Totals cover the saved records of each check separately. TRON amounts are USDT and BTC amounts are address balance changes in satoshis. Source authenticity, chain completeness and risk scores require separate checks."]
 };
 let en = (new URLSearchParams(location.search).get("lang") || navigator.language).startsWith("en");
 const t = (ru,eng) => en ? eng : ru;
 function translate(){
   for(const [id,labels] of Object.entries(ui)) el(id).textContent=labels[Number(en)];
-  document.documentElement.lang=en?"en":"ru";document.title="Wallet Checker · "+el("heading").textContent;
+  document.documentElement.lang=en?"en":"ru";document.title="Nexus · "+el("heading").textContent;
   el("language").textContent=en?"Русский":"English";
 }
 translate();
@@ -89,7 +89,7 @@ async function verify(entries,expectedHash,log) {
   const mf=entries.get("manifest.json");
   expect(mf && mf.size<65536,invalid);
   const hash=await sha(mf);
-  if(expectedHash)expect(/^[a-f0-9]{64}$/i.test(expectedHash) && expectedHash.toLowerCase()===hash,t("Опись отличается от контрольной суммы из кабинета.","Manifest does not match the checksum from Wallet Checker."));
+  if(expectedHash)expect(/^[a-f0-9]{64}$/i.test(expectedHash) && expectedHash.toLowerCase()===hash,t("Опись отличается от контрольной суммы из рабочего места.","Manifest does not match the checksum from Nexus."));
   const m=JSON.parse(await mf.text());
   expect(Array.isArray(m.files) && m.files.length===entries.size-1,invalid);
   const listed=new Set(["manifest.json"]);
@@ -99,8 +99,8 @@ async function verify(entries,expectedHash,log) {
       t("Файл отсутствует или изменён","Missing or modified file")+" · "+String(item.name));
     listed.add(item.name);
   }
-  log(expectedHash?t("Целостность подтверждена по описи из кабинета.","Integrity matches the manifest from Wallet Checker."):
-    t("Файлы совпадают с вложенной описью. Контрольная сумма из кабинета не указана.","Files match the enclosed manifest. No independent manifest checksum was supplied."));
+  log(expectedHash?t("Целостность подтверждена по описи из рабочего места.","Integrity matches the manifest from Nexus."):
+    t("Файлы совпадают с вложенной описью. Контрольная сумма из рабочего места не указана.","Files match the enclosed manifest. No independent manifest checksum was supplied."));
   if(![1,2,3].includes(m.schema) || m.scope!=="saved-case" || m.calculator!=="case-history-units-v1"){
     log(t("Пересчёт недоступен для этой версии методики или формата.","Unsupported format or methodology. Recalculation unavailable."));return;
   }
