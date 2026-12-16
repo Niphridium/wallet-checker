@@ -78,11 +78,16 @@ export function graphReportContent(view: CaseView, lang: Lang): GraphReportConte
 
   const unchecked: string[] = [];
   const sources: string[] = [];
-  const addresses = nodes.flatMap(node => {
+  const assessmentOf = (node: GraphNode) => {
+    const chain = node.address && chainByFormat(node.address);
+    return chain ? assessments.get(chain + ":" + node.address) : undefined;
+  };
+  // Addresses with a saved public check come first; the graph order stays within each part.
+  const addresses = [...nodes].sort((a, b) => Number(Boolean(assessmentOf(b))) - Number(Boolean(assessmentOf(a)))).flatMap(node => {
     if (!node.address || node.type === "entity") return [];
     const address = clean(node.address, 100);
     const chain = chainByFormat(node.address);
-    const assessment = chain && assessments.get(chain + ":" + node.address);
+    const assessment = assessmentOf(node);
     const service = node.label !== shortAddr(node.address) ? clean(node.label, 120) : "";
     if (!assessment) unchecked.push(address);
     else {
@@ -183,7 +188,8 @@ function Scheme({ scheme }: { scheme: GraphReportContent["scheme"] }) {
     r: node.type === "address" ? 7 : 4.5, node }]));
   const frames = scheme.groups.map(group => {
     const points = group.members.flatMap(id => at.get(id) ?? []);
-    const left = Math.min(...points.map(p => p.x)) - 16, right = Math.max(...points.map(p => p.x)) + 16;
+    // Wide enough for the node captions under the frame's nodes.
+    const left = Math.min(...points.map(p => p.x)) - 26, right = Math.max(...points.map(p => p.x)) + 26;
     const top = Math.min(...points.map(p => p.y)) - 14, bottom = Math.max(...points.map(p => p.y)) + 20;
     return { ...group, left, top, width: right - left, height: bottom - top };
   });
