@@ -83,7 +83,8 @@ function menuProblems(programs, pages) {
       if (new Set((item.tabs ?? []).map(tab => tab.id)).size !== (item.tabs ?? []).length) problems.push(`${item.id}: two tabs share an id`);
       for (const link of [item, ...(item.tabs ?? [])]) {
         both(link.label, `${item.id}: ${link.href}`);
-        if (!answered.has(link.href)) problems.push(`${item.id}: ${link.href} has no page.tsx in src/app/[lang]/(workspace)`);
+        // A tab may be a view of its page by query (the radar's «Сигналы», wave C2): the page is the path before «?».
+        if (!answered.has(link.href.split('?')[0])) problems.push(`${item.id}: ${link.href} has no page.tsx in src/app/[lang]/(workspace)`);
       }
       for (const prefix of item.match ?? []) {
         if (![...answered].some(address => address === prefix || address.startsWith(prefix + '/'))) problems.push(`${item.id}: no page at or under ${prefix}`);
@@ -115,7 +116,7 @@ test('programs are Graph and Relay; Market waits for its first page', () => {
   assert.deepEqual(WORKSPACE_NAV.map(program => program.id), ['graph', 'relay']);
   assert.deepEqual(WORKSPACE_NAV.map(program => program.label.ru), ['Граф', 'Relay']);
   assert.deepEqual(WORKSPACE_NAV.flatMap(program => program.items.map(item => item.label.ru)),
-    ['Проверить', 'Расследования', 'Радар', 'Отчёты', 'Списки и метки', 'Кейсы', 'Помощник', 'Журнал', 'Схемы']);
+    ['Проверить', 'Расследования', 'Радар', 'Отчёты', 'Списки и метки', 'Входящие', 'Кейсы', 'Помощник', 'Журнал', 'Схемы']);
   assert.equal(WORKSPACE_HOME.href, '/account');
   assert.equal(WORKSPACE_HOME.label.ru, 'Сегодня');
 });
@@ -166,8 +167,10 @@ test('probe: a menu item without a page, a seventh item and a shared segment fai
   assert.ok(problems.includes('/assistant belongs to two items: assistant and a'), problems.join('\n'));
   const twin = { ...WORKSPACE_NAV[1], items: [...WORKSPACE_NAV[1].items, { id: 'twin', label, href: '/cases', icon: 'twin', match: ['/radar'] }] };
   assert.deepEqual(menuProblems([WORKSPACE_NAV[0], twin], pages), ['/cases belongs to two items: cases and twin', '/radar belongs to two items: radar and twin']);
-  const english = { ...WORKSPACE_NAV[1], items: [{ ...WORKSPACE_NAV[1].items[0], label: { ru: '', en: 'Cases' } }, WORKSPACE_NAV[1].items[1]] };
-  assert.deepEqual(menuProblems([WORKSPACE_NAV[0], english], pages), ['cases needs a label in both languages', 'cases: /cases needs a label in both languages']);
+  const english = { ...WORKSPACE_NAV[1], items: [{ ...WORKSPACE_NAV[1].items[0], label: { ru: '', en: 'Inbox' } }, ...WORKSPACE_NAV[1].items.slice(1)] };
+  assert.deepEqual(menuProblems([WORKSPACE_NAV[0], english], pages), ['inbox needs a label in both languages', 'inbox: /inbox needs a label in both languages']);
+  const query = { ...WORKSPACE_NAV[0], items: [{ ...WORKSPACE_NAV[0].items[0], tabs: [{ id: 'probe', label, href: '/probe-view?view=x' }] }] };
+  assert.deepEqual(menuProblems([query, WORKSPACE_NAV[1]], pages), ['check: /probe-view?view=x has no page.tsx in src/app/[lang]/(workspace)']);
 });
 
 test('probe: a page without an item, an outside page that lights an item and a stale outside row fail', () => {
@@ -182,9 +185,10 @@ test('each tab of a page lights its menu item (spec 5.2)', () => {
   const expected = {
     'graph/check': ['/analysis', '/analysis/wallet', '/analysis/transaction', '/analysis/batch', '/analysis/trace', '/analysis/sanctions'],
     'graph/investigations': ['/graphs', '/graphs/new'],
-    'graph/radar': ['/radar', '/monitoring', '/monitoring/radar', '/monitoring/alerts'],
+    'graph/radar': ['/radar'],
     'graph/reports': ['/risk-reports', '/analysis/history', '/address-history', '/analysis/fund-sources', '/analysis/fund-destinations', '/analysis/coinjoin'],
     'graph/lists': ['/lists', '/entities'],
+    'relay/inbox': ['/inbox'],
     'relay/cases': ['/cases', '/cases/' + caseId],
     'relay/assistant': ['/assistant'],
     'relay/audit': ['/audit'],

@@ -5,10 +5,10 @@ import { spaceWarnings, type Space, type SpacePart } from "./model";
 
 const MB = 1024 * 1024;
 const NAMES: Record<Lang, Record<SpacePart["part"], string>> = {
-  ru: { database: "Вся база", cases: "Кейсы: версии, пакеты, индекс адресов", audit: "Журнал", flows: "Схемы: версии и запуски",
-    guest_copies: "Гостевые копии отчётов", other: "Остальные таблицы" },
-  en: { database: "Whole database", cases: "Cases: versions, packages, address index", audit: "Journal", flows: "Schemes: versions and runs",
-    guest_copies: "Guest report copies", other: "Other tables" },
+  ru: { database: "Вся база", cases: "Кейсы: версии, пакеты, индекс адресов", audit: "Журнал", signals: "Сигналы и задачи",
+    flows: "Схемы: версии и запуски", guest_copies: "Гостевые копии отчётов", other: "Остальные таблицы" },
+  en: { database: "Whole database", cases: "Cases: versions, packages, address index", audit: "Journal", signals: "Signals and tasks",
+    flows: "Schemes: versions and runs", guest_copies: "Guest report copies", other: "Other tables" },
 };
 /** The journal keeps writing past its part: its rows come from the reserve of the database up to 450 MB (00-security.md, section 8). */
 const FULL: Record<Lang, Partial<Record<SpacePart["part"], string>>> = {

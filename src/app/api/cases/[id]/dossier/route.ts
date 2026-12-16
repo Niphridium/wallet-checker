@@ -13,6 +13,8 @@ import { caseDecision, caseHeader, decisionRows } from "@/core/cases/decision";
 import { nodeMarkSheet } from "@/core/cases/desk-sheet";
 import { GRAPH_REPORT_FORMAT, graphReportFilename } from "@/core/cases/graph-report";
 import { graphReportContent, GraphReportDocument } from "@/core/cases/GraphReportDocument";
+import { taskSignalLines, taskSignalSheet } from "@/core/tasks/dossier";
+import { caseTasks } from "@/core/tasks/server";
 import { runSheet } from "@/core/evidence/run";
 
 const query = z.object({
@@ -41,13 +43,16 @@ async function exportDossier(request: Request, { params }: { params: Promise<{ i
     const header = caseHeader(view.item);
     const [close] = header.status === "closed" ? await readAudit(owner, { object: { kind: "case", id }, action: "case.close", limit: 1 }) : [];
     const decision = caseDecision(header, close);
+    // The tasks linked to the case now, like the decision: their titles and reasons are printed as written (core test 11).
+    // The report inside the graph prints none of them, so it reads none.
+    const tasks = format === GRAPH_REPORT_FORMAT ? [] : await caseTasks(owner, id);
     let built: Built;
     if (format === GRAPH_REPORT_FORMAT) {
       // Built from the version text alone: no collections are read, so no personal list match can reach it (TA-3).
       built = file(new Uint8Array(await renderToBuffer(GraphReportDocument({ content: graphReportContent(view, lang, decision) }))), "application/pdf");
     } else if (format === "zip") {
       try {
-        const dossier = buildDossier(view, await readDossierCollections(owner, view), decision);
+        const dossier = buildDossier(view, await readDossierCollections(owner, view), decision, tasks);
         const proof = await readPackageProof(owner, view, close);
         const pkg = createCasePackage(view, dossier, await renderToBuffer(CaseDossierDocument({ dossier, lang })), lang, proof);
         built = { bytes: new Uint8Array(pkg.bytes), type: "application/zip",
@@ -63,7 +68,7 @@ async function exportDossier(request: Request, { params }: { params: Promise<{ i
         throw error;
       }
     } else {
-      const dossier = buildDossier(view, format === "xlsx" ? [] : await readDossierCollections(owner, view), decision);
+      const dossier = buildDossier(view, format === "xlsx" ? [] : await readDossierCollections(owner, view), decision, tasks);
       if (format === "json") built = file(new TextEncoder().encode(JSON.stringify(dossier)), "application/json");
       else if (format === "csv") built = file(new TextEncoder().encode(dossierCsv(dossier, lang)), "text/csv; charset=utf-8");
       else if (format === "xlsx") {
@@ -71,7 +76,8 @@ async function exportDossier(request: Request, { params }: { params: Promise<{ i
           chains: dossier.addresses.map(entry => entry.chain), transferDecisions: dossier.transferDecisions,
           decision: decisionRows(decision, lang) }, lang,
           dossier.nodeViews, dossier.paths, dossier.evidence, dossier.conclusion, dossier.annotations, dossier.connectionColors,
-          [nodeMarkSheet(dossier, dossier.graph, lang), runSheet(dossier.runs ?? [], lang)].filter(sheet => sheet !== undefined))), GRAPH_XLSX_TYPE);
+          [nodeMarkSheet(dossier, dossier.graph, lang), taskSignalSheet(taskSignalLines(dossier.tasks ?? [], dossier.signals ?? [], lang), lang),
+            runSheet(dossier.runs ?? [], lang)].filter(sheet => sheet !== undefined))), GRAPH_XLSX_TYPE);
       } else built = file(new Uint8Array(await renderToBuffer(CaseDossierDocument({ dossier, lang }))), "application/pdf");
     }
     // The journal row comes after a successful build and holds the sums of what is given out (security review of C1, F5).

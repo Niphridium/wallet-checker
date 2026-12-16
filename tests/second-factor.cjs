@@ -33,10 +33,11 @@ function routes(user, { revoked = false } = {}) {
   const env = { SUPABASE_URL: 'https://fixture.supabase.co', SUPABASE_SECRET_KEY: 'fixture-secret', SUPABASE_PUBLISHABLE_KEY: 'fixture-public' };
   Object.assign(process.env, env);
   const asked = [];
+  const notices = [];
   const supabase = { createClient: () => ({ auth: { getUser: async token => {
     asked.push(token);
     return revoked || !user ? { data: { user: null }, error: { status: 403, code: 'session_not_found' } } : { data: { user }, error: null };
-  } } }) };
+  } }, rpc: async (name, args) => { notices.push([name, args]); return { data: null, error: null }; } }) };
   const server = load('src/lib/storage/server.ts', name => name === 'server-only' ? {} : name === '@supabase/supabase-js' ? supabase
     : name === '@/lib/auth/second-factor' ? load('src/lib/auth/second-factor.ts', require) : require(name));
   const owner = load('src/lib/api/owner-route.ts', name => name === 'server-only' ? {} : name === '@/lib/storage/server' ? server
@@ -48,7 +49,7 @@ function routes(user, { revoked = false } = {}) {
     const reply = await owner.ownerRoute(request, route, async id => { ran = id; return Response.json({ ok: true }); });
     return { status: reply.status, error: reply.status === 200 ? undefined : (await reply.json()).error, ran };
   };
-  return { call, asked };
+  return { call, asked, notices };
 }
 
 const OWNER_ROUTE = '/api/cases';
@@ -169,6 +170,15 @@ test('an added or a missing factor stops every signed-in route with factor_chang
   assert.equal((await thief.call(withCode(20 * 60), DOSSIER('csv'))).error, 'factor_changed');
   // Past 12 hours the code is asked first; the factor change follows once it is entered.
   assert.equal((await thief.call(withCode(13 * 3600), OWNER_ROUTE)).error, 'second_factor');
+  // Wave C2: each factor_changed refusal asks for the notice in «Входящие» (SQL keeps one a day and writes its journal
+  // row); other refusals and allowed requests ask for none.
+  assert.equal(thief.notices.length, 4);
+  assert.ok(thief.notices.every(([name, args]) => name === 'core_notice' && args.p_owner === OWNER && args.p_what === 'factor_changed'));
+  const calm = routes(ownerUser());
+  await calm.call(code, OWNER_ROUTE);
+  await calm.call(withCode(13 * 3600), OWNER_ROUTE);
+  await calm.call(jwt({ aal: 'aal1', amr: [{ method: 'password', timestamp: now() - 30 }] }), OWNER_ROUTE);
+  assert.deepEqual(calm.notices, []);
 });
 
 test('the browser asks for the code exactly when the server would refuse', () => {

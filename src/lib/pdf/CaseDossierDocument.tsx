@@ -17,6 +17,7 @@ import { chainLabel } from "@/lib/chains/chain";
 import { BRAND } from "@/lib/site/config";
 import { FONT, PALETTE } from "@/lib/ui/palette";
 import { decisionRows } from "@/core/cases/decision";
+import { taskSignalLines } from "@/core/tasks/dossier";
 import { APPROVAL_LABEL } from "@/core/codes";
 import { POLICY_LABEL, QUALITY_LABELS, RUN_EVIDENCE_LABEL, RUN_STATE_LABELS } from "@/core/evidence/run";
 
@@ -63,6 +64,7 @@ export function CaseDossierDocument({ dossier, lang }: { dossier: CaseDossier; l
   const decisions = new Map(dossier.transferDecisions?.map(row => [row.txId + ":" + row.eventIndex, row]));
   const eventKeys = new Map(disputes.map(event => [event.txId + ":" + event.eventIndex, event]));
   const reviewKeys = new Set([...eventKeys.keys(), ...decisions.keys()]);
+  const taskLines = taskSignalLines(dossier.tasks ?? [], dossier.signals ?? [], lang);
   const sourceLabels = {
     snapshot: ru ? "Снимок" : "Snapshot", account_history: ru ? "История адреса" : "Address history",
     transaction_events: ru ? "Журнал транзакции" : "Transaction events",
@@ -76,6 +78,17 @@ export function CaseDossierDocument({ dossier, lang }: { dossier: CaseDossier; l
       <Text>{ru ? "Цель досье — исследование переводов и связей адресов этой версии кейса." : "Purpose of this dossier: examine transfers and address connections in this case version."}</Text>
       <Text style={s.section} minPresenceAhead={28}>{ru ? "Решение по кейсу" : "Case decision"}</Text>
       {decisionRows(dossier.decision, lang).map(([label, value]) => <Text key={label}>{label} · {value}</Text>)}
+      {taskLines.length > 0 && <>
+        <Text style={s.section} minPresenceAhead={28}>{ru ? "Задачи и сигналы" : "Tasks and signals"}</Text>
+        {taskLines.map(line => <View key={line.type + line.id} style={s.row} wrap={false}>
+          <Text>{line.reference && `${line.reference} · `}{line.type === "task" ? (ru ? "Задача" : "Task") : (ru ? "Сигнал" : "Signal")} · {utc(line.at)}</Text>
+          <Text style={s.notes} hyphenationCallback={word => word.match(/.{1,48}/gu) ?? [word]}>{line.label}</Text>
+          {line.status && <Text style={s.muted}>{line.status}</Text>}
+          {line.text.map((text, index) => <Text key={index} style={s.notes} hyphenationCallback={word => word.match(/.{1,48}/gu) ?? [word]}>
+            {line.type === "task" ? `${ru ? "Причина" : "Reason"} · ` : ""}{text}</Text>)}
+          <Text style={s.hash}>{line.id}{line.sha256 && ` · SHA-256 ${line.sha256}`}</Text>
+        </View>)}
+      </>}
       {dossier.checks.map(check => <View key={check.type + check.id}>
         <Text style={s.section} minPresenceAhead={28}>{eventNames[check.type]} · {chainLabel(check.chain)}</Text>
         <Text style={s.hash}>{check.address} · {check.id}</Text>

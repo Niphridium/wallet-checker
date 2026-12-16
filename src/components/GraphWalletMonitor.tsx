@@ -9,8 +9,8 @@ import { Button } from "@/components/ui/Button";
 
 type Monitor = { id: string; active: boolean };
 
-export function GraphWalletMonitor({ address, lang, token, url, publicKey, onChanged }: {
-  address: string; lang: Lang; token?: string; url?: string; publicKey?: string; onChanged?: () => void;
+export function GraphWalletMonitor({ address, lang, token, url, publicKey }: {
+  address: string; lang: Lang; token?: string; url?: string; publicKey?: string;
 }) {
   const [open, setOpen] = useState(false);
   const session = useBrowserSession(url, publicKey);
@@ -18,7 +18,7 @@ export function GraphWalletMonitor({ address, lang, token, url, publicKey, onCha
   const ru = lang === "ru";
   return <details className="rounded-md border border-rule px-3 text-sm open:pb-3" onToggle={event => setOpen(event.currentTarget.open)}>
     <summary className="min-h-11 cursor-pointer py-3 font-medium">{ru ? "Мониторинг адреса" : "Wallet monitoring"}</summary>
-    {open && (access ? <Watch key={access} token={access} address={address} lang={lang} onChanged={onChanged} /> : session === undefined && url && publicKey
+    {open && (access ? <Watch key={access} token={access} address={address} lang={lang} /> : session === undefined && url && publicKey
       ? <p role="status">{ru ? "Проверяем вход…" : "Checking your session…"}</p>
       : <a className="mt-2 inline-flex min-h-11 items-center text-brand underline" target="_blank" rel="noopener noreferrer"
         href={href("/account", lang) + "?" + new URLSearchParams({ next: href(monitorAddressPath(address), lang) })}>
@@ -26,7 +26,7 @@ export function GraphWalletMonitor({ address, lang, token, url, publicKey, onCha
   </details>;
 }
 
-function Watch({ address, lang, token, onChanged }: { address: string; lang: Lang; token: string; onChanged?: () => void }) {
+function Watch({ address, lang, token }: { address: string; lang: Lang; token: string }) {
   const ru = lang === "ru";
   const [monitor, setMonitor] = useState<Monitor | null>();
   const [revision, setRevision] = useState(0);
@@ -54,7 +54,6 @@ function Watch({ address, lang, token, onChanged }: { address: string; lang: Lan
     try {
       const response = await ownerFetch("/api/monitoring", token, { method: "POST", json: monitor ? { action: "resume", id: monitor.id } : { action: "add", address } });
       if (!response.ok) throw new Error((await response.json()).error);
-      onChanged?.();
       setMonitor(undefined);
       setRevision(n => n + 1);
     } catch (error) { setMessage(monitorActionError(error instanceof Error ? error.message : "", ru)); }

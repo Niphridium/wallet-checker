@@ -20,9 +20,14 @@ TABLES = (
     "wallet_check_snapshots", "wallet_reports", "wallet_transaction_analyses",
     "wallet_cases", "wallet_case_versions", "wallet_deep_check_jobs",
     "wallet_assistant_threads", "wallet_assistant_questions", "wallet_case_packages",
-    "wallet_personal_addresses", "wallet_monitors", "wallet_monitor_events",
-    "wallet_monitor_alert_history", "wallet_monitor_seen_transactions",
+    "wallet_personal_addresses", "wallet_monitors",
+    "wallet_monitor_seen_transactions",
     "core_budget",
+    # Signals and tasks of 20261217030000_core_signals_tasks.sql: a task before the signals it holds. They replace the two
+    # alert tables that 20261217030200_drop_alerts.sql removed. A backup made before C2 still lists those tables, so this
+    # release refuses it: restore it with the release of its time into a database before C2, then apply the C2
+    # migrations, which copy the alerts and reconcile their numbers (README.ru.md).
+    "core_tasks", "core_signals",
     # Schemes, their versions and runs (20261217040000_relay_flows.sql). A version and a segment keep their sums: the
     # database checks each text against its sum, and derives the columns of a segment from its text again.
     "flow_defs", "flow_versions", "flow_runs",
@@ -33,7 +38,8 @@ TABLES = (
 # Removed by 20261216140000_drop_unused_tables.sql. Older backups still list them; restore skips their rows with a warning.
 RETIRED = ("wallet_case_reviews", "wallet_demo_transfer_workspaces")
 # Added by 20261217010000_core_budget.sql and 20261217040000_relay_flows.sql. Older backups do not list them; restore
-# leaves them empty, so the default limits apply and there are no schemes.
+# leaves them empty, so the default limits apply and there are no schemes. The tables of C2 are not here: a backup
+# without them is older than C2 and still lists the alert tables, which this release refuses (above).
 ADDED = ("core_budget", "flow_defs", "flow_versions", "flow_runs")
 # Guest network rows are deleted after two days by the daily job. A backup keeps only the pool rows (caps and counters).
 ROWS = {"core_budget": sql.SQL(" where subject = ''")}

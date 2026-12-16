@@ -5,7 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { assistantPath, caseVersionPath } from "@/lib/cases/assistant-location";
 import { AnalyzeTransactionLink } from "@/components/AnalyzeTransactionLink";
-import { buildCaseGraph, type CaseSnapshot, type CaseView } from "@/lib/cases/model";
+import { buildCaseGraph, type CaseSignal, type CaseSnapshot, type CaseView } from "@/lib/cases/model";
+import { caseSignalEnvelope, signalHeading, signalLines } from "@/core/signals/model";
 import { savedQuality } from "@/lib/risk/graph";
 import { qualityLines } from "@/lib/risk/check-quality";
 import { caseEvidenceAnchor, caseEvidenceItems, caseEvidenceTransfers, casePathAnchor, evidenceKindLabels, type CaseTransfer } from "@/lib/cases/evidence";
@@ -84,7 +85,7 @@ export function CaseEvidence({ view, lang, initialSearch = "", threadId }: { thr
     </Disclosure></div>}
     {(document.notes.trim() || document.monitorAlert) && <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
       {document.notes.trim() && <li><a className="link" href={`${base}#case-saved-notes`}>{ru ? "Заметки аналитика" : "Analyst notes"}</a></li>}
-      {document.monitorAlert && <li><a className="link" href={href(`/monitoring/alerts?alert=${document.monitorAlert.id}`, lang)}>{ru ? "Связанный сигнал и история решений" : "Linked signal and decision history"}</a></li>}
+      {document.monitorAlert && <li><a className="link" href={href(`/inbox?signal=${document.monitorAlert.id}`, lang)}>{ru ? "Связанный сигнал и его задача" : "Linked signal and its task"}</a></li>}
     </ul>}
     {items.length > 0 || transfers.length > 0 ? <>
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
@@ -110,6 +111,7 @@ export function CaseEvidence({ view, lang, initialSearch = "", threadId }: { thr
           const anchor = caseEvidenceAnchor(entry.reference);
           const snapshot = entry.type === "attached_check" ? snapshots.get(entry.id) : undefined;
           const report = entry.type === "deep_check" ? document.deepChecks?.find(report => report.id === entry.id) : undefined;
+          const signal = entry.type === "signal" ? document.signals?.find(item => item.id === entry.id) : undefined;
           const assessment = snapshot?.graph.assessments?.find(item => item.address === snapshot.address && item.chain === snapshot.chain);
           const quality = report ? savedQuality(report) : assessment?.quality ?? { complete: assessment?.complete };
           return <li id={anchor} key={entry.reference} className="min-w-0 scroll-mt-24 space-y-1 py-3 target:bg-surface-2">
@@ -126,6 +128,7 @@ export function CaseEvidence({ view, lang, initialSearch = "", threadId }: { thr
             </Disclosure></div>}
             {entry.type === "run" ? <RunEvidenceLine run={runs.get(entry.id)} lang={lang} />
               : snapshot ? <AttachedEvidence snapshot={snapshot} lang={lang} />
+              : signal ? <SignalEvidence signal={signal} lang={lang} />
               : <a className="link inline-block text-sm" href={`${base}#${entry.type === "deep_check" ? `deep-check-${entry.id}` : casePathAnchor(entry.id)}`}>
                 {entry.type === "deep_check" ? (ru ? "Открыть проверку" : "Open check") : (ru ? "Открыть путь" : "Open path")}
               </a>}
@@ -142,6 +145,18 @@ export function CaseEvidence({ view, lang, initialSearch = "", threadId }: { thr
       {!visibleItems.length && !visibleTransfers.length && <p role="status" className="text-sm text-ink-soft">{ru ? "Совпадений в этой версии нет." : "No matches in this version."}</p>}
     </> : <p className="text-sm text-ink-soft">{ru ? "В этой версии пока нет проверок, путей или переводов." : "This version has no checks, paths or transfers yet."}</p>}
   </section>;
+}
+
+/** A signal the case cites by its number and sum: its facts as text, the sum, and its task in «Входящие». */
+function SignalEvidence({ signal, lang }: { signal: CaseSignal; lang: Lang }) {
+  const ru = lang === "ru";
+  const envelope = caseSignalEnvelope(signal);
+  return <div className="space-y-1 text-sm">
+    <p>{signalHeading(envelope, lang)}</p>
+    {envelope && <ul>{signalLines(envelope, lang).map((line, index) => <li key={index} className="break-words">{line}</li>)}</ul>}
+    <p className="break-all font-mono text-xs text-ink-soft" translate="no">SHA-256 {signal.sha256}</p>
+    <a className="link inline-block" href={href(`/inbox?signal=${signal.id}`, lang)}>{ru ? "Задача сигнала" : "The signal's task"}</a>
+  </div>;
 }
 
 /** A scheme run the version cites: the fields of the export list and the way to the run itself (D1a). */

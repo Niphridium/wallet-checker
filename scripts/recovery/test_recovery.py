@@ -30,10 +30,15 @@ OLD_RELEASE = ("import sys; sys.path.insert(0, %r); import cases; cases.TABLES =
                % (str(HERE), OLD_TABLES))
 C1 = "20261217020000_core_audit.sql"
 # cases.py of the release before C1. A backup made before C1 restores with it into a database at that migration level;
-# the C1 migrations then add the sums and the journal (README.ru.md). The tables of later waves (D1a) are not there yet.
-LATER = ("core_audit_log", "flow_defs", "flow_versions", "flow_runs")
-PRE_C1_RELEASE = ("import sys; sys.path.insert(0, %r); import cases; cases.TABLES = tuple(t for t in cases.TABLES if t not in %r); "
-                  "cases.main()" % (str(HERE), LATER))
+# the C1 migrations then add the sums and the journal (README.ru.md). Its list still had the two alert tables of C2.
+PRE_C1_TABLES = tuple(t for t in OLD_TABLES if t not in ("wallet_case_reviews", "wallet_demo_transfer_workspaces")) + ("core_budget",)
+PRE_C1_RELEASE = ("import sys; sys.path.insert(0, %r); import cases; cases.TABLES = %r; cases.main()" % (str(HERE), PRE_C1_TABLES))
+# A radar signal of contract §6 for the C2 tables: emit_signal opens its task and writes one journal row.
+SIGNAL = {"v": 1, "source": "monitor", "sourceRef": {"kind": "report", "id": str(uuid4()), "sha256": "a" * 64}, "kind": "wallet.risk_changed",
+          "rule": {"code": "monitor.flag", "version": 1}, "coRules": [], "severity": "medium", "dataKind": "synthetic",
+          "subjects": ["wallet:tron:TWghcrYS13927Lf45hsKCRAdj3MrJaS2tH"], "occurredAt": None, "detectedAt": "2026-12-17T00:00:00.000Z",
+          "coverage": {"state": "complete", "notes": []}, "dedupeKey": "drill:" + str(uuid4()), "groupKey": "wallet:tron:TWghcrYS13927Lf45hsKCRAdj3MrJaS2tH",
+          "facts": {"level": "medium", "score": 40, "reasons": [{"kind": "flag", "code": "MIXER_EXPOSURE"}]}}
 
 
 def drill(root, env):
@@ -118,6 +123,8 @@ def drill(root, env):
         # C1: the migration filled the sums and wrote one backfill row; a close adds a decision row to the chain.
         assert db.execute("select public.transition_case(%s, 'owner', %s, 0, 'close', %s)",
                           (owner, case, Jsonb({"disposition": "insufficient_data", "reason": "Not enough data to decide the case"}))).fetchone()[0] == "saved"
+        # C2: a signal and the task it opened go into the backup with the journal row of that task.
+        assert db.execute("select public.emit_signal(%s, (%s::jsonb)::text)->>'result'", (owner, json.dumps(SIGNAL))).fetchone()[0] == "stored"
     backup = ["backup",backup_file,"--recipient",recipient]
     checksum = command(source,backup).split()[-1]
     assert sha(backup_file.read_bytes()) == checksum
@@ -184,9 +191,11 @@ def drill(root, env):
         assert db.execute("select pool, subject, cap from core_budget").fetchall() == [("guest", "", 0)]
         assert db.execute("select status, disposition, rev from wallet_cases").fetchall() == [("closed", "insufficient_data", 1)]
         assert db.execute("select array_agg(sha256_basis order by version) from wallet_case_versions").fetchone()[0] == ["as_found", "as_found"]
-        assert db.execute("select array_agg(action order by seq) from core_audit_log").fetchone()[0] == ["evidence.backfill", "case.close"]
+        assert db.execute("select array_agg(action order by seq) from core_audit_log").fetchone()[0] == ["evidence.backfill", "case.close", "task.open"]
         check = db.execute("select public.verify_core_audit(%s, 1)", (owner,)).fetchone()[0]
-        assert check["ok"] and check["checked"] == 2, check
+        assert check["ok"] and check["checked"] == 3, check
+        assert db.execute("select t.kind, t.signal_count, s.body::jsonb = %s from core_tasks t join core_signals s on s.task_id = t.id",
+                          (Jsonb(SIGNAL),)).fetchall() == [("triage", 1, True)]
     print("Corrupt file, wrong target, missing owner and nonempty destination refused; verified rollback, both versions and next identity value.")
 
     # The backup taken before DROP restores into a database without the removed tables. Any other unknown table is refused.
@@ -206,6 +215,8 @@ def drill(root, env):
     assert "Unsupported backup schema" in refused
     with connect(older) as db:
         db.execute("insert into auth.users values (%s)",(owner,))
+    # This release does not take a backup that still lists the alert tables: their rows would be lost (C2).
+    assert "Unsupported backup schema" in command(older, ["restore", old_file, "--identity", key, "--sha256", old_checksum, "--target-db", older], False)
     restored = command(older, ["restore", old_file, "--identity", key, "--sha256", old_checksum, "--target-db", older], program=pre_c1)
     for table in ("wallet_case_reviews", "wallet_demo_transfer_workspaces"):
         assert f"Warning: skipped table {table} (removed by {DROP}), rows not restored: 1" in restored, restored

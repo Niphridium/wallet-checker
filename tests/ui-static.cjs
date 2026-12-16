@@ -76,13 +76,15 @@ test('no banned phrases', () => {
 });
 
 /* Pass 3 (workspace, spec 8): the parts of the todo checks above that this pass finished, enforced for its files. */
-const pass3Components = ['WorkspaceShell', 'WorkspaceAlerts', 'WorkspaceSearch', 'WorkspacePage', 'MoreMenu', 'ConfirmDialog', 'OwnerOnly',
-  'Account', 'AddressEntities', 'AddressHistory', 'AlertStatusHistory', 'AnalysisHistory', 'AssistantWorkspace', 'BatchChecks',
+const pass3Components = ['WorkspaceShell', 'WorkspaceSearch', 'WorkspacePage', 'MoreMenu', 'ConfirmDialog', 'OwnerOnly',
+  'Account', 'AddressEntities', 'AddressHistory', 'AnalysisHistory', 'AssistantWorkspace', 'BatchChecks',
   'BitcoinOutputReview', 'CasesPage', 'CasesWorkspace', 'EntityLabelReview', 'FundSources', 'GraphLibraryOverview', 'GraphLibraryThumbnail',
-  'MonitorAlerts', 'MonitoredWallets', 'MonitoringAlertsPage', 'MonitoringCoverage', 'NamedLists', 'NewAnalysisForm', 'PersonalLists',
+  'MonitoredWallets', 'MonitoringCoverage', 'NamedLists', 'NewAnalysisForm', 'PersonalLists',
   'PersonalListsPanel', 'ReportInvestigationLinks', 'SavedRiskReports', 'SourceAnalysis', 'TransactionAnalysisForm',
   'TransferDecisionForm', 'WalletBlockAction', 'WalletRadar'].map(name => `src/components/${name}.tsx`);
+// The screens of src/core and src/programs (waves C1, C2, G1: the journal, «Входящие», the desk) follow the same rules.
 const pass3 = sources.filter(({ file }) => pass3Components.includes(file) || /^src\/components\/Case[A-Z]\w*\.tsx$/.test(file)
+  || /^src\/(?:core|programs\/[a-z]+)\/[a-z-]+\/[A-Z]\w*\.tsx$/.test(file)
   || (file.startsWith('src/app/[lang]/(workspace)/') && !file.includes('/report/'))
   || ['src/programs/graph/nav.ts', 'src/programs/relay/nav.ts', 'src/shared/nav.ts', 'src/lib/cases/workspace-text.ts', 'src/lib/analysis/modes.ts'].includes(file));
 const pass3Matches = pattern => pass3.flatMap(({ file, text }) => { const found = text.match(pattern); return found ? [`${file}: ${found[0]}`] : []; });
@@ -90,7 +92,8 @@ const pass3Matches = pattern => pass3.flatMap(({ file, text }) => { const found 
 test('pass 3 covers the workspace files it names', () => {
   assert.ok(pass3.length >= 60, String(pass3.length));
   for (const file of ['src/components/WorkspaceShell.tsx', 'src/components/CasesWorkspace.tsx', 'src/components/CaseDeepChecks.tsx',
-    'src/app/[lang]/(workspace)/radar/page.tsx', 'src/app/[lang]/(workspace)/nav.ts', 'src/programs/graph/nav.ts', 'src/programs/relay/nav.ts'])
+    'src/app/[lang]/(workspace)/radar/page.tsx', 'src/app/[lang]/(workspace)/nav.ts', 'src/programs/graph/nav.ts', 'src/programs/relay/nav.ts',
+    'src/app/[lang]/(workspace)/inbox/page.tsx', 'src/core/tasks/TaskList.tsx', 'src/programs/relay/inbox/TaskScreen.tsx', 'src/programs/relay/inbox/InboxBadge.tsx'])
     assert.ok(pass3.some(source => source.file === file), file);
 });
 
@@ -127,7 +130,7 @@ test('pass 3 files confirm with ConfirmDialog, never window.confirm', () => {
 // Pass 4 owns the graph, the PDF documents and the OG image (spec section 8, «Проход 4»).
 const graphFiles = ['src/app/graph.css', 'src/components/relation-graph-canvas.ts', 'src/components/GraphMoreMenu.tsx', ...[
   'RelationGraph', 'GraphAddressCommands', 'GraphAnnotations', 'GraphConnectionTable', 'GraphCounterparties', 'GraphDirectExposure',
-  'GraphEdgeTransactions', 'GraphExposureChart', 'GraphIndirectExposure', 'GraphMinimap', 'GraphMonitorAlerts', 'GraphNodeDetails',
+  'GraphEdgeTransactions', 'GraphExposureChart', 'GraphIndirectExposure', 'GraphMinimap', 'GraphNodeDetails',
   'GraphNodeTabs', 'GraphNodeTransactions', 'GraphPeerLinks', 'GraphSearch', 'GraphTransferFilters', 'GraphWalletMonitor',
   'TransferUsdEstimate', 'AnalyzeTransactionLink',
 ].map(name => `src/components/${name}.tsx`), ...['graph-network-badge', 'graph-png', 'graph-svg', 'graph-xlsx'].map(name => `src/lib/risk/${name}.ts`)];

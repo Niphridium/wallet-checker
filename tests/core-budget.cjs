@@ -233,14 +233,18 @@ test('the space line reads every part, and the parts fit under the 400 MB mark (
   const db = await migrated();
   await db.exec('set role service_role');
   const space = (await db.query('select part, bytes::bigint as bytes, cap::bigint as cap, added_30d from public.core_space() order by part')).rows;
-  assert.deepEqual(space.map(row => row.part), ['audit', 'cases', 'database', 'flows', 'guest_copies', 'other']);
+  // C2 adds «Сигналы и задачи», 30 MiB (20261217030000_core_signals_tasks.sql); D1a «Схемы», 50 MiB (20261217040000_relay_flows.sql).
+  assert.deepEqual(space.map(row => row.part), ['audit', 'cases', 'database', 'flows', 'guest_copies', 'other', 'signals']);
   const part = name => space.find(row => row.part === name);
-  assert.deepEqual(space.map(row => Number(row.cap) / MiB), [20, 100, 400, 50, 60, 60]);
+  assert.deepEqual(space.map(row => Number(row.cap) / MiB), [20, 100, 400, 50, 60, 60, 30]);
   assert.ok(Number(part('database').bytes) > 0);
-  assert.ok(Number(part('database').bytes) >= ['audit', 'cases', 'flows', 'guest_copies', 'other'].reduce((sum, name) => sum + Number(part(name).bytes), 0));
-  assert.ok(['audit', 'cases', 'flows', 'guest_copies', 'other'].reduce((sum, name) => sum + Number(part(name).cap), 0) <= Number(part('database').cap));
+  const parts = ['audit', 'cases', 'flows', 'guest_copies', 'other', 'signals'];
+  assert.ok(Number(part('database').bytes) >= parts.reduce((sum, name) => sum + Number(part(name).bytes), 0));
+  assert.ok(parts.reduce((sum, name) => sum + Number(part(name).cap), 0) <= Number(part('database').cap));
   assert.equal(Number(part('cases').added_30d), 0);
+  assert.equal(Number(part('signals').added_30d), 0);
   assert.equal((await db.query(`select public.core_space_ok('cases') as ok`)).rows[0].ok, true);
+  assert.equal((await db.query(`select public.core_space_ok('signals') as ok`)).rows[0].ok, true);
   await assert.rejects(db.query(`select public.core_space_ok('other')`), { code: '22023' });
   await db.close();
 });
@@ -253,8 +257,10 @@ async function substituteCaps(db, caps) {
     language sql stable set search_path = '' as $$ values ${values} $$;`);
   return () => db.exec(original);
 }
-// C1 adds the journal part and the 450 MiB reserve up to which journal rows are written (20261217020000_core_audit.sql).
-const CAPS = { database: 400 * MiB, reserve: 450 * MiB, guest_copies: 60 * MiB, cases: 100 * MiB, cases_day: 20 * MiB, audit: 20 * MiB, flows: 50 * MiB, other: 60 * MiB };
+// C1 adds the journal part and the 450 MiB reserve up to which journal rows are written (20261217020000_core_audit.sql);
+// C2 the part of signals and tasks (20261217030000_core_signals_tasks.sql); D1a the part of schemes (20261217040000_relay_flows.sql).
+const CAPS = { database: 400 * MiB, reserve: 450 * MiB, guest_copies: 60 * MiB, cases: 100 * MiB, cases_day: 20 * MiB, audit: 20 * MiB,
+  signals: 30 * MiB, flows: 50 * MiB, other: 60 * MiB };
 const commit = (db, owner, id, base, document) => db.query(`select public.commit_wallet_case($1, 'owner', $2, $3, $4::jsonb) as v`, [owner, id, base, JSON.stringify(document)]);
 
 test('core 23: above the 400 MB mark (a substituted value) a case version is refused, while the limits keep writing (T-34)', { timeout: 300_000 }, async () => {

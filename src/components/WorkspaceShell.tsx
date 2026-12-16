@@ -4,16 +4,16 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
-  ArrowUpRight, FileText, FolderOpen, GitBranch, ListChecks, LogOut, Menu, MessagesSquare, Network, Radar, ScanSearch, ScrollText, X, type LucideIcon,
+  ArrowUpRight, FileText, FolderOpen, GitBranch, Inbox, ListChecks, LogOut, Menu, MessagesSquare, Network, Radar, ScanSearch, ScrollText, X, type LucideIcon,
 } from "lucide-react";
 import { BrandMark, BrandName } from "@/components/ui/Brand";
 import { Button } from "@/components/ui/Button";
 import { LangSwitch } from "@/components/ui/LangSwitch";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { MoreMenu } from "@/components/MoreMenu";
-import { WorkspaceAlerts } from "@/components/WorkspaceAlerts";
 import { WorkspaceSearchLink } from "@/components/WorkspaceSearch";
 import { WORKSPACE_HOME, WORKSPACE_NAV, currentNav, type NavLocation, type WorkspaceItem, type WorkspaceProgram } from "@/app/[lang]/(workspace)/nav";
+import { InboxBadge } from "@/programs/relay/inbox/InboxBadge";
 import { ownerCaseDraftKeys } from "@/lib/cases/browser-draft";
 import { href, type Lang } from "@/lib/i18n";
 import { browserStorage } from "@/lib/storage/browser";
@@ -21,7 +21,7 @@ import { useBrowserSession } from "@/lib/storage/use-session";
 
 const ICONS: Record<WorkspaceItem["icon"], LucideIcon> = {
   check: ScanSearch, investigations: Network, radar: Radar, reports: FileText, lists: ListChecks, cases: FolderOpen, assistant: MessagesSquare,
-  audit: ScrollText, flows: GitBranch,
+  audit: ScrollText, inbox: Inbox, flows: GitBranch,
 };
 
 type Located = (location: NavLocation, home: boolean) => ReactNode;
@@ -160,7 +160,7 @@ export function WorkspaceShell({ children, lang, url, publicKey }: { children: R
         {owner && <div className="ml-4 hidden lg:block"><Location render={location => <ProgramSwitcher location={location} lang={lang} />} /></div>}
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {owner && <div className="hidden sm:block"><WorkspaceSearchLink lang={lang} /></div>}
-          {session && url && publicKey ? <WorkspaceAlerts url={url} publicKey={publicKey} lang={lang} /> : owner && <span aria-hidden className="size-11" />}
+          {session && url && publicKey ? <InboxBadge url={url} publicKey={publicKey} lang={lang} /> : owner && <span aria-hidden className="size-11" />}
           <div className={owner ? "hidden sm:block" : undefined}><LangSwitch lang={lang} /></div>
           {session && <div className="hidden lg:block">
             <MoreMenu label={ru ? "Аккаунт" : "Account"}>

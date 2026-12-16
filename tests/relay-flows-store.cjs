@@ -480,7 +480,8 @@ test('engine 14, 15: the pool flows stops runs at its cap and at 0; the part flo
   const original = await one(db, `select pg_get_functiondef('public.core_space_caps()'::regprocedure)`);
   await db.exec(`create or replace function public.core_space_caps() returns table(part text, cap bigint) language sql stable set search_path = '' as $$
     values ('database', ${400 * MiB}::bigint), ('reserve', ${450 * MiB}::bigint), ('guest_copies', ${60 * MiB}::bigint), ('cases', ${100 * MiB}::bigint),
-      ('cases_day', ${20 * MiB}::bigint), ('audit', ${20 * MiB}::bigint), ('flows', 1::bigint), ('other', ${60 * MiB}::bigint) $$;`);
+      ('cases_day', ${20 * MiB}::bigint), ('audit', ${20 * MiB}::bigint), ('signals', ${30 * MiB}::bigint), ('flows', 1::bigint),
+      ('other', ${60 * MiB}::bigint) $$;`);
   await db.exec('set role service_role');
   await assert.rejects(commit(db, owner, flow, segment({ flow, versionSha: sha256 })), { code: 'WC416', message: 'flows_storage_limit' });
   await assert.rejects(call(db, 'flow_create', { p_owner: owner, p_name: 'Б', p_draft: '{}' }), { code: 'WC416' });
@@ -491,7 +492,9 @@ test('engine 14, 15: the pool flows stops runs at its cap and at 0; the part flo
   await db.exec('set role service_role');
   assert.equal((await commit(db, owner, flow, segment({ flow, versionSha: sha256 }))).state, 'saved');
   const parts = await rows(db, 'select part, cap::bigint / 1048576 as mib from public.core_space() order by part');
-  assert.deepEqual(parts.map(row => [row.part, Number(row.mib)]), [['audit', 20], ['cases', 100], ['database', 400], ['flows', 50], ['guest_copies', 60], ['other', 60]]);
+  // The part of C2 (20261217030000) stays next to it.
+  assert.deepEqual(parts.map(row => [row.part, Number(row.mib)]),
+    [['audit', 20], ['cases', 100], ['database', 400], ['flows', 50], ['guest_copies', 60], ['other', 60], ['signals', 30]]);
   assert.ok(Number(await one(db, `select added_30d from public.core_space() where part = 'flows'`)) > 0);
   // Each writer of the engine takes the owner's lock before it reads.
   for (const name of ['flow_create', 'flow_save_draft', 'flow_request_release', 'flow_decide', 'flow_take_offline', 'flow_archive',

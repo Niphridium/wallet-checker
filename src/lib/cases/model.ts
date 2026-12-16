@@ -22,6 +22,8 @@ export type CaseNodeViews = Record<string, CaseNodeView>;
 export type CaseNodeGroup = { id: string; name: string; color: NodeMark; members: string[]; collapsed?: true };
 export type CaseNodeColors = Record<string, NodeMark>;
 export type CaseSnapshot = CaseAddress & { id: string; checkedAt: string; graph: ReportGraph };
+/** A signal kept in a case: its id, when it arrived, and the exact text with its SHA-256 (ADR-005). */
+export type CaseSignal = { id: string; receivedAt: string; sha256: string; body: string };
 export type SnapshotBalanceSource = { snapshotId: string; assessment: GraphAssessment };
 
 export function needsSnapshotBalances(snapshot: CaseSnapshot) {
@@ -70,7 +72,10 @@ export type CaseDocument = {
   /** Scheme runs the case cites (D1a): the fields of the export list and the sum of the last segment, never the run's data. */
   evidence?: import("@/core/evidence/run").RunEvidence[];
   conclusion?: CaseConclusion;
+  /** A radar signal of a case saved before C2 (its id is the id of the signal now). */
   monitorAlert?: { id: string; at: string };
+  /** Signals of the task the case was opened from (evidence kind `signal`, C2): the exact envelope text and its sum. */
+  signals?: CaseSignal[];
   /** Legacy marker of the removed Travel Rule demo. Old versions keep it unchanged, stay read-only and still verify. */
   travelRuleDemo?: { transferId: string };
   positions: Record<string, CasePosition>;

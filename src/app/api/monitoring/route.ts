@@ -6,8 +6,9 @@ import { withPersonalMatches } from "@/lib/lists/server";
 import { checkMonitorNow } from "@/lib/monitor/run-schedule";
 import { monitorLimitError, startMonitor } from "@/lib/monitor/server";
 import { buildReport } from "@/lib/risk/engine";
+import type { Chain } from "@/lib/risk/types";
 import { storageClient } from "@/lib/storage/server";
-import { withRiseSignals } from "@/programs/graph/radar/server";
+import { withTasks } from "@/programs/graph/radar/server";
 import { limitReply, reserveOwner } from "@/shared/budget/budget";
 
 export const maxDuration = 120;
@@ -34,8 +35,8 @@ export async function GET(request: Request) {
     }
     const { data, error } = await storageClient().rpc("list_monitored_wallets", { p_owner: owner });
     if (error) throw error;
-    // The SQL list counts every event; the counts and the latest link come from signals only (ADR-047).
-    return privateJson({ wallets: (await withRiseSignals(owner, data as { id: string; last_error: string | null }[])).map(row => ({
+    // Signals of a rise wait in «Входящие» (ADR-047): each address shows its open task there.
+    return privateJson({ wallets: (await withTasks(owner, data as { chain: Chain; address: string; last_error: string | null }[])).map(row => ({
       ...row, last_error: row.last_error ? safeFailure(row.last_error) : null,
     })) });
   });
@@ -54,7 +55,9 @@ export async function POST(request: Request) {
       const result = await checkMonitorNow(owner, input.id, input.baseline, input.checkedAt);
       if (result === "stale") return privateJson({ error: "monitor_stale" }, 409);
       if (typeof result === "object") return privateJson({ error: "monitor_failed", reason: result.reason }, 503);
-      return privateJson({ ok: true, changed: result === "changed" });
+      // The rise was found but its signal was not saved (the daily allowance or space): a clear refusal, the notice is in «Входящие».
+      if (result === "capped") return privateJson({ error: "signals_capped" }, 409);
+      return privateJson({ ok: true, changed: result !== "unchanged", signal: result === "signal" });
     }
     if (input.action === "add") {
       const wallet = await validateAddress(input.address);

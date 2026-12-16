@@ -4,7 +4,8 @@
 -- takes away the deletion of personal list rows after the deploy.
 --
 -- 1. Journal: the actions of schemes, runs and personal lists, and their objects, each named by its uuid. The rows are
---    held to C1's rules: an owner row names the owner as its author, and the daily cap of 2,000 counts them too.
+--    held to C1's rules: an owner row names the owner as its author, and the daily cap of 2,000 counts them too. The
+--    lists of actions and objects keep every value of C1 and C2 (20261217030000) and add those of D1a.
 -- 2. Budget: the daily pool 'flows' (300 runs a day; cap 0 stops every new run).
 -- 3. Three tables. flow_defs: the draft of a scheme. flow_versions: the frozen text of each release, its sum, its state
 --    and the personal lists it reads; the text never changes and the state moves only by the allowed transitions.
@@ -13,7 +14,7 @@
 -- 5. Named queries of the engine: one saved report, one personal list, the cases about a wallet. Reads only.
 -- 6. Personal lists (C-41): creating, adding, expiring and archiving go through functions that write one 'list.change'
 --    row each; a list that a live version reads needs the fresh code; «delete» becomes an expiry mark.
--- 7. Space: the part 'flows' of 50 MiB (00-security.md, section 8).
+-- 7. Space: the part 'flows' of 50 MiB next to C2's 'signals' of 30 MiB (00-security.md, section 8).
 -- No function here is SECURITY DEFINER; the browser roles get nothing.
 begin;
 
@@ -22,10 +23,12 @@ alter table public.core_audit_log drop constraint core_audit_log_action_check;
 alter table public.core_audit_log add constraint core_audit_log_action_check check (action in (
   'case.version', 'case.close', 'case.reopen', 'case.archive', 'case.restore', 'case.export',
   'evidence.backfill', 'evidence.mismatch', 'legacy.close', 'legacy.reopen',
+  'task.open', 'task.start', 'task.release', 'task.close', 'task.reopen', 'task.priority', 'task.due', 'task.comment',
+  'task.attach_case', 'task.open_case', 'task.acknowledge', 'signal.capped', 'monitor.change', 'legacy.alert_status',
   'flow.request', 'flow.approve', 'flow.reject', 'flow.offline', 'flow.archive', 'flow.export', 'run.decision', 'list.change'));
 alter table public.core_audit_log drop constraint core_audit_log_object_check;
 alter table public.core_audit_log add constraint core_audit_log_object_check
-  check (object_kind in ('case', 'evidence', 'flow', 'run', 'list'));
+  check (object_kind in ('case', 'evidence', 'task', 'monitor', 'flow', 'run', 'list'));
 -- A scheme, a run and a list are named by their number in the form uuid::text prints it, as a case is (C1 review, F3).
 alter table public.core_audit_log add constraint core_audit_log_engine_object_check check (object_kind not in ('flow', 'run', 'list')
   or object_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$');
@@ -804,12 +807,12 @@ end;
 $$;
 
 -- 7. Space ------------------------------------------------------------------------------------------------------
--- The part 'flows' of 50 MiB: drafts, versions and runs. Every other part as in 20261217020000.
+-- The part 'flows' of 50 MiB: drafts, versions and runs. Every other part, 'signals' included, as in 20261217030000.
 create or replace function public.core_space_caps() returns table(part text, cap bigint)
 language sql stable security invoker set search_path = '' as $$
   values ('database', 400::bigint * 1048576), ('reserve', 450::bigint * 1048576), ('guest_copies', 60::bigint * 1048576),
     ('cases', 100::bigint * 1048576), ('cases_day', 20::bigint * 1048576), ('audit', 20::bigint * 1048576),
-    ('flows', 50::bigint * 1048576), ('other', 60::bigint * 1048576)
+    ('signals', 30::bigint * 1048576), ('flows', 50::bigint * 1048576), ('other', 60::bigint * 1048576)
 $$;
 
 create or replace function public.core_space() returns table(part text, bytes bigint, cap bigint, added_30d bigint)
@@ -821,6 +824,8 @@ language sql stable security invoker set search_path = '' as $$
         when 'wallet_case_packages' then 'cases'
         when 'wallet_address_mentions' then 'cases'
         when 'core_audit_log' then 'audit'
+        when 'core_signals' then 'signals'
+        when 'core_tasks' then 'signals'
         when 'flow_defs' then 'flows'
         when 'flow_versions' then 'flows'
         when 'flow_runs' then 'flows'
@@ -835,6 +840,8 @@ language sql stable security invoker set search_path = '' as $$
     case p.part
       when 'cases' then (select coalesce(sum(pg_catalog.pg_column_size(v.document)), 0)::bigint
         from public.wallet_case_versions v where v.created_at > now() - interval '30 days')
+      when 'signals' then (select coalesce(sum(pg_catalog.octet_length(s.body)), 0)::bigint
+        from public.core_signals s where s.received_at > now() - interval '30 days')
       when 'flows' then (select coalesce(sum(octet_length(r.body)), 0)::bigint
         from public.flow_runs r where r.created_at > now() - interval '30 days')
         + (select coalesce(sum(octet_length(v.body)), 0)::bigint
@@ -843,7 +850,7 @@ language sql stable security invoker set search_path = '' as $$
   group by p.part, caps.cap;
 $$;
 
--- 'cases' and 'flows': the part and the 400 MiB mark. 'reserve': the whole database stays under 450 MiB with p_added more.
+-- 'cases', 'signals' and 'flows': the part and the 400 MiB mark. 'reserve': the whole database stays under 450 MiB with p_added more.
 create or replace function public.core_space_ok(p_part text, p_added bigint default 0) returns boolean
 language plpgsql stable security invoker set search_path = '' as $$
 declare
@@ -854,7 +861,7 @@ begin
       from public.core_space_caps() c where c.part = 'reserve';
     return coalesce(fits, false);
   end if;
-  if p_part is null or p_part not in ('cases', 'flows') then
+  if p_part is null or p_part not in ('cases', 'signals', 'flows') then
     raise exception using errcode = '22023', message = 'core_space_ok: unknown part';
   end if;
   select bool_and(s.bytes + greatest(coalesce(p_added, 0), 0) <= s.cap) into fits

@@ -14,7 +14,8 @@ const transferInput = z.object({
 
 const labelOptions = z.object({
   names: z.enum(["short", "full", "hidden"]), scores: z.boolean(), networks: z.literal(false).optional(),
-  currency: z.literal("usd").optional(), activity: z.literal(false).optional(), monitoring: z.literal(false).optional(), categoryIcons: z.literal(false).optional(), amounts: z.enum(["auto", "show", "hide"]),
+  // `monitoring` of older versions hid the alert badges, which wave C2 removed; such a key is dropped when a view is read.
+  currency: z.literal("usd").optional(), activity: z.literal(false).optional(), categoryIcons: z.literal(false).optional(), amounts: z.enum(["auto", "show", "hide"]),
 });
 export type GraphLabelOptions = z.infer<typeof labelOptions>;
 export const defaultGraphLabels: GraphLabelOptions = { names: "short", scores: true, amounts: "auto" };
@@ -66,7 +67,7 @@ export function captureCaseGraphView(camera: Camera, direction: CaseGraphView["d
   }
   return {
     center, zoom: camera.zoom, direction, riskOnly, ...(individualTransfers && { individualTransfers: true }), ...(transfer && { transfer }),
-    ...((labels.names !== "short" || !labels.scores || labels.currency === "usd" || labels.activity === false || labels.monitoring === false || labels.networks === false || labels.categoryIcons === false || labels.amounts !== "auto") && { labels: { ...labels } }),
+    ...((labels.names !== "short" || !labels.scores || labels.currency === "usd" || labels.activity === false || labels.networks === false || labels.categoryIcons === false || labels.amounts !== "auto") && { labels: { ...labels } }),
     ...(hiddenConnections?.size && { hiddenConnections: [...hiddenConnections].sort() }),
     ...(revealed.size > 0 && { revealed: [...revealed].sort().slice(0, maximumRevealed) }), ...(pathId && { pathId }), ...(order && { order }),
   };
@@ -100,7 +101,6 @@ export function viewConflictValue(value?: CaseGraphView | null, ru = false) {
     value.labels?.names === "full" && (ru ? "Полные адреса" : "Full addresses"),
     value.labels?.names === "hidden" && (ru ? "Названия узлов скрыты" : "Node names hidden"),
     value.labels?.activity === false && (ru ? "Шкала активности скрыта" : "Activity scale hidden"),
-    value.labels?.monitoring === false && (ru ? "Значки мониторинга скрыты" : "Monitoring badges hidden"),
     value.labels?.categoryIcons === false && (ru ? "Значки категорий скрыты" : "Category icons hidden"),
     value.labels?.networks === false && (ru ? "Сети на узлах скрыты" : "Network badges hidden"),
     value.labels?.scores === false && (ru ? "Баллы риска скрыты" : "Risk scores hidden"),

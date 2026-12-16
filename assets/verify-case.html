@@ -318,6 +318,14 @@ async function proveVersion(m,entries,d,read,log){
     log(t("Текст версии совпал с суммой в строке журнала ","The version text matches its sum in journal row ")+saved.seq+tie(saved));
   }else log(t("Текст версии совпал с суммой в описи. Строки о сохранении этой версии в пакете нет: у версий, сохранённых до журнала, её нет.",
     "The version text matches the sum in the manifest. The package has no row about saving this version: versions saved before the journal have none."));
+  // A signal the case cites keeps its exact text and the sum of that text; the dossier lists the same ones (requirement 6).
+  const cited=JSON.parse(await entries.get("version.json").text()).signals??[], listed=d.signals??[];
+  expect(Array.isArray(cited) && Array.isArray(listed) && cited.length===listed.length,invalid);
+  for(let i=0;i<cited.length;i++){
+    const s=cited[i], e=listed[i];
+    expect(typeof s?.body==="string" && hex.test(s.sha256) && await text(s.body)===s.sha256 && e?.id===s.id && e.sha256===s.sha256 && e.body===s.body,invalid);
+  }
+  if(cited.length)log(t("Сигналов в версии","Signals in the version")+" · "+cited.length+". "+t("Сумма каждого совпала с его текстом.","Each sum matches its text."));
   const decision=d.decision;
   if(decision?.status==="closed" && decision.disposition!=="not_recorded")expect(Number.isSafeInteger(decision.seq),invalid);
   if(decision?.seq!==undefined){
