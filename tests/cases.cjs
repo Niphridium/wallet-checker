@@ -2328,46 +2328,6 @@ test('service disclosures retain network, provenance and historical role in both
   }
 });
 
-test('case risk preview uses saved OFAC evidence on TRON and BTC without changing the report', () => {
-  const { caseRiskExposure, previewCaseRisk, DEFAULT_RISK_PROFILE } = loadApp(mockDatabase());
-  for (const chain of ['tron', 'bitcoin']) {
-    const asset = chain === 'tron' ? 'USDT' : 'BTC';
-    const flag = (code, address, uid) => ({ code, severity: 'high', evidence: [{kind: 'ofac', address, uid}] });
-    const makeReport = (address, flags) => ({ chain, address, score: 90, flags, facts: { historyStatus: 'checked' } });
-    const direct = makeReport('root', [flag('OFAC_COUNTERPARTY', 'listed', 10), {code:'SERVICE_MATCH',severity:'info'}]);
-    direct.evidence = [{txId:'direct-hash', asset, amount:2, from:['listed'], to:['root'],
-      attribution:chain === 'tron' ? 'direct' : 'utxo',
-      transfers:chain === 'bitcoin' ? [{from:'listed',to:'root',amount:2}] : undefined}];
-    const indirect = makeReport('root', [{code:'SERVICE_MATCH',severity:'info'}]);
-    indirect.score = 0;
-    const listed = makeReport('listed', [flag('OFAC_SDN_MATCH', 'listed', 20)]);
-    const document = {
-      addresses: ['root','listed'].map(address => ({address, chain})),
-      deepChecks: [direct, indirect, listed],
-      paths: [{chain, hops:[{from:'root',to:'middle',timestamp:100,txId:'first'},
-        {from:'middle',to:'listed',timestamp:200,txId:'second'}]}],
-    };
-    const initial = JSON.stringify(document);
-    const directExposure = caseRiskExposure(document, direct);
-    assert.deepEqual(directExposure.map(({kind,txIds}) => [kind, txIds]), [['direct', ['direct-hash']]]);
-    const custom = {...DEFAULT_RISK_PROFILE, ofacWeight: 80, direct: 0.75, intermediary: 0.25};
-    assert.equal(previewCaseRisk(direct, directExposure, custom).score, 60);
-    const exposure = caseRiskExposure(document, indirect);
-    assert.deepEqual(exposure.map(({kind,txIds}) => [kind, txIds]), [['intermediary', ['first','second']]]);
-    const result = previewCaseRisk(indirect, exposure, custom);
-    assert.equal(result.score, 20);
-    assert.equal(result.level, 'low');
-    assert.equal(previewCaseRisk(indirect, exposure, {...custom, medium: 20, high: 50}).level, 'medium');
-    assert.equal(previewCaseRisk(indirect, exposure, {...custom, direct: 0.1}), null);
-    assert.equal(previewCaseRisk(indirect, exposure, {...custom, high: NaN}), null);
-    assert.equal(previewCaseRisk(direct, [], custom).score, 90);
-    assert.deepEqual(caseRiskExposure({...document,paths:[{...document.paths[0],chain:chain === 'tron' ? 'bitcoin' : 'tron'}]}, indirect), []);
-    assert.deepEqual(caseRiskExposure({...document,deepChecks:[...document.deepChecks, makeReport('listed', [])]}, indirect), []);
-    assert.equal(JSON.stringify(document), initial);
-  }
-});
-
-
 test('saved risk reports find both networks, match direction on the same hash and return the unchanged owner snapshot', async () => {
   const db = mockDatabase();
   const historyCalls = [];
@@ -3428,71 +3388,31 @@ test('case connection search uses distinct placed addresses on the same chain an
   assert.deepEqual(caseAddressConnections({addresses:[rows[0],rows[2]],snapshots:[]},graph).missing,[]);
 });
 
-test('risk parameters persist in the owner’s case version on TRON and BTC with immutable reports and retry protection', async () => {
+test('engine 27: an old case version with a risk profile (case-risk-v2) still opens and keeps it; the browser can no longer set one', async () => {
   for (const address of [tron, btc]) {
     const db = mockDatabase();
     const app = loadApp(db);
     const chain = address === tron ? 'tron' : 'bitcoin';
-    const initial = { title: 'Risk profile', notes: '', addresses: [{ address, chain }], snapshots: [], positions: {},
+    const riskProfile = { version: 'case-risk-v2', parameters: { ofacWeight: 90, direct: 1, intermediary: 0.25, medium: 22, high: 70, critical: 90 } };
+    const initial = { title: 'Risk profile', notes: '', addresses: [{ address, chain }], snapshots: [], positions: {}, riskProfile,
       deepChecks: [{ id: checkId, address, chain, score: 64, level: 'medium', verdict: 'review', flags: [], counterparties: [] }] };
     await db.storageClient().rpc('commit_wallet_case', { p_owner: 'alice', p_case: id, p_base: 0, p_document: initial });
-    const riskProfile = { version: app.RISK_PREVIEW_VERSION, parameters: { ...app.DEFAULT_RISK_PROFILE, intermediary: 0.25, medium: 22 } };
-    const input = { baseVersion: 1, attemptId: checkId, title: initial.title, notes: '', addresses: [address], positions: {}, riskProfile };
-    const put = (body, owner = 'alice') => send(app.detail.PUT, { method: 'PUT', owner, body });
-    assert.equal((await put(input, 'bob')).status, 404);
-    for (const invalid of [{ ...riskProfile, version: 'unknown' }, { ...riskProfile, parameters: { ...riskProfile.parameters, high: 22 } }]) {
-      assert.equal((await put({ ...input, riskProfile: invalid })).status, 400);
-    }
-    for (let i = 0; i < 2; i++) assert.equal((await put(input)).status, 200);
-    const first = (await (await send(app.detail.GET, { version: 1 })).json()).document;
+    const put = body => send(app.detail.PUT, { method: 'PUT', owner: 'alice', body });
+    const opened = await (await send(app.detail.GET, { version: 1 })).json();
+    assert.deepEqual(opened.document.riskProfile, riskProfile);
+    assert.equal(app.savedRiskProfile.safeParse(opened.document.riskProfile).success, true);
+    assert.match(app.describeRiskParameters(riskProfile.parameters, true), /Критический от 90/);
+    // A profile sent by the browser is not taken: the new version keeps the old one unchanged.
+    const other = { version: 'case-risk-v1', parameters: { ofacWeight: 50, direct: 1, intermediary: 0.5, medium: 35, high: 70 } };
+    const input = { baseVersion: 1, attemptId: checkId, title: initial.title, notes: 'later edit', addresses: [address], positions: {}, riskProfile: other };
+    assert.equal((await put(input)).status, 200);
     const second = (await (await send(app.detail.GET, { version: 2 })).json()).document;
-    assert.equal(first.riskProfile, undefined);
     assert.deepEqual(second.riskProfile, riskProfile);
-    assert.deepEqual(first.deepChecks, second.deepChecks);
-    const mine = { ...first, riskProfile: { ...riskProfile, parameters: { ...riskProfile.parameters, high: 82 } } };
-    const conflicting = app.draftMerge.mergeCaseDraft(first, mine, second, {});
-    assert.deepEqual(conflicting.conflicts.map(item => item.field), ['riskProfile']);
-    assert.deepEqual(conflicting.document.riskProfile, second.riskProfile);
-    const resolved = app.draftMerge.mergeCaseDraft(first, mine, second, { riskProfile: 'local' });
-    assert.deepEqual(resolved.document.riskProfile, mine.riskProfile);
-    const [change] = app.versionChanges.compareCaseVersions(first, second, 'ru');
-    assert.equal(change.group, 'riskProfile');
-    assert.equal(change.after.link, '#case-risk-profile');
-    const legacy = { ...input };
-    delete legacy.riskProfile;
-    assert.equal((await put({ ...legacy, baseVersion: 2, notes: 'later edit' })).status, 200);
-    assert.deepEqual((await (await send(app.detail.GET)).json()).document.riskProfile, riskProfile);
-    assert.equal(db.versions.length, 3);
-  }
-});
-
-test('three and four level preview methods keep their own cutoffs, round trip and validate on TRON and BTC', () => {
-  const { DEFAULT_RISK_PROFILE, savedRiskProfile, previewCaseRisk, versionedRiskProfile, sameRiskParameters } = loadApp(mockDatabase());
-  for (const chain of ['tron', 'bitcoin']) {
-    const report = { chain, score: 90, level: 'high', flags: [] };
-    const exposure = [{ kind: 'direct', address: 'peer', txIds: ['hash'], path: [], uid: 10 }];
-    const levels = [[0, 'low'], [34, 'low'], [35, 'medium'], [69, 'medium'], [70, 'high'], [89, 'high'], [90, 'critical'], [100, 'critical']];
-    for (const [score, expected] of levels) {
-      const params = { ...DEFAULT_RISK_PROFILE, ofacWeight: score, critical: 90 };
-      const both = versionedRiskProfile(params);
-      assert.equal(both.version, 'case-risk-v2');
-      const roundTrip = savedRiskProfile.parse(JSON.parse(JSON.stringify(both)));
-      assert.deepEqual(roundTrip, both);
-      assert.equal(previewCaseRisk(report, exposure, roundTrip.parameters).level, expected);
-      const legacy = versionedRiskProfile({ ...params, critical: undefined });
-      assert.equal(legacy.version, 'case-risk-v1');
-      assert.equal(previewCaseRisk(report, exposure, legacy.parameters).level, expected === 'critical' ? 'high' : expected);
-      assert.ok(!sameRiskParameters(params, legacy.parameters));
+    const changes = app.versionChanges.compareCaseVersions({ ...second, riskProfile: undefined }, second, 'ru');
+    assert.deepEqual(changes.map(change => [change.group, change.after.link]), [['riskProfile', '#case-risk-profile']]);
+    for (const gone of ['versionedRiskProfile', 'previewCaseRisk', 'caseRiskExposure', 'sameRiskParameters', 'DEFAULT_RISK_PROFILE']) {
+      assert.equal(app[gone], undefined, gone);
     }
-    const body = { ...DEFAULT_RISK_PROFILE, critical: 90 };
-    for (const invalid of [70, 69, 90.1, 101, null]) {
-      const profile = { ...body, critical: invalid };
-      assert.equal(savedRiskProfile.safeParse({ version: 'case-risk-v2', parameters: profile }).success, false);
-      assert.equal(previewCaseRisk(report, exposure, profile), null);
-    }
-    assert.equal(savedRiskProfile.safeParse({ version: 'case-risk-v1', parameters: body }).success, false);
-    assert.equal(savedRiskProfile.safeParse({ version: 'case-risk-v2', parameters: DEFAULT_RISK_PROFILE }).success, false);
-    assert.equal(report.level, 'high');
   }
 });
 
@@ -3686,65 +3606,6 @@ test('transaction mentions preserve the exact snapshot, both roles and owner acr
     assert.equal(second.more,false);
   }
   assert.deepEqual(historyCalls,[]);
-});
-
-test('saved tier weights round-trip independently of the original snapshot and keep informational labels at zero', () => {
-  const { DEFAULT_RISK_PROFILE, savedRiskProfile, previewCaseRisk, versionedRiskProfile, sameRiskParameters, caseRiskExposure } = loadApp(mockDatabase());
-  const tiers = { high: 65, medium: 40, low: 10 };
-  const profile = { ...DEFAULT_RISK_PROFILE, ofacWeight: 85, tiers, critical: 90 };
-  const method = versionedRiskProfile(profile);
-  assert.equal(method.version, 'case-risk-v3');
-  assert.deepEqual(savedRiskProfile.parse(JSON.parse(JSON.stringify(method))).parameters, profile);
-  assert.equal(sameRiskParameters(profile, {...profile, tiers: {...tiers, low: 11}}), false);
-  for (const chain of ['tron', 'bitcoin']) {
-    const flag = (code, severity) => ({code,severity,params:{}});
-    const report = {chain, address:'root', facts:{}, flags:[flag('OFAC_SDN_MATCH','high'),flag('NEW_ADDRESS','medium'),flag('SERVICE_MATCH','info')],score:97};
-    const snapshot = structuredClone(report);
-    const result = previewCaseRisk(report, caseRiskExposure(undefined,report), profile);
-    assert.deepEqual(result.factors.map(row => row.points), [85,40,0]);
-    assert.equal(result.score,91);
-    assert.equal(result.level,'critical');
-    assert.equal(previewCaseRisk(report,[],DEFAULT_RISK_PROFILE).score,97);
-    assert.deepEqual(snapshot, report);
-    for (const invalid of [{high:86,medium:40,low:10},{high:65,medium:66,low:10},{high:65,medium:40,low:-1}]) {
-      assert.equal(previewCaseRisk(report,[],{...profile,tiers:invalid}),null);
-      assert.equal(savedRiskProfile.safeParse({...method,parameters:{...profile,tiers:invalid}}).success,false);
-    }
-    const retained={...report,flags:[flag('OFAC_COUNTERPARTY','high')]};
-    assert.equal(previewCaseRisk(retained,[],profile).retainedWeight,90);
-  }
-});
-
-test('multi-intermediary exposure uses chronological saved transfers in one asset on both networks', () => {
-  const { caseRiskExposure, previewCaseRisk, DEFAULT_RISK_PROFILE, savedRiskProfile, versionedRiskProfile } = loadApp(mockDatabase());
-  const profile = { ...DEFAULT_RISK_PROFILE, ofacWeight:80, tiers:{high:70,medium:40,low:15}, extended:0.15 };
-  assert.equal(savedRiskProfile.safeParse(versionedRiskProfile(profile)).success,true);
-  assert.equal(previewCaseRisk({flags:[]},[],{...profile,extended:1}),null);
-  for (const chain of ['tron','bitcoin']) {
-    const asset = chain === 'tron' ? 'USDT' : 'BTC';
-    const root = {chain,address:'root',facts:{historyStatus:'checked'},flags:[]};
-    const listed = {...root,address:'listed',flags:[{code:'OFAC_SDN_MATCH',evidence:[{kind:'ofac',address:'listed',uid:7}]}]};
-    for (const incoming of [false,true]) {
-      const sequence = incoming ? ['listed','b','a','root'] : ['root','a','b','listed'];
-      const paths = sequence.slice(1).map((to,i)=>({chain,criteria:{asset},hops:[{
-        from:sequence[i],to,amount:1,timestamp:(i+1)*100,txId:'hash'+i
-      }]}));
-      const doc = {addresses:[root,listed],deepChecks:[root,listed],paths:[...paths].reverse()};
-      const get = paths => caseRiskExposure({...doc,paths}, root, true);
-      const [result] = get(doc.paths);
-      assert.deepEqual(result,{kind:'extended',asset,address:'listed',uid:7,path:sequence,txIds:['hash0','hash1','hash2']});
-      assert.deepEqual(caseRiskExposure(doc,root),[]);
-      assert.equal(previewCaseRisk(root,[result],profile).score,12);
-      assert.equal(previewCaseRisk(root,[result],DEFAULT_RISK_PROFILE).score,0);
-      for (const change of [{timestamp:null},{timestamp:100},{timestamp:400},{amount:0},{txId:'hash0'}]) {
-        const edited=structuredClone(paths);Object.assign(edited[1].hops[0],change);
-        assert.deepEqual(get(edited),[]);
-      }
-      const mixed=structuredClone(paths);mixed[1].criteria.asset=chain==='tron'?'TRX':'USDT';
-      assert.deepEqual(get(mixed),[]);
-      assert.deepEqual(caseRiskExposure({...doc,deepChecks:[root]},root,true),[]);
-    }
-  }
 });
 
 test('case transfer USD quotes validate provenance, round in base units and survive version and import', async () => {

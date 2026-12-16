@@ -2,7 +2,6 @@ import type { GraphDraftDocument } from "./graph-route-input";
 import { matchesGraphRoute } from "./graph-route";
 import { buildCaseGraph, CASE_LIMITS, type CaseAddress, type CaseDocument, type CaseNodeColors, type CaseNodeGroup, type CaseNodeView, type CaseSnapshot } from "./model";
 import { CASE_ANNOTATION_LIMIT, type CaseAnnotation } from "./annotations";
-import { sameRiskParameters } from "./risk-preview";
 import { colorsOnGraph, MAX_COLORED_CONNECTIONS } from "./connection-colors";
 import { caseGraphViewsEqual } from "./graph-view";
 import { chainLabel } from "@/lib/chains/chain";
@@ -10,7 +9,7 @@ import { chainLabel } from "@/lib/chains/chain";
 type Choice = "local" | "saved";
 export type CaseMergeChoices = Partial<Record<string, Choice>>;
 type Field = "title" | "notes" | "address" | "order" | "position" | "label" | "note" | "pinned" | "hidden" | "missingNode"
-  | "missingConnection" | "connectionColor" | "group" | "nodeColor" | "annotation" | "annotationText" | "annotationPosition" | "graphView" | "riskProfile";
+  | "missingConnection" | "connectionColor" | "group" | "nodeColor" | "annotation" | "annotationText" | "annotationPosition" | "graphView";
 type Value = string | boolean | undefined;
 export type CaseMergeConflict = { id: string; field: Field; subject?: string; local: Value; saved: Value };
 
@@ -64,9 +63,6 @@ export function mergeCaseDraft(base: CaseDocument, local: GraphDraftDocument, sa
   const identity = (value: Value) => value;
   const title = merge("title", base.title, local.title, saved.title, identity);
   const notes = merge("notes", base.notes, local.notes, saved.notes, identity);
-  const riskProfile = merge("riskProfile", base.riskProfile, local.riskProfile, saved.riskProfile,
-    value => value && JSON.stringify(value.parameters), undefined,
-    (a, b) => a === b || Boolean(a && b && a.version === b.version && sameRiskParameters(a.parameters, b.parameters)));
   const graphView = merge("graphView", base.graphView, local.graphView, saved.graphView,
     view => JSON.stringify(view ?? null), undefined, caseGraphViewsEqual);
   const beforeAddresses = addressEntries(base);
@@ -177,7 +173,7 @@ export function mergeCaseDraft(base: CaseDocument, local: GraphDraftDocument, sa
     || Object.keys(connectionColors ?? {}).length > MAX_COLORED_CONNECTIONS || addresses.length > CASE_LIMITS.addresses || snapshots.length > CASE_LIMITS.snapshots
     || positions.size > CASE_LIMITS.positions || nodeViews.size > CASE_LIMITS.nodeViews || annotations.length > CASE_ANNOTATION_LIMIT;
   const pendingRoutes = local.pendingRoutes?.filter(selection => !saved.paths?.some(path => matchesGraphRoute(path, selection)));
-  const document: GraphDraftDocument = changed || pendingRoutes?.length ? { ...saved, ...(pendingRoutes?.length && { pendingRoutes }), title, notes, graphView, connectionColors, riskProfile, addresses: arranged, snapshots,
+  const document: GraphDraftDocument = changed || pendingRoutes?.length ? { ...saved, ...(pendingRoutes?.length && { pendingRoutes }), title, notes, graphView, connectionColors, addresses: arranged, snapshots,
     groups: groups.length || saved.groups ? groups : undefined, nodeColors: colored.size ? nodeColors : undefined,
     positions: Object.fromEntries(positions), nodeViews: Object.fromEntries(nodeViews),
     annotations: annotations.length || saved.annotations ? annotations : undefined } : saved;

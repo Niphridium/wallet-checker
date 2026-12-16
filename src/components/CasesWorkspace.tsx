@@ -18,8 +18,7 @@ import { caseGraphViewsEqual, type CaseGraphView } from "@/lib/cases/graph-view"
 import { CaseVersionChanges } from "@/components/CaseVersionChanges";
 import { CaseEvidence } from "@/components/CaseEvidence";
 import { CaseDeepChecks } from "@/components/CaseDeepChecks";
-import { ownProfile, type ProfileAccount } from "@/lib/risk/personal-profile";
-import { CaseRiskPreview } from "@/components/CaseRiskPreview";
+import { CaseRiskProfile } from "@/components/CaseRiskProfile";
 import { TransferDecisionForm, type TransferDecisionInput } from "./TransferDecisionForm";
 import { GraphDeskCanvas, type GraphCanvasProps, type GraphDeskInput, type GraphDeskMarks } from "@/components/RelationGraph";
 import {
@@ -84,10 +83,10 @@ export function CasesWorkspace({ initialWallet, url, publicKey, lang, id, source
     return <>{header}<SignInPrompt lang={lang} what={what} next={(next ?? href("/cases", lang)).replace(/^\/(?:ru|en)(?=\/|$)/, "") || "/"} /></>;
   }
 
-  if (newGraph) return <CaseEditor account={{ url, publicKey, owner: session.user.id }} initialWallet={initialWallet} key={`${session.user.id}:new-graph:${copyFrom ? graphCopyPath(copyFrom) : importGraph ? "import" : source ? reportSourceQuery(source) : initialWallet?.address ?? ""}`}
+  if (newGraph) return <CaseEditor initialWallet={initialWallet} key={`${session.user.id}:new-graph:${copyFrom ? graphCopyPath(copyFrom) : importGraph ? "import" : source ? reportSourceQuery(source) : initialWallet?.address ?? ""}`}
     token={session.access_token} ownerId={session.user.id} lang={lang} source={source} importGraph={importGraph} copyFrom={copyFrom} librarySearch={librarySearch} />;
   return id
-    ? <CaseEditor account={{ url, publicKey, owner: session.user.id }} key={`${session.user.id}:${id}:${initialVersion ?? "current"}:${focus?.kind ?? ""}:${focus?.value ?? ""}`} id={id}
+    ? <CaseEditor key={`${session.user.id}:${id}:${initialVersion ?? "current"}:${focus?.kind ?? ""}:${focus?.value ?? ""}`} id={id}
       token={session.access_token} ownerId={session.user.id} lang={lang} source={source} initialVersion={initialVersion} threadId={threadId} librarySearch={librarySearch} showInitialPath={showInitialPath} focus={focus} />
     : <CaseList key={`${session.user.id}:${source ? reportSourceQuery(source) : ""}:${librarySearch ? graphListPath(librarySearch) : ""}`} token={session.access_token} lang={lang} source={source} initialSearch={librarySearch} graphLibrary={graphLibrary} />;
 }
@@ -107,8 +106,8 @@ function subscribeToCaseHash(notify: () => void) {
   return () => window.removeEventListener("hashchange", notify);
 }
 
-function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, initialVersion, threadId, librarySearch, showInitialPath, importGraph, copyFrom, focus }: SignedProps & {
-  account: ProfileAccount; initialWallet?: CaseAddress; ownerId: string; id?: string; librarySearch?: GraphLibrarySearch; initialVersion?: number; threadId?: string; showInitialPath?: boolean; importGraph?: boolean; copyFrom?: GraphImportSource; focus?: GraphLibraryFocus;
+function CaseEditor({ initialWallet, token, ownerId, lang, source, id, initialVersion, threadId, librarySearch, showInitialPath, importGraph, copyFrom, focus }: SignedProps & {
+  initialWallet?: CaseAddress; ownerId: string; id?: string; librarySearch?: GraphLibrarySearch; initialVersion?: number; threadId?: string; showInitialPath?: boolean; importGraph?: boolean; copyFrom?: GraphImportSource; focus?: GraphLibraryFocus;
 }) {
   const ru = lang === "ru";
   const router = useRouter();
@@ -1014,7 +1013,7 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
         const created = await ownerJson<{ id: string; version: number }>(endpoint, token, {
           method: "POST", body: JSON.stringify({
             id: creationId.current, title: draft.title, notes: draft.notes, addresses: [...activeAddresses],
-            graph: { positions: draft.positions, routes: draft.pendingRoutes?.length ? draft.pendingRoutes : undefined, connectionColors: draft.connectionColors, nodeViews: draft.nodeViews, annotations: draft.annotations, graphView: draft.graphView, riskProfile: draft.riskProfile,
+            graph: { positions: draft.positions, routes: draft.pendingRoutes?.length ? draft.pendingRoutes : undefined, connectionColors: draft.connectionColors, nodeViews: draft.nodeViews, annotations: draft.annotations, graphView: draft.graphView,
               snapshotIds: snapshots.filter(item => item.id !== reportSource?.id).map(item => item.id), reportSource, importFrom: draft.importedFrom },
           }),
         });
@@ -1558,11 +1557,7 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
             selectPath(path.id);
             window.location.hash = "case-graph";
           }} />
-        {!document.travelRuleDemo && <CaseRiskPreview loadPersonal={() => ownProfile(account, token)} key={preview ? displayed : "edit"} document={document} lang={lang} readOnly={Boolean(preview || current.item.closed || current.item.archived)}
-          disabled={graphEditingBlocked} dirty={dirty} saveVersion={() => void save()}
-          onApply={riskProfile => updateGraphHistory({ type: "edit", apply: before => ({
-            ...before, document: { ...before.document, riskProfile },
-          }) })} />}
+        {document.riskProfile && <CaseRiskProfile profile={document.riskProfile} lang={lang} />}
       </div>
       <div hidden={section !== "notes"} className="space-y-5">
         {preview ? (

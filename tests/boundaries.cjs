@@ -118,7 +118,6 @@ const TRANSITION = {
   'src/components/PersonalLists.tsx': 'graph',
   'src/components/PersonalListsPanel.tsx': 'graph',
   'src/components/SavedRiskReports.tsx': 'graph',
-  'src/components/SnapshotRiskProfile.tsx': 'graph',
   'src/components/SourceAnalysis.tsx': 'graph',
   'src/components/TransactionAnalysisForm.tsx': 'graph',
   'src/components/TransferUsdEstimate.tsx': 'graph',
@@ -178,7 +177,6 @@ const KNOWN = [
   'src/lib/risk/graph-xlsx.ts -> src/lib/cases/model.ts',
   'src/lib/risk/graph-xlsx.ts -> src/lib/cases/paths.ts',
   'src/lib/risk/graph-xlsx.ts -> src/lib/cases/transfer-estimate.ts',
-  'src/lib/risk/personal-profile.ts -> src/lib/cases/risk-preview.ts',
   'src/lib/risk/types.ts -> src/lib/cases/deep-check-jobs.ts',
   'src/lib/tron/client.ts -> src/lib/cases/deep-check-jobs.ts',
   'src/lib/tron/receipt-proof.d.cts -> src/lib/cases/deep-check-jobs.ts',
@@ -254,7 +252,6 @@ const KNOWN = [
   'src/lib/cases/workspace-text.ts -> src/lib/cases/graph-import.ts',
   // graph may not import relay (2): Граф links into Relay screens.
   'src/components/MonitorAlerts.tsx -> src/lib/cases/assistant-location.ts',
-  'src/components/SnapshotRiskProfile.tsx -> src/components/CaseRiskPreview.tsx',
   // relay may not import graph (17): the case screens draw the graph canvas; rule 1: programs meet only in src/app.
   'src/components/CaseDraftComparison.tsx -> src/lib/cases/graph-view.ts',
   'src/components/CaseList.tsx -> src/components/GraphLibraryOverview.tsx',

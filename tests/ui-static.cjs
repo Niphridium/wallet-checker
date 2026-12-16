@@ -80,7 +80,7 @@ const pass3Components = ['WorkspaceShell', 'WorkspaceAlerts', 'WorkspaceSearch',
   'Account', 'AddressEntities', 'AddressHistory', 'AlertStatusHistory', 'AnalysisHistory', 'AssistantWorkspace', 'BatchChecks',
   'BitcoinOutputReview', 'CasesPage', 'CasesWorkspace', 'EntityLabelReview', 'FundSources', 'GraphLibraryOverview', 'GraphLibraryThumbnail',
   'MonitorAlerts', 'MonitoredWallets', 'MonitoringAlertsPage', 'MonitoringCoverage', 'NamedLists', 'NewAnalysisForm', 'PersonalLists',
-  'PersonalListsPanel', 'ReportInvestigationLinks', 'SavedRiskReports', 'SnapshotRiskProfile', 'SourceAnalysis', 'TransactionAnalysisForm',
+  'PersonalListsPanel', 'ReportInvestigationLinks', 'SavedRiskReports', 'SourceAnalysis', 'TransactionAnalysisForm',
   'TransferDecisionForm', 'WalletBlockAction', 'WalletRadar'].map(name => `src/components/${name}.tsx`);
 const pass3 = sources.filter(({ file }) => pass3Components.includes(file) || /^src\/components\/Case[A-Z]\w*\.tsx$/.test(file)
   || (file.startsWith('src/app/[lang]/(workspace)/') && !file.includes('/report/'))

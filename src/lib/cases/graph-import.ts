@@ -5,7 +5,6 @@ import { caseJsonKey } from "./json-key";
 import { buildCaseGraph, CASE_LIMITS, type CaseDocument } from "./model";
 import { connectionColorsSchema } from "./connection-colors";
 import { caseAnnotations } from "./annotations";
-import { savedRiskProfile } from "./risk-preview";
 import { caseGraphView } from "./graph-view";
 import { caseNodeColors, caseNodeGroups, marksOnGraph } from "@/core/cases/desk-fields";
 
@@ -38,7 +37,6 @@ const fields = z.object({
   groups: caseNodeGroups.optional(),
   nodeColors: caseNodeColors.optional(),
   annotations: caseAnnotations.optional(),
-  riskProfile: savedRiskProfile.optional(),
   graphView: caseGraphView.nullable().optional(),
 });
 const dossier = fields.extend({
@@ -98,7 +96,6 @@ export async function parseGraphImport(raw: string): Promise<{ document: CaseDoc
     document: { title: layout.title, notes: layout.notes, addresses, snapshots: [],
       positions: Object.fromEntries(positions.filter(([id]) => allowed.has(id))), nodeViews, connectionColors: layout.connectionColors,
       ...(groups && { groups }), ...(nodeColors && { nodeColors }), annotations: layout.annotations,
-      riskProfile: layout.riskProfile,
       graphView: layout.graphView ? { ...layout.graphView, pathId: undefined } : layout.graphView },
     ...(exported.success && { source: { caseId: exported.data.caseId, version: exported.data.version } }),
   };
@@ -106,8 +103,8 @@ export async function parseGraphImport(raw: string): Promise<{ document: CaseDoc
 
 /** Copy graph data from a version already authorized for the current account. */
 export function copyCaseGraph(document: CaseDocument, source: GraphImportSource): CaseDocument {
-  const { title, notes, addresses, snapshots, positions, nodeViews, connectionColors, groups, nodeColors, annotations, graphView, riskProfile, deepChecks, paths } = document;
-  return { title, notes, addresses, snapshots, positions, nodeViews, connectionColors, groups, nodeColors, annotations, graphView, riskProfile, deepChecks, paths,
+  const { title, notes, addresses, snapshots, positions, nodeViews, connectionColors, groups, nodeColors, annotations, graphView, deepChecks, paths } = document;
+  return { title, notes, addresses, snapshots, positions, nodeViews, connectionColors, groups, nodeColors, annotations, graphView, deepChecks, paths,
     ...(document.transferDecisions?.length && { transferDecisions: document.transferDecisions.map(row =>
       ({ ...row, sourceCaseId: row.sourceCaseId ?? source.caseId })) }),
     ...(document.eventReceiptSources && { eventReceiptSources: document.eventReceiptSources }),
