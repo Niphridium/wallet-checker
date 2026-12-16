@@ -202,6 +202,35 @@ test('each tab of a page lights its menu item (spec 5.2)', () => {
   }
 });
 
+/** Pages titled by their own word, not a menu link's: one object of a menu page (a case, a scheme, a run), a new graph, the pages outside. */
+const OWN_TITLE = ['/account', '/search', '/cases/[id]', '/graphs/new', '/flows/[id]', '/runs/[id]'];
+
+const pageSource = page => fs.readFileSync(path.join(root, 'src/app/[lang]/(workspace)', page, 'page.tsx'), 'utf8');
+
+/** Tab-title problems of the workspace pages: every page exports generateMetadata; outside OWN_TITLE it names the tab with navTitle. */
+function titleProblems(read = pageSource) {
+  const problems = OWN_TITLE.filter(page => !workspacePages().includes(page)).map(page => `OWN_TITLE names ${page}, which is no page`);
+  for (const page of workspacePages()) {
+    const tree = ts.createSourceFile(page, read(page), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const metadata = tree.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'generateMetadata'
+      && node.modifiers?.some(modifier => modifier.kind === ts.SyntaxKind.ExportKeyword));
+    if (!metadata) problems.push(`${page} gives its browser tab no title`);
+    else if (!OWN_TITLE.includes(page) && !/\bnavTitle\(navItem\(/.test(metadata.getText(tree))) problems.push(`${page} titles its tab in other words than its menu`);
+  }
+  return problems;
+}
+
+test('every workspace page names its browser tab, a menu page in the words of its menu', () => {
+  assert.deepEqual(titleProblems(), []);
+});
+
+test('probe: a page without a title and a menu page titled in other words fail', () => {
+  const swap = (target, text) => page => page === target ? text : pageSource(page);
+  assert.deepEqual(titleProblems(swap('/radar', 'export default function Radar() { return null; }')), ['/radar gives its browser tab no title']);
+  assert.deepEqual(titleProblems(swap('/inbox', 'export async function generateMetadata() { return { title: "Inbox" }; }')),
+    ['/inbox titles its tab in other words than its menu']);
+});
+
 test('Today, search and unknown pages belong to no program', () => {
   for (const page of ['/ru/account', '/en/search', '/ru', '/', '/ru/report/abc', '/ru/analysisx', '/ru/graphsx', '/russia/radar']) assert.equal(where(page), '', page);
 });
