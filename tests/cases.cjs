@@ -1940,7 +1940,7 @@ test('core 11 (C2): hostile strings as signal facts, an own task title and a rea
   }
 });
 
-test('R2: «Просмотрено» is the close of the task route with the code `reviewed` and no reason; the radar\'s list shows it beside «Открыть»', async () => {
+test('R2: «Просмотрено» is the close of the task route with the code `reviewed` and no reason; the radar\'s list shows it beside «Открыть», never on a high task', async () => {
   const db = mockDatabase();
   const app = loadApp(db);
   const task = taskFixture({ kind: 'triage', source: 'monitor', origin_ref: 'wallet:tron:' + tron, title: 'wallet.risk_changed · tron', signal_count: 1,
@@ -1976,6 +1976,15 @@ test('R2: «Просмотрено» is the close of the task route with the cod
   assert.doesNotMatch(row({ view: 'inbox' }), /Просмотрено/);
   assert.doesNotMatch(row({ view: 'radar', task: { ...open, state: 'done', disposition: 'reviewed' } }), />Просмотрено</);
   assert.doesNotMatch(row({ view: 'radar', task: { ...open, kind: 'todo', source: null, origin_ref: null } }), /Просмотрено/);
+  // A high task (a list match or any other high signal) is not offered «Просмотрено»: it needs a decision with a reason.
+  const high = { ...open, max_severity: 'high', priority: 'high' };
+  assert.doesNotMatch(row({ view: 'radar', task: high }), /Просмотрено/);
+  assert.doesNotMatch(row({ view: 'radar', task: high }, 'en'), /Reviewed/);
+  assert.match(row({ view: 'radar', task: high }), /Сильный сигнал: нужно решение с причиной/);
+  assert.match(row({ view: 'radar', task: high }, 'en'), /Strong signal: needs a decision with a reason/);
+  assert.match(row({ view: 'radar', task: high }), />Открыть</);
+  assert.doesNotMatch(row({ view: 'radar' }), /Сильный сигнал/);
+  assert.doesNotMatch(row({ view: 'inbox', task: high }), /Сильный сигнал/);
   // The journal names the code like any other.
   const { detailLines } = app.load('programs/relay/audit/AuditJournal');
   const journal = { action: 'task.close', detail: JSON.stringify({ rev: 1, from: 'open', to: 'done', disposition: 'reviewed' }) };

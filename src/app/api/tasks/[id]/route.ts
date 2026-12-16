@@ -18,7 +18,7 @@ const input = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("release"), rev }),
   z.strictObject({ action: z.literal("acknowledge"), rev }),
   // Every code reaches the database, so a suspicion gets its own answer: it is closed in a case (needs_case). «Просмотрено»
-  // (`reviewed`, wave R2) closes a task of radar signals without a reason; every other code needs one.
+  // (`reviewed`, wave R2) closes a task of radar signals below high without a reason; every other code needs one.
   z.strictObject({ action: z.literal("close"), rev, disposition: z.enum([...DISPOSITIONS, REVIEWED]), reason: reason.optional() })
     .refine(body => (body.disposition === REVIEWED) === (body.reason === undefined)),
   z.strictObject({ action: z.literal("reopen"), rev, reason }),

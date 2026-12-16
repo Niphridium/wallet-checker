@@ -14,7 +14,7 @@ export const TASK_KINDS = ["triage", "todo", "notice"] as const;
 export type TaskKind = (typeof TASK_KINDS)[number];
 /** A task closes with a code that needs no case; a suspicion opens a case first (C-24). */
 export const TASK_CLOSE_CODES = DISPOSITIONS.filter(code => code !== "suspicion" && code !== "other_unfair_practice");
-/** «Просмотрено» (wave R2): a task of radar signals closed without a verdict and without a reason (20261217060000_task_reviewed.sql). */
+/** «Просмотрено» (wave R2): a task of radar signals below high closed without a verdict and without a reason (20261217060000_task_reviewed.sql). */
 export const REVIEWED = "reviewed";
 export type TaskDisposition = Exclude<Disposition, "suspicion" | "other_unfair_practice"> | "not_recorded" | "acknowledged" | typeof REVIEWED;
 /** Tasks on one page of the list (01-core-cases.md, «Маршруты ядра»). */

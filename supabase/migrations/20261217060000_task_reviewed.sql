@@ -1,7 +1,8 @@
 -- Wave R2 «Экран радара»: the button «Просмотрено» of the radar's tab «Сигналы» (05-app.md §е, coverage NX-22, simplification
--- У2 of plan.md: one list of tasks, one button, one code). It closes a task of radar signals through the same task_transition
--- and the same journal row `task.close`, with the code `reviewed` and no reason: the owner has looked at the signals and gives
--- no verdict. Any other close still needs a decision code and a reason of 20 to 2,000 characters, and a suspicion a case.
+-- У2 of plan.md: one list of tasks, one button, one code). It closes a task of radar signals below high through the same
+-- task_transition and the same journal row `task.close`, with the code `reviewed` and no reason: the owner has looked at the
+-- signals and gives no verdict. A task that holds a high signal (a sanctions or frozen-list match, or any other high one)
+-- never takes it. Any other close still needs a decision code and a reason of 20 to 2,000 characters, and a suspicion a case.
 -- Applied after 20261217040100_named_lists_marks.sql (name order: after the C2 and D1a migrations); it changes no table but
 -- core_tasks and no function but task_transition. The code list below is the full list of 20261217030000 plus `reviewed`.
 begin;
@@ -9,12 +10,12 @@ begin;
 alter table public.core_tasks drop constraint core_tasks_disposition_check;
 alter table public.core_tasks add constraint core_tasks_disposition_check check (disposition in ('explained', 'accepted_practice',
   'false_positive_logic', 'false_positive_data', 'insufficient_data', 'not_recorded', 'acknowledged', 'reviewed'));
--- Only a task of radar signals is closed as «Просмотрено».
+-- Only a task of radar signals below high is closed as «Просмотрено».
 alter table public.core_tasks add constraint core_tasks_reviewed_radar
-  check (disposition is distinct from 'reviewed' or (kind = 'triage' and source = 'monitor'));
+  check (disposition is distinct from 'reviewed' or (kind = 'triage' and source = 'monitor' and max_severity is distinct from 'high'));
 
--- As in 20261217030000_core_signals_tasks.sql, with the close `reviewed`: no reason, only on a task of radar signals, and its
--- journal row names the code without a reason or a version of the code list (it is no decision).
+-- As in 20261217030000_core_signals_tasks.sql, with the close `reviewed`: no reason, only on a task of radar signals below high,
+-- and its journal row names the code without a reason or a version of the code list (it is no decision).
 create or replace function public.task_transition(p_owner uuid, p_task uuid, p_rev integer, p_action text, p_detail jsonb)
 returns text language plpgsql security invoker set search_path = '' as $$
 declare
@@ -41,7 +42,10 @@ begin
     return 'invalid_transition';
   end if;
   if reviewed then
-    if prior.kind <> 'triage' or prior.source is distinct from 'monitor' then return 'invalid_disposition'; end if;
+    -- A high signal (a list match or any other high one) needs a decision code and a reason, never a one-click close.
+    if prior.kind <> 'triage' or prior.source is distinct from 'monitor' or prior.max_severity is not distinct from 'high' then
+      return 'invalid_disposition';
+    end if;
     if reason <> '' then return 'invalid_reason'; end if;
   elsif p_action in ('close', 'reopen') and (pg_catalog.char_length(reason) not between 20 and 2000 or pg_catalog.octet_length(reason) > 6000) then
     return 'invalid_reason';

@@ -778,11 +778,25 @@ test('core 14 (C2): the public report, its PDF and XLSX reach neither the core n
     && /core_signals|core_tasks|emit_signal|\/api\/tasks/.test(fs.readFileSync(path.join(root, file), 'utf8'))), []);
 });
 
-test('R2: «Просмотрено» closes a task of radar signals through task_transition with the code `reviewed` and no reason; nothing else takes the code', { timeout: 300_000 }, async () => {
+test('R2: «Просмотрено» closes a task of radar signals below high through task_transition with the code `reviewed` and no reason; a high task and nothing else takes the code', { timeout: 300_000 }, async () => {
   const db = await migrated();
   const a = await user(db, 'a@fixture.invalid'), b = await user(db, 'b@fixture.invalid');
   await db.exec('set role service_role');
-  const { task_id: id } = await emit(db, a, envelope(STRONG));
+  // A high task (an OFAC match) needs a decision code and a reason: «Просмотрено» is refused and nothing is written.
+  const { task_id: high } = await emit(db, a, envelope(STRONG));
+  const quiet = await count(db, a);
+  assert.equal((await task(db, high)).max_severity, 'high');
+  assert.equal(await transition(db, a, high, 0, 'close', { disposition: 'reviewed' }), 'invalid_disposition');
+  assert.equal(await count(db, a), quiet);
+  assert.deepEqual([(await task(db, high)).state, (await task(db, high)).disposition, (await task(db, high)).rev], ['open', null, 0]);
+  // A low task (a score rise) closes.
+  const { task_id: low } = await emit(db, a, envelope({ address: wallet(2), severity: 'low', rule: { code: 'monitor.score', version: 1 },
+    reasons: [{ kind: 'score', reference: 10, score: 20 }] }));
+  assert.equal((await task(db, low)).max_severity, 'low');
+  assert.equal(await transition(db, a, low, 0, 'close', { disposition: 'reviewed' }), 'saved');
+  // A medium task (a new factor) goes through every rule below.
+  const { task_id: id } = await emit(db, a, envelope({ address: wallet(1) }));
+  assert.equal((await task(db, id)).max_severity, 'medium');
   const before = await count(db, a);
   // Another owner, a reason, a stale revision: refused, nothing written. Every other code still needs its reason.
   assert.equal(await transition(db, b, id, 0, 'close', { disposition: 'reviewed' }), 'not_found');
@@ -798,7 +812,8 @@ test('R2: «Просмотрено» closes a task of radar signals through task
   // One journal row: the code, no reason and no version of the code list, since it is no decision.
   assert.equal(await count(db, a), before + 1);
   const close = (await journal(db, a)).filter(row => row.action === 'task.close');
-  assert.deepEqual(close.map(row => [row.actor_kind, JSON.parse(row.detail)]), [['owner', { rev: 1, from: 'open', to: 'done', disposition: 'reviewed' }]]);
+  assert.deepEqual(close.map(row => [row.object_id, row.actor_kind, JSON.parse(row.detail)]),
+    [low, id].map(key => [key, 'owner', { rev: 1, from: 'open', to: 'done', disposition: 'reviewed' }]));
   // Reopening takes a reason, as after any close; the journal keeps the code the task had.
   assert.equal(await transition(db, a, id, 1, 'reopen', { reason: REASON }), 'saved');
   assert.equal(JSON.parse((await journal(db, a)).at(-1).detail).previousDisposition, 'reviewed');
@@ -807,11 +822,13 @@ test('R2: «Просмотрено» closes a task of radar signals through task
   assert.equal(await transition(db, a, todo.task_id, 0, 'close', { disposition: 'reviewed' }), 'invalid_disposition');
   const notice = await one(db, `select public.core_notice($1, 'factor_changed')`, [a]);
   assert.equal(await transition(db, a, notice, 0, 'close', { disposition: 'reviewed' }), 'invalid_transition');
-  // The table refuses the code on any other task, whoever writes it.
+  // The table refuses the code on any other task and on a high one, whoever writes it.
   await db.exec('reset role');
-  await assert.rejects(db.query(`update public.core_tasks set state = 'done', disposition = 'reviewed' where id = $1`, [todo.task_id]),
-    /core_tasks_reviewed_radar/);
-  assert.equal((await task(db, todo.task_id)).state, 'open');
+  for (const other of [todo.task_id, high]) {
+    await assert.rejects(db.query(`update public.core_tasks set state = 'done', disposition = 'reviewed' where id = $1`, [other]),
+      /core_tasks_reviewed_radar/);
+    assert.equal((await task(db, other)).state, 'open');
+  }
   assert.equal((await one(db, 'select public.verify_core_audit($1, 1)', [a])).ok, true);
   await db.close();
 });

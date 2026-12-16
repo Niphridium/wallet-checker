@@ -16,9 +16,9 @@ import { KIND_LABELS, REVIEWED, STATE_LABELS, TASK_STATES, taskError, taskOverdu
 /**
  * The one list of tasks (05-app.md, simplification У2) in its two views: «Входящие» shows every task, the radar tab
  * «Сигналы» the tasks of the radar (`source=monitor`). Tabs filter by state; a row opens its task in «Входящие». In the
- * radar's view an open task of signals also has «Просмотрено» (wave R2): the task route closes it with the code `reviewed`
- * and no reason. Pages that change a task send the window event `tasks-changed`, which reloads the list and the counter of
- * the top bar.
+ * radar's view an open task of signals below high also has «Просмотрено» (wave R2): the task route closes it with the code
+ * `reviewed` and no reason. A high task says it needs a decision with a reason instead. Pages that change a task send the
+ * window event `tasks-changed`, which reloads the list and the counter of the top bar.
  */
 export type TaskListView = "inbox" | "radar";
 
@@ -37,14 +37,16 @@ export function TaskRow({ task, lang, view = "inbox", review, busy }: {
   const ru = lang === "ru";
   const late = taskOverdue(task);
   const title = taskTitle(task, lang);
-  const reviewable = view === "radar" && review && task.kind === "triage" && task.source === "monitor" && task.state !== "done";
+  const radarOpen = view === "radar" && review && task.kind === "triage" && task.source === "monitor" && task.state !== "done";
+  // A sanctions or frozen-list match, or any other high signal, needs a decision code and a reason (the database refuses too).
+  const reviewable = radarOpen && task.max_severity !== "high";
   const meta = [KIND_LABELS[task.kind][lang], `${ru ? "важность" : "priority"} ${PRIORITY_LABELS[task.priority][lang].toLowerCase()}`,
     task.kind === "triage" ? `${ru ? "сигналов" : "signals"} ${task.signal_count}` : "",
     task.due_at && task.state !== "done" ? `${ru ? "срок" : "due"} ${fmtDateTime(task.due_at, lang)}\u00a0UTC` : "",
     `${ru ? "изменена" : "changed"} ${fmtDateTime(task.updated_at, lang)}\u00a0UTC`].filter(Boolean);
   return <li className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-3">
     {/* With two actions the text keeps at least 16rem: on a phone the actions go below it. */}
-    <div className={`min-w-0 ${reviewable ? "grow basis-64" : "flex-1"}`}>
+    <div className={`min-w-0 ${radarOpen ? "grow basis-64" : "flex-1"}`}>
       <p className="break-words font-medium">{title}</p>
       <p className="text-sm text-ink-soft">{meta.join(" · ")}</p>
       {(late || task.repeat || task.priority === "high") && <p className="mt-1 flex flex-wrap gap-2">
@@ -53,9 +55,10 @@ export function TaskRow({ task, lang, view = "inbox", review, busy }: {
         {task.repeat && <Badge tone="brand">{ru ? "Повтор: кейс уже был" : "Repeat: the case existed"}</Badge>}
       </p>}
     </div>
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       {reviewable && <Button size="sm" loading={busy} loadingLabel={ru ? "Закрываем…" : "Closing…"} onClick={() => review(task)}
         aria-label={`${ru ? "Просмотрено" : "Reviewed"}: ${title}`}>{ru ? "Просмотрено" : "Reviewed"}</Button>}
+      {radarOpen && !reviewable && <p className="text-sm text-ink-soft">{ru ? "Сильный сигнал: нужно решение с причиной" : "Strong signal: needs a decision with a reason"}</p>}
       <ButtonLink size="sm" variant={reviewable ? "quiet" : "secondary"} href={href(taskPath(task.id, view === "radar"), lang)}
         aria-label={`${ru ? "Открыть" : "Open"}: ${title}`}>{ru ? "Открыть" : "Open"}</ButtonLink>
     </div>
