@@ -40,7 +40,7 @@ function useAuditPages(token: string, object?: string) {
   return { ...pages, more };
 }
 
-/** States of a task and of a radar alert before the move, for the lines «было → стало». */
+/** States of a task and of a radar signal before the move (legacy.alert_status rows), for the lines «было → стало». */
 const STATES: Record<string, Record<Lang, string>> = {
   ...STATE_ONE, new: { ru: "Новый", en: "New" }, in_progress: { ru: "В работе", en: "In progress" }, closed: { ru: "Закрыт", en: "Closed" },
 };

@@ -252,18 +252,37 @@ test('drop of unused tables: every function the site calls with rpc() still runs
     p_report: { ...report(tron), id: resumed }, p_error: null }), true);
   assert.equal((await db.query('select state from public.wallet_deep_check_jobs where id=$1', [resumed])).rows[0].state, 'saved');
 
-  // Monitoring: baseline, scheduled check that raises an alert (the insert that used to queue a webhook), alert status, case.
+  // The radar (wave C2): baseline, a scheduled check whose rise hands its signal to emit_signal, and the task of the wallet.
   const baseline = await one('start_wallet_monitor', { p_owner: owner, p_report: report(watched), p_digest: digest, p_label: 'Fixture monitor' });
   const monitors = await one('list_monitored_wallets', { p_owner: owner });
   assert.equal(monitors.length, 1);
   const lease = (await db.query(`update public.wallet_monitors set next_check_at = date_trunc('second', now()) + interval '1 hour',
     check_lease_until = date_trunc('second', now()) + interval '1 hour' where id = $1 returning next_check_at`, [monitors[0].id])).rows[0].next_check_at;
+  const group = `wallet:tron:${watched}`, checkedAt = new Date().toISOString();
+  const rise = [{ kind: 'score', reference: 5, score: 9 }];
+  const signal = { v: 1, source: 'monitor', kind: 'wallet.risk_changed', rule: { code: 'monitor.score', version: 1 }, coRules: [], severity: 'low',
+    dataKind: 'public', subjects: [group], occurredAt: null, detectedAt: checkedAt, coverage: { state: 'complete', notes: [] },
+    dedupeKey: `monitor:tron:${watched}:${digest}`, groupKey: group, facts: { level: 'low', score: 9, reasons: rise } };
   assert.equal(await one('finish_wallet_monitor_scheduled', { p_monitor: monitors[0].id, p_baseline: baseline, p_lease: lease,
-    p_report: report(watched, { generatedAt: new Date().toISOString() }), p_digest: digest, p_changes: { transactions: [later] },
-    p_next: new Date(Date.now() + 86_400_000).toISOString() }), 1);
-  const alert = (await db.query('select id from public.wallet_monitor_events where owner_id=$1', [owner])).rows[0].id;
-  assert.equal(await one('set_wallet_monitor_alert_status', { p_owner: owner, p_alert: alert, p_revision: 0, p_status: 'in_progress', p_reason: null }), 'ok');
-  assert.ok(await one('open_wallet_monitor_case', { p_owner: owner, p_event: alert, p_document: { title: 'Fixture alert case' } }));
+    p_report: report(watched, { generatedAt: checkedAt, score: 9 }), p_digest: digest, p_changes: { transactions: [later], rise },
+    p_next: new Date(Date.now() + 86_400_000).toISOString(), p_signal: signal }), 1);
+  const listed = await one('list_core_tasks', { p_owner: owner, p_state: 'open', p_kind: null, p_priority: null, p_case: null, p_source: 'monitor',
+    p_before: null, p_before_id: null, p_limit: 31 });
+  assert.equal(listed.rows.length, 1);
+  const task = listed.rows[0].id;
+  assert.equal((await one('read_core_task', { p_owner: owner, p_task: task })).signals.length, 1);
+  assert.equal(await one('task_transition', { p_owner: owner, p_task: task, p_rev: 0, p_action: 'start', p_detail: {} }), 'saved');
+  assert.equal(await one('task_comment', { p_owner: owner, p_task: task, p_text: 'Fixture comment' }), 'saved');
+  const opened = randomUUID();
+  assert.equal(await one('task_open_case', { p_owner: owner, p_task: task, p_rev: 1, p_case: opened,
+    p_document: { title: 'Fixture signal case', addresses: [{ address: watched, chain: 'tron' }] } }), 'saved');
+  assert.equal((await one('read_case_tasks', { p_owner: owner, p_case: opened })).length, 1);
+  const todo = await one('open_todo', { p_owner: owner, p_title: 'Fixture own task', p_due: null, p_case: null });
+  assert.equal(todo.result, 'saved');
+  assert.equal(await one('task_link_case', { p_owner: owner, p_task: todo.task_id, p_rev: 0, p_case: caseId }), 'saved');
+  assert.ok(await one('core_notice', { p_owner: owner, p_what: 'factor_changed' }));
+  assert.equal(await one('core_inbox_badge', { p_owner: owner }), 1);
+  assert.equal(await one('core_space_notices', {}), 0);
 
   // Batch checks.
   const batch = randomUUID();

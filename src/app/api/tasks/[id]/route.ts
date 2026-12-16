@@ -33,13 +33,6 @@ type Input = z.infer<typeof input>;
 const INVALID = new Set(["invalid_action", "invalid_reason", "invalid_disposition", "invalid_priority", "invalid_due", "invalid_comment"]);
 const REFUSED = new Set(["invalid_transition", "needs_case", "group_open"]);
 
-/** One SQL function of a task; a database refusal with a code (WC413, WC415, WC429) is answered by the wrapper. */
-async function rpc(name: string, args: Record<string, unknown>) {
-  const { data, error } = await storageClient().rpc(name, args);
-  if (error) throw error;
-  return data as unknown;
-}
-
 function parse(text: string): Input | Response {
   const body = input.safeParse(parseJsonText(text, 10_000));
   return body.success ? body.data : privateJson({ error: "invalid_task" }, 400);
@@ -58,21 +51,25 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const id = z.uuid().safeParse((await params).id);
     if (!id.success) return privateJson({ error: "not_found" }, 404);
     const task = id.data;
-    let result: unknown;
+    const db = storageClient();
+    let reply: { data: unknown; error: unknown };
     if (body.action === "comment") {
-      result = await rpc("task_comment", { p_owner: owner, p_task: task, p_text: body.text });
+      reply = await db.rpc("task_comment", { p_owner: owner, p_task: task, p_text: body.text });
     } else if (body.action === "attach_case") {
-      result = await rpc("task_link_case", { p_owner: owner, p_task: task, p_rev: body.rev, p_case: body.caseId });
+      reply = await db.rpc("task_link_case", { p_owner: owner, p_task: task, p_rev: body.rev, p_case: body.caseId });
     } else if (body.action === "open_case") {
       const view = await readTask(owner, task);
       if (!view) return privateJson({ error: "not_found" }, 404);
       const document = await taskCaseDocument(owner, view, body.lang);
-      result = await rpc("task_open_case", { p_owner: owner, p_task: task, p_rev: body.rev, p_case: body.caseId, p_document: document });
-      if (result === "saved") return privateJson({ caseId: body.caseId });
+      reply = await db.rpc("task_open_case", { p_owner: owner, p_task: task, p_rev: body.rev, p_case: body.caseId, p_document: document });
     } else {
       const { action, rev: expected, ...detail } = body;
-      result = await rpc("task_transition", { p_owner: owner, p_task: task, p_rev: expected, p_action: action, p_detail: detail });
+      reply = await db.rpc("task_transition", { p_owner: owner, p_task: task, p_rev: expected, p_action: action, p_detail: detail });
     }
+    // A database refusal with a code (WC413, WC415, WC429) is answered by the wrapper.
+    if (reply.error) throw reply.error;
+    const result = reply.data;
+    if (body.action === "open_case" && result === "saved") return privateJson({ caseId: body.caseId });
     if (result === "not_found") return privateJson({ error: "not_found" }, 404);
     // A stale revision: the task changed in another tab since this page read it (core test 18).
     if (result === "conflict") return privateJson({ error: "task_changed" }, 409);

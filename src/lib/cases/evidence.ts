@@ -1,5 +1,4 @@
-import type { CaseDocument, CaseSignal } from "./model";
-import { readSignal, subjectWallet } from "@/core/signals/model";
+import type { CaseDocument } from "./model";
 import type { GraphTransaction, ReportGraph } from "@/lib/risk/graph";
 import type { Chain } from "@/lib/risk/types";
 import type { Lang } from "@/lib/i18n";
@@ -21,9 +20,18 @@ export const evidenceKindLabels = {
   signal: { ru: "Сигнал", en: "Signal" },
 } satisfies Record<EvidenceItem["type"], Record<Lang, string>>;
 
-/** A signal of a case as the page and the exports read it: its envelope, or null when the text is of an unknown kind. */
-export function caseSignalEnvelope(signal: CaseSignal) {
-  return readSignal({ id: signal.id, received_at: signal.receivedAt, body: signal.body, sha256: signal.sha256 }).envelope;
+/**
+ * The wallet a cited signal is about, from the group key of its exact text (`wallet:<network>:<address>`, which the
+ * database checks before it keeps a signal). Only the key is read, so the numbers of the evidence stay the same whatever a
+ * later reader makes of the rest.
+ * src/core/signals/model.ts reads the whole envelope; this file stays out of the core, since the public report's XLSX
+ * reaches it (core test 14).
+ */
+function signalWallet(body: string) {
+  let key: unknown;
+  try { key = (JSON.parse(body) as { groupKey?: unknown } | null)?.groupKey; } catch { return null; }
+  const match = typeof key === "string" ? /^wallet:(tron|btc):([A-Za-z0-9]{1,100})$/.exec(key) : null;
+  return match ? { chain: match[1] === "btc" ? "bitcoin" as const : "tron" as const, address: match[2] } : null;
 }
 
 export function caseEvidenceItems(document: CaseDocument) {
@@ -34,7 +42,7 @@ export function caseEvidenceItems(document: CaseDocument) {
       address: hops[0]?.from, destination: hops.at(-1)?.to })),
     // Signals come last, so the references of older versions keep their numbers.
     ...(document.signals ?? []).flatMap(signal => {
-      const wallet = subjectWallet(caseSignalEnvelope(signal)?.groupKey ?? "");
+      const wallet = signalWallet(signal.body);
       return wallet ? [{ type: "signal" as const, id: signal.id, chain: wallet.chain, at: signal.receivedAt, address: wallet.address }] : [];
     }),
   ];

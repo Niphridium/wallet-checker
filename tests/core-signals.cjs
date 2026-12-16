@@ -444,6 +444,11 @@ test('core 29: adding a radar address writes one monitor.change row, removing it
   assert.deepEqual(await changes(), ['add', 'remove', 'add']);
   const [row] = (await journal(db, owner)).filter(line => line.action === 'monitor.change');
   assert.deepEqual([row.actor_kind, row.object_kind, row.object_id, JSON.parse(row.detail)], ['owner', 'monitor', monitor, { change: 'add', chain: 'tron', address: TRON }]);
+  // A restore (cases.py, as the table owner) writes the addresses and their journal as they were: the trigger adds no row.
+  await db.exec('reset role');
+  const rows = (await journal(db, owner)).length;
+  await db.query(`insert into public.wallet_monitors (owner_id, chain, address, active) values ($1, 'bitcoin', $2, true)`, [owner, '1BoatSLRHtKNngkdXEeobR76b53LETtpyT']);
+  assert.equal((await journal(db, owner)).length, rows);
   await db.close();
 });
 
@@ -521,5 +526,7 @@ test('core 14 (C2): the public report, its PDF and XLSX reach neither the core n
   for (const entry of entries) visit(path.join(root, entry));
   const reached = [...seen].map(file => path.relative(root, file));
   assert.deepEqual(reached.filter(file => /^src\/(?:core\/(?:signals|tasks)|programs\/relay)\/|inbox/.test(file)), []);
-  assert.deepEqual(reached.filter(file => /core_signals|core_tasks|emit_signal|\/api\/tasks/.test(fs.readFileSync(path.join(root, file), 'utf8'))), []);
+  // The route list names every route, /api/tasks too, as data for ownerRoute; it calls none of them.
+  assert.deepEqual(reached.filter(file => file !== 'src/app/routes.manifest.ts'
+    && /core_signals|core_tasks|emit_signal|\/api\/tasks/.test(fs.readFileSync(path.join(root, file), 'utf8'))), []);
 });

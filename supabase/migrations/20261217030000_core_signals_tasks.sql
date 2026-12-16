@@ -694,11 +694,18 @@ $$;
 
 -- Adding and removing a radar address writes one row `monitor.change` (core test 29): removing silences its signals,
 -- so the journal shows it. Archived is next_check_at = infinity; start_wallet_monitor adds or brings one back.
+-- The table owner (a migration, or cases.py restoring a backup together with its journal) writes none: the restored
+-- journal already holds the rows of the restored addresses, as the C1 checks of cases exempt it too.
 create function public.core_monitor_change() returns trigger
 language plpgsql security invoker set search_path = '' as $$
 declare
   change text;
+  table_owner boolean;
 begin
+  select pg_catalog.pg_get_userbyid(c.relowner) = current_user into table_owner from pg_catalog.pg_class c where c.oid = tg_relid;
+  if table_owner then
+    return null;
+  end if;
   if tg_op = 'INSERT' then
     change := 'add';
   elsif old.next_check_at = 'infinity'::timestamptz and new.next_check_at <> 'infinity'::timestamptz then

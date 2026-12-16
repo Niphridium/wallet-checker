@@ -1,5 +1,5 @@
 import { PRIORITY_LABELS } from "@/core/codes";
-import { readSignal, signalHeading, signalLines, subjectWallet } from "@/core/signals/model";
+import { caseSignalEnvelope, signalHeading, signalLines, subjectWallet } from "@/core/signals/model";
 import type { Lang } from "@/lib/i18n";
 import type { GraphXlsxSheet } from "@/lib/risk/graph-xlsx";
 import type { Chain } from "@/lib/risk/types";
@@ -43,7 +43,7 @@ export function taskSignalLines(tasks: readonly CaseTask[], signals: readonly Do
     };
   });
   for (const signal of signals) {
-    const envelope = readSignal({ id: signal.id, received_at: signal.receivedAt, body: signal.body, sha256: signal.sha256 }).envelope;
+    const envelope = caseSignalEnvelope(signal);
     const wallet = envelope && subjectWallet(envelope.groupKey);
     lines.push({
       type: "signal", id: signal.id, at: signal.receivedAt, ...(wallet && { chain: wallet.chain, address: wallet.address }),

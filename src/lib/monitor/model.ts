@@ -1,8 +1,10 @@
-import type { Task } from "@/core/tasks/model";
 import type { Chain } from "@/lib/risk/types";
 
-/** The open task of a radar address in «Входящие»: its signals wait there (C2). */
-export type RadarTask = Pick<Task, "id" | "state" | "signal_count" | "updated_at">;
+/**
+ * The open task of a radar address in «Входящие»: its signals wait there (C2). Written out here, not taken from
+ * src/core/tasks: the public report's graph reaches this file and never the core (core test 14).
+ */
+export type RadarTask = { id: string; state: "open" | "in_work"; signal_count: number; updated_at: string };
 
 export type MonitoredWallet = {
   id: string;

@@ -10,7 +10,7 @@ import { PRIORITY_LABELS } from "@/core/codes";
 import { ownerJson } from "@/lib/api/client";
 import { fmtDateTime, href, type Lang } from "@/lib/i18n";
 import { useBrowserSession } from "@/lib/storage/use-session";
-import { KIND_LABELS, STATE_LABELS, TASK_STATES, taskError, taskPath, taskTitle, type Task, type TaskPage, type TaskState } from "./model";
+import { KIND_LABELS, STATE_LABELS, TASK_STATES, taskError, taskOverdue, taskPath, taskTitle, type Task, type TaskPage, type TaskState } from "./model";
 
 /**
  * The one list of tasks (05-app.md, simplification У2) in its two views: «Входящие» shows every task, the radar tab
@@ -27,13 +27,10 @@ export function taskListPath(view: TaskListView, state: TaskState) {
 
 type Loaded = { rows: Task[]; counts?: TaskPage["counts"]; next: string | null; state: "loading" | "ready" | "more" | "error"; error: string };
 
-function overdue(task: Task) {
-  return task.state !== "done" && !!task.due_at && Date.parse(task.due_at) < Date.now();
-}
-
-function TaskRow({ task, lang }: { task: Task; lang: Lang }) {
+/** One row of the list; the title of an own task is the owner's text and is printed as text (core test 11). */
+export function TaskRow({ task, lang }: { task: Task; lang: Lang }) {
   const ru = lang === "ru";
-  const late = overdue(task);
+  const late = taskOverdue(task);
   const meta = [KIND_LABELS[task.kind][lang], `${ru ? "важность" : "priority"} ${PRIORITY_LABELS[task.priority][lang].toLowerCase()}`,
     task.kind === "triage" ? `${ru ? "сигналов" : "signals"} ${task.signal_count}` : "",
     task.due_at && task.state !== "done" ? `${ru ? "срок" : "due"} ${fmtDateTime(task.due_at, lang)} UTC` : "",

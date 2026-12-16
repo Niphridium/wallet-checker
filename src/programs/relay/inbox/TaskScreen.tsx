@@ -15,7 +15,7 @@ import { DISPOSITION_LABELS, PRIORITIES, PRIORITY_LABELS, reasonFits, type Prior
 import { readSignal, signalHeading, signalLines, type ShownSignal } from "@/core/signals/model";
 import {
   COMMENT_MAX, KIND_LABELS, noticeText, priorityReason, SOURCE_LABELS, STATE_ONE, TASK_CLOSE_CODES, TODO_TITLE_MAX, taskDispositionText,
-  taskError, taskPath, taskTitle, taskWallet, type Task, type TaskView,
+  taskError, taskOverdue, taskPath, taskTitle, taskWallet, type TaskHistoryRow, type TaskView,
 } from "@/core/tasks/model";
 import { taskListPath } from "@/core/tasks/TaskList";
 import { ownerJson } from "@/lib/api/client";
@@ -47,6 +47,18 @@ export function SignalFacts({ signal, lang }: { signal: ShownSignal; lang: Lang 
       {ru ? "Отчёт проверки" : "Check report"}</a></p>}
     <p className="break-all font-mono text-xs text-ink-soft" translate="no">{signal.id} · SHA-256 {signal.sha256}</p>
   </li>;
+}
+
+/** The rows of a task's journal: the owner's title, reason and comments are printed as text, never as markup (core test 11). */
+export function TaskJournalRows({ rows, lang }: { rows: TaskHistoryRow[]; lang: Lang }) {
+  const ru = lang === "ru";
+  return <ol className="divide-y divide-rule">
+    {rows.map(row => <li key={row.seq} className="py-3">
+      <p className="font-medium">{ACTION_LABELS[row.action]?.[lang] ?? row.action}</p>
+      <p className="text-sm text-ink-soft">{fmtDateTime(row.at, lang, true)}&nbsp;UTC · {ACTOR_LABELS[row.actor_kind][lang]} · {ru ? "строка" : "row"} {row.seq}</p>
+      {detailLines(row, lang).map((line, index) => <p key={index} className="whitespace-pre-wrap break-words text-sm">{line}</p>)}
+    </li>)}
+  </ol>;
 }
 
 export function TaskScreen({ id, token, lang }: { id: string; token: string; lang: Lang }) {
@@ -93,7 +105,7 @@ export function TaskScreen({ id, token, lang }: { id: string; token: string; lan
   const wallet = taskWallet(task);
   const name = taskTitle(task, lang);
   const signals = view.signals.map(readSignal);
-  const late = live && !!task.due_at && Date.parse(task.due_at) < Date.now();
+  const late = taskOverdue(task);
 
   function changed() {
     window.dispatchEvent(new Event("tasks-changed"));
@@ -229,8 +241,8 @@ export function TaskScreen({ id, token, lang }: { id: string; token: string; lan
     [ru ? "Вид" : "Kind", `${KIND_LABELS[task.kind][lang]}${task.source ? ` · ${SOURCE_LABELS[task.source]?.[lang] ?? task.source}` : ""}`],
     ...(wallet ? [[ru ? "Кошелёк" : "Wallet", <><span className="break-all font-mono" translate="no">{wallet.address}</span> · {chainLabel(wallet.chain)}</>] as [string, ReactNode]] : []),
     ...(task.kind === "triage" ? [[ru ? "Сигналов" : "Signals", `${task.signal_count} ${ru ? "из 150 в одной задаче" : "of 150 in one task"}`] as [string, ReactNode]] : []),
-    ...(task.case_id ? [[ru ? "Кейс" : "Case", <a className="link" href={href(`/cases/${task.case_id}`, lang)}>{ru ? "Открыть кейс" : "Open the case"}
-      {task.repeat && <> · {ru ? "повтор: сигнал пришёл после закрытия кейса" : "repeat: the signal came after the case was closed"}</>}</a>] as [string, ReactNode]] : []),
+    ...(task.case_id ? [[ru ? "Кейс" : "Case", <><a className="link" href={href(`/cases/${task.case_id}`, lang)}>{ru ? "Открыть кейс" : "Open the case"}
+      {task.repeat && <> · {ru ? "повтор: сигнал пришёл после закрытия кейса" : "repeat: the signal came after the case was closed"}</>}</a></>] as [string, ReactNode]] : []),
     [ru ? "Открыта" : "Opened", <>{fmtDateTime(task.created_at, lang)}&nbsp;UTC</>],
   ];
 
@@ -262,13 +274,7 @@ export function TaskScreen({ id, token, lang }: { id: string; token: string; lan
         <h2 id="task-journal" className="type-h3">{ru ? "Журнал задачи" : "Task journal"}</h2>
         <p className="text-sm text-ink-soft">{ru ? "Кто, что и когда сделал с задачей. Строки только добавляются; всю цепочку проверяет страница «Журнал»."
           : "Who did what to the task, and when. Rows are only ever added; the Journal page checks the whole chain."}</p>
-        <ol className="divide-y divide-rule">
-          {view.history.map(row => <li key={row.seq} className="py-3">
-            <p className="font-medium">{ACTION_LABELS[row.action]?.[lang] ?? row.action}</p>
-            <p className="text-sm text-ink-soft">{fmtDateTime(row.at, lang, true)}&nbsp;UTC · {ACTOR_LABELS[row.actor_kind][lang]} · {ru ? "строка" : "row"} {row.seq}</p>
-            {detailLines(row, lang).map((line, index) => <p key={index} className="whitespace-pre-wrap break-words text-sm">{line}</p>)}
-          </li>)}
-        </ol>
+        <TaskJournalRows rows={view.history} lang={lang} />
         <form className="space-y-3 border-t border-rule pt-4" onSubmit={event => { event.preventDefault(); void addComment(); }}>
           <Field label={ru ? "Комментарий" : "Comment"} hint={ru ? "До 2000 знаков. Записывается в журнал задачи и не меняется." : "Up to 2,000 characters. It goes into the task journal and is never changed."}>
             <Textarea rows={3} maxLength={COMMENT_MAX} value={comment} onChange={event => setComment(event.target.value)} />

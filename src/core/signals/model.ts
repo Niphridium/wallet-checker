@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import type { Lang } from "@/lib/i18n";
 import type { Chain } from "@/lib/risk/types";
 
@@ -54,6 +54,10 @@ export function readSignal(row: StoredSignal) {
   return { ...row, envelope: parsed.success ? parsed.data : null };
 }
 export type ShownSignal = ReturnType<typeof readSignal>;
+/** A signal a case cites (its document keeps `receivedAt`): the envelope, or null when the text is of an unknown kind. */
+export function caseSignalEnvelope(signal: { id: string; receivedAt: string; body: string; sha256: string }) {
+  return readSignal({ id: signal.id, received_at: signal.receivedAt, body: signal.body, sha256: signal.sha256 }).envelope;
+}
 
 /** The subject and group key of a wallet in signals: `wallet:tron:<address>` or `wallet:btc:<address>`. */
 export function walletKey(chain: Chain, address: string) {

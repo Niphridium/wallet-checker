@@ -86,6 +86,11 @@ export function taskWallet(task: Pick<Task, "kind" | "origin_ref">) {
 }
 
 /** The title in the reader's words: the kind and wallet of signals, the notice, or the owner's own title as typed. */
+/** A task not done whose deadline has passed. */
+export function taskOverdue(task: Pick<Task, "state" | "due_at">) {
+  return task.state !== "done" && !!task.due_at && Date.parse(task.due_at) < Date.now();
+}
+
 export function taskTitle(task: Pick<Task, "kind" | "origin_ref" | "title" | "source">, lang: Lang) {
   const ru = lang === "ru";
   const wallet = taskWallet(task);

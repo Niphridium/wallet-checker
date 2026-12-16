@@ -51,7 +51,7 @@ function SignalTask({ signal, token, lang }: { signal: string; token: string; la
       {!found ? <p className="text-ink-soft">{ru ? "Ищем задачу сигнала…" : "Finding the signal's task…"}</p>
         : <Notice kind="warn" action={<ButtonLink size="sm" href={href("/inbox", lang)}>{ru ? "Во «Входящие»" : "To the inbox"}</ButtonLink>}>
           {found.error === "not_found" ? (ru ? "Сигнал не найден среди ваших. Сигналы радара до переноса без роста риска задачами не стали."
-            : "The signal is not among yours. Radar alerts without a rise of risk did not become tasks in the move.") : taskError(found.error ?? "", ru)}
+            : "The signal is not among yours. Radar signals from before the move without a rise of risk did not become tasks.") : taskError(found.error ?? "", ru)}
         </Notice>}
     </div>
   </>;
