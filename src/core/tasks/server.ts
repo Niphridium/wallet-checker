@@ -5,6 +5,7 @@ import { buildCaseReportGraph } from "@/lib/risk/graph";
 import type { RiskReport } from "@/lib/risk/types";
 import { storageClient } from "@/lib/storage/server";
 import { readSignal } from "@/core/signals/model";
+import { LEGACY_PAGE, readLegacyAlert } from "./legacy";
 import { TASK_PAGE, taskTitle, taskWallet, type CaseTask, type Task, type TaskKind, type TaskPage, type TaskState, type TaskView } from "./model";
 
 /**
@@ -48,6 +49,19 @@ export async function signalTask(owner: string, signal: string) {
   const { data, error } = await storageClient().from("core_signals").select("task_id").eq("owner_id", owner).eq("id", signal).maybeSingle();
   if (error) throw error;
   return (data?.task_id as string | undefined) ?? null;
+}
+
+/**
+ * Radar signals from before the move that are no signal of C2 (read_legacy_alerts): those of one wallet key, newest
+ * first, 30 a page with one more to tell that there is more; or the one with an id a case cites.
+ */
+export async function legacyAlerts(owner: string, query: { wallet: string; page: number } | { alert: string }) {
+  const { data, error } = await storageClient().rpc("read_legacy_alerts", {
+    p_owner: owner, p_wallet: "wallet" in query ? query.wallet : null, p_alert: "alert" in query ? query.alert : null,
+    p_offset: "page" in query ? query.page * LEGACY_PAGE : 0,
+  });
+  if (error) throw error;
+  return ((data ?? []) as unknown[]).map(readLegacyAlert).filter(alert => alert !== null);
 }
 
 /** Signals a new case keeps as evidence: the newest 20 of the task, with their exact text and sum. */

@@ -283,6 +283,9 @@ test('drop of unused tables: every function the site calls with rpc() still runs
   assert.ok(await one('core_notice', { p_owner: owner, p_what: 'factor_changed' }));
   assert.equal(await one('core_inbox_badge', { p_owner: owner }), 1);
   assert.equal(await one('core_space_notices', {}), 0);
+  // Radar signals from before the move (journal rows `legacy.alert`): this owner has none.
+  assert.deepEqual(await one('read_legacy_alerts', { p_owner: owner, p_wallet: `wallet:tron:${watched}`, p_alert: null, p_offset: 0 }), []);
+  assert.deepEqual(await one('read_legacy_alerts', { p_owner: owner, p_wallet: null, p_alert: randomUUID(), p_offset: 0 }), []);
 
   // Batch checks.
   const batch = randomUUID();

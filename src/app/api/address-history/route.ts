@@ -1,3 +1,6 @@
+import { walletKey } from "@/core/signals/model";
+import { LEGACY_PAGE } from "@/core/tasks/legacy";
+import { legacyAlerts } from "@/core/tasks/server";
 import { ownerRoute, privateJson } from "@/lib/api/owner-route";
 import { validateAddress } from "@/lib/chains/address";
 import { storageClient } from "@/lib/storage/server";
@@ -14,6 +17,12 @@ export async function GET(request: Request) {
     }
     const wallet = await validateAddress(raw);
     if (!wallet.ok) return privateJson({ error: "invalid_address" }, 400);
+
+    if (params.get("source") === "legacy") {
+      // Radar signals from before the move that became no signal (ADR-047): they stay in the address history, read-only.
+      const alerts = await legacyAlerts(owner, { wallet: walletKey(wallet.chain, wallet.address), page });
+      return privateJson({ alerts: alerts.slice(0, LEGACY_PAGE), more: alerts.length > LEGACY_PAGE });
+    }
 
     if (params.get("source") === "transactions") {
       // A wallet can be on both sides. Match the actual transfer fields, never screening metadata.

@@ -1947,7 +1947,8 @@ test('core 16 (C2): a case opened from a radar task whose report and personal li
   for (const [chain, address] of [['tron', tron], ['tron', party]]) db.personalLabels.push({ id: checkId, owner_id: 'alice', chain, address, active: true,
     category: 'TRAP-CATEGORY', label: 'TRAP-LABEL', reason: 'TRAP-NOTE', source: 'https://trap.example/TRAP-SOURCE', list_name: 'TRAP-LIST', updated_at: stamp });
   // The radar's own signal for the rise: the personal match is dropped (C-33), the public list entry stays.
-  const draft = app.load('programs/graph/radar/signal').radarSignal(report, [{ kind: 'personal_list', scope: 'address' }, { kind: 'list', code: 'OFAC_SDN_MATCH' }], 'a'.repeat(64));
+  const draft = app.load('programs/graph/radar/signal').radarSignal(report, [{ kind: 'personal_list', scope: 'address' }, { kind: 'list', code: 'OFAC_SDN_MATCH' }],
+    '5b0e2a64-1c3d-4e5f-8a9b-0c1d2e3f4a5b');
   const body = JSON.stringify({ ...draft, sourceRef: { kind: 'report', id: reportId, sha256: 'e'.repeat(64) } });
   assert.doesNotMatch(body, /TRAP/);
   const task = taskFixture({ kind: 'triage', source: 'monitor', origin_ref: 'wallet:tron:' + tron, title: 'wallet.listed · tron TA4Wt1…PQxm', priority: 'high',
@@ -2404,6 +2405,64 @@ test('address history validates TRON and BTC, returns owned matches and does not
   assert.deepEqual(historyCalls, []);
 });
 
+
+test('core 19 (review H1): the address history lists the radar signals from before the move, and a case that cites one opens it read-only', async () => {
+  const alert = '3f6c1d2e-8a9b-4c5d-9e0f-1a2b3c4d5e6f', monitor = '6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c9d', report = '9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a';
+  // A row as read_legacy_alerts gives it (20261217030000): the detail of the journal row `legacy.alert` and of its status rows.
+  const row = { monitor, alert: { alert, wallet: 'wallet:tron:' + tron, createdAt: '2026-11-20T03:00:00.000Z', status: 'new', revision: 0, case: id, report,
+    changes: { risk: { before: 'low', after: 'high', score: 80, previousScore: 20 }, transactions: ['d'.repeat(64)] } },
+  history: [{ alert, revision: 1, from: 'new', to: 'closed', reason: 'Checked by hand', changedAt: '2026-11-21T03:00:00.000Z', person: 'not_recorded' }] };
+  const calls = [];
+  const db = { storageClient: () => ({
+    from(table) {
+      assert.equal(table, 'core_signals');
+      return { select() { return this; }, eq() { return this; }, async maybeSingle() { return { data: null, error: null }; } };
+    },
+    async rpc(name, args) {
+      assert.equal(name, 'read_legacy_alerts');
+      calls.push(args);
+      const mine = args.p_owner === 'alice' ? [row] : [];
+      return { data: mine.filter(item => (args.p_wallet === null || item.alert.wallet === args.p_wallet) && (args.p_alert === null || item.alert.alert === args.p_alert))
+        .slice(args.p_offset, args.p_offset + 31), error: null };
+    },
+  }) };
+  const app = loadApp(db);
+  const tasks = app.load('app/api/tasks/route');
+  const signal = (value, owner = 'alice') => tasks.GET(new Request(`https://wallet.example/api/tasks?signal=${value}`, { headers: { authorization: owner } }));
+  const found = await signal(alert);
+  assert.equal(found.status, 200);
+  assert.equal(found.headers.get('Cache-Control'), 'private, no-store');
+  const { legacy } = await found.json();
+  assert.deepEqual(legacy, { id: alert, wallet: { chain: 'tron', address: tron }, createdAt: '2026-11-20T03:00:00.000Z', status: 'closed',
+    closeReason: 'Checked by hand', caseId: id, reportId: report, risk: { before: 'low', after: 'high', score: 80, previousScore: 20 }, methodology: null,
+    transactions: ['d'.repeat(64)], transactionCount: 1, shortenedSha256: null,
+    history: [{ revision: 1, from: 'new', to: 'closed', reason: 'Checked by hand', changedAt: '2026-11-21T03:00:00.000Z' }] });
+  assert.deepEqual(calls.at(-1), { p_owner: 'alice', p_wallet: null, p_alert: alert, p_offset: 0 });
+  assert.equal((await signal(alert, 'bob')).status, 404, 'another owner finds nothing');
+  assert.equal((await signal('3f6c1d2e-8a9b-4c5d-9e0f-1a2b3c4d5e60')).status, 404);
+  assert.equal((await signal('not-an-id')).status, 400);
+  const { legacyLines } = app.load('core/tasks/legacy');
+  assert.deepEqual(legacyLines(legacy, 'ru'), ['Изменение риска · низкий → высокий · балл 20 → 80', 'Новых транзакций: 1']);
+  // The journal page prints the row the copy wrote and its status rows as text.
+  const { detailLines } = app.load('programs/relay/audit/AuditJournal');
+  assert.deepEqual(detailLines({ action: 'legacy.alert', detail: JSON.stringify(row.alert) }, 'ru'), ['TRON · ' + tron, 'Состояние при переносе: Новый',
+    'Кейс ' + id.slice(0, 8), 'Изменение риска · низкий → высокий · балл 20 → 80', 'Новых транзакций: 1']);
+  assert.deepEqual(detailLines({ action: 'legacy.alert_status', detail: JSON.stringify(row.history[0]) }, 'en'), ['State: New → Closed', 'Reason: Checked by hand']);
+
+  const history = (address, owner = 'alice', page = 0) => app.addressHistory.GET(new Request(
+    `https://wallet.example/api/address-history?${new URLSearchParams({ source: 'legacy', address, page })}`, { headers: { authorization: owner } }));
+  const listed = await history(tron);
+  assert.equal(listed.status, 200);
+  assert.deepEqual(Object.keys(await listed.clone().json()), ['alerts', 'more']);
+  assert.deepEqual((await listed.json()).alerts.map(item => [item.id, item.status]), [[alert, 'closed']]);
+  assert.deepEqual(calls.at(-1), { p_owner: 'alice', p_wallet: 'wallet:tron:' + tron, p_alert: null, p_offset: 0 });
+  await history(tron, 'alice', 2);
+  assert.equal(calls.at(-1).p_offset, 60, 'thirty a page');
+  assert.deepEqual((await (await history(tron, 'bob')).json()).alerts, []);
+  assert.deepEqual((await (await history(btc)).json()).alerts, []);
+  assert.equal(calls.at(-1).p_wallet, 'wallet:btc:' + btc);
+  assert.equal((await history('bad_address')).status, 400);
+});
 
 test('Entities shows OFAC and owned personal evidence for both chains, including when the same address has both labels', async () => {
   const db = mockDatabase();

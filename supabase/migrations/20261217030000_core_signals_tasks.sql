@@ -13,6 +13,8 @@
 -- 4. Space (00-security.md, section 8): the part «signals» of 30 MiB; core_space_caps, core_space and core_space_ok are
 --    replaced here, 20261217010000 and 20261217020000 stay as they are.
 -- 5. monitor.change: adding and removing a radar address writes one journal row (core test 29).
+-- 6. read_legacy_alerts: the radar events from before C2 that are no signal, which 20261217030100 keeps as journal rows
+--    `legacy.alert` (ADR-047: they stay in the address history). The new release reads them from its deploy on.
 -- No function here is SECURITY DEFINER; the browser roles get nothing (C-07).
 begin;
 
@@ -22,7 +24,7 @@ alter table public.core_audit_log add constraint core_audit_log_action_check che
   'case.version', 'case.close', 'case.reopen', 'case.archive', 'case.restore', 'case.export',
   'evidence.backfill', 'evidence.mismatch', 'legacy.close', 'legacy.reopen',
   'task.open', 'task.start', 'task.release', 'task.close', 'task.reopen', 'task.priority', 'task.due', 'task.comment',
-  'task.attach_case', 'task.open_case', 'task.acknowledge', 'signal.capped', 'monitor.change', 'legacy.alert_status'));
+  'task.attach_case', 'task.open_case', 'task.acknowledge', 'signal.capped', 'monitor.change', 'legacy.alert_status', 'legacy.alert'));
 alter table public.core_audit_log drop constraint core_audit_log_object_check;
 alter table public.core_audit_log add constraint core_audit_log_object_check check (object_kind in ('case', 'evidence', 'task', 'monitor'));
 
@@ -168,8 +170,11 @@ $$;
 
 -- Step 1 of emit_signal: what is wrong with an envelope, or null (contract §6). Every object is closed: a field that is
 -- not in its list is refused (core test 10). Facts of the two radar kinds: the level and score after the check and the
--- reasons of the rise (ADR-047). A list entry name comes from a public list and is untrusted text (C-15). Personal list
--- matches never enter a signal (C-33).
+-- reasons of the rise (ADR-047). A list entry name comes from a public list and is untrusted text (C-15): plain text
+-- without control, direction or invisible marks, as untrustedText leaves it. Personal list matches never enter a
+-- signal (C-33). The radar's own rules (security review of C2, L2), so that personal data cannot pass even if its code
+-- sent some: its lists are the public lists of the check, and its one subject is the wallet of its group. Other
+-- sources bring their own rules with their own wave.
 create function public.core_signal_fault(p jsonb) returns text
 language plpgsql immutable security invoker set search_path = '' as $$
 declare
@@ -233,6 +238,8 @@ begin
       or not (p->'subjects') @> pg_catalog.jsonb_build_array(p->'groupKey') then
     return 'groupKey';
   end if;
+  -- Another subject would put the task into another wallet's address search.
+  if p->>'source' = 'monitor' and p->'subjects' <> pg_catalog.jsonb_build_array(p->'groupKey') then return 'subjects'; end if;
   if pg_catalog.jsonb_typeof(facts) is distinct from 'object' or pg_catalog.octet_length(facts::text) > 8192
       or exists (select 1 from pg_catalog.jsonb_object_keys(facts) k where k not in ('level', 'score', 'reasons'))
       or facts->>'level' is null or facts->>'level' not in ('low', 'medium', 'high')
@@ -249,8 +256,11 @@ begin
         listed := true;
         if exists (select 1 from pg_catalog.jsonb_object_keys(reason) k where k not in ('kind', 'code', 'name'))
             or coalesce(reason->>'code', '') !~ '^[A-Z][A-Z0-9_]{1,63}$'
+            or (p->>'source' = 'monitor'
+              and reason->>'code' not in ('OFAC_SDN_MATCH', 'OFAC_COUNTERPARTY', 'USDT_FROZEN', 'FROZEN_COUNTERPARTY'))
             or (reason ? 'name' and (pg_catalog.jsonb_typeof(reason->'name') <> 'string'
-              or pg_catalog.char_length(reason->>'name') not between 1 and 200 or reason->>'name' ~ '[[:cntrl:]]')) then
+              or pg_catalog.char_length(reason->>'name') not between 1 and 200
+              or reason->>'name' ~ '[\u0001-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]')) then
           return 'facts';
         end if;
       when 'flag' then
@@ -581,10 +591,11 @@ begin
   if prior.case_id = p_case then return 'saved'; end if;
   if p_rev is distinct from prior.rev then return 'conflict'; end if;
   if prior.state = 'done' or prior.kind = 'notice' or prior.case_id is not null
-      or exists (select 1 from public.wallet_cases where id = p_case) then
+      or exists (select 1 from public.wallet_cases where id = p_case and owner_id = p_owner) then
     return 'invalid_transition';
   end if;
-  -- The id is new (checked above), so the first version is 1; anything else is a race with another request.
+  -- The id is new for this owner (checked above), so the first version is 1; anything else (a race with another request,
+  -- or an id another owner holds) writes nothing and stops here.
   version := public.commit_wallet_case(p_owner, 'owner', p_case, 0, p_document);
   if version is distinct from 1 then
     raise exception using errcode = 'WC409', message = 'task_open_case: case exists';
@@ -650,6 +661,27 @@ language sql stable security invoker set search_path = '' as $$
         and a.object_id = t.id::text and a.action in ('task.close', 'task.reopen') order by a.seq desc limit 1))
     order by t.created_at, t.id), '[]'::jsonb)
   from (select * from public.core_tasks where owner_id = p_owner and case_id = p_case order by created_at, id limit 100) t;
+$$;
+
+-- Radar events from before C2 that are no signal (a fall, new transfers, a methodology change, a rise of personal lists
+-- only): 20261217030100 keeps each as one journal row `legacy.alert` on its monitor, and its old status changes as rows
+-- `legacy.alert_status` (ADR-047: they stay in the address history). Read-only, newest first, 30 a page and one more to
+-- tell that there are more: the events of a wallet (`wallet:<network>:<address>`) for the address history, or the one
+-- event a case cites by id. Each with its status changes, oldest first.
+create function public.read_legacy_alerts(p_owner uuid, p_wallet text, p_alert uuid, p_offset integer) returns jsonb
+language sql stable security invoker set search_path = '' as $$
+  select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('monitor', a.object_id, 'alert', a.detail,
+      'history', (select coalesce(pg_catalog.jsonb_agg(h.detail::jsonb order by (h.detail::jsonb->>'revision')::integer, h.seq), '[]'::jsonb)
+        from public.core_audit_log h where h.owner_id = p_owner and h.object_kind = 'monitor' and h.object_id = a.object_id
+          and h.action = 'legacy.alert_status' and h.detail::jsonb->>'alert' = a.detail->>'alert'))
+    order by a.detail->>'createdAt' desc, a.seq desc), '[]'::jsonb)
+  from (select l.seq, l.object_id, l.detail::jsonb as detail from public.core_audit_log l
+    where l.owner_id = p_owner and l.object_kind = 'monitor' and l.action = 'legacy.alert'
+      and (p_wallet is not null or p_alert is not null)
+      and (p_wallet is null or l.detail::jsonb->>'wallet' = p_wallet)
+      and (p_alert is null or l.detail::jsonb->>'alert' = p_alert::text)
+    order by l.detail::jsonb->>'createdAt' desc, l.seq desc
+    offset greatest(coalesce(p_offset, 0), 0) limit 31) a;
 $$;
 
 -- The site's notices (C-36, C-39): a changed second factor (high, one a day) and parts at 80 % of their cap (one a day).
@@ -725,8 +757,9 @@ create trigger core_monitor_change after insert or update of next_check_at on pu
 
 -- The radar check of the new release: as the 7-argument one (20261201104100 and 20261130053740), but a rise goes to
 -- emit_signal instead of wallet_monitor_events (ADR-047). `p_signal` is the envelope without `sourceRef`, which names
--- the report saved here. A signal that is not saved (capped) keeps the baseline: nothing of the check is kept, so the
--- next run sees the same rise and sends it again. Returns -1 stale, 0 unchanged, 1 changed, 2 capped.
+-- the report saved here; it is a radar signal about this monitor's own wallet (security review of C2, L2). A signal that
+-- is not saved (capped) keeps the baseline: nothing of the check is kept, so the next run sees the same rise and sends it
+-- again. Returns -1 stale, 0 unchanged, 1 changed, 2 capped.
 create function public.finish_wallet_monitor_scheduled(
   p_monitor uuid, p_baseline uuid, p_lease timestamptz, p_report jsonb, p_digest text, p_changes jsonb, p_next timestamptz, p_signal jsonb
 ) returns integer language plpgsql security invoker set search_path = '' as $$
@@ -748,7 +781,9 @@ begin
   if not found then return -1; end if;
   if p_report->>'chain' is distinct from m.chain or p_report->>'address' is distinct from m.address
      or p_report->'complete' is distinct from 'true'::jsonb or jsonb_typeof(p_changes) is distinct from 'object'
-     or (p_signal is not null and (jsonb_typeof(p_signal) is distinct from 'object' or p_changes->'rise' is null)) then
+     or (p_signal is not null and (jsonb_typeof(p_signal) is distinct from 'object' or p_changes->'rise' is null
+       or p_signal->>'source' is distinct from 'monitor'
+       or p_signal->>'groupKey' is distinct from 'wallet:' || case m.chain when 'bitcoin' then 'btc' else m.chain end || ':' || m.address)) then
     raise exception 'Invalid monitoring result';
   end if;
   select (r.report->>'coverage') is distinct from (p_report->>'coverage') into coverage_changed
@@ -806,7 +841,8 @@ revoke all on function public.core_signals_append_only(), public.core_signal_fau
   public.task_transition(uuid, uuid, integer, text, jsonb), public.task_comment(uuid, uuid, text),
   public.task_link_case(uuid, uuid, integer, uuid), public.task_open_case(uuid, uuid, integer, uuid, jsonb),
   public.core_inbox_badge(uuid), public.list_core_tasks(uuid, text, text, text, uuid, text, timestamptz, uuid, integer),
-  public.read_core_task(uuid, uuid), public.read_case_tasks(uuid, uuid), public.core_notice(uuid, text), public.core_space_notices(), public.core_monitor_change(),
+  public.read_core_task(uuid, uuid), public.read_case_tasks(uuid, uuid), public.read_legacy_alerts(uuid, text, uuid, integer),
+  public.core_notice(uuid, text), public.core_space_notices(), public.core_monitor_change(),
   public.finish_wallet_monitor_scheduled(uuid, uuid, timestamptz, jsonb, text, jsonb, timestamptz, jsonb)
   from public, anon, authenticated;
 -- core_signal_fault, core_task_title, core_cap_notice and core_inbox_badge are called inside the functions above, under the server role.
@@ -815,7 +851,8 @@ grant execute on function public.core_signal_fault(jsonb), public.core_task_titl
   public.open_todo(uuid, text, timestamptz, uuid), public.task_transition(uuid, uuid, integer, text, jsonb),
   public.task_comment(uuid, uuid, text), public.task_link_case(uuid, uuid, integer, uuid),
   public.task_open_case(uuid, uuid, integer, uuid, jsonb), public.list_core_tasks(uuid, text, text, text, uuid, text, timestamptz, uuid, integer),
-  public.read_core_task(uuid, uuid), public.read_case_tasks(uuid, uuid), public.core_notice(uuid, text), public.core_space_notices(),
+  public.read_core_task(uuid, uuid), public.read_case_tasks(uuid, uuid), public.read_legacy_alerts(uuid, text, uuid, integer),
+  public.core_notice(uuid, text), public.core_space_notices(),
   public.finish_wallet_monitor_scheduled(uuid, uuid, timestamptz, jsonb, text, jsonb, timestamptz, jsonb) to service_role;
 
 commit;

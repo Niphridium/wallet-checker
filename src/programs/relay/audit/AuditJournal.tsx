@@ -10,6 +10,7 @@ import { Notice } from "@/components/ui/Notice";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ACTION_LABELS, ACTOR_LABELS, auditDetail, type AuditCheck, type AuditHead, type AuditPage, type AuditRow } from "@/core/audit/model";
 import { APPROVAL_LABEL, DISPOSITION_LABELS, PRIORITY_LABELS, type Priority, type StoredDisposition } from "@/core/codes";
+import { LEGACY_STATUS_LABELS, legacyLines, readLegacyAlert } from "@/core/tasks/legacy";
 import { STATE_ONE, taskPath } from "@/core/tasks/model";
 import { ownerJson } from "@/lib/api/client";
 import { statusText } from "@/lib/cases/workspace-text";
@@ -41,9 +42,7 @@ function useAuditPages(token: string, object?: string) {
 }
 
 /** States of a task and of a radar signal before the move (legacy.alert_status rows), for the lines «было → стало». */
-const STATES: Record<string, Record<Lang, string>> = {
-  ...STATE_ONE, new: { ru: "Новый", en: "New" }, in_progress: { ru: "В работе", en: "In progress" }, closed: { ru: "Закрыт", en: "Closed" },
-};
+const STATES: Record<string, Record<Lang, string>> = { ...STATE_ONE, ...LEGACY_STATUS_LABELS };
 
 /**
  * What a row says besides its action: the version, the code with «одобрено автором», the reason, the format and its sums; for
@@ -57,6 +56,16 @@ export function detailLines(row: Pick<AuditRow, "action" | "detail">, lang: Lang
   if (row.action === "signal.capped") {
     lines.push(detail.reason === "flood" ? (ru ? "Дневной запас новых задач исчерпан" : "The daily allowance of new tasks is used up")
       : (ru ? "Не хватило места" : "Space ran out"));
+    return lines;
+  }
+  if (row.action === "legacy.alert") {
+    const alert = readLegacyAlert({ alert: detail, history: [] });
+    if (!alert) return lines;
+    if (alert.wallet) lines.push(`${alert.wallet.chain === "bitcoin" ? "Bitcoin" : "TRON"} · ${alert.wallet.address}`);
+    lines.push(`${ru ? "Состояние при переносе" : "State at the move"}: ${LEGACY_STATUS_LABELS[alert.status][lang]}`);
+    if (alert.closeReason) lines.push(`${ru ? "Причина" : "Reason"}: ${alert.closeReason}`);
+    if (alert.caseId) lines.push(`${ru ? "Кейс" : "Case"} ${alert.caseId.slice(0, 8)}`);
+    lines.push(...legacyLines(alert, lang));
     return lines;
   }
   if (row.action === "monitor.change") {

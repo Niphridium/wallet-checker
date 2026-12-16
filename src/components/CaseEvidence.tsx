@@ -82,7 +82,7 @@ export function CaseEvidence({ view, lang, initialSearch = "", threadId }: { thr
     </Disclosure></div>}
     {(document.notes.trim() || document.monitorAlert) && <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
       {document.notes.trim() && <li><a className="link" href={`${base}#case-saved-notes`}>{ru ? "Заметки аналитика" : "Analyst notes"}</a></li>}
-      {document.monitorAlert && <li><a className="link" href={href(`/inbox?signal=${document.monitorAlert.id}`, lang)}>{ru ? "Связанный сигнал и его задача" : "Linked signal and its task"}</a></li>}
+      {document.monitorAlert && <li><a className="link" href={href(`/inbox?signal=${document.monitorAlert.id}`, lang)}>{ru ? "Связанный сигнал радара" : "Linked radar signal"}</a></li>}
     </ul>}
     {items.length > 0 || transfers.length > 0 ? <>
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">

@@ -73,6 +73,7 @@ export const ACTION_LABELS: Record<string, Record<Lang, string>> = {
   "signal.capped": { ru: "Сигналы не сохранены", en: "Signals not saved" },
   "monitor.change": { ru: "Изменён список радара", en: "Radar list changed" },
   "legacy.alert_status": { ru: "Статус сигнала до переноса (человек не записан)", en: "Signal status before the move (person not recorded)" },
+  "legacy.alert": { ru: "Сигнал радара до переноса", en: "Radar signal before the move" },
 };
 
 export const ACTOR_LABELS: Record<AuditRow["actor_kind"], Record<Lang, string>> = {

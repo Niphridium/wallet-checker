@@ -45,10 +45,23 @@ const journal = (db, owner) => rows(db, 'select * from public.core_audit_log whe
 const count = async (db, owner) => Number(await one(db, 'select count(*) from public.core_audit_log where owner_id = $1', [owner]));
 const REASON = 'The transfers came from the exchange hot wallet';
 
+/** A module of src as the site runs it: TypeScript to CommonJS, `@/` and relative imports resolved the same way. */
+function load(file, cache = new Map()) {
+  const target = [file, file + '.ts', file + '.tsx'].find(candidate => fs.existsSync(candidate) && fs.statSync(candidate).isFile());
+  if (cache.has(target)) return cache.get(target);
+  const fixture = { exports: {} };
+  cache.set(target, fixture.exports);
+  const output = ts.transpileModule(fs.readFileSync(target, 'utf8'), { fileName: target,
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText;
+  new Function('require', 'module', 'exports', output)(name => name.startsWith('@/') ? load(path.join(root, 'src', name.slice(2)), cache)
+    : name.startsWith('.') ? load(path.resolve(path.dirname(target), name), cache) : require(name), fixture, fixture.exports);
+  return fixture.exports;
+}
+
 const TRON = 'TA4Wt1DUCqz6YegbnsmqsWC5uUfbdBqPxm';
 const BTC = '1BoatSLRHtKNngkdXEeobR76b53LETtpyT';
 const wallet = index => 'TGroup' + String(index).padStart(4, '0') + 'x'.repeat(24);
-const STRONG = { severity: 'high', rule: { code: 'monitor.list', version: 1 }, reasons: [{ kind: 'list', code: 'OFAC_SANCTIONED' }] };
+const STRONG = { severity: 'high', rule: { code: 'monitor.list', version: 1 }, reasons: [{ kind: 'list', code: 'OFAC_SDN_MATCH' }] };
 /** An envelope of contract §6 for the radar; `extra` adds or replaces fields as they are. */
 function envelope({ address = TRON, net = 'tron', severity = 'medium', rule = { code: 'monitor.flag', version: 1 }, dedupe,
   reasons = [{ kind: 'flag', code: 'MIXER_EXPOSURE' }], ...extra } = {}) {
@@ -77,7 +90,7 @@ const CAPS = { database: 400 * MiB, reserve: 450 * MiB, guest_copies: 60 * MiB, 
 
 const FUNCTIONS = ['core_signals_append_only', 'core_signal_fault', 'core_task_title', 'core_signal_allowance', 'core_cap_notice', 'emit_signal',
   'open_todo', 'task_transition', 'task_comment', 'task_link_case', 'task_open_case', 'core_inbox_badge', 'list_core_tasks', 'read_core_task',
-  'read_case_tasks', 'core_notice', 'core_space_notices', 'core_monitor_change', 'finish_wallet_monitor_scheduled'];
+  'read_case_tasks', 'core_notice', 'core_space_notices', 'core_monitor_change', 'finish_wallet_monitor_scheduled', 'read_legacy_alerts'];
 
 test('core 2 (C2): the tables are closed to the browser, every function to anon and authenticated; owner B with A\'s ids gets and changes nothing', { timeout: 300_000 }, async () => {
   const db = await migrated();
@@ -121,6 +134,28 @@ test('core 2 (C2): the tables are closed to the browser, every function to anon 
   assert.equal(await one(db, 'select public.task_link_case($1, $2, 0, $3)', [a, opened.task_id, caseId]), 'saved');
   assert.equal((await one(db, 'select public.read_case_tasks($1, $2)', [a, caseId])).length, 1);
   assert.deepEqual(await one(db, 'select public.read_case_tasks($1, $2)', [b, caseId]), [], 'B reads no task of A\'s case');
+  // B opens a case from B's own task under the id of A's case: the check looks at B's cases only, the insert refuses, and
+  // nothing of either owner changes (review of C2, note on task_open_case).
+  const before2 = [await count(db, a), await count(db, b), (await task(db, other.task_id)).rev];
+  await assert.rejects(one(db, `select public.task_open_case($1, $2, 0, $3, '{"title":"B"}'::jsonb)`, [b, other.task_id, caseId]),
+    { code: 'WC409', message: 'task_open_case: case exists' });
+  assert.deepEqual([await count(db, a), await count(db, b), (await task(db, other.task_id)).rev], before2);
+  assert.deepEqual(await rows(db, 'select owner_id, title, current_version from public.wallet_cases where id = $1', [caseId]),
+    [{ owner_id: a, title: 'A', current_version: 1 }]);
+  // A's own case under that id is still refused as before, without an error.
+  const mine = await emit(db, a, envelope({ address: TRON.replace('A', 'C') }));
+  assert.equal(await one(db, `select public.task_open_case($1, $2, 0, $3, '{"title":"A again"}'::jsonb)`, [a, mine.task_id, caseId]), 'invalid_transition');
+  // A radar signal of A from before the move (a journal row the copy wrote) is A's alone.
+  await db.exec('reset role');
+  const alert = randomUUID(), key = `wallet:tron:${TRON}`;
+  await one(db, `select (public.core_audit($1, 'system', 'legacy.alert', 'monitor', $2, $3::jsonb)).seq`, [a, randomUUID(),
+    JSON.stringify({ alert, wallet: key, createdAt: '2026-11-01T03:00:00.000Z', status: 'new', revision: 0, changes: {} })]);
+  await db.exec('set role service_role');
+  assert.equal((await one(db, 'select public.read_legacy_alerts($1, $2, null, 0)', [a, key])).length, 1);
+  assert.equal((await one(db, 'select public.read_legacy_alerts($1, null, $2, 0)', [a, alert])).length, 1);
+  assert.deepEqual(await one(db, 'select public.read_legacy_alerts($1, $2, null, 0)', [b, key]), []);
+  assert.deepEqual(await one(db, 'select public.read_legacy_alerts($1, null, $2, 0)', [b, alert]), []);
+  assert.deepEqual(await one(db, 'select public.read_legacy_alerts($1, null, null, 0)', [a]), [], 'no wallet and no id: nothing');
   await db.close();
 });
 
@@ -298,9 +333,20 @@ test('core 10: an envelope with an unknown field, a kind outside the list or per
     [{ ...good, dedupeKey: 'short' }, 'dedupeKey'],
     [{ ...good, detectedAt: 'yesterday' }, 'detectedAt'],
     [{ ...good, coRules: Array.from({ length: 21 }, () => ({ code: 'monitor.score', version: 1 })) }, 'coRules'],
-    [{ ...good, facts: { ...good.facts, reasons: [{ kind: 'list', code: 'OFAC_SANCTIONED', name: 'line\nbreak' }] }, kind: 'wallet.listed' }, 'facts'],
+    [{ ...good, facts: { ...good.facts, reasons: [{ kind: 'list', code: 'OFAC_SDN_MATCH', name: 'line\nbreak' }] }, kind: 'wallet.listed' }, 'facts'],
+    // Review of C2, L2: only the four public lists of the radar, names without direction marks, the radar's own wallet only.
+    [{ ...good, facts: { ...good.facts, reasons: [{ kind: 'list', code: 'MY_BLOCKLIST', name: 'Client Ivanov, private note' }] }, kind: 'wallet.listed' }, 'facts'],
+    ...['\u200e', '\u200f', '\u202a', '\u202e', '\u2066', '\u2069'].map(mark => [{ ...good, kind: 'wallet.listed',
+      facts: { ...good.facts, reasons: [{ kind: 'list', code: 'OFAC_SDN_MATCH', name: `Entry${mark}gnp.exe` }] } }, 'facts']),
+    [{ ...good, subjects: [good.groupKey, `wallet:tron:${TRON.replace('A', 'B')}`] }, 'subjects'],
+    [{ ...good, subjects: [good.groupKey, `tx:tron:${'a'.repeat(64)}`] }, 'subjects'],
   ];
   for (const [body, field] of refused) await assert.rejects(emit(db, owner, body), { code: '22023', message: `emit_signal: ${field}` }, field);
+  // The four codes themselves pass, with a name in plain letters.
+  for (const code of ['OFAC_SDN_MATCH', 'OFAC_COUNTERPARTY', 'USDT_FROZEN', 'FROZEN_COUNTERPARTY']) {
+    assert.equal(await one(db, 'select public.core_signal_fault($1::jsonb)', [JSON.stringify({ ...good, kind: 'wallet.listed',
+      facts: { ...good.facts, reasons: [{ kind: 'list', code, name: 'Public entry' }] } })]), null, code);
+  }
   // The text must be the canonical text of the object: no repeated keys, nothing around it.
   await assert.rejects(one(db, 'select public.emit_signal($1, $2)', [owner, JSON.stringify(good)]), { message: 'emit_signal: text' });
   await assert.rejects(one(db, 'select public.emit_signal($1, $2)', [owner, '{"v": 1, "v": 1}']), { message: 'emit_signal: text' });
@@ -327,7 +373,7 @@ test('core 19: invented alerts and their history become signals with the same id
       (owner_id, monitor_id, report_id, changes, status, case_id, close_reason, created_at) values ($1, $2, $3, $4::jsonb, $5, $6, $7, now() - interval '1 day')
       returning id`, [owner, monitorId, reportId, JSON.stringify(changes), status, linked, reason]);
     const events = {
-      listed: await event(tron, tronReport, { rise: [{ kind: 'list', code: 'OFAC_SANCTIONED' }, { kind: 'personal_list', scope: 'address' }] }),
+      listed: await event(tron, tronReport, { rise: [{ kind: 'list', code: 'OFAC_SDN_MATCH' }, { kind: 'personal_list', scope: 'address' }] }),
       score: await event(tron, tronReport, { rise: [{ kind: 'score', reference: 40, score: 80 }] }),
       working: await event(btc, btcReport, { rise: [{ kind: 'flag', code: 'MIXER_EXPOSURE' }] }, 'in_progress', caseId),
       closed: await event(tron, tronReport, { rise: [{ kind: 'level', before: 'medium', after: 'high' }] }, 'closed', null, 'Known exchange'),
@@ -361,6 +407,15 @@ test('core 19: invented alerts and their history become signals with the same id
     [['system', 'task', closed.id], ['system', 'task', closed.id], ['system', 'monitor', tron]], 'in the order of the old rows');
   const closing = legacy.map(row => JSON.parse(row.detail)).find(detail => detail.alert === events.closed && detail.to === 'closed');
   assert.deepEqual([closing.from, closing.reason, closing.person, closing.revision], ['in_progress', 'Known exchange', 'not_recorded', 2]);
+  // The events that are no signal are one journal row each on their monitor (review of C2, H1), without personal lists.
+  const kept = await rows(db, `select actor_kind, actor_id, object_kind, object_id, detail from public.core_audit_log where action = 'legacy.alert' order by seq`);
+  assert.deepEqual(kept.map(row => [row.actor_kind, row.actor_id, row.object_kind, row.object_id, JSON.parse(row.detail).alert]).sort(),
+    [['system', null, 'monitor', tron, events.personal], ['system', null, 'monitor', tron, events.plain]].sort());
+  const [personal, plain] = [events.personal, events.plain].map(id => kept.map(row => JSON.parse(row.detail)).find(detail => detail.alert === id));
+  assert.deepEqual(personal.changes, {}, 'a rise of personal lists only keeps nothing of them (C-33)');
+  assert.deepEqual([plain.status, plain.revision, plain.changes], ['new', 0, { transactions: ['f'.repeat(64)] }],
+    'the status the copy saw; its later change is the status row');
+  assert.equal(await one(db, `select count(*)::int from public.core_audit_log where detail like '%personal%'`), 0);
   assert.equal((await one(db, 'select public.verify_core_audit($1, 1)', [owner])).ok, true);
   // The removing migration: the tables, their functions and the trigger are gone; the new functions still run.
   await apply(db, [REMOVING]);
@@ -384,8 +439,194 @@ test('core 19: invented alerts and their history become signals with the same id
   await assert.rejects(apply(broken.db, [COPYING]), /copy_alerts: event .* does not make a signal: facts/);
   await broken.db.exec('rollback');
   assert.equal(Number(await one(broken.db, 'select count(*) from public.core_signals')), 0);
-  assert.equal(Number(await one(broken.db, `select count(*) from public.core_audit_log where action = 'legacy.alert_status'`)), 0);
+  assert.equal(Number(await one(broken.db, `select count(*) from public.core_audit_log where action like 'legacy.alert%'`)), 0);
   await broken.db.close();
+});
+
+/** A database after migration 1 with one owner, a TRON address on the radar, its saved report and the old event writer. */
+async function beforeCopy() {
+  const db = await migrated(ADDING);
+  const owner = await user(db, 'owner@fixture.invalid');
+  const report = await one(db, `insert into public.wallet_reports(owner_id, chain, address, report, digest, generated_at)
+    values ($1, 'tron', $2, $3::jsonb, 'fixture', now()) returning id`, [owner, TRON,
+    JSON.stringify({ chain: 'tron', address: TRON, level: 'high', score: 80, verdict: 'risk', complete: true })]);
+  const monitor = await one(db, `insert into public.wallet_monitors(owner_id, chain, address, current_report_id) values ($1, 'tron', $2, $3) returning id`,
+    [owner, TRON, report]);
+  /** An event as the previous release writes it; `at` is its time. */
+  const event = (changes, at, status = 'new', reason = null) => one(db, `insert into public.wallet_monitor_events
+    (owner_id, monitor_id, report_id, changes, status, close_reason, created_at) values ($1, $2, $3, $4::jsonb, $5, $6, $7) returning id`,
+    [owner, monitor, report, JSON.stringify(changes), status, reason, at]);
+  /** The previous release opens a case from an event (open_wallet_monitor_case moves a new one to work). */
+  const openCase = async (alert, title) => {
+    await db.exec('set role service_role');
+    const id = await one(db, 'select public.open_wallet_monitor_case($1, $2, $3::jsonb)', [owner, alert, JSON.stringify({ title, monitorAlert: { id: alert } })]);
+    await db.exec('reset role');
+    return id;
+  };
+  return { db, owner, report, monitor, event, openCase, key: `wallet:tron:${TRON}` };
+}
+
+test('core 19 (review H1): alerts of the first release, which recorded no rise, survive the copy and the removal and read back whole', { timeout: 300_000 }, async () => {
+  const { db, owner, report, monitor, event, openCase, key } = await beforeCopy();
+  const other = await user(db, 'other@fixture.invalid');
+  // Closed before 20261201100000: no status row and no reason. A long list of new transfers. Personal lists only, opened
+  // into a case and then closed with a reason.
+  const risk = await event({ risk: { before: 'low', after: 'high', score: 80, previousScore: 20 }, personalLists: { before: 0, after: 2 },
+    transactions: ['a'.repeat(64)] }, '2026-11-01T03:00:00.000Z', 'closed');
+  const many = Array.from({ length: 150 }, (_, index) => index.toString(16).padStart(64, 'c'));
+  const long = await event({ transactions: many }, '2026-11-02T03:00:00.000Z');
+  const personal = await event({ personalLists: { before: 1, after: 0 } }, '2026-11-03T03:00:00.000Z');
+  const caseId = await openCase(personal, 'Case of a first-release alert');
+  await db.query(`update public.wallet_monitor_events set status = 'closed', close_reason = 'Own wallet, lists changed' where id = $1`, [personal]);
+  await apply(db, [COPYING]);
+  assert.equal(Number(await one(db, 'select count(*) from public.core_signals')), 0, 'no rise, no signal');
+  const kept = await rows(db, `select actor_kind, actor_id, object_kind, object_id, detail from public.core_audit_log where action = 'legacy.alert' order by seq`);
+  assert.deepEqual(kept.map(row => [row.actor_kind, row.actor_id, row.object_kind, row.object_id]), Array(3).fill(['system', null, 'monitor', monitor]));
+  const detail = Object.fromEntries(kept.map(row => [JSON.parse(row.detail).alert, JSON.parse(row.detail)]));
+  assert.deepEqual(detail[risk], { alert: risk, wallet: key, createdAt: '2026-11-01T03:00:00.000Z', status: 'closed', revision: 0, report,
+    changes: { risk: { before: 'low', after: 'high', score: 80, previousScore: 20 }, transactions: ['a'.repeat(64)] } });
+  // Too long for the 8 KiB of a journal row: the sum of the changes and their short form.
+  const sum = await one(db, 'select public.core_sha256(($1::jsonb)::text)', [JSON.stringify({ transactions: many })]);
+  assert.deepEqual(detail[long], { alert: long, wallet: key, createdAt: '2026-11-02T03:00:00.000Z', status: 'new', revision: 0, report,
+    changesSha256: sum, changesShort: { transactions: 150 } });
+  assert.deepEqual(detail[personal], { alert: personal, wallet: key, createdAt: '2026-11-03T03:00:00.000Z', status: 'closed', revision: 2,
+    closeReason: 'Own wallet, lists changed', case: caseId, report, changes: {} });
+  assert.equal(await one(db, `select count(*)::int from public.core_audit_log where detail like '%personal%'`), 0, 'personal lists stay out (C-33)');
+  assert.deepEqual((await rows(db, `select object_kind, object_id, detail from public.core_audit_log where action = 'legacy.alert_status' order by seq`))
+    .map(row => [row.object_kind, row.object_id, JSON.parse(row.detail).revision, JSON.parse(row.detail).to]),
+  [['monitor', monitor, 1, 'in_progress'], ['monitor', monitor, 2, 'closed']]);
+
+  await apply(db, [REMOVING]);
+  assert.equal(await one(db, `select to_regclass('public.wallet_monitor_events')`), null);
+  assert.equal(await one(db, `select to_regprocedure('public.core_copy_legacy_alerts()')`), null, 'the copy goes with the tables');
+  // Read back as the address history and a case read them.
+  await db.exec('set role service_role');
+  const listed = await one(db, 'select public.read_legacy_alerts($1, $2, null, 0)', [owner, key]);
+  assert.deepEqual(listed.map(item => [item.monitor, item.alert.alert]), [[monitor, personal], [monitor, long], [monitor, risk]], 'newest first');
+  assert.deepEqual(listed[0].history.map(item => [item.revision, item.from, item.to, item.reason ?? null]),
+    [[1, 'new', 'in_progress', null], [2, 'in_progress', 'closed', 'Own wallet, lists changed']]);
+  assert.deepEqual((await one(db, 'select public.read_legacy_alerts($1, null, $2, 0)', [owner, risk])).map(item => item.alert.alert), [risk]);
+  assert.deepEqual(await one(db, 'select public.read_legacy_alerts($1, $2, null, 0)', [other, key]), []);
+  assert.deepEqual(await one(db, 'select public.read_legacy_alerts($1, null, $2, 0)', [other, risk]), []);
+  assert.deepEqual((await one(db, 'select public.read_legacy_alerts($1, $2, null, 2)', [owner, key])).map(item => item.alert.alert), [risk], 'a page further on');
+  assert.deepEqual((await one(db, 'select public.list_monitored_wallets($1)', [owner]))[0].cases, [{ id: caseId, title: 'Case of a first-release alert' }]);
+  // The pages read them with the same reader.
+  const { readLegacyAlert, legacyLines } = load(path.join(root, 'src/core/tasks/legacy.ts'));
+  const shown = listed.map(readLegacyAlert);
+  assert.deepEqual(shown.map(alert => [alert.id, alert.status, alert.closeReason, alert.caseId, alert.reportId, alert.wallet]),
+    [[personal, 'closed', 'Own wallet, lists changed', caseId, report, { chain: 'tron', address: TRON }],
+      [long, 'new', null, null, report, { chain: 'tron', address: TRON }], [risk, 'closed', null, null, report, { chain: 'tron', address: TRON }]]);
+  assert.deepEqual(legacyLines(shown[2], 'ru'), ['Изменение риска · низкий → высокий · балл 20 → 80', 'Новых транзакций: 1']);
+  assert.deepEqual(legacyLines(shown[1], 'en'), ['New transactions: 150',
+    `The changes did not fit the journal in full: their short form and SHA-256 ${sum} are kept`]);
+  assert.deepEqual(legacyLines(shown[0], 'en'), ['Only personal lists changed. Those data are not kept by the move.']);
+  assert.equal((await one(db, 'select public.verify_core_audit($1, 1)', [owner])).ok, true);
+  await db.close();
+});
+
+test('core 19 (review M1): what the previous release writes after the copy is copied by the removing migration; anything left makes it refuse', { timeout: 300_000 }, async () => {
+  const { db, owner, monitor, event, key } = await beforeCopy();
+  const plain = await event({ transactions: ['a'.repeat(64)] }, '2026-11-01T03:00:00.000Z');
+  const rise = await event({ rise: [{ kind: 'flag', code: 'MIXER_EXPOSURE' }] }, '2026-11-02T03:00:00.000Z');
+  await apply(db, [COPYING]);
+  // The copy belongs to the migrations: no role of the site runs it.
+  for (const role of ['anon', 'authenticated', 'service_role']) {
+    assert.equal(await one(db, `select has_function_privilege($1, 'public.core_copy_legacy_alerts()', 'execute')`, [role]), false, role);
+  }
+  // A rollback to the previous release: it writes new events and changes the status of copied ones.
+  const later = await event({ risk: { before: 'high', after: 'low', score: 10, previousScore: 80 } }, '2026-11-03T03:00:00.000Z');
+  const strong = await event({ rise: [{ kind: 'list', code: 'OFAC_SDN_MATCH' }] }, '2026-11-04T03:00:00.000Z');
+  await db.query(`update public.wallet_monitor_events set status = 'in_progress' where id = $1`, [plain]);
+  await db.query(`update public.wallet_monitor_events set status = 'closed', close_reason = 'Known exchange' where id = $1`, [rise]);
+  await apply(db, [REMOVING]);
+  assert.deepEqual((await rows(db, 'select id from public.core_signals order by received_at')).map(row => row.id), [rise, strong]);
+  assert.deepEqual((await rows(db, `select detail from public.core_audit_log where action = 'legacy.alert' order by seq`))
+    .map(row => JSON.parse(row.detail).alert), [plain, later]);
+  const statuses = await rows(db, `select object_kind, detail from public.core_audit_log where action = 'legacy.alert_status' order by seq`);
+  assert.deepEqual(statuses.map(row => [row.object_kind, JSON.parse(row.detail).alert, JSON.parse(row.detail).to]).sort(),
+    [['monitor', plain, 'in_progress'], ['task', rise, 'closed']].sort());
+  // The status after the copy is what the address history shows.
+  await db.exec('set role service_role');
+  const { readLegacyAlert } = load(path.join(root, 'src/core/tasks/legacy.ts'));
+  assert.equal(readLegacyAlert((await one(db, 'select public.read_legacy_alerts($1, null, $2, 0)', [owner, plain]))[0]).status, 'in_progress');
+  assert.equal((await one(db, 'select public.read_legacy_alerts($1, $2, null, 0)', [owner, key])).length, 2);
+  await db.exec('reset role');
+  assert.equal((await one(db, 'select public.verify_core_audit($1, 1)', [owner])).ok, true);
+  await db.close();
+
+  // If the copy leaves anything, the removal refuses and removes nothing.
+  const left = await beforeCopy();
+  const first = await left.event({ transactions: ['b'.repeat(64)] }, '2026-11-01T03:00:00.000Z');
+  await apply(left.db, [COPYING]);
+  await left.db.exec(`create or replace function public.core_copy_legacy_alerts() returns jsonb language sql as $$ select '{}'::jsonb $$;`);
+  await left.event({ transactions: ['c'.repeat(64)] }, '2026-11-02T03:00:00.000Z');
+  await left.db.query(`update public.wallet_monitor_events set status = 'closed', close_reason = 'Checked' where id = $1`, [first]);
+  await assert.rejects(apply(left.db, [REMOVING]), /drop_alerts: 1 events and 1 status rows are not copied/);
+  await left.db.exec('rollback');
+  assert.notEqual(await one(left.db, `select to_regclass('public.wallet_monitor_events')`), null);
+  assert.equal(Number(await one(left.db, 'select count(*) from public.wallet_monitor_events')), 2);
+  assert.notEqual(await one(left.db, `select to_regprocedure('public.core_copy_legacy_alerts()')`), null);
+  void monitor;
+  await left.db.close();
+});
+
+test('core 19 (review L1): two open alerts of one wallet opened into two cases keep both: their own tasks, and the radar lists both cases', { timeout: 300_000 }, async () => {
+  const { db, owner, event, openCase } = await beforeCopy();
+  const first = await event({ rise: [{ kind: 'flag', code: 'MIXER_EXPOSURE' }] }, '2026-11-01T03:00:00.000Z');
+  const second = await event({ rise: [{ kind: 'score', reference: 40, score: 80 }] }, '2026-11-02T03:00:00.000Z');
+  const caseA = await openCase(first, 'Case A'), caseB = await openCase(second, 'Case B');
+  await apply(db, [COPYING]);
+  const held = await rows(db, `select g.id, t.case_id, t.state, t.disposition, t.signal_count from public.core_signals g
+    join public.core_tasks t on t.id = g.task_id order by g.received_at`);
+  assert.deepEqual(held.map(row => [row.id, row.case_id, row.signal_count]), [[first, caseA, 1], [second, caseB, 1]], 'each event keeps its case');
+  assert.deepEqual(held.map(row => [row.state, row.disposition]), [['in_work', null], ['done', 'not_recorded']], 'one open task a wallet');
+  await apply(db, [REMOVING]);
+  assert.deepEqual((await one(db, 'select public.list_monitored_wallets($1)', [owner]))[0].cases.map(item => [item.id, item.title]),
+    [[caseA, 'Case A'], [caseB, 'Case B']]);
+  await db.close();
+});
+
+test('core 19 (review L5): the copy holds the radar lock of each owner, so a radar run waits for it', { timeout: 300_000 }, async () => {
+  const { db, owner, event } = await beforeCopy();
+  await event({ transactions: ['a'.repeat(64)] }, '2026-11-01T03:00:00.000Z');
+  await apply(db, [COPYING]);
+  await db.exec('begin');
+  await one(db, 'select public.core_copy_legacy_alerts()');
+  const held = (await rows(db, `select ((classid::bigint << 32) | objid::bigint) as key from pg_locks where locktype = 'advisory'`)).map(row => BigInt(row.key));
+  const radar = BigInt(await one(db, `select hashtextextended('core_signal:' || $1 || ':monitor', 0)`, [owner]));
+  assert.ok(held.includes(radar), 'core_signal:<owner>:monitor is held until commit');
+  await db.exec('rollback');
+  await db.close();
+});
+
+test('core 10 (review L2): the pages read a radar signal only with the four public lists, a name without direction marks and its own wallet', () => {
+  const { readSignal } = load(path.join(root, 'src/core/signals/model.ts'));
+  const { sourceRef, ...rest } = envelope({ ...STRONG, reasons: [{ kind: 'list', code: 'OFAC_SDN_MATCH', name: 'Public entry' }] });
+  const read = body => readSignal({ id: randomUUID(), received_at: '2026-12-17T00:00:00.000Z', body: JSON.stringify(body), sha256: 'a'.repeat(64) }).envelope;
+  const good = { ...rest, sourceRef: { ...sourceRef, sha256: 'b'.repeat(64) } };
+  assert.ok(read(good));
+  assert.equal(read({ ...good, facts: { ...good.facts, reasons: [{ kind: 'list', code: 'MY_BLOCKLIST' }] } }), null);
+  assert.equal(read({ ...good, facts: { ...good.facts, reasons: [{ kind: 'list', code: 'OFAC_SDN_MATCH', name: 'Entry\u202egnp.exe' }] } }), null);
+  assert.equal(read({ ...good, subjects: [good.groupKey, `wallet:tron:${TRON.replace('A', 'B')}`] }), null);
+});
+
+test('core 19 (review L3): the radar key is the baseline and the public reasons, never the time of the check or personal matches', () => {
+  const { radarSignal } = load(path.join(root, 'src/programs/graph/radar/signal.ts'));
+  const report = { chain: 'tron', address: TRON, level: 'high', score: 90, verdict: 'risk', generatedAt: '2026-12-17T03:00:00.000Z',
+    flags: [{ code: 'OFAC_SDN_MATCH', severity: 'high', params: { name: 'Public entry' } }], personalMatches: [] };
+  const rise = [{ kind: 'list', code: 'OFAC_SDN_MATCH' }, { kind: 'score', reference: 40, score: 90 }];
+  const baseline = randomUUID();
+  const key = (value, reasons = rise, from = baseline) => radarSignal(value, reasons, from).dedupeKey;
+  const first = key(report);
+  assert.match(first, new RegExp(`^monitor:tron:${TRON}:${baseline}:[0-9a-f]{64}$`));
+  assert.equal(key({ ...report, generatedAt: '2026-12-18T03:00:00.000Z' }), first, 'another time of the check');
+  assert.equal(key({ ...report, personalMatches: [{ address: TRON, category: 'blacklist', label: 'Private label' }] }), first, 'personal matches');
+  assert.equal(key(report, [...rise, { kind: 'personal_list', scope: 'address' }]), first, 'a personal list reason');
+  assert.equal(key({ ...report, flags: [{ ...report.flags[0], params: { name: 'Renamed entry' } }] }), first, 'the entry name is not a fact of the key');
+  assert.notEqual(key(report, rise, randomUUID()), first, 'another baseline');
+  assert.notEqual(key(report, [rise[0]]), first, 'other reasons');
+  // A list outside the radar's four becomes a new factor; it never enters a signal as a list.
+  assert.deepEqual(radarSignal(report, [{ kind: 'list', code: 'MY_BLOCKLIST' }], baseline).facts.reasons, [{ kind: 'flag', code: 'MY_BLOCKLIST' }]);
 });
 
 test('core 23 (C2): above the 400 MB mark a signal is not saved while closing a task, changing a case and the journal still work', { timeout: 300_000 }, async () => {
@@ -466,11 +707,16 @@ test('radar: a rise goes to emit_signal with the saved report; a capped signal k
   const finish = async (current, signal) => {
     const claim = await lease();
     return one(db, `select public.finish_wallet_monitor_scheduled($1, $2, $3, $4::jsonb, $5, $6::jsonb, $7, $8::jsonb)`, [claim.id, claim.current_report_id,
-      claim.time, JSON.stringify(current), 'digest', JSON.stringify({ risk: { before: 'low', after: 'high' }, rise: [{ kind: 'list', code: 'OFAC_SANCTIONED' }] }),
+      claim.time, JSON.stringify(current), 'digest', JSON.stringify({ risk: { before: 'low', after: 'high' }, rise: [{ kind: 'list', code: 'OFAC_SDN_MATCH' }] }),
       new Date(Date.now() + 86_400_000).toISOString(), JSON.stringify(signal)]);
   };
-  const signal = dedupe => { const { sourceRef, ...rest } = envelope({ ...STRONG, dedupe }); void sourceRef; return rest; };
+  const signal = (dedupe, address = TRON) => { const { sourceRef, ...rest } = envelope({ ...STRONG, dedupe, address }); void sourceRef; return rest; };
   const current = { ...baseline, generatedAt: '2026-12-17T00:00:00.000Z', level: 'high', score: 90 };
+  // A signal about another wallet than the monitor's own is refused whole (review of C2, L2): no report, no signal, no task.
+  const reports0 = Number(await one(db, 'select count(*) from public.wallet_reports'));
+  await assert.rejects(finish(current, signal('radar:foreign', BTC.replace('1', 'T'))), /Invalid monitoring result/);
+  assert.deepEqual([Number(await one(db, 'select count(*) from public.wallet_reports')), Number(await one(db, 'select count(*) from public.core_signals'))],
+    [reports0, 0]);
   assert.equal(await finish(current, signal('radar:first')), 1);
   const [stored] = await rows(db, 'select body, task_id from public.core_signals');
   const reportId = await one(db, 'select current_report_id from public.wallet_monitors where owner_id = $1', [owner]);
