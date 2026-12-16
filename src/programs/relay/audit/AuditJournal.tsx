@@ -53,7 +53,33 @@ function detailLines(row: AuditRow, lang: Lang): string[] {
     + `${text(detail.dueAt) ? ` · ${ru ? "срок" : "due"} ${fmtDateTime(text(detail.dueAt), lang)} UTC` : ""}`);
   if (row.action === "evidence.backfill") lines.push(ru ? `Версий кейсов: ${text(detail.caseVersions)} · отчётов: ${text(detail.reports)}`
     : `Case versions: ${text(detail.caseVersions)} · reports: ${text(detail.reports)}`);
+  // Schemes and runs (D1a): the version, «одобрено автором», the comment of a rejection, the outcome of a run.
+  if (row.action.startsWith("flow.") && text(detail.n)) lines.push(`${ru ? "Версия" : "Version"} ${text(detail.n)}`
+    + `${detail.approval === "self" ? ` · ${APPROVAL_LABEL[lang]}` : ""}${text(detail.replaced) ? ` · ${ru ? "заменила версию" : "replaced version"} ${text(detail.replaced)}` : ""}`);
+  if (row.action === "flow.reject" && text(detail.note)) lines.push(`${ru ? "Комментарий" : "Comment"}: ${text(detail.note)}`);
+  if (row.action === "run.decision") lines.push(`${ru ? "Итог" : "Outcome"}: ${text(detail.outcome) || "—"} · ${ru ? "версия" : "version"} ${text(detail.n)}`
+    + ` · ${detail.quality === "complete" ? (ru ? "данные полные" : "complete data") : (ru ? "данные неполные" : "partial data")}`);
+  if (row.action === "list.change") lines.push(LIST_CHANGES[text(detail.op)]?.[lang] ?? text(detail.op));
+  if (row.action === "list.change" && text(detail.entries)) lines.push(`${ru ? "Записей" : "Entries"}: ${text(detail.entries)}`);
   return lines;
+}
+
+const LIST_CHANGES: Record<string, Record<Lang, string>> = {
+  create: { ru: "Создан список", en: "List created" },
+  add: { ru: "Добавлены записи", en: "Entries added" },
+  expire: { ru: "Срок записи закончен", en: "Entry ended" },
+  archive: { ru: "Список убран в архив, срок записей закончен", en: "List archived, its entries ended" },
+};
+
+/** Where a row's object opens: a case, a scheme, a run, a personal list. */
+function objectLink(row: AuditRow, lang: Lang) {
+  const ru = lang === "ru";
+  const short = <span translate="no">{row.object_id.slice(0, 8)}</span>;
+  if (row.object_kind === "case") return <a className="link" href={href(`/cases/${row.object_id}`, lang)}>{ru ? "кейс" : "case"} {short}</a>;
+  if (row.object_kind === "flow") return <a className="link" href={href(`/flows/${row.object_id}`, lang)}>{ru ? "схема" : "scheme"} {short}</a>;
+  if (row.object_kind === "run") return <a className="link" href={href(`/runs/${row.object_id}`, lang)}>{ru ? "запуск" : "run"} {short}</a>;
+  if (row.object_kind === "list") return <a className="link" href={href(`/lists?${new URLSearchParams({ list: row.object_id })}`, lang)}>{ru ? "список" : "list"} {short}</a>;
+  return null;
 }
 
 function AuditList({ rows, lang, withCase }: { rows: AuditRow[]; lang: Lang; withCase?: boolean }) {
@@ -63,8 +89,7 @@ function AuditList({ rows, lang, withCase }: { rows: AuditRow[]; lang: Lang; wit
       {rows.map(row => <li key={row.seq} className="py-3">
         <p className="font-medium">{ACTION_LABELS[row.action]?.[lang] ?? row.action}</p>
         <p className="text-sm text-ink-soft">{fmtDateTime(row.at, lang, true)}&nbsp;UTC · {ACTOR_LABELS[row.actor_kind][lang]} · {ru ? "строка" : "row"} {row.seq}
-          {withCase && row.object_kind === "case" && <> · <a className="link" href={href(`/cases/${row.object_id}`, lang)}>
-            {ru ? "кейс" : "case"} <span translate="no">{row.object_id.slice(0, 8)}</span></a></>}
+          {withCase && objectLink(row, lang) && <> · {objectLink(row, lang)}</>}
         </p>
         {detailLines(row, lang).map(line => <p key={line} className="break-words text-sm">{line}</p>)}
       </li>)}
@@ -148,8 +173,8 @@ function Journal({ token, lang }: { token: string; lang: Lang }) {
   const head = check?.head ?? (rows[0] ? { seq: rows[0].seq, hash: rows[0].hash } : null);
   return <>
     <PageHeader title={ru ? "Журнал" : "Journal"}
-      purpose={ru ? "Все действия с кейсами по порядку. Каждая строка связана с предыдущей хешем: изменить или убрать строку незаметно нельзя."
-        : "Every action on cases in order. Each row is linked to the one before by a hash, so no row can be changed or removed unnoticed."}
+      purpose={ru ? "Все действия с кейсами, схемами и личными списками по порядку. Каждая строка связана с предыдущей хешем: изменить или убрать строку незаметно нельзя."
+        : "Every action on cases, schemes and personal lists in order. Each row is linked to the one before by a hash, so no row can be changed or removed unnoticed."}
       action={<Button variant="primary" loading={check?.running} loadingLabel={ru ? "Проверяем…" : "Checking…"} onClick={() => void verifyChain()}>
         {ru ? "Проверить цепочку" : "Verify the chain"}</Button>} />
     <div className="space-y-5">

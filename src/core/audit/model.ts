@@ -8,7 +8,8 @@ export type AuditRow = {
   actor_kind: "owner" | "system";
   actor_id: string | null;
   action: string;
-  object_kind: "case" | "evidence";
+  /** `flow`, `run` and `list` since D1a: a scheme, a run of a scheme, a personal list. */
+  object_kind: "case" | "evidence" | "flow" | "run" | "list";
   object_id: string;
   /** JSON text of the decision; the hash covers its SHA-256, not the text. */
   detail: string;
@@ -55,6 +56,14 @@ export const ACTION_LABELS: Record<string, Record<Lang, string>> = {
   "evidence.mismatch": { ru: "Сумма не совпала", en: "Sum mismatch" },
   "legacy.close": { ru: "Закрыт прежним выпуском сайта", en: "Closed by the previous release" },
   "legacy.reopen": { ru: "Открыт прежним выпуском сайта", en: "Reopened by the previous release" },
+  "flow.request": { ru: "Запрошен выпуск схемы", en: "Scheme release requested" },
+  "flow.approve": { ru: "Версия схемы одобрена и работает", en: "Scheme version approved and live" },
+  "flow.reject": { ru: "Версия схемы отклонена", en: "Scheme version rejected" },
+  "flow.offline": { ru: "Схема снята с работы", en: "Scheme taken offline" },
+  "flow.archive": { ru: "Схема в архиве", en: "Scheme archived" },
+  "flow.export": { ru: "Выгрузка схемы", en: "Scheme export" },
+  "run.decision": { ru: "Решение схемы", en: "Scheme decision" },
+  "list.change": { ru: "Изменён личный список", en: "Personal list changed" },
 };
 
 export const ACTOR_LABELS: Record<AuditRow["actor_kind"], Record<Lang, string>> = {

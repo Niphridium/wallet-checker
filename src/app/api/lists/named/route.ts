@@ -2,7 +2,7 @@ import { currentPersonalLabelFilter } from "@/lib/lists/model";
 import { validateAddress } from "@/lib/chains/address";
 import { z } from "zod";
 import { ownerActionRoute, parseJsonText, privateJson } from "@/lib/api/owner-route";
-import { storageClient } from "@/lib/storage/server";
+import { requestOwner, storageClient } from "@/lib/storage/server";
 import { namedCategories, namedWalletEntry } from "@/lib/lists/named";
 import { namedInput, normalizeEntry, parseNamedCsv } from "@/lib/lists/named-input";
 
@@ -19,6 +19,24 @@ const actions = z.discriminatedUnion("action", [
   z.object({ action: z.literal("remove"), list: z.uuid(), id: z.uuid() }),
   z.object({ action: z.literal("delete"), list: z.uuid() }),
 ]);
+
+/**
+ * A write to a personal list goes through one SQL function that writes its 'list.change' journal row (C-41). A list that
+ * a live scheme reads needs the fresh code: the function answers so at the owner level, and the write is repeated only
+ * after the session shows a code of the last 15 minutes. «Remove» and «delete» leave the rows with an expiry mark.
+ */
+async function listWrite<T>(request: Request, write: (fresh: boolean) => Promise<T>, needsFresh: (result: T) => boolean): Promise<T | Response> {
+  const first = await write(false);
+  if (!needsFresh(first)) return first;
+  const fresh = await requestOwner(request, "fresh");
+  return "refusal" in fresh ? privateJson({ error: fresh.refusal }, 401) : write(true);
+}
+
+async function answer<T>(call: PromiseLike<{ data: unknown; error: unknown }>): Promise<T> {
+  const { data, error } = await call;
+  if (error) throw error;
+  return data as T;
+}
 
 export async function POST(request: Request) {
   // An import needs a fresher code than the other actions; the wrapper reads the action only after sign-in (L-1).
@@ -66,11 +84,9 @@ export async function POST(request: Request) {
       return privateJson({ lists: data });
     }
     if (input.action === "create") {
-      const { data, error } = await db.from("wallet_named_lists")
-        .insert({ owner_id: owner, name: input.name, category: input.category }).select("id").single();
-      if (error?.code === "23505") return privateJson({ error: "duplicate_name" }, 409);
-      if (error) throw error;
-      return privateJson(data);
+      const created = await answer<{ state: "saved"; id: string } | { state: "name_taken" }>(db.rpc("wallet_named_create",
+        { p_owner: owner, p_name: input.name, p_category: input.category }));
+      return created.state === "saved" ? privateJson({ id: created.id }) : privateJson({ error: "duplicate_name" }, 409);
     }
     if (input.action === "search") {
       // Only wallet addresses: the kind filter keeps out rows of removed kinds that are still stored.
@@ -82,12 +98,12 @@ export async function POST(request: Request) {
       return privateJson({ rows: rows.flatMap(row => namedWalletEntry(row) ?? []), total: Number(rows[0]?.total ?? 0) });
     }
     if (input.action === "remove" || input.action === "delete") {
-      const deletion = input.action === "remove"
-        ? db.from("wallet_named_entries").delete().eq("list_id", input.list).eq("id", input.id)
-        : db.from("wallet_named_lists").delete().eq("id", input.list);
-      const { data, error } = await deletion.eq("owner_id", owner).select("id").maybeSingle();
-      if (error) throw error;
-      return data ? privateJson(data) : privateJson({ error: "not_found" }, 404);
+      const marked = await listWrite(request, fresh => input.action === "remove"
+        ? answer<string>(db.rpc("wallet_named_expire", { p_owner: owner, p_list: input.list, p_entry: input.id, p_fresh: fresh }))
+        : answer<string>(db.rpc("wallet_named_archive", { p_owner: owner, p_list: input.list, p_fresh: fresh })), result => result === "fresh_required");
+      if (marked instanceof Response) return marked;
+      if (marked !== "saved") return privateJson({ error: "not_found" }, 404);
+      return privateJson({ id: input.action === "remove" ? input.id : input.list });
     }
     let rows;
     if (input.action === "add") {
@@ -101,9 +117,10 @@ export async function POST(request: Request) {
       if (csv.invalid.length) return privateJson({ error: "invalid_csv" }, 422);
       rows = csv.rows;
     }
-    const { data, error } = await db.rpc("wallet_named_insert", { p_owner: owner, p_list: input.list, p_rows: rows });
-    if (error) throw error;
-    if (data === -1) return privateJson({ error: "not_found" }, 404);
-    return privateJson({ added: data, duplicates: rows.length - data });
+    const added = await listWrite(request, fresh => answer<number>(db.rpc("wallet_named_insert", { p_owner: owner, p_list: input.list, p_rows: rows, p_fresh: fresh })),
+      result => result === -2);
+    if (added instanceof Response) return added;
+    if (added < 0) return privateJson({ error: "not_found" }, 404);
+    return privateJson({ added, duplicates: rows.length - added });
   });
 }

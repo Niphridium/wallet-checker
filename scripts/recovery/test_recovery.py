@@ -30,9 +30,10 @@ OLD_RELEASE = ("import sys; sys.path.insert(0, %r); import cases; cases.TABLES =
                % (str(HERE), OLD_TABLES))
 C1 = "20261217020000_core_audit.sql"
 # cases.py of the release before C1. A backup made before C1 restores with it into a database at that migration level;
-# the C1 migrations then add the sums and the journal (README.ru.md).
-PRE_C1_RELEASE = ("import sys; sys.path.insert(0, %r); import cases; cases.TABLES = tuple(t for t in cases.TABLES if t != 'core_audit_log'); "
-                  "cases.main()" % (str(HERE),))
+# the C1 migrations then add the sums and the journal (README.ru.md). The tables of later waves (D1a) are not there yet.
+LATER = ("core_audit_log", "flow_defs", "flow_versions", "flow_runs")
+PRE_C1_RELEASE = ("import sys; sys.path.insert(0, %r); import cases; cases.TABLES = tuple(t for t in cases.TABLES if t not in %r); "
+                  "cases.main()" % (str(HERE), LATER))
 
 
 def drill(root, env):

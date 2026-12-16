@@ -409,14 +409,14 @@ test('handlers without sign-in are exactly the seven public ones; the scheduler 
 test('every signed-in handler ends in its own ownerRoute call with its path; public and cron files never call it (test 17)', () => {
   assert.deepEqual(wrappers(routes, ROUTES), []);
   const handlers = routes.flatMap(route => route.handlers.filter(({ method }) => rowsOf(route.path, method).every(signed) && rowsOf(route.path, method).length));
-  assert.equal(handlers.length, 48); // file and method pairs
-  assert.equal(new Set(handlers.map(handler => handler.fn)).size, 47); // the dossier's one function serves GET and POST
+  assert.equal(handlers.length, 52); // file and method pairs
+  assert.equal(new Set(handlers.map(handler => handler.fn)).size, 51); // the dossier's one function serves GET and POST
 });
 
 test('every signed-in handler answers 401 without a session, and every cron handler without the secret, before storage or network', async () => {
   const before = calls.count;
   assert.deepEqual(await behaviour(files, routes, ROUTES), []);
-  assert.equal(calls.count - before, 48 + 4 * 2); // each signed-in file and method once; each cron handler without and with a wrong secret
+  assert.equal(calls.count - before, 52 + 4 * 2); // each signed-in file and method once; each cron handler without and with a wrong secret
 });
 
 test('no signed-in handler reads the request body before the sign-in check (review L-1 of S1)', () => {
@@ -472,6 +472,11 @@ test('file downloads and imports need a fresh code; the PDF needs the owner leve
   assert.equal(level('/api/lists', 'POST', 'import'), 'fresh');
   assert.equal(level('/api/lists/named', 'POST', 'import'), 'fresh');
   assert.equal(level('/api/lists', 'POST', 'preview'), 'owner');
+  // Engine test 18: the release and the export of a scheme need the fresh code; a stop and a run do not (02-decisions.md).
+  for (const action of ['request', 'approve', 'reject']) assert.equal(level('/api/flows', 'POST', action), 'fresh');
+  assert.equal(level('/api/flows', 'GET', 'export'), 'fresh');
+  for (const action of ['create', 'save', 'test', 'archive', 'take_offline']) assert.equal(level('/api/flows', 'POST', action), 'owner');
+  assert.equal(level('/api/runs', 'POST', 'start'), 'owner');
   // Whatever sends a file or reads a CSV is marked, so the rule above sees it.
   assert.deepEqual(downloads(files, routes, ROUTES), []);
 });
@@ -595,8 +600,8 @@ test('the count of signed-in actions', () => {
   const pairs = new Set(ROUTES.filter(signed).map(row => `${row.method} ${row.path}`)).size;
   console.log(`routes.manifest: ${routes.length} route files; ${owner + fresh} signed-in actions (${owner} owner, ${fresh} fresh) in ${pairs} file-method pairs; `
     + `${ROUTES.filter(row => row.access === 'public').length} public, ${ROUTES.filter(row => row.access === 'cron').length} cron`);
-  assert.equal(owner + fresh, 81);
-  assert.equal(fresh, 8);
+  assert.equal(owner + fresh, 95);
+  assert.equal(fresh, 12);
 });
 
 test('the route files of the core: the case routes from before and, from wave C1, /api/audit only (test 13)', () => {

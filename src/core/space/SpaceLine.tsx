@@ -5,13 +5,17 @@ import { spaceWarnings, type Space, type SpacePart } from "./model";
 
 const MB = 1024 * 1024;
 const NAMES: Record<Lang, Record<SpacePart["part"], string>> = {
-  ru: { database: "Вся база", cases: "Кейсы: версии, пакеты, индекс адресов", audit: "Журнал", guest_copies: "Гостевые копии отчётов", other: "Остальные таблицы" },
-  en: { database: "Whole database", cases: "Cases: versions, packages, address index", audit: "Journal", guest_copies: "Guest report copies", other: "Other tables" },
+  ru: { database: "Вся база", cases: "Кейсы: версии, пакеты, индекс адресов", audit: "Журнал", flows: "Схемы: версии и запуски",
+    guest_copies: "Гостевые копии отчётов", other: "Остальные таблицы" },
+  en: { database: "Whole database", cases: "Cases: versions, packages, address index", audit: "Journal", flows: "Schemes: versions and runs",
+    guest_copies: "Guest report copies", other: "Other tables" },
 };
 /** The journal keeps writing past its part: its rows come from the reserve of the database up to 450 MB (00-security.md, section 8). */
 const FULL: Record<Lang, Partial<Record<SpacePart["part"], string>>> = {
-  ru: { audit: "Часть журнала заполнена: новые строки пишутся из запаса базы до 450\u00a0МБ." },
-  en: { audit: "The journal part is full: new rows are written from the reserve of the database up to 450\u00a0MB." },
+  ru: { audit: "Часть журнала заполнена: новые строки пишутся из запаса базы до 450\u00a0МБ.",
+    flows: "Предел достигнут: новые запуски схем не стартуют, а сохранённые запуски и версии остаются." },
+  en: { audit: "The journal part is full: new rows are written from the reserve of the database up to 450\u00a0MB.",
+    flows: "The limit is reached: no new scheme run starts; saved runs and versions stay." },
 };
 
 // A Russian long date already ends with «г.»; one full stop closes the sentence.

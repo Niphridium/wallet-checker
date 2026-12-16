@@ -233,8 +233,9 @@ test('database space by part warns from 80 % with the day the cap is reached at 
     { part: 'other', bytes: MiB, cap: 60 * MiB, added_30d: null }, { part: 'database', bytes: 330 * MiB, cap: 400 * MiB, added_30d: null },
     { part: 'cases', bytes: 80 * MiB, cap: 100 * MiB, added_30d: 30 * MiB }, { part: 'guest_copies', bytes: 10 * MiB, cap: 60 * MiB, added_30d: null },
     { part: 'audit', bytes: MiB, cap: 20 * MiB, added_30d: null }, { part: 'unknown', bytes: 1, cap: 1 }, { part: 'other', bytes: 'x', cap: 1 },
+    { part: 'flows', bytes: 2 * MiB, cap: 50 * MiB, added_30d: MiB },
   ]);
-  assert.deepEqual(parts.map(part => part.part), ['database', 'cases', 'audit', 'guest_copies', 'other']);
+  assert.deepEqual(parts.map(part => part.part), ['database', 'cases', 'audit', 'flows', 'guest_copies', 'other']);
   assert.equal(spaceParts([{ part: 'cases', bytes: 1, cap: 2, added_30d: 0 }]), null, 'no whole-database row');
   assert.equal(spaceParts({ error: 'x' }), null);
   const warnings = spaceWarnings(parts, now);
@@ -261,4 +262,9 @@ test('database space by part warns from 80 % with the day the cap is reached at 
     parts: parts.map(part => part.part === 'audit' ? { ...part, bytes: 21 * MiB } : part) }, lang: 'ru' }));
   assert.match(journal, /Журнал: занято 21\sМБ из 20\sМБ \(105\s%\)\. Часть журнала заполнена: новые строки пишутся из запаса базы до 450\sМБ\./);
   assert.match(journal, /Журнал<\/span><span[^>]*>21\sМБ из 20\sМБ/);
+  // The part of schemes (D1a): its own line, and at the cap new runs stop while saved ones stay.
+  assert.match(html, /Схемы: версии и запуски<\/span><span[^>]*>2\sМБ из 50\sМБ/);
+  const schemes = renderToStaticMarkup(jsx(SpaceLine, { space: { measuredAt: new Date(now).toISOString(),
+    parts: parts.map(part => part.part === 'flows' ? { ...part, bytes: 50 * MiB } : part) }, lang: 'ru' }));
+  assert.match(schemes, /Схемы: версии и запуски: занято 50\sМБ из 50\sМБ \(100\s%\)\. Предел достигнут: новые запуски схем не стартуют/);
 });

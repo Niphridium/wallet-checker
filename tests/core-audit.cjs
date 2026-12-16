@@ -407,7 +407,7 @@ async function substituteCaps(db, caps) {
     language sql stable set search_path = '' as $$ values ${values} $$;`);
   return () => db.exec(original);
 }
-const CAPS = { database: 400 * MiB, reserve: 450 * MiB, guest_copies: 60 * MiB, cases: 100 * MiB, cases_day: 20 * MiB, audit: 20 * MiB, other: 60 * MiB };
+const CAPS = { database: 400 * MiB, reserve: 450 * MiB, guest_copies: 60 * MiB, cases: 100 * MiB, cases_day: 20 * MiB, audit: 20 * MiB, flows: 50 * MiB, other: 60 * MiB };
 
 test('core 23: above the 400 MB mark a version is refused while closing and its journal row work; above 450 MB the journal stops too', { timeout: 300_000 }, async () => {
   const db = await migrated();
@@ -416,7 +416,7 @@ test('core 23: above the 400 MB mark a version is refused while closing and its 
   const id = randomUUID();
   assert.equal(await commit(db, owner, id, 0, { title: 'Mark' }), 1);
   const parts = await rows(db, 'select part, cap::bigint / 1048576 as mib from public.core_space() order by part');
-  assert.deepEqual(parts.map(row => [row.part, Number(row.mib)]), [['audit', 20], ['cases', 100], ['database', 400], ['guest_copies', 60], ['other', 60]]);
+  assert.deepEqual(parts.map(row => [row.part, Number(row.mib)]), [['audit', 20], ['cases', 100], ['database', 400], ['flows', 50], ['guest_copies', 60], ['other', 60]]);
   await db.exec('reset role');
   let restore = await substituteCaps(db, { ...CAPS, database: 1 });
   await db.exec('set role service_role');
@@ -490,7 +490,7 @@ test('core 28, dry run: the archive selection never lists an open case or one an
   const code = script.replace(/--[^\n]*/g, '');
   assert.doesNotMatch(code, /\b(insert|update|delete|truncate|alter|drop|create|grant|revoke|copy|lock)\b/i, 'the selection only reads');
   const queries = Object.fromEntries(script.split(/^-- name: /m).slice(1).map(part => [part.slice(0, part.indexOf('\n')).trim(), part.slice(part.indexOf('\n') + 1)]));
-  assert.deepEqual(Object.keys(queries).sort(), ['cases', 'journal']);
+  assert.deepEqual(Object.keys(queries).sort(), ['cases', 'journal', 'runs']);
   const before = JSON.stringify(await rows(db, 'select owner_id, seq, hash from public.core_audit_log order by 1, 2'));
   const cases = await rows(db, queries.cases);
   assert.deepEqual(cases.map(row => [row.owner_id, row.case_id]).sort(), [[owner, ids.done], [other, theirs]].sort());
