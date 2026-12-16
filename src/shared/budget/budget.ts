@@ -14,7 +14,7 @@ import { storageClient, storageConfigured } from "@/lib/storage/server";
  */
 export type BudgetRefusal = "pool" | "subject" | "unavailable";
 
-async function reserve(pool: "guest" | "owner", cost: number, subject: () => string): Promise<BudgetRefusal | null> {
+async function reserve(pool: "guest" | "owner" | "flows", cost: number, subject: () => string): Promise<BudgetRefusal | null> {
   if (!storageConfigured()) {
     // Local development without a database has no shared limit; the site itself never runs without one.
     return process.env.NODE_ENV === "production" ? "unavailable" : null;
@@ -32,6 +32,11 @@ export function reserveGuest(headers: Headers, cost = 1) {
 /** Takes `cost` units of the owner pool, shared by the signed-in workspace; null when granted. */
 export function reserveOwner(cost = 1) {
   return reserve("owner", cost, () => "");
+}
+
+/** Takes one unit of the pool of runs: 300 a day, 0 stops every new run (02-decisions.md, «Пределы»); null when granted. */
+export function reserveRun() {
+  return reserve("flows", 1, () => "");
 }
 
 /**

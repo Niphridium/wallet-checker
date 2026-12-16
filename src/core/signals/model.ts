@@ -16,10 +16,15 @@ export type SignalSeverity = (typeof SEVERITIES)[number];
 const LEVELS = ["low", "medium", "high"] as const;
 const CODE = /^[A-Z][A-Z0-9_]{1,63}$/;
 const STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
+/** The radar's lists: the public lists of the check, OFAC and the USDT freeze list (security review of C2, L2). */
+export const LIST_CODES = ["OFAC_SDN_MATCH", "OFAC_COUNTERPARTY", "USDT_FROZEN", "FROZEN_COUNTERPARTY"] as const;
+export type ListCode = (typeof LIST_CODES)[number];
+/** What untrustedText removes from a name: control characters and direction or invisible marks. */
+const MARKS = /[\u0001-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/;
 
 const reason = z.discriminatedUnion("kind", [
   // `name`: the entry of a public list, untrusted text (C-15). Pages print it as text; exports neutralise formulas.
-  z.strictObject({ kind: z.literal("list"), code: z.string().regex(CODE), name: z.string().min(1).max(200).optional() }),
+  z.strictObject({ kind: z.literal("list"), code: z.enum(LIST_CODES), name: z.string().min(1).max(200).refine(name => !MARKS.test(name)).optional() }),
   z.strictObject({ kind: z.literal("flag"), code: z.string().regex(CODE) }),
   z.strictObject({ kind: z.literal("level"), before: z.enum(LEVELS), after: z.enum(LEVELS) }),
   z.strictObject({ kind: z.literal("score"), reference: z.number().min(0).max(100), score: z.number().min(0).max(100) }),
@@ -42,7 +47,8 @@ const envelope = z.strictObject({
   dedupeKey: z.string().min(8).max(200),
   groupKey: z.string().regex(/^wallet:(?:tron|btc):[A-Za-z0-9]{1,100}$/),
   facts: z.strictObject({ level: z.enum(LEVELS), score: z.number().min(0).max(100).nullable().optional(), reasons: z.array(reason).min(1).max(20) }),
-});
+// A radar signal names its own wallet and nothing else.
+}).refine(signal => signal.subjects.length === 1 && signal.subjects[0] === signal.groupKey);
 export type SignalEnvelope = z.infer<typeof envelope>;
 /** What the radar hands to its SQL: everything but `sourceRef`, which names the report that SQL saves. */
 export type SignalDraft = Omit<SignalEnvelope, "sourceRef">;

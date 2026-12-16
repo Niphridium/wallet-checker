@@ -116,7 +116,7 @@ test('programs are Graph, Relay and Market, in this order of the top bar (wave M
   assert.deepEqual(WORKSPACE_NAV.map(program => program.id), ['graph', 'relay', 'market']);
   assert.deepEqual(WORKSPACE_NAV.map(program => program.label.ru), ['Граф', 'Relay', 'Рынок']);
   assert.deepEqual(WORKSPACE_NAV.flatMap(program => program.items.map(item => item.label.ru)),
-    ['Проверить', 'Расследования', 'Радар', 'Отчёты', 'Списки и метки', 'Входящие', 'Кейсы', 'Помощник', 'Журнал', 'Загрузки']);
+    ['Проверить', 'Расследования', 'Радар', 'Отчёты', 'Списки и метки', 'Входящие', 'Кейсы', 'Помощник', 'Журнал', 'Схемы', 'Загрузки']);
   assert.equal(WORKSPACE_HOME.href, '/account');
   assert.equal(WORKSPACE_HOME.label.ru, 'Сегодня');
 });
@@ -161,9 +161,11 @@ test('probe: a menu item without a page, a seventh item and a shared segment fai
   assert.deepEqual(menuProblems([...WORKSPACE_NAV, probe], pages), ['probe: /probe-without-page has no page.tsx in src/app/[lang]/(workspace)']);
   const tab = { ...WORKSPACE_NAV[0], items: [{ ...WORKSPACE_NAV[0].items[0], tabs: [...WORKSPACE_NAV[0].items[0].tabs, { id: 'probe', label, href: '/analysis/probe' }] }, ...WORKSPACE_NAV[0].items.slice(1)] };
   assert.deepEqual(menuProblems([tab, WORKSPACE_NAV[1]], pages), ['check: /analysis/probe has no page.tsx in src/app/[lang]/(workspace)']);
-  const crowded = { ...WORKSPACE_NAV[1], items: [...WORKSPACE_NAV[1].items, ...['a', 'b', 'c', 'd'].map(id => ({ id, label, href: '/assistant', icon: id }))] };
+  const extra = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].slice(0, 7 - WORKSPACE_NAV[1].items.length);
+  assert.ok(extra.length > 0, 'relay already has seven items');
+  const crowded = { ...WORKSPACE_NAV[1], items: [...WORKSPACE_NAV[1].items, ...extra.map(id => ({ id, label, href: '/assistant', icon: id }))] };
   const problems = menuProblems([WORKSPACE_NAV[0], crowded], pages);
-  assert.ok(problems.includes('relay has 8 items; at most 6'), problems.join('\n'));
+  assert.ok(problems.includes('relay has 7 items; at most 6'), problems.join('\n'));
   assert.ok(problems.includes('/assistant belongs to two items: assistant and a'), problems.join('\n'));
   const twin = { ...WORKSPACE_NAV[1], items: [...WORKSPACE_NAV[1].items, { id: 'twin', label, href: '/cases', icon: 'twin', match: ['/radar'] }] };
   assert.deepEqual(menuProblems([WORKSPACE_NAV[0], twin], pages), ['/cases belongs to two items: cases and twin', '/radar belongs to two items: radar and twin']);

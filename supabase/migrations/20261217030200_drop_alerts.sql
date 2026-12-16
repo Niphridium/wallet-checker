@@ -1,14 +1,45 @@
 -- Wave C2 «Одни „Входящие“», migration 3 of 3: the removing one (01-core-cases.md, «Порядок миграций», step C2-5;
 -- «Что удаляется»). After the PT checks of step 4. Rollback after this step: forward or from the backup of step 0.
 --
+-- First the copy of 20261217030100 runs again: the previous release may have written events, status changes and case
+-- links after it (a rollback to that release, security review of C2, M1). Then every event must be one signal or one
+-- journal row `legacy.alert`, and every status row one journal row `legacy.alert_status`; otherwise WC409 stops the
+-- migration and nothing is removed.
 -- Removed: the tables wallet_monitor_alert_history and wallet_monitor_events with their triggers
--- record_wallet_monitor_alert_status and wallet_monitor_event_mentions; the functions record_wallet_monitor_alert_status
--- (SECURITY DEFINER), set_wallet_monitor_alert_status, open_wallet_monitor_case (task_open_case replaces it) and
--- finish_wallet_monitor (the only writer of events), and the 7-argument finish_wallet_monitor_scheduled of the old release.
--- Rewritten without the events: list_monitored_wallets (its cases come from the tasks of the wallet) and
--- search_wallet_workspace (an address finds the tasks whose signals name it, instead of the alerts).
+-- record_wallet_monitor_alert_status and wallet_monitor_event_mentions; the functions core_copy_legacy_alerts,
+-- record_wallet_monitor_alert_status (SECURITY DEFINER), set_wallet_monitor_alert_status, open_wallet_monitor_case
+-- (task_open_case replaces it) and finish_wallet_monitor (the only writer of events), and the 7-argument
+-- finish_wallet_monitor_scheduled of the old release.
+-- Rewritten without the events: list_monitored_wallets (its cases come from the tasks of the wallet and from the journal
+-- rows of its events that are no signal) and search_wallet_workspace (an address finds the tasks whose signals name it,
+-- instead of the alerts).
 begin;
 
+select public.core_copy_legacy_alerts();
+
+do $$
+declare
+  events bigint;
+  statuses bigint;
+begin
+  select count(*) into events from public.wallet_monitor_events e
+    left join public.core_signals g on g.id = e.id and g.owner_id = e.owner_id
+    left join (select distinct l.owner_id, l.object_id, l.detail::jsonb->>'alert' as alert
+        from public.core_audit_log l where l.action = 'legacy.alert' and l.object_kind = 'monitor') j
+      on j.owner_id = e.owner_id and j.object_id = e.monitor_id::text and j.alert = e.id::text
+    where g.id is null and j.alert is null;
+  select count(*) into statuses from public.wallet_monitor_alert_history h
+    left join (select distinct l.owner_id, l.detail::jsonb->>'alert' as alert, (l.detail::jsonb->>'revision')::integer as revision
+        from public.core_audit_log l where l.action = 'legacy.alert_status') j
+      on j.owner_id = h.owner_id and j.alert = h.alert_id::text and j.revision = h.revision
+    where j.alert is null;
+  if events > 0 or statuses > 0 then
+    raise exception using errcode = 'WC409', message = 'drop_alerts: ' || events || ' events and ' || statuses || ' status rows are not copied';
+  end if;
+end;
+$$;
+
+drop function public.core_copy_legacy_alerts();
 drop trigger record_wallet_monitor_alert_status on public.wallet_monitor_events;
 drop trigger wallet_monitor_event_mentions on public.wallet_monitor_events;
 drop table public.wallet_monitor_alert_history;
@@ -30,10 +61,15 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
     'last_error', m.last_error, 'report_id', r.id, 'level', r.report->'level',
     'score', case when r.report->>'verdict' <> 'insufficient' then r.report->'score' end,
     'cases', (select coalesce(jsonb_agg(to_jsonb(linked) order by linked.title, linked.id), '[]'::jsonb)
-      from (select distinct c.id, c.title from public.core_tasks t
-        join public.wallet_cases c on c.id = t.case_id and c.owner_id = p_owner
-        where t.owner_id = p_owner and t.kind = 'triage'
-          and t.origin_ref = 'wallet:' || case m.chain when 'bitcoin' then 'btc' else m.chain end || ':' || m.address) linked)
+      from (select c.id, c.title from public.wallet_cases c
+        where c.owner_id = p_owner and c.id in (
+          select t.case_id from public.core_tasks t
+          where t.owner_id = p_owner and t.kind = 'triage'
+            and t.origin_ref = 'wallet:' || case m.chain when 'bitcoin' then 'btc' else m.chain end || ':' || m.address
+          union all
+          select (l.detail::jsonb->>'case')::uuid from public.core_audit_log l
+          where l.owner_id = p_owner and l.object_kind = 'monitor' and l.object_id = m.id::text and l.action = 'legacy.alert'
+            and l.detail::jsonb ? 'case')) linked)
   ) order by m.created_at desc, m.id), '[]'::jsonb)
   from public.wallet_monitors m
   left join public.wallet_reports r on r.id = m.current_report_id and r.owner_id = p_owner

@@ -11,23 +11,27 @@
 --    is answered and written to the journal as `evidence.mismatch` (market test 17).
 -- 4. The kind `market.situation` (contract §6; core/kinds/market.ts): core_signal_fault keeps the radar's checks under
 --    the name core_signal_fault_monitor, its body unchanged, and sends a market envelope to core_signal_fault_market.
--- 5. Lists of C1 and C2 that this wave extends, written as their union with the new value: the actions and objects of
---    the journal, the kinds of core_signals, and the part «market» of 40 MiB in core_space_caps, core_space and
---    core_space_ok. 20261217010000, 20261217020000 and 20261217030000 stay as they are.
+-- 5. Lists of C1, C2 and D1a that this wave extends, written as their union with the new value: the actions and objects
+--    of the journal, the kinds of core_signals, and the part «market» of 40 MiB in core_space_caps, core_space and
+--    core_space_ok. D1a's check core_audit_log_engine_object_check stays as it is; 20261217010000, 20261217020000,
+--    20261217030000 and 20261217040000 stay as they are.
 -- No function here is SECURITY DEFINER; the browser roles get nothing (C-07). The functions of this file name no table
 -- of Relay's flows or of the money trace (05-app.md, «Где что лежит»).
 begin;
 
--- The journal learns the import of a batch and the batch as an object; a batch row names it by its number.
+-- The journal learns the import of a batch and the batch as an object; a batch row names it by its number. The lists
+-- keep every value of C1, C2 and D1a (20261217040000) and add 'market.import' and 'batch'.
 alter table public.core_audit_log drop constraint core_audit_log_action_check;
 alter table public.core_audit_log add constraint core_audit_log_action_check check (action in (
   'case.version', 'case.close', 'case.reopen', 'case.archive', 'case.restore', 'case.export',
   'evidence.backfill', 'evidence.mismatch', 'legacy.close', 'legacy.reopen',
   'task.open', 'task.start', 'task.release', 'task.close', 'task.reopen', 'task.priority', 'task.due', 'task.comment',
-  'task.attach_case', 'task.open_case', 'task.acknowledge', 'signal.capped', 'monitor.change', 'legacy.alert_status',
+  'task.attach_case', 'task.open_case', 'task.acknowledge', 'signal.capped', 'monitor.change', 'legacy.alert_status', 'legacy.alert',
+  'flow.request', 'flow.approve', 'flow.reject', 'flow.offline', 'flow.archive', 'flow.export', 'run.decision', 'list.change',
   'market.import'));
 alter table public.core_audit_log drop constraint core_audit_log_object_check;
-alter table public.core_audit_log add constraint core_audit_log_object_check check (object_kind in ('case', 'evidence', 'task', 'monitor', 'batch'));
+alter table public.core_audit_log add constraint core_audit_log_object_check
+  check (object_kind in ('case', 'evidence', 'task', 'monitor', 'flow', 'run', 'list', 'batch'));
 alter table public.core_audit_log add constraint core_audit_log_batch_id check (object_kind <> 'batch'
   or object_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$');
 
@@ -80,12 +84,14 @@ create trigger market_batches_no_update before update or delete on public.market
 create trigger market_batches_no_truncate before truncate on public.market_batches
   for each statement execute function public.market_batches_append_only();
 
--- Space (00-security.md, section 8): «Рынок: партии» is a part of 40 MiB. Other caps as in 20261217030000.
+-- Space (00-security.md, section 8): «Рынок: партии» is a part of 40 MiB. Every other part, 'signals' and 'flows'
+-- included, as in 20261217040000.
 create or replace function public.core_space_caps() returns table(part text, cap bigint)
 language sql stable security invoker set search_path = '' as $$
   values ('database', 400::bigint * 1048576), ('reserve', 450::bigint * 1048576), ('guest_copies', 60::bigint * 1048576),
     ('cases', 100::bigint * 1048576), ('cases_day', 20::bigint * 1048576), ('audit', 20::bigint * 1048576),
-    ('signals', 30::bigint * 1048576), ('other', 60::bigint * 1048576), ('market', 40::bigint * 1048576)
+    ('signals', 30::bigint * 1048576), ('flows', 50::bigint * 1048576), ('other', 60::bigint * 1048576),
+    ('market', 40::bigint * 1048576)
 $$;
 
 create or replace function public.core_space() returns table(part text, bytes bigint, cap bigint, added_30d bigint)
@@ -99,6 +105,9 @@ language sql stable security invoker set search_path = '' as $$
         when 'core_audit_log' then 'audit'
         when 'core_signals' then 'signals'
         when 'core_tasks' then 'signals'
+        when 'flow_defs' then 'flows'
+        when 'flow_versions' then 'flows'
+        when 'flow_runs' then 'flows'
         when 'market_batches' then 'market'
         else 'other' end as part,
       pg_catalog.pg_total_relation_size(c.oid) as bytes
@@ -108,17 +117,23 @@ language sql stable security invoker set search_path = '' as $$
     select 'database', pg_catalog.pg_database_size(pg_catalog.current_database())
   )
   select p.part, sum(p.bytes)::bigint, caps.cap,
-    case when p.part = 'cases' then (select coalesce(sum(pg_catalog.pg_column_size(v.document)), 0)::bigint
-      from public.wallet_case_versions v where v.created_at > now() - interval '30 days')
-      when p.part = 'signals' then (select coalesce(sum(pg_catalog.octet_length(s.body)), 0)::bigint
-      from public.core_signals s where s.received_at > now() - interval '30 days')
-      when p.part = 'market' then (select coalesce(sum(pg_catalog.pg_column_size(m.body)), 0)::bigint
-      from public.market_batches m where m.received_at > now() - interval '30 days') end
+    case p.part
+      when 'cases' then (select coalesce(sum(pg_catalog.pg_column_size(v.document)), 0)::bigint
+        from public.wallet_case_versions v where v.created_at > now() - interval '30 days')
+      when 'signals' then (select coalesce(sum(pg_catalog.octet_length(s.body)), 0)::bigint
+        from public.core_signals s where s.received_at > now() - interval '30 days')
+      when 'flows' then (select coalesce(sum(octet_length(r.body)), 0)::bigint
+        from public.flow_runs r where r.created_at > now() - interval '30 days')
+        + (select coalesce(sum(octet_length(v.body)), 0)::bigint
+        from public.flow_versions v where v.requested_at > now() - interval '30 days')
+      when 'market' then (select coalesce(sum(pg_catalog.pg_column_size(m.body)), 0)::bigint
+        from public.market_batches m where m.received_at > now() - interval '30 days') end
   from parts p join public.core_space_caps() caps on caps.part = p.part
   group by p.part, caps.cap;
 $$;
 
--- 'cases', 'signals' and 'market': the part and the 400 MiB mark. 'reserve': the whole database stays under 450 MiB with p_added more.
+-- 'cases', 'signals', 'flows' and 'market': the part and the 400 MiB mark. 'reserve': the whole database stays under 450 MiB
+-- with p_added more.
 create or replace function public.core_space_ok(p_part text, p_added bigint default 0) returns boolean
 language plpgsql stable security invoker set search_path = '' as $$
 declare
@@ -129,7 +144,7 @@ begin
       from public.core_space_caps() c where c.part = 'reserve';
     return coalesce(fits, false);
   end if;
-  if p_part is null or p_part not in ('cases', 'signals', 'market') then
+  if p_part is null or p_part not in ('cases', 'signals', 'flows', 'market') then
     raise exception using errcode = '22023', message = 'core_space_ok: unknown part';
   end if;
   select bool_and(s.bytes + greatest(coalesce(p_added, 0), 0) <= s.cap) into fits
@@ -156,7 +171,8 @@ declare
   subject text[];
   synthetic boolean;
   i integer;
-  minute_re text := '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00Z$';
+  -- ASCII digits only: \d would follow the database's locale.
+  minute_re text := '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:00Z$';
   version_re text := '^[0-9a-z]+([./+_-][0-9a-z]+)*$';
   minutes_re text := '^([1-9][0-9]?|1[01][0-9]|120)$';
 begin

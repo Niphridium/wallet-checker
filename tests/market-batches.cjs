@@ -520,6 +520,18 @@ test('market 8, the core part: emit_signal refuses a market envelope outside its
     assert.equal(await one(db, 'select public.core_signal_fault($1::jsonb)', [JSON.stringify(envelope)]), fault, fault);
     await refused(db.query('select public.emit_signal($1, ($2::jsonb)::text)', [owner, JSON.stringify(envelope)]), '22023');
   }
+  // The rule of the C2 review for names, for every source: no control, direction or invisible mark. A market envelope has
+  // no free text; each of its strings matches an ASCII pattern, so a mark anywhere is refused.
+  for (const [fault, envelope] of [
+    ['rule', change(base, s => { s.rule.version = `${s.rule.version}\u202e`; })],
+    ['subjects', change(base, s => { s.subjects[1] = s.subjects[1].replace('situation:', 'situation:\u2066'); })],
+    ['occurredAt', change(base, s => { s.occurredAt = `${s.occurredAt}\u0007`; })],
+    ['facts', change(base, s => { s.facts.basis = 'synthetic\u200e'; })],
+    ['facts', change(base, s => { s.facts.engine.version = `${s.facts.engine.version}\ufeff`; })],
+  ]) {
+    assert.equal(await one(db, 'select public.core_signal_fault($1::jsonb)', [JSON.stringify(envelope)]), fault, fault);
+    assert.equal(marketEnvelope.safeParse(envelope).success, false, fault);
+  }
   // The radar's envelopes keep their own checks: one of the radar passes, and neither source takes the other's kind.
   const radar = { v: 1, source: 'monitor', sourceRef: { kind: 'report', id: crypto.randomUUID(), sha256: 'a'.repeat(64) }, kind: 'wallet.risk_changed',
     rule: { code: 'monitor.flag', version: 1 }, coRules: [], severity: 'medium', dataKind: 'synthetic', subjects: ['wallet:tron:TA4Wt1DUCqz6YegbnsmqsWC5uUfbdBqPxm'],
@@ -595,7 +607,10 @@ test('archive dry run and backup: a batch whose situation lies in a case stays, 
   const cases = fs.readFileSync(path.join(root, 'scripts/recovery/cases.py'), 'utf8');
   const tables = [...cases.slice(cases.indexOf('TABLES = ('), cases.indexOf(')\n', cases.indexOf('TABLES = ('))).matchAll(/"(\w+)"/g)].map(match => match[1]);
   assert.ok(tables.indexOf('market_batches') > tables.indexOf('core_budget') && tables.indexOf('market_batches') < tables.indexOf('core_signals'), tables.join(' '));
-  assert.match(cases, /"market_batches": "20261217050000_market_batches\.sql"/);
+  assert.equal(tables.at(-1), 'core_audit_log');
+  // A backup made before MS1 has no batches: restore leaves the table empty.
+  const added = [...cases.slice(cases.indexOf('ADDED = ('), cases.indexOf(')\n', cases.indexOf('ADDED = ('))).matchAll(/"(\w+)"/g)].map(match => match[1]);
+  assert.deepEqual(added, ['core_budget', 'flow_defs', 'flow_versions', 'flow_runs', 'market_batches']);
   const [copy] = await rows(db, `select (to_jsonb(t))::text as line from public.market_batches t where id = $1`, [kept]);
   await db.exec(`create table public.market_restore_probe (like public.market_batches including all)`);
   await db.query(`insert into public.market_restore_probe select * from jsonb_populate_record(null::public.market_batches, $1::jsonb)`, [copy.line]);

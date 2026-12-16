@@ -69,6 +69,8 @@ export type CaseDocument = {
   tronReceipts?: { runId: string; txId: string; raw: string; savedAt: string; block: number; indexes: number[] }[];
   stoppedChecks?: import("./deep-check-jobs").StoppedCheck[];
   paths?: SavedCasePath[];
+  /** Scheme runs the case cites (D1a): the fields of the export list and the sum of the last segment, never the run's data. */
+  evidence?: import("@/core/evidence/run").RunEvidence[];
   conclusion?: CaseConclusion;
   /** A radar signal of a case saved before C2 (its id is the id of the signal now). */
   monitorAlert?: { id: string; at: string };

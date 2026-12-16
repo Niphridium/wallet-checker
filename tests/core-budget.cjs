@@ -233,12 +233,13 @@ test('the space line reads every part, and the parts fit under the 400 MB mark (
   const db = await migrated();
   await db.exec('set role service_role');
   const space = (await db.query('select part, bytes::bigint as bytes, cap::bigint as cap, added_30d from public.core_space() order by part')).rows;
-  // C2 adds «Сигналы и задачи», 30 MiB (20261217030000_core_signals_tasks.sql); MS1 «Рынок: партии», 40 MiB (20261217050000_market_batches.sql).
-  assert.deepEqual(space.map(row => row.part), ['audit', 'cases', 'database', 'guest_copies', 'market', 'other', 'signals']);
+  // C2 adds «Сигналы и задачи», 30 MiB (20261217030000_core_signals_tasks.sql); D1a «Схемы», 50 MiB (20261217040000_relay_flows.sql);
+  // MS1 «Рынок: партии», 40 MiB (20261217050000_market_batches.sql).
+  assert.deepEqual(space.map(row => row.part), ['audit', 'cases', 'database', 'flows', 'guest_copies', 'market', 'other', 'signals']);
   const part = name => space.find(row => row.part === name);
-  assert.deepEqual(space.map(row => Number(row.cap) / MiB), [20, 100, 400, 60, 40, 60, 30]);
+  assert.deepEqual(space.map(row => Number(row.cap) / MiB), [20, 100, 400, 50, 60, 40, 60, 30]);
   assert.ok(Number(part('database').bytes) > 0);
-  const parts = ['audit', 'cases', 'guest_copies', 'market', 'other', 'signals'];
+  const parts = ['audit', 'cases', 'flows', 'guest_copies', 'market', 'other', 'signals'];
   assert.ok(Number(part('database').bytes) >= parts.reduce((sum, name) => sum + Number(part(name).bytes), 0));
   assert.ok(parts.reduce((sum, name) => sum + Number(part(name).cap), 0) <= Number(part('database').cap));
   assert.equal(Number(part('cases').added_30d), 0);
@@ -260,9 +261,10 @@ async function substituteCaps(db, caps) {
   return () => db.exec(original);
 }
 // C1 adds the journal part and the 450 MiB reserve up to which journal rows are written (20261217020000_core_audit.sql);
-// C2 the part of signals and tasks (20261217030000_core_signals_tasks.sql); MS1 the part of market batches (20261217050000_market_batches.sql).
+// C2 the part of signals and tasks (20261217030000_core_signals_tasks.sql); D1a the part of schemes (20261217040000_relay_flows.sql);
+// MS1 the part of market batches (20261217050000_market_batches.sql).
 const CAPS = { database: 400 * MiB, reserve: 450 * MiB, guest_copies: 60 * MiB, cases: 100 * MiB, cases_day: 20 * MiB, audit: 20 * MiB,
-  signals: 30 * MiB, other: 60 * MiB, market: 40 * MiB };
+  signals: 30 * MiB, flows: 50 * MiB, other: 60 * MiB, market: 40 * MiB };
 const commit = (db, owner, id, base, document) => db.query(`select public.commit_wallet_case($1, 'owner', $2, $3, $4::jsonb) as v`, [owner, id, base, JSON.stringify(document)]);
 
 test('core 23: above the 400 MB mark (a substituted value) a case version is refused, while the limits keep writing (T-34)', { timeout: 300_000 }, async () => {

@@ -1,7 +1,5 @@
 "use client";
 
-import type { ProfileAccount } from "@/lib/risk/personal-profile";
-import { SnapshotRiskProfile } from "./SnapshotRiskProfile";
 import { WalletBlockAction } from "./WalletBlockAction";
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
@@ -44,12 +42,11 @@ export function SavedRiskReports({ url, publicKey, lang, initial, reportId }: {
       : initial ? `/risk-reports?${transactionSearchQuery(initial.chain, initial.hash)}` : "/risk-reports";
     return <SignInPrompt lang={lang} next={path} what={lang === "ru" ? "Сохранённые отчёты" : "Saved reports"} />;
   }
-  const account = { url, publicKey, owner: session.user.id };
-  if (reportId) return <ReadRiskSnapshot account={account} key={`${session.user.id}:${reportId}`} id={reportId} token={session.access_token} lang={lang} transaction={initial} />;
-  return <ReportSearch account={account} key={`${session.user.id}:${initial?.chain ?? ""}:${initial?.hash ?? ""}`} token={session.access_token} lang={lang} initial={initial} />;
+  if (reportId) return <ReadRiskSnapshot key={`${session.user.id}:${reportId}`} id={reportId} token={session.access_token} lang={lang} transaction={initial} />;
+  return <ReportSearch key={`${session.user.id}:${initial?.chain ?? ""}:${initial?.hash ?? ""}`} token={session.access_token} lang={lang} initial={initial} />;
 }
 
-export function ReadRiskSnapshot({ account, id, token, lang, transaction, sourcesBack, mode = "fund-sources" }: { account?: ProfileAccount; id: string; token: string; lang: Lang; transaction?: InitialTransaction; sourcesBack?: string; mode?: SnapshotMode }) {
+export function ReadRiskSnapshot({ id, token, lang, transaction, sourcesBack, mode = "fund-sources" }: { id: string; token: string; lang: Lang; transaction?: InitialTransaction; sourcesBack?: string; mode?: SnapshotMode }) {
   const [snapshot, setSnapshot] = useState<SavedRiskSnapshot | null>();
   const ru = lang === "ru";
   useEffect(() => {
@@ -67,7 +64,7 @@ export function ReadRiskSnapshot({ account, id, token, lang, transaction, source
       ? (ru ? "К выбору отчёта" : "Choose another report") : (ru ? "История проверок" : "Check history")}</Link>
     {snapshot === undefined ? <p role="status">{ru ? "Открываем сохранённый отчёт…" : "Opening saved report…"}</p>
       : snapshot && sourcesBack ? <SourceSnapshot token={token} snapshot={snapshot} lang={lang} mode={mode} />
-      : snapshot ? <Snapshot account={account} token={token} snapshot={snapshot} direction="all" lang={lang}
+      : snapshot ? <Snapshot token={token} snapshot={snapshot} direction="all" lang={lang}
         txId={transaction?.chain === snapshot.report.chain ? transaction.hash : undefined} />
         : <Notice kind="error" live>{ru ? "Сохранённый отчёт недоступен." : "Saved report is unavailable."}</Notice>}
   </div>;
@@ -92,7 +89,7 @@ function SourceSnapshot({ token, snapshot, lang, mode }: { token: string; snapsh
   </section>;
 }
 
-function ReportSearch({ account, token, lang, initial }: { account: ProfileAccount; token: string; lang: Lang; initial?: InitialTransaction }) {
+function ReportSearch({ token, lang, initial }: { token: string; lang: Lang; initial?: InitialTransaction }) {
   const ru = lang === "ru";
   const d = getDict(lang);
   const [form, setForm] = useState<Search>({ kind: initial ? "transaction" : "address", chain: initial?.chain ?? "tron",
@@ -188,13 +185,13 @@ function ReportSearch({ account, token, lang, initial }: { account: ProfileAccou
         <Button size="sm" disabled={busy || !matches.more} onClick={() => void search({ ...query, page: query.page + 1 })}>{ru ? "Далее" : "Next"}</Button>
       </div>}
     </section>}
-    {query && snapshot && <Snapshot account={account} token={token} snapshot={snapshot} direction={query.direction} txId={matches?.txId} lang={lang} />}
+    {query && snapshot && <Snapshot token={token} snapshot={snapshot} direction={query.direction} txId={matches?.txId} lang={lang} />}
   </div>;
 }
 
-function Snapshot({ account, token, snapshot, direction, txId, lang }: {
+function Snapshot({ token, snapshot, direction, txId, lang }: {
   token: string;
-  account?: ProfileAccount; snapshot: SavedRiskSnapshot; direction: ReportDirection; txId?: string | null; lang: Lang;
+  snapshot: SavedRiskSnapshot; direction: ReportDirection; txId?: string | null; lang: Lang;
 }) {
   const ru = lang === "ru";
   const { report } = snapshot;
@@ -214,7 +211,12 @@ function Snapshot({ account, token, snapshot, direction, txId, lang }: {
       <ReportInvestigationLinks lang={lang} source={{ kind: "saved", id: snapshot.id }} />
       <WalletBlockAction key={snapshot.id} token={token} address={report.address} lang={lang} />
     </div>
-    {account && <SnapshotRiskProfile key={snapshot.id} account={account} token={token} lang={lang} report={report} />}
+    <section className="border-t border-rule pt-3">
+      <h3 className="font-semibold">{ru ? "Ваша политика" : "Your policy"}</h3>
+      <p className="mt-1 text-sm text-ink-soft">{ru ? "Схема из раздела «Схемы» решает, что делать с этим отчётом; итог — ваша политика, не оценка сервиса."
+        : "A scheme from «Schemes» decides what to do with this report; its outcome is your policy, not the service's rating."}</p>
+      <Link className="link mt-1 inline-block text-sm" href={`${href("/runs", lang)}?report=${snapshot.id}`}>{ru ? "Запустить политику" : "Run a policy"}</Link>
+    </section>
     {report.flags.length > 0 && <section className="border-t border-rule pt-3">
       <h3 className="font-semibold">{ru ? "Факторы и наблюдения сохранённого отчёта" : "Saved risk factors and observations"}</h3>
       <ul className="mt-2 space-y-2 text-sm">{report.flags.map(flag => {
