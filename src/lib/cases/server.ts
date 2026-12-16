@@ -10,6 +10,7 @@ import { storageClient } from "@/lib/storage/server";
 import { normalizeTransactionHash } from "@/lib/transactions/model";
 import { needsSnapshotBalances, type SnapshotBalanceSource, buildCaseGraph, placeCaseSnapshotTransfers, CASE_COORDINATE_LIMIT, CASE_LIMITS, type CaseAddress, type CaseDocument, type CaseListItem, type CaseView } from "./model";
 import { colorsOnGraph, connectionColorsSchema } from "./connection-colors";
+import { caseNodeColors, caseNodeGroups, marksOnGraph } from "@/core/cases/desk-fields";
 import { caseAnnotations } from "./annotations";
 import { savedRiskProfile } from "./risk-preview";
 import { caseGraphView } from "./graph-view";
@@ -67,6 +68,8 @@ export const createCaseInput = z.object({
     importFrom: graphImportSource.optional(),
     nodeViews: graphNodeViews.optional(),
     connectionColors: connectionColorsSchema.optional(),
+    groups: caseNodeGroups.optional(),
+    nodeColors: caseNodeColors.optional(),
     annotations: caseAnnotations.optional(),
     riskProfile: savedRiskProfile.optional(),
     graphView: caseGraphView.nullable().optional(),
@@ -84,6 +87,8 @@ export const updateCaseInput = z.object({
   routes: graphRoutes,
   nodeViews: graphNodeViews.optional(),
   connectionColors: connectionColorsSchema.optional(),
+  groups: caseNodeGroups.optional(),
+  nodeColors: caseNodeColors.optional(),
   annotations: caseAnnotations.optional(),
   riskProfile: savedRiskProfile.optional(),
   graphView: caseGraphView.nullable().optional(),
@@ -210,6 +215,11 @@ export async function createGraphDocument(owner: string, document: CaseDocument,
   if (colors) draft.connectionColors = colors;
   else delete draft.connectionColors;
   const included = new Set(built.nodes.map(node => node.id));
+  const marks = marksOnGraph(graph.groups ?? draft.groups, graph.nodeColors ?? draft.nodeColors, included);
+  if (marks.groups) draft.groups = marks.groups;
+  else delete draft.groups;
+  if (marks.nodeColors) draft.nodeColors = marks.nodeColors;
+  else delete draft.nodeColors;
   draft.positions = Object.fromEntries(Object.entries(graph.positions).filter(([id]) => included.has(id)));
   const nodeViews = Object.entries(graph.nodeViews ?? draft.nodeViews ?? {}).flatMap(([id, view]) => {
     if (!included.has(id) || (!view.label && !view.note && !view.pinned && !view.hidden)) return [];
@@ -246,5 +256,6 @@ export async function updateDocument(owner: string, previous: CaseDocument, inpu
   return createGraphDocument(owner, {
     ...previous, title: input.title, notes: input.notes, addresses: [...addresses.values()],
   }, { positions: input.positions, snapshotIds: input.snapshotIds, attachId: input.snapshotId, routes: input.routes,
-    connectionColors: input.connectionColors, nodeViews: input.nodeViews, annotations: input.annotations, graphView: input.graphView, riskProfile: input.riskProfile });
+    connectionColors: input.connectionColors, groups: input.groups, nodeColors: input.nodeColors, nodeViews: input.nodeViews,
+    annotations: input.annotations, graphView: input.graphView, riskProfile: input.riskProfile });
 }

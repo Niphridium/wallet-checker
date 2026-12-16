@@ -92,15 +92,8 @@ export function NodeActivity({ summary, lang, usdAnnotations, open }: { summary:
       <>{ru ? "Переводы с датой" : "Dated transfers"} · {start}{start !== end && " – " + end} UTC</>}</p>
   </section>;
 }
-export function balanceAmount({ asset, amount }: GraphBalance, lang: Lang, compact = false) {
-  return fmtBalance(amount, asset, lang, compact) + " " + asset;
-}
-export function canvasBalanceLabel(balances: GraphBalance[], lang: Lang, narrow: boolean) {
-  if (narrow && balances.length > 1) {
-    const primary = balances.find(b => b.asset === "USDT" && b.amount > 0) ?? balances.find(b => b.amount > 0) ?? balances[0];
-    return balanceAmount(primary, lang, true) + ` +${balances.length - 1}`;
-  }
-  return balances.map(b => balanceAmount(b, lang, true)).join("\n");
+export function balanceAmount({ asset, amount }: GraphBalance, lang: Lang) {
+  return fmtBalance(amount, asset, lang) + " " + asset;
 }
 export function NodeBalance({ assessment, lang }: { assessment?: GraphAssessment; lang: Lang }) {
   const ru = lang === "ru";

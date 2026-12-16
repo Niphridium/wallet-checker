@@ -82,6 +82,8 @@ export function buildDossier({ item, version, versionCreatedAt, document }: Case
     graph: layoutCaseGraph(buildCaseGraph(document), document.positions),
     ...(document.connectionColors && { connectionColors: document.connectionColors }),
     ...(document.nodeViews && { nodeViews: document.nodeViews }),
+    ...(document.groups?.length && { groups: document.groups }),
+    ...(document.nodeColors && { nodeColors: document.nodeColors }),
     ...(document.transferDecisions?.length && { transferDecisions: document.transferDecisions }),
     ...(document.annotations?.length && { annotations: document.annotations }),
     ...(document.riskProfile && { riskProfile: document.riskProfile }),
