@@ -664,7 +664,7 @@ test('core 28, dry run: the archive selection never lists an open case or one an
   const code = script.replace(/--[^\n]*/g, '');
   assert.doesNotMatch(code, /\b(insert|update|delete|truncate|alter|drop|create|grant|revoke|copy|lock)\b/i, 'the selection only reads');
   const queries = Object.fromEntries(script.split(/^-- name: /m).slice(1).map(part => [part.slice(0, part.indexOf('\n')).trim(), part.slice(part.indexOf('\n') + 1)]));
-  assert.deepEqual(Object.keys(queries).sort(), ['cases', 'journal']);
+  assert.deepEqual(Object.keys(queries).sort(), ['cases', 'journal', 'market']); // 'market': wave MS1
   const before = JSON.stringify(await rows(db, 'select owner_id, seq, hash from public.core_audit_log order by 1, 2'));
   const cases = await rows(db, queries.cases);
   assert.deepEqual(cases.map(row => [row.owner_id, row.case_id]).sort(), [[owner, ids.done], [other, theirs]].sort());

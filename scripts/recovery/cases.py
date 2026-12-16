@@ -23,6 +23,8 @@ TABLES = (
     "wallet_personal_addresses", "wallet_monitors",
     "wallet_monitor_seen_transactions",
     "core_budget",
+    # The uploaded market files of 20261217050000_market_batches.sql, before the signals that point at their lines.
+    "market_batches",
     # Signals and tasks of 20261217030000_core_signals_tasks.sql: a task before the signals it holds. They replace the two
     # alert tables that 20261217030200_drop_alerts.sql removed. A backup made before C2 still lists those tables, so this
     # release refuses it: restore it with the release of its time into a database before C2, then apply the C2
@@ -34,8 +36,9 @@ TABLES = (
 )
 # Removed by 20261216140000_drop_unused_tables.sql. Older backups still list them; restore skips their rows with a warning.
 RETIRED = ("wallet_case_reviews", "wallet_demo_transfer_workspaces")
-# Added by 20261217010000_core_budget.sql. Older backups do not list it; restore leaves it empty, so the default limits apply.
-ADDED = ("core_budget",)
+# Tables added after the first backups, with the migration that added them. Older backups do not list them; restore leaves
+# them empty: the default limits apply, and there are no market files.
+ADDED = {"core_budget": "20261217010000_core_budget.sql", "market_batches": "20261217050000_market_batches.sql"}
 # Guest network rows are deleted after two days by the daily job. A backup keeps only the pool rows (caps and counters).
 ROWS = {"core_budget": sql.SQL(" where subject = ''")}
 # The transaction that wrote a journal row is not part of the record (outside its hash): a restore writes it again,
@@ -100,6 +103,9 @@ def rows_digest(db, table, spec, out=None):
                 require(digest(snapshot["payload"].encode()) == snapshot["digest"], "Saved report checksum mismatch")
             if table == "wallet_case_packages":
                 check_package(json.loads(line))
+            if table == "market_batches":
+                batch = json.loads(line)
+                require(digest(batch["body"].encode()) == batch["sha256"], "Market file checksum mismatch")
             if out is not None:
                 out.write(data)
             check.update(data)
@@ -195,8 +201,8 @@ def restore(args):
                 print("Warning: skipped table %s (removed by 20261216140000_drop_unused_tables.sql), rows not restored: %d"
                       % (table, manifest["tables"][table]["count"]), file=sys.stderr)
             for table in missing:
-                print("Warning: table %s is not in this backup (made before 20261217010000_core_budget.sql), it stays empty"
-                      % table, file=sys.stderr)
+                print("Warning: table %s is not in this backup (made before %s), it stays empty"
+                      % (table, ADDED[table]), file=sys.stderr)
             settings(db)
             require(db.execute("select current_database()").fetchone()[0] == args.target_db, "Target database name mismatch")
             db.execute("set local lock_timeout='5s'")

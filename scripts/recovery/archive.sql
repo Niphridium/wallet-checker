@@ -31,9 +31,18 @@ with movable as (
       where o.case_id <> c.id and o.document->'importedFrom'->>'caseId' = c.id::text)
     and not exists (select 1 from public.wallet_deep_check_jobs j
       where j.case_id = c.id and j.state in ('queued', 'collect', 'analyze', 'save'))
+), batches as (
+  select b.id::text as batch_id from public.market_batches b
+  where not exists (select 1 from public.core_signals s join public.core_tasks t on t.id = s.task_id
+      where s.owner_id = b.owner_id and s.source = 'market' and t.case_id is not null
+        and s.body::jsonb->'sourceRef'->>'id' = b.id::text)
+    and not exists (select 1 from public.wallet_case_versions v join public.wallet_cases c on c.id = v.case_id
+      where c.owner_id = b.owner_id and pg_catalog.strpos(v.document::text, b.id::text) > 0)
 ), stop as (
+  -- A batch that stays keeps its rows too: read_market_item compares the file with the sum of its row `market.import`.
   select l.owner_id, min(l.seq) as seq from public.core_audit_log l
-  where l.object_kind = 'case' and l.object_id not in (select m.case_id from movable m)
+  where (l.object_kind = 'case' and l.object_id not in (select m.case_id from movable m))
+    or (l.object_kind = 'batch' and l.object_id not in (select b.batch_id from batches b))
   group by l.owner_id
 )
 select l.owner_id, count(*) filter (where s.seq is null or l.seq < s.seq) as rows,
@@ -43,3 +52,16 @@ from public.core_audit_log l
 left join stop s on s.owner_id = l.owner_id
 group by l.owner_id
 order by l.owner_id;
+
+-- name: market
+-- Files of «Рынок: партии» (00-security.md, section 8) none of whose situations lies in a case: no signal of the file is in
+-- a task tied to a case, and no version of a case names the file. Only the file would go: its signals and tasks stay in
+-- «Входящие», and their link to the exact line would answer that the file is in the archive.
+select b.owner_id, b.id as batch_id, b.received_at, b.items, pg_catalog.octet_length(b.body) as bytes
+from public.market_batches b
+where not exists (select 1 from public.core_signals s join public.core_tasks t on t.id = s.task_id
+    where s.owner_id = b.owner_id and s.source = 'market' and t.case_id is not null
+      and s.body::jsonb->'sourceRef'->>'id' = b.id::text)
+  and not exists (select 1 from public.wallet_case_versions v join public.wallet_cases c on c.id = v.case_id
+    where c.owner_id = b.owner_id and pg_catalog.strpos(v.document::text, b.id::text) > 0)
+order by b.owner_id, b.received_at, b.id;
