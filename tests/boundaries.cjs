@@ -96,7 +96,6 @@ const TRANSITION = {
   'src/lib/cases/connection-': 'graph',
   'src/lib/cases/canvas-search.ts': 'graph',
   'src/lib/cases/load-graph-history.ts': 'graph',
-  'src/lib/monitor/': 'graph',
   'src/lib/reports/': 'graph',
   'src/lib/analysis/': 'graph',
   'src/lib/batch/': 'graph',
