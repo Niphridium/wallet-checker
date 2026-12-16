@@ -6,7 +6,7 @@ import { rejectUnlessCron } from "@/lib/cron-auth";
 import { NextResponse } from "next/server";
 import { reportDigest, storageClient, storageConfigured } from "@/lib/storage/server";
 import { buildReport } from "@/lib/risk/engine";
-import { reportChanges } from "@/lib/storage/changes";
+import { reportChanges } from "@/programs/graph/radar/changes";
 import { monitorWindow } from "@/lib/monitor/schedule";
 import type { RiskReport } from "@/lib/risk/types";
 export async function runMonitorSchedule(request: Request, retries = false) {

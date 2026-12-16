@@ -81,7 +81,7 @@ test('OFAC keeps a TRON address whatever currency it is listed under, and a Bitc
  assert.deepEqual(Object.keys(result.bitcoin),[valid]);
 });
 test('Personal monitoring changes detect labels but ignore bookkeeping dates',()=>{
- const {reportChanges}=load('src/lib/storage/changes.ts');const p={flags:[],verdict:'clean',level:'low',evidence:[],personalMatches:[{address:valid,category:'blacklist',label:'One',reason:'Reason',source:'Source',updated_at:'old'}]};
+ const {reportChanges}=load('src/programs/graph/radar/changes.ts');const p={flags:[],verdict:'clean',level:'low',evidence:[],personalMatches:[{address:valid,category:'blacklist',label:'One',reason:'Reason',source:'Source',updated_at:'old'}]};
  assert.deepEqual(reportChanges(p,{...p,personalMatches:[{...p.personalMatches[0],updated_at:'new'}]}),{});
  assert.ok(reportChanges(p,{...p,personalMatches:[{...p.personalMatches[0],label:'Two'}]}).personalLists);
 });
