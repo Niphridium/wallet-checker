@@ -122,7 +122,6 @@ export const ROUTES = [
   { path: "/api/monitoring", layer: "graph", method: "POST", action: "pause", access: "owner" },
   { path: "/api/monitoring", layer: "graph", method: "POST", action: "resume", access: "owner" },
   { path: "/api/monitoring", layer: "graph", method: "POST", action: "archive", access: "owner" },
-  { path: "/api/monitoring/radar", layer: "graph", method: "GET", access: "owner" },
   { path: "/api/personal-matches", layer: "graph", method: "POST", access: "owner" },
   { path: "/api/risk-reports", layer: "graph", method: "GET", access: "owner" },
   { path: "/api/saved-reports/[id]/pdf", layer: "graph", method: "GET", access: "owner", file: "pdf" },

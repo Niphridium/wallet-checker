@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ownerActionRoute, ownerRoute, parseJsonText, privateJson } from "@/lib/api/owner-route";
 import { storageClient } from "@/lib/storage/server";
 import { DISPOSITIONS, PRIORITIES, reasonFits } from "@/core/codes";
-import { COMMENT_MAX } from "@/core/tasks/model";
+import { COMMENT_MAX, REVIEWED } from "@/core/tasks/model";
 import { readTask, taskCaseDocument } from "@/core/tasks/server";
 
 /**
@@ -17,8 +17,10 @@ const input = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("start"), rev }),
   z.strictObject({ action: z.literal("release"), rev }),
   z.strictObject({ action: z.literal("acknowledge"), rev }),
-  // Every code reaches the database, so a suspicion gets its own answer: it is closed in a case (needs_case).
-  z.strictObject({ action: z.literal("close"), rev, disposition: z.enum(DISPOSITIONS), reason }),
+  // Every code reaches the database, so a suspicion gets its own answer: it is closed in a case (needs_case). «Просмотрено»
+  // (`reviewed`, wave R2) closes a task of radar signals below high without a reason; every other code needs one.
+  z.strictObject({ action: z.literal("close"), rev, disposition: z.enum([...DISPOSITIONS, REVIEWED]), reason: reason.optional() })
+    .refine(body => (body.disposition === REVIEWED) === (body.reason === undefined)),
   z.strictObject({ action: z.literal("reopen"), rev, reason }),
   z.strictObject({ action: z.literal("priority"), rev, priority: z.enum(PRIORITIES) }),
   z.strictObject({ action: z.literal("due"), rev, dueAt: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?Z$/) }),

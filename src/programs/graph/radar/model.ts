@@ -22,6 +22,11 @@ export type MonitoredWallet = {
   cases: { id: string; title: string }[];
 };
 
+/** The name of a radar address on screen: the owner's label, or the address shortened to its first 6 and last 4 characters. */
+export function walletName(wallet: Pick<MonitoredWallet, "label" | "address">) {
+  return wallet.label || `${wallet.address.slice(0, 6)}…${wallet.address.slice(-4)}`;
+}
+
 export function monitorAddressPath(address: string) {
   return "/radar?" + new URLSearchParams({ address }).toString();
 }

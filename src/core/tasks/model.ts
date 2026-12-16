@@ -14,7 +14,9 @@ export const TASK_KINDS = ["triage", "todo", "notice"] as const;
 export type TaskKind = (typeof TASK_KINDS)[number];
 /** A task closes with a code that needs no case; a suspicion opens a case first (C-24). */
 export const TASK_CLOSE_CODES = DISPOSITIONS.filter(code => code !== "suspicion" && code !== "other_unfair_practice");
-export type TaskDisposition = Exclude<Disposition, "suspicion" | "other_unfair_practice"> | "not_recorded" | "acknowledged";
+/** «Просмотрено» (wave R2): a task of radar signals below high closed without a verdict and without a reason (20261217060000_task_reviewed.sql). */
+export const REVIEWED = "reviewed";
+export type TaskDisposition = Exclude<Disposition, "suspicion" | "other_unfair_practice"> | "not_recorded" | "acknowledged" | typeof REVIEWED;
 /** Tasks on one page of the list (01-core-cases.md, «Маршруты ядра»). */
 export const TASK_PAGE = 30;
 /** The owner's own task: a title of 1 to 200 characters; a comment of 1 to 2,000. */
@@ -62,6 +64,7 @@ export const KIND_LABELS: Record<TaskKind, Record<Lang, string>> = {
 export const SOURCE_LABELS: Record<string, Record<Lang, string>> = { monitor: { ru: "Радар", en: "Radar" } };
 export const TASK_DISPOSITION_LABELS: Partial<Record<TaskDisposition, Record<Lang, string>>> = {
   acknowledged: { ru: "Прочитано", en: "Acknowledged" },
+  reviewed: { ru: "Просмотрено", en: "Reviewed" },
 };
 
 /** The code a task was closed with, in words. */

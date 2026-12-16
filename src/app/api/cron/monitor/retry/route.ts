@@ -1,4 +1,4 @@
-import { runMonitorSchedule } from "@/lib/monitor/run-schedule";
+import { runMonitorSchedule } from "@/programs/graph/radar/run-schedule";
 
 export const maxDuration = 300;
 

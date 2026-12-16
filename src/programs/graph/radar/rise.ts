@@ -54,11 +54,12 @@ function personalListings(report: RiskReport) {
 const factor = (code: FlagCode) => code === "YOUNG_ADDRESS" ? "NEW_ADDRESS" : code;
 
 /**
- * Whether the risk of the address rose since the previous check (ADR-047). A fall, new transfers and a vanished flag are
- * history only. `baseline` is the reference score; null when no saved report is comparable. An incomplete check is never a rise.
+ * Every way the risk of `current` stands above `previous`: new list matches, new personal list matches, and on one scale
+ * new or graver flags, a higher level and a higher score, by any number of points. The address card shows them as «почему
+ * вырос» (wave R2). An incomplete report has none.
  */
-export function riskRise(previous: RiskReport, current: RiskReport, baseline: number | null): RiseReason[] | null {
-  if (previous.complete !== true || current.complete !== true) return null;
+export function riseReasons(previous: RiskReport, current: RiskReport): RiseReason[] {
+  if (previous.complete !== true || current.complete !== true) return [];
   const known = listMatches(previous);
   const listed = new Set(listMatches(current).filter(match => !known.some(seen => seen.code === match.code
     && (seen.address === null || match.address === null || seen.address === match.address))).map(match => match.code));
@@ -74,8 +75,21 @@ export function riskRise(previous: RiskReport, current: RiskReport, baseline: nu
       }
     }
     if (RANK[current.level] > RANK[previous.level]) reasons.push({ kind: "level", before: previous.level, after: current.level });
-    const reference = Math.min(baseline ?? previous.score, previous.score);
-    if (current.score > previous.score && current.score - reference >= RISE_POINTS) reasons.push({ kind: "score", reference, score: current.score });
+    if (current.score > previous.score) reasons.push({ kind: "score", reference: previous.score, score: current.score });
+  }
+  return reasons;
+}
+
+/**
+ * Whether the risk of the address rose since the previous check (ADR-047): riseReasons with a score counted only 5 points
+ * above the reference. A fall, new transfers and a vanished flag are history only. `baseline` is the reference score;
+ * null when no saved report is comparable. An incomplete check is never a rise.
+ */
+export function riskRise(previous: RiskReport, current: RiskReport, baseline: number | null): RiseReason[] | null {
+  const reasons: RiseReason[] = riseReasons(previous, current).filter(reason => reason.kind !== "score");
+  const reference = Math.min(baseline ?? previous.score, previous.score);
+  if (sameScale(previous, current) && current.score > previous.score && current.score - reference >= RISE_POINTS) {
+    reasons.push({ kind: "score", reference, score: current.score });
   }
   return reasons.length ? reasons : null;
 }

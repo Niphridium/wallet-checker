@@ -1,14 +1,13 @@
-import { safeFailure, sourceFailure } from "@/lib/monitor/failure";
 import { z } from "zod";
 import { ownerRoute, privateJson, readJsonBody } from "@/lib/api/owner-route";
 import { validateAddress } from "@/lib/chains/address";
 import { withPersonalMatches } from "@/lib/lists/server";
-import { checkMonitorNow } from "@/lib/monitor/run-schedule";
-import { monitorLimitError, startMonitor } from "@/lib/monitor/server";
 import { buildReport } from "@/lib/risk/engine";
-import type { Chain } from "@/lib/risk/types";
 import { storageClient } from "@/lib/storage/server";
-import { withTasks } from "@/programs/graph/radar/server";
+import { sourceFailure } from "@/programs/graph/radar/failure";
+import { checkMonitorNow } from "@/programs/graph/radar/run-schedule";
+import { radarCard, radarWallets } from "@/programs/graph/radar/server";
+import { monitorLimitError, startMonitor } from "@/programs/graph/radar/start";
 import { limitReply, reserveOwner } from "@/shared/budget/budget";
 
 export const maxDuration = 120;
@@ -22,9 +21,14 @@ const mutation = z.discriminatedUnion("action", [
   z.object({ action: z.enum(["pause", "resume", "archive"]), id }),
 ]);
 
+/**
+ * GET: the owner's radar addresses with their open task and radar history (the rise table and the bars, R2); `?wallet=` one
+ * address card; `?address=` whether an address is on the radar. Every read is the owner's own rows.
+ */
 export async function GET(request: Request) {
   return ownerRoute(request, "/api/monitoring", async owner => {
-    const address = new URL(request.url).searchParams.get("address");
+    const query = new URL(request.url).searchParams;
+    const address = query.get("address");
     if (address !== null) {
       const wallet = address.length <= 100 ? await validateAddress(address) : undefined;
       if (!wallet?.ok) return privateJson({ error: "invalid_address" }, 400);
@@ -33,12 +37,13 @@ export async function GET(request: Request) {
       if (error) throw error;
       return privateJson({ monitor: data ? { id: data.id, active: data.active } : null });
     }
-    const { data, error } = await storageClient().rpc("list_monitored_wallets", { p_owner: owner });
-    if (error) throw error;
+    if (query.has("wallet")) {
+      const id = z.uuid().safeParse(query.get("wallet"));
+      const card = id.success ? await radarCard(owner, id.data) : null;
+      return card ? privateJson(card) : privateJson({ error: "not_found" }, 404);
+    }
     // Signals of a rise wait in «Входящие» (ADR-047): each address shows its open task there.
-    return privateJson({ wallets: (await withTasks(owner, data as { chain: Chain; address: string; last_error: string | null }[])).map(row => ({
-      ...row, last_error: row.last_error ? safeFailure(row.last_error) : null,
-    })) });
+    return privateJson({ wallets: await radarWallets(owner) });
   });
 }
 
