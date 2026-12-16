@@ -14,17 +14,19 @@ import { graphNodeActivity } from "@/lib/risk/graph-counterparties";
 import { graphDecimalAmount } from "@/lib/risk/graph-transfer-filter";
 import { GraphSvg } from "./ReportDocument";
 import { chainLabel } from "@/lib/chains/chain";
+import { BRAND } from "@/lib/site/config";
+import { FONT, PALETTE } from "@/lib/ui/palette";
 
 const s = StyleSheet.create({
-  page: { paddingHorizontal: 42, paddingTop: 52, paddingBottom: 52, fontFamily: "Onest", fontSize: 9, color: "#14213d", lineHeight: 1.4 },
-  head: { position: "absolute", top: 24, left: 42, right: 42, fontSize: 8, color: "#5b6475" },
-  footer: { position: "absolute", top: 807, left: 42, right: 42, fontSize: 8, color: "#5b6475" },
-  title: { fontSize: 23, fontWeight: 600, lineHeight: 1.2, marginBottom: 10 },
+  page: { paddingHorizontal: 42, paddingTop: 52, paddingBottom: 52, fontFamily: FONT.sans, fontSize: 9, color: PALETTE.ink, lineHeight: 1.4 },
+  head: { position: "absolute", top: 24, left: 42, right: 42, fontSize: 8, color: PALETTE.inkSoft },
+  footer: { position: "absolute", top: 807, left: 42, right: 42, fontSize: 8, color: PALETTE.inkSoft },
+  title: { fontFamily: FONT.display, fontSize: 26, fontWeight: 600, lineHeight: 1.15, marginBottom: 10 },
   section: { fontSize: 15, fontWeight: 600, lineHeight: 1.2, marginTop: 14, marginBottom: 8 },
-  muted: { color: "#5b6475", marginBottom: 5 },
-  row: { paddingVertical: 6, borderBottomWidth: 0.5, borderColor: "#d5dae3" },
-  hash: { fontFamily: ["Courier", "Onest"], fontSize: 8 },
-  link: { fontFamily: ["Courier", "Onest"], fontSize: 8, color: "#146346", marginTop: 2 },
+  muted: { color: PALETTE.inkSoft, marginBottom: 5 },
+  row: { paddingVertical: 6, borderBottomWidth: 0.5, borderColor: PALETTE.rule },
+  hash: { fontFamily: [FONT.mono, FONT.sans], fontSize: 8 },
+  link: { fontFamily: [FONT.mono, FONT.sans], fontSize: 8, color: PALETTE.brand, marginTop: 2 },
   notes: { marginTop: 3 },
 });
 
@@ -42,7 +44,7 @@ export function CaseDossierDocument({ dossier, lang }: { dossier: CaseDossier; l
   };
   const pathReferences = new Map(dossier.evidence.filter(item => item.type === "path_saved").map(item => [item.id, item.reference]));
   const utc = (at?: string) => at ? `${new Date(at).toISOString().slice(0, 19).replace("T", " ")} UTC` : "—";
-  const head = <Text fixed style={s.head}>Wallet Checker · {title} · {version}{dossier.travelRuleDemo && (ru ? " · ДЕМО TRAVEL RULE" : " · TRAVEL RULE DEMO")}</Text>;
+  const head = <Text fixed style={s.head}>{BRAND.name[lang]} · {title} · {version}{dossier.travelRuleDemo && (ru ? " · ДЕМО TRAVEL RULE" : " · TRAVEL RULE DEMO")}</Text>;
   const footer = <Text fixed style={s.footer} render={({ pageNumber, totalPages }) => `${dossier.caseId} · ${pageNumber} / ${totalPages}`} />;
   const nodeViews = dossier.graph.nodes.flatMap(node => {
     const view = dossier.nodeViews?.[node.id];

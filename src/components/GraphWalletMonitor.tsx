@@ -16,11 +16,11 @@ export function GraphWalletMonitor({ address, lang, token, url, publicKey, onCha
   const session = useBrowserSession(url, publicKey);
   const access = token ?? session?.access_token;
   const ru = lang === "ru";
-  return <details className="rounded-lg border border-rule px-3 py-2 text-sm" onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary className="cursor-pointer font-medium">{ru ? "Мониторинг адреса" : "Wallet monitoring"}</summary>
+  return <details className="rounded-md border border-rule px-3 text-sm open:pb-3" onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary className="min-h-11 cursor-pointer py-3 font-medium">{ru ? "Мониторинг адреса" : "Wallet monitoring"}</summary>
     {open && (access ? <Watch key={access} token={access} address={address} lang={lang} onChanged={onChanged} /> : session === undefined && url && publicKey
       ? <p role="status">{ru ? "Проверяем вход…" : "Checking your session…"}</p>
-      : <a className="mt-2 inline-block text-brand underline" target="_blank" rel="noopener noreferrer"
+      : <a className="mt-2 inline-flex min-h-11 items-center text-brand underline" target="_blank" rel="noopener noreferrer"
         href={href("/account", lang) + "?" + new URLSearchParams({ next: href(monitorAddressPath(address), lang) })}>
         {ru ? "Войти для мониторинга ↗" : "Sign in to monitor ↗"}</a>)}
   </details>;
@@ -72,7 +72,7 @@ function Watch({ address, lang, token, onChanged }: { address: string; lang: Lan
     {!monitor?.active && <Button size="sm" disabled={busy} onClick={() => void enable()}>
       {busy ? (ru ? "Включаем…" : "Enabling…") : monitor ? (ru ? "Возобновить" : "Resume") : (ru ? "Начать мониторинг" : "Start monitoring")}
     </Button>}
-    {monitor && <a className="block text-brand underline" target="_blank" rel="noopener noreferrer" href={href("/radar?wallet=" + monitor.id, lang)}>
+    {monitor && <a className="flex min-h-11 items-center text-brand underline" target="_blank" rel="noopener noreferrer" href={href("/radar?wallet=" + monitor.id, lang)}>
       {ru ? "Открыть карточку мониторинга ↗" : "Open monitored wallet ↗"}</a>}
     {message && <p role="alert" className="text-warn-text">{message}</p>}
   </div>;

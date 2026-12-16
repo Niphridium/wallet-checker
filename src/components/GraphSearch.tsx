@@ -4,6 +4,8 @@ import type { CaseAnnotation } from "@/lib/cases/annotations";
 import type { CaseNodeViews } from "@/lib/cases/model";
 import { categoryNames } from "@/lib/risk/graph-counterparties";
 import type { ReportGraph } from "@/lib/risk/graph";
+import { Button } from "@/components/ui/Button";
+import { Field, Input } from "@/components/ui/Field";
 
 export function GraphSearch({ graph, visible, annotations, views, ru, select, snapshots }: {
   graph: ReportGraph; visible: ReportGraph; annotations: CaseAnnotation[]; views?: CaseNodeViews; ru: boolean;
@@ -33,7 +35,7 @@ export function GraphSearch({ graph, visible, annotations, views, ru, select, sn
     setOpen(false);
     select(resolved, !onCanvas(match));
   }
-  return <div role="search" aria-label={label} data-open-graph-search={expanded} className="relative mb-3 text-sm"
+  return <div role="search" aria-label={label} data-open-graph-search={expanded} className="relative text-sm"
     onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
     onKeyDown={event => {
       if (event.key === "Escape" && expanded) {
@@ -47,31 +49,33 @@ export function GraphSearch({ graph, visible, annotations, views, ru, select, sn
         else options[Math.min(index, options.length - 1)]?.focus();
       }
     }}>
-    <label className="flex flex-wrap items-center gap-2 font-medium">{label}
-      <input ref={input} type="search" maxLength={240} value={query} placeholder={ru ? "Адрес, категория, метка, хеш или аннотация" : "Address, category, label, hash or annotation"}
-        className="min-w-0 flex-1 basis-52 rounded-lg border border-rule bg-paper px-3 py-2 font-normal"
+    <Field label={label}>
+      <Input ref={input} type="search" name="graph-search" autoComplete="off" spellCheck={false} maxLength={240} value={query} className="w-full min-w-0"
+        placeholder={ru ? "Адрес, метка или хеш" : "Address, label or hash"}
+        title={ru ? "Ищет по адресу, метке, категории, хешу перевода и тексту аннотации" : "Searches addresses, labels, categories, transfer hashes and annotation text"}
         onClick={() => setOpen(true)} onFocus={() => setOpen(true)}
         onChange={event => { setQuery(event.target.value); setOpen(true); setLimit(12); }}
         onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); if (expanded && matches.length === 1) choose(matches[0]); else if (expanded && matches.length) list.current?.querySelector("button")?.focus(); else setOpen(true); } }} />
-    </label>
-    {snapshots?.reset && <button type="button" className="mt-1 text-brand underline" onClick={snapshots.reset}>
-      {ru ? "Вернуться к исходному графу" : "Return to original graph"}</button>}
-    {expanded && <div ref={list} className="absolute inset-x-0 top-full z-20 mt-1 max-h-64 overflow-y-auto rounded-xl border border-rule bg-paper p-2 shadow-lg">
+    </Field>
+    {snapshots?.reset && <Button variant="quiet" size="sm" className="mt-1" onClick={snapshots.reset}>
+      {ru ? "Вернуться к исходному графу" : "Return to original graph"}</Button>}
+    {expanded && <div ref={list} className="absolute inset-x-0 top-full z-20 mt-1 max-h-64 overflow-y-auto rounded-md border border-rule bg-surface p-2 shadow-pop">
       <p role="status" className="px-2 py-1 text-xs text-ink-soft">{matches.length
         ? (ru ? `Найдено: ${matches.length}` : `Matches: ${matches.length}`)
         : (ru ? "Совпадений не найдено." : "No matches found.")}</p>
       {matches.slice(0, limit).map(match => {
         const outside = !onCanvas(match);
         const savedOnly = outside && !inGraph(match);
-        return <button type="button" key={JSON.stringify([match.id, match.txId])} onClick={() => choose(match)}
-          className="block w-full rounded-lg px-2 py-2 text-left hover:bg-surface-2 focus-visible:bg-surface-2">
-          <span className="text-xs text-ink-soft">{names[match.kind]}{savedOnly ? (ru ? " · Из снимка" : " · From snapshot") : outside && (ru ? " · Показать в полном графе" : " · Show in full graph")}</span>
-          <span className="block break-all font-medium">{match.title}</span>
-          {match.categories && <span className="block text-xs text-brand">{match.categories.map(category => categoryNames[category][ru ? "ru" : "en"]).join(" · ")}</span>}
-          {match.detail && <span className="block break-all text-xs text-ink-soft">{match.detail}</span>}
-        </button>;
+        return <Button variant="quiet" size="sm" fullWidth key={JSON.stringify([match.id, match.txId])} onClick={() => choose(match)} className="focus-visible:bg-surface-2">
+          <span className="block w-full min-w-0 py-1 text-left font-normal text-ink">
+            <span className="text-xs text-ink-soft">{names[match.kind]}{savedOnly ? (ru ? " · Из снимка" : " · From snapshot") : outside && (ru ? " · Показать в полном графе" : " · Show in full graph")}</span>
+            <span className="block break-all font-medium">{match.title}</span>
+            {match.categories && <span className="block text-xs text-brand">{match.categories.map(category => categoryNames[category][ru ? "ru" : "en"]).join(" · ")}</span>}
+            {match.detail && <span className="block break-all text-xs text-ink-soft">{match.detail}</span>}
+          </span>
+        </Button>;
       })}
-      {matches.length > limit && <button type="button" className="p-2 text-brand underline" onClick={() => setLimit(limit + 12)}>{ru ? "Показать ещё" : "Show more"}</button>}
+      {matches.length > limit && <Button variant="quiet" size="sm" onClick={() => setLimit(limit + 12)}>{ru ? "Показать ещё" : "Show more"}</Button>}
     </div>}
   </div>;
 }

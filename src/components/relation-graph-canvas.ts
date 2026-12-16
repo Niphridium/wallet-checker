@@ -5,6 +5,7 @@ import type { CaseNodeViews } from "@/lib/cases/model";
 import { shortAddr, type GraphEdge } from "@/lib/risk/graph";
 import { wrapGraphText } from "@/lib/risk/graph-png";
 import { graphConnectionCount } from "@/lib/risk/graph-transfer-filter";
+import { FONT } from "@/lib/ui/palette";
 
 export function canvasElementsForId(cy: Core, id: string) {
   const direct = cy.getElementById(id);
@@ -49,11 +50,11 @@ export function applyGraphLabels(cy: Core, views: CaseNodeViews | undefined, opt
     });
   });
 }
-export const flowCanvasPalette = {
-  "--ink": "#172d3c", "--ink-soft": "#516570", "--paper": "#f8fafb", "--surface-2": "#82939d",
-  "--brand": "#086c62", "--warn": "#9b550a", "--rule": "#cdd5db", "--safe": "#21837e",
-  "--danger": "#b74038",
-} as React.CSSProperties;
+/** Семейство шрифта интерфейса для холста и выгрузок: next/font прячет имя Inter за переменной --font-sans. */
+export function canvasFontFamily(element: Element | null | undefined) {
+  const family = element ? getComputedStyle(element).getPropertyValue("--font-sans").trim() : "";
+  return [family, FONT.sans, "sans-serif"].filter(Boolean).join(", ");
+}
 export const annotationNodeId = (id: string) => `annotation:${id}`;
 export function graphViewSettings(source?: CaseGraphView | null, revision = 0, initialFocus = false) {
   const camera = initialFocus ? undefined : source ?? undefined;
@@ -63,7 +64,7 @@ export function graphViewSettings(source?: CaseGraphView | null, revision = 0, i
 export function syncAnnotations(cy: Core, items: CaseAnnotation[], editable: boolean, ru: boolean) {
   const ids = new Set(items.map(item => annotationNodeId(item.id)));
   const ruler = items.length ? document.createElement("canvas").getContext("2d") : null;
-  if (ruler) ruler.font = "500 15px system-ui, sans-serif";
+  if (ruler) ruler.font = "500 15px " + canvasFontFamily(cy.container());
   const width = cy.width() < 510 ? 154 : 210;
   cy.batch(() => {
     cy.nodes(".case-annotation").filter(node => !ids.has(node.id())).remove();

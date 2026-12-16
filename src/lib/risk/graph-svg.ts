@@ -1,4 +1,5 @@
 import type { Core, Position } from "cytoscape";
+import { FONT, GRAPH, PALETTE } from "@/lib/ui/palette";
 import { graphNetworkBadges } from "./graph-network-badge";
 import { wrapGraphText } from "./graph-png";
 
@@ -24,7 +25,7 @@ function edgePath(start: Position, controls: Position[], end: Position) {
   return path;
 }
 
-export function renderGraphSvg(cy: Core, title: string, details: string[]) {
+export function renderGraphSvg(cy: Core, brand: string, title: string, details: string[]) {
   const ruler = document.createElement("canvas").getContext("2d");
   if (!ruler) throw new Error("Text measurement unavailable");
   const visible = cy.elements(":visible");
@@ -34,20 +35,19 @@ export function renderGraphSvg(cy: Core, title: string, details: string[]) {
   const width = Math.max(880, Math.ceil(box.w * scale) + pad * 2);
   const graphHeight = Math.max(220, Math.ceil(box.h * scale) + pad * 2);
   const svg = document.createElementNS(ns, "svg");
-  const style = getComputedStyle(cy.container() ?? document.documentElement);
-  const color = (token: string) => style.getPropertyValue(token).trim();
-  const paper = color("--paper");
-  const ink = color("--ink");
+  // Файл открывают и вне сайта, поэтому семейство шрифта названо явно, с запасным вариантом.
+  const sans = `${FONT.sans}, sans-serif`;
+  const halo = GRAPH.labelBg;
   svg.setAttribute("role", "img");
   element(svg, "title", {}, title);
-  element(svg, "rect", { width: "100%", height: "100%", fill: paper });
+  element(svg, "rect", { width: "100%", height: "100%", fill: PALETTE.paper });
   let y = 20;
-  const heading: [string, number][] = [["Wallet Checker", 15], [title, 28]];
+  const heading: [string, number][] = [[brand, 15], [title, 28]];
   for (const line of details.filter(Boolean)) heading.push([line, 16]);
   for (const [line, size] of heading) {
-    ruler.font = size + "px sans-serif";
+    ruler.font = size + "px " + sans;
     for (const part of wrapGraphText(ruler, line, width - 2 * pad)) {
-      element(svg, "text", { x: pad, y: y + size, "font-family": "sans-serif", "font-size": size, fill: ink }, part);
+      element(svg, "text", { x: pad, y: y + size, "font-family": sans, "font-size": size, fill: PALETTE.ink }, part);
       y += Math.ceil(size * 1.4);
     }
   }
@@ -57,7 +57,8 @@ export function renderGraphSvg(cy: Core, title: string, details: string[]) {
   svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
   const defs = element(svg, "defs", {});
   const grid = element(defs, "pattern", { id: "dots", width: 22, height: 22, patternUnits: "userSpaceOnUse" });
-  element(grid, "circle", { cx: 1, cy: 1, r: 1, fill: color("--ink-soft"), opacity: 0.35 });
+  element(grid, "circle", { cx: 1, cy: 1, r: 1, fill: GRAPH.dot });
+  element(svg, "rect", { x: 0, y, width, height: graphHeight, fill: GRAPH.canvas });
   element(svg, "rect", { x: 0, y, width, height: graphHeight, fill: "url(#dots)" });
   const graph = element(svg, "svg", { x: 0, y, width, height: graphHeight,
     viewBox: `${box.x1 - pad / scale} ${box.y1 - pad / scale} ${Math.max(1, box.w) + 2 * pad / scale} ${Math.max(1, box.h) + 2 * pad / scale}` });
@@ -90,8 +91,8 @@ export function renderGraphSvg(cy: Core, title: string, details: string[]) {
     const label = edge.style("label");
     if (label && Number(edge.style("text-opacity") ?? 1) > 0) {
       const mid = edge.midpoint();
-      element(group, "text", { x: mid.x + edge.numericStyle("text-margin-x"), y: mid.y + edge.numericStyle("text-margin-y"), "text-anchor": "middle", "font-family": "sans-serif",
-        "font-size": edge.numericStyle("font-size"), fill: edge.style("color"), stroke: paper, "stroke-width": 4, "paint-order": "stroke" }, label);
+      element(group, "text", { x: mid.x + edge.numericStyle("text-margin-x"), y: mid.y + edge.numericStyle("text-margin-y"), "text-anchor": "middle", "font-family": edge.style("font-family"),
+        "font-size": edge.numericStyle("font-size"), fill: edge.style("color"), stroke: halo, "stroke-width": 4, "paint-order": "stroke" }, label);
     }
   });
   visible.nodes().forEach(node => {
@@ -106,6 +107,8 @@ export function renderGraphSvg(cy: Core, title: string, details: string[]) {
       element(group, "image", { href: node.data("icon"), x: -w / 2, y: -h / 2, width: w, height: h });
     } else if (node.hasClass("graph-network-badge") && (network === "tron" || network === "bitcoin")) {
       element(group, "image", { href: graphNetworkBadges[network], x: -w * 0.4, y: -h * 0.175, width: w * 0.8, height: h * 0.35 });
+    } else if (node.data("glyph")) {
+      element(group, "image", { href: node.data("glyph"), x: -w * 0.3, y: -h * 0.3, width: w * 0.6, height: h * 0.6 });
     }
     const font: number = node.numericStyle("font-size");
     const family = node.style("font-family");
@@ -124,7 +127,7 @@ export function renderGraphSvg(cy: Core, title: string, details: string[]) {
     }
     lines.forEach((text, i) => element(group, "text", { x: 0, y: start + i * font * 1.2, "font-size": font,
       "font-family": family, "font-weight": weight, "text-anchor": "middle", fill: node.style("color"),
-      stroke: paper, "stroke-width": node.numericStyle("text-outline-width"), "paint-order": "stroke" }, text));
+      stroke: halo, "stroke-width": node.numericStyle("text-outline-width"), "paint-order": "stroke" }, text));
   });
   return new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml;charset=utf-8" });
 }

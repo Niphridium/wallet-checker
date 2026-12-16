@@ -42,19 +42,28 @@ import type {
   RiskReport,
   Severity,
 } from "@/lib/risk/types";
+import { BRAND } from "@/lib/site/config";
+import { FONT, GRAPH, PALETTE, RISK } from "@/lib/ui/palette";
 
 /* ---------- шрифты (полные TTF с кириллицей, OFL) ---------- */
 const FONT_DIR = path.join(process.cwd(), "assets", "fonts");
 Font.register({
-  family: "Onest",
+  family: FONT.sans,
   fonts: [
-    { src: path.join(FONT_DIR, "Onest-400.ttf"), fontWeight: 400 },
-    { src: path.join(FONT_DIR, "Onest-500.ttf"), fontWeight: 500 },
-    { src: path.join(FONT_DIR, "Onest-600.ttf"), fontWeight: 600 },
+    { src: path.join(FONT_DIR, "Inter-400.ttf"), fontWeight: 400 },
+    { src: path.join(FONT_DIR, "Inter-500.ttf"), fontWeight: 500 },
+    { src: path.join(FONT_DIR, "Inter-600.ttf"), fontWeight: 600 },
   ],
 });
 Font.register({
-  family: "Mono",
+  family: FONT.display,
+  fonts: [
+    { src: path.join(FONT_DIR, "CormorantGaramond-500.ttf"), fontWeight: 500 },
+    { src: path.join(FONT_DIR, "CormorantGaramond-600.ttf"), fontWeight: 600 },
+  ],
+});
+Font.register({
+  family: FONT.mono,
   fonts: [
     { src: path.join(FONT_DIR, "JetBrainsMono-400.ttf"), fontWeight: 400 },
     { src: path.join(FONT_DIR, "JetBrainsMono-500.ttf"), fontWeight: 500 },
@@ -62,36 +71,47 @@ Font.register({
 });
 // не переносить слова по слогам — адреса и суммы должны оставаться целыми
 Font.registerHyphenationCallback((word) => [word]);
+// Inter и Cormorant собирают кириллицу из латинских глифов. Если подмножество шрифта встречает такой глиф
+// раньше самой латинской буквы, fontkit запоминает его без кода символа, и в следующих PDF процесса буква
+// пропадает при копировании и поиске. Один проход по символам шрифта (латиница первой) это исключает.
+// Области частного использования пропускаем: через них шрифт отдаёт альтернативные глифы, их коды задаёт вёрстка.
+const privateUse = (code: number) => (code >= 0xe000 && code <= 0xf8ff) || code >= 0xf0000;
+for (const [fontFamily, weights] of [[FONT.sans, [400, 500, 600]], [FONT.display, [500, 600]], [FONT.mono, [400, 500]]] as const) {
+  for (const fontWeight of weights) {
+    const source = Font.getFont({ fontFamily, fontWeight });
+    source.load().then(() => {
+      const font = source.data;
+      const codes = font?.characterSet?.filter((code: number) => code >= 32 && !privateUse(code));
+      if (codes) font?.glyphsForString(String.fromCodePoint(...codes));
+    }).catch(() => {}); // ошибку чтения шрифта покажет сама отрисовка PDF
+  }
+}
 
-/* ---------- палитра «реестр», та же что на сайте ---------- */
+/* ---------- палитра сайта (src/lib/ui/palette.ts) ---------- */
 const C = {
-  paper: "#ffffff",
-  ink: "#14213d",
-  soft: "#5b6475",
-  rule: "#d5dae3",
-  band: "#f2f4f7",
-  safe: "#1f7a5a",
-  warn: "#a96b12",
-  danger: "#b42318",
-  safeTint: "#e3f1ea",
-  warnTint: "#f8eedb",
-  dangerTint: "#fbe7e5",
+  paper: PALETTE.surface,
+  ink: PALETTE.ink,
+  soft: PALETTE.inkSoft,
+  rule: PALETTE.rule,
+  band: PALETTE.surface2,
+  link: PALETTE.brand,
 };
-const LEVEL: Record<RiskLevel, { color: string; tint: string }> = {
-  low: { color: C.safe, tint: C.safeTint },
-  medium: { color: C.warn, tint: C.warnTint },
-  high: { color: C.danger, tint: C.dangerTint },
+// fill — точки, полосы и подложки; text — подписи на светлом фоне.
+const LEVEL: Record<RiskLevel, { fill: string; tint: string; text: string }> = {
+  low: RISK.low,
+  medium: RISK.medium,
+  high: RISK.high,
 };
 const SEV: Record<Severity, string> = {
-  high: C.danger,
-  medium: C.warn,
+  high: RISK.high.fill,
+  medium: RISK.medium.fill,
   low: C.soft,
   info: C.soft,
 };
 
 const s = StyleSheet.create({
   page: {
-    fontFamily: "Onest",
+    fontFamily: FONT.sans,
     fontSize: 9.5,
     color: C.ink,
     paddingTop: 56,
@@ -119,14 +139,12 @@ const s = StyleSheet.create({
     fontSize: 7.5,
     color: C.soft,
   },
-  brand: { flexDirection: "row", alignItems: "flex-end", gap: 2 },
-  bar: { width: 3.5, borderRadius: 0.5 },
-  h1: { fontSize: 19, fontWeight: 600, lineHeight: 1.2, letterSpacing: -0.2 },
+  h1: { fontFamily: FONT.display, fontSize: 24, fontWeight: 600, lineHeight: 1.1 },
   h2: { fontSize: 11.5, fontWeight: 600, marginBottom: 8 },
   section: { marginTop: 20 },
   rule: { borderTopWidth: 0.75, borderTopColor: C.rule },
   soft: { color: C.soft },
-  mono: { fontFamily: "Mono" },
+  mono: { fontFamily: FONT.mono },
   row: { flexDirection: "row" },
 });
 
@@ -162,24 +180,18 @@ export function ReportDocument({
   return (
     <Document
       title={t.title(report.address)}
-      author={d.site.name}
+      author={BRAND.name[lang]}
       subject={t.subject(summary.network)}
       language={d.htmlLang}
-      creator={d.site.name}
-      producer={d.site.name}
+      creator={BRAND.name[lang]}
+      producer={BRAND.name[lang]}
     >
       <Page size="A4" style={s.page}>
         {/* колонтитулы на каждой странице */}
         <View style={s.header} fixed>
           <View style={[s.row, { alignItems: "center", gap: 6 }]}>
-            <View style={s.brand}>
-              <View style={[s.bar, { height: 5, backgroundColor: C.safe }]} />
-              <View style={[s.bar, { height: 8, backgroundColor: C.warn }]} />
-              <View
-                style={[s.bar, { height: 11, backgroundColor: C.danger }]}
-              />
-            </View>
-            <Text style={{ fontWeight: 600, color: C.ink }}>{d.site.name}</Text>
+            <BrandMark />
+            <Text style={{ fontWeight: 600, color: C.ink }}>{BRAND.name[lang]}</Text>
           </View>
           <Text>{t.header(shortId)}</Text>
         </View>
@@ -218,12 +230,12 @@ export function ReportDocument({
           >
             <Text style={[s.h1, { flex: 1 }]}>{verdictText(report, lang)}</Text>
             {summary.score !== null && <View style={{ alignItems: "flex-end", width: 110 }}>
-              <Text style={{ color: lvl.color, fontWeight: 600, fontSize: 10 }}>
+              <Text style={{ color: lvl.text, fontWeight: 600, fontSize: 10 }}>
                 {d.level[report.level]}
               </Text>
-              <Text style={{ fontSize: 22, fontWeight: 600, marginTop: 2 }}>
+              <Text style={{ fontFamily: FONT.display, fontSize: 32, fontWeight: 600, lineHeight: 1.1, marginTop: 2 }}>
                 {summary.score}
-                <Text style={{ fontSize: 9, fontWeight: 400, color: C.soft }}>
+                <Text style={{ fontFamily: FONT.sans, fontSize: 9, fontWeight: 400, color: C.soft }}>
                   {" "}
                   {d.report.outOf}
                 </Text>
@@ -235,7 +247,7 @@ export function ReportDocument({
           <View
             style={[
               s.rule,
-              { borderTopColor: "#14213d22", marginTop: 12, paddingTop: 10 },
+              { marginTop: 12, paddingTop: 10 },
             ]}
           >
             <Text style={[s.soft, { fontSize: 8, marginBottom: 3 }]}>
@@ -258,7 +270,7 @@ export function ReportDocument({
           {summary.limitedHistory && <Text style={s.soft}>{summary.limitedHistory}</Text>}
           <Text style={[s.soft, { marginTop: 6 }]}>{d.report.sourcesTitle}</Text>
           {summary.sources.map(source => (
-            <Text key={source.id} style={[s.soft, { color: source.status === "error" ? C.danger : source.status === "unavailable" ? C.warn : C.soft, marginTop: 2 }]}>
+            <Text key={source.id} style={[s.soft, { color: source.status === "error" ? RISK.high.text : source.status === "unavailable" ? RISK.medium.text : C.soft, marginTop: 2 }]}>
               <Text style={{ fontWeight: 500 }}>{source.label}</Text> · {source.text}
             </Text>
           ))}
@@ -329,7 +341,7 @@ export function ReportDocument({
             <Text style={s.h2}>{d.report.keyTransactions}</Text>
             {summary.keyTransactions.map(tx => (
               <View key={tx.href} wrap={false} style={[s.row, { justifyContent: "space-between", gap: 8, paddingVertical: 3 }]}>
-                <Link src={tx.href} style={[s.mono, { color: C.safe, fontSize: 7.5 }]}>{tx.txId}</Link>
+                <Link src={tx.href} style={[s.mono, { color: C.link, fontSize: 7.5 }]}>{tx.txId}</Link>
                 {tx.timestamp && <Text style={[s.soft, { fontSize: 7.5 }]}>{fmtDate(tx.timestamp)}</Text>}
               </View>
             ))}
@@ -397,7 +409,7 @@ export function ReportDocument({
                     {c.blacklistStatus && <Text style={s.soft}>{d.blacklistStatus[c.blacklistStatus]}</Text>}
                     {c.flags.length > 0 && (
                       <Text
-                        style={{ fontSize: 7, color: C.danger, marginTop: 1 }}
+                        style={{ fontSize: 7, color: RISK.high.text, marginTop: 1 }}
                       >
                         {[
                           c.flags.includes("OFAC_SDN") &&
@@ -467,6 +479,18 @@ export function ReportDocument({
   );
 }
 
+/** Знак Nexus для колонтитула: три узла и две линии, как `BrandMark` на сайте. */
+function BrandMark() {
+  return (
+    <Svg width={11} height={11} viewBox="0 0 24 24">
+      <Path d="M5 17.5 L12 6 L19 14" fill="none" stroke={PALETTE.brand} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      <Circle cx={5} cy={17.5} r={3.5} fill={RISK.low.fill} />
+      <Circle cx={12} cy={6} r={3.5} fill={RISK.medium.fill} />
+      <Circle cx={19} cy={14} r={3.5} fill={RISK.high.fill} />
+    </Svg>
+  );
+}
+
 function Scale({ score }: { score: number }) {
   return (
     <View style={{ marginTop: 12, height: 14 }}>
@@ -485,13 +509,13 @@ function Scale({ score }: { score: number }) {
         ]}
       >
         <View
-          style={{ width: "35%", backgroundColor: C.safe, opacity: 0.75 }}
+          style={{ width: "35%", backgroundColor: RISK.low.fill, opacity: 0.75 }}
         />
         <View
-          style={{ width: "35%", backgroundColor: C.warn, opacity: 0.75 }}
+          style={{ width: "35%", backgroundColor: RISK.medium.fill, opacity: 0.75 }}
         />
         <View
-          style={{ width: "30%", backgroundColor: C.danger, opacity: 0.75 }}
+          style={{ width: "30%", backgroundColor: RISK.high.fill, opacity: 0.75 }}
         />
       </View>
       <View
@@ -621,7 +645,7 @@ function EntityBlock({
             {entity.name}
           </Text>
           {topics.length > 0 && (
-            <Text style={{ color: C.danger, fontSize: 8.5, marginTop: 3 }}>
+            <Text style={{ color: RISK.high.text, fontSize: 8.5, marginTop: 3 }}>
               {topics.join(" · ")}
             </Text>
           )}
@@ -725,10 +749,10 @@ function EntityBlock({
 /* ---------- карта связей: та же раскладка, что на сайте ---------- */
 
 const RISK_FILL: Record<string, string> = {
-  high: C.danger,
-  medium: C.warn,
-  low: C.safe,
-  none: "#ffffff",
+  high: GRAPH.riskHigh,
+  medium: GRAPH.riskMedium,
+  low: GRAPH.riskLow,
+  none: GRAPH.nodeFill,
 };
 
 type PrintNode = { x: number; y: number; radius: number };
@@ -751,7 +775,7 @@ function HypothesisArrow({ from, to, width, height }: { from: PrintNode; to: Pri
   const tipY = to.y - dy * to.radius;
   const baseX = tipX - dx * 6;
   const baseY = tipY - dy * 6;
-  const ink = "#8a570d";
+  const ink = GRAPH.path;
   return <>
     <Path d={`M ${startX} ${startY} Q ${cx} ${cy} ${tipX} ${tipY}`} fill="none" stroke={ink} strokeWidth={1.25} strokeDasharray="4,3" />
     <Path d={`M ${baseX - dy * 3} ${baseY + dx * 3} L ${tipX} ${tipY} L ${baseX + dy * 3} ${baseY - dx * 3}`}
@@ -820,7 +844,7 @@ export function GraphSvg({ graph: snapshot, maxHeight, annotations = [], connect
             const tipY = b.y - dy * buffer + dx * offset;
             const baseX = tipX - dx * 5;
             const baseY = tipY - dy * 5;
-            const color = connectionColors?.[connectionColorKey(e) ?? ""] ?? (e.direction === "in" ? C.soft : C.safe);
+            const color = connectionColors?.[connectionColorKey(e) ?? ""] ?? (e.direction === "in" ? GRAPH.edge : GRAPH.selected);
             return (
               <Fragment key={e.id}>
                 <Line x1={a.x - dy * offset} y1={a.y + dx * offset} x2={baseX} y2={baseY}
@@ -836,7 +860,7 @@ export function GraphSvg({ graph: snapshot, maxHeight, annotations = [], connect
               y1={a.y}
               x2={b.x}
               y2={b.y}
-              stroke={owner ? C.danger : "#b9c0cc"}
+              stroke={owner ? GRAPH.riskHigh : GRAPH.nodeFill}
               strokeWidth={
                 e.volume
                   ? 0.6 + 2.4 * Math.sqrt(e.volume / maxVol)
@@ -862,8 +886,8 @@ export function GraphSvg({ graph: snapshot, maxHeight, annotations = [], connect
                 height={18}
                 rx={4}
                 ry={4}
-                fill="#ffffff"
-                stroke={n.risk === "high" ? C.danger : C.safe}
+                fill={C.paper}
+                stroke={n.risk === "high" ? GRAPH.riskHigh : GRAPH.entity}
                 strokeWidth={1.2}
               />
             );
@@ -880,14 +904,14 @@ export function GraphSvg({ graph: snapshot, maxHeight, annotations = [], connect
                 n.type === "address"
                   ? C.ink
                   : n.risk === "high"
-                    ? C.danger
-                    : C.soft
+                    ? GRAPH.riskHigh
+                    : GRAPH.nodeBorder
               }
               strokeWidth={n.type === "address" ? 2 : 0.9}
             />
           );
         })}
-        {markers.map(({ id, x, y }) => <Circle key={id} cx={x} cy={y} r={9} fill="#fff4d9" stroke="#a2640b" strokeWidth={1} />)}
+        {markers.map(({ id, x, y }) => <Circle key={id} cx={x} cy={y} r={9} fill={RISK.medium.tint} stroke={RISK.medium.fill} strokeWidth={1} />)}
       </Svg>
       {markers.map(({ id, x, y }, index) => <Text key={id} style={{ position: "absolute", left: x - 9, top: y - 4,
         width: 18, textAlign: "center", fontSize: 6.8, fontWeight: 600, color: C.ink }}>A{index + 1}</Text>)}
@@ -907,7 +931,7 @@ export function GraphSvg({ graph: snapshot, maxHeight, annotations = [], connect
               textAlign: "center",
               fontSize: entity ? 6.6 : 6.2,
               fontWeight: entity || n.type === "address" ? 600 : 400,
-              fontFamily: entity ? "Onest" : fitCase ? ["Courier", "Onest"] : "Mono",
+              fontFamily: entity ? FONT.sans : fitCase ? [FONT.mono, FONT.sans] : FONT.mono,
               color: C.ink,
             }}
           >

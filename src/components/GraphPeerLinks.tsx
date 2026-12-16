@@ -4,6 +4,7 @@ import { TRON_ADDRESS_RE } from "@/lib/chains/tron";
 import { shortAddr, type ReportGraph } from "@/lib/risk/graph";
 import { formatGraphUnits, transferTimeMatches, type TransferFilter } from "@/lib/risk/graph-transfer-filter";
 import { aggregatePeerLinks, PEER_LINK_LIMITS, peerLinkHiddenByDefault, type PeerHistory } from "@/lib/risk/peer-links-core";
+import { Button } from "@/components/ui/Button";
 
 function wait(ms: number, signal: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
@@ -110,19 +111,19 @@ export function GraphPeerLinks({ graph, snapshot, cy, ru, filter }: {
       {!(batch?.key === key && batch.done) && (ru ? " · загружаем…" : " · loading…")}
       {failed > 0 && (ru ? ` · недоступно: ${failed}` : ` · unavailable: ${failed}`)}
       {hiddenCount > 0 && (ru ? ` · скрыто: ${hiddenCount}` : ` · hidden: ${hiddenCount}`)}</p>
-    {hiddenCount > 0 && <button type="button" className="mr-3 text-brand underline" aria-pressed={showHidden}
+    {hiddenCount > 0 && <Button variant="quiet" size="sm" className="mr-3" aria-pressed={showHidden}
       title={ru ? "Связи между двумя известными сервисами скрыты по умолчанию" : "Links between two known services are hidden by default"}
-      onClick={() => setShowHidden(value => !value)}>{showHidden ? (ru ? "Убрать скрытые связи" : "Hide service-to-service links") : (ru ? "Показать скрытые связи" : "Show hidden links")}</button>}
-    {failed > 0 && batch?.done && <button type="button" className="text-brand underline" onClick={() => { setBatch(undefined); setRetry(n => n + 1); }}>{ru ? "Повторить поиск" : "Retry search"}</button>}
-    <details className="text-xs text-ink-soft"><summary className="cursor-pointer py-2">{ru ? "Источник и найденные пары" : "Source and matched pairs"}</summary>
+      onClick={() => setShowHidden(value => !value)}>{showHidden ? (ru ? "Убрать скрытые связи" : "Hide service-to-service links") : (ru ? "Показать скрытые связи" : "Show hidden links")}</Button>}
+    {failed > 0 && batch?.done && <Button variant="quiet" size="sm" onClick={() => { setBatch(undefined); setRetry(n => n + 1); }}>{ru ? "Повторить поиск" : "Retry search"}</Button>}
+    <details className="text-xs text-ink-soft"><summary className="min-h-11 cursor-pointer py-3">{ru ? "Источник и найденные пары" : "Source and matched pairs"}</summary>
       <p>{ru ? "TronGrid · до 200 последних подтверждённых переводов USDT каждого адреса на момент открытия. Новые пары отмечены зелёными дугами." : "TronGrid · up to the latest 200 confirmed USDT transfers per address at opening. Green arrows show additional pairs."}</p>
-      <ul className="max-h-48 overflow-auto">{links.map(l => <li key={l.from + l.to}><button className="min-h-8 text-brand underline" type="button" onClick={() => setPicked(l.from + ">" + l.to)}>{shortAddr(l.from)} → {shortAddr(l.to)} · {formatGraphUnits(l.units, "USDT", locale)} USDT</button>{peerLinkHiddenByDefault(l, services) && (ru ? " · сервис–сервис, скрыта" : " · service to service, hidden")}</li>)}</ul>
+      <ul className="max-h-48 overflow-auto">{links.map(l => <li key={l.from + l.to}><Button variant="quiet" size="sm" onClick={() => setPicked(l.from + ">" + l.to)}>{shortAddr(l.from)} → {shortAddr(l.to)} · {formatGraphUnits(l.units, "USDT", locale)} USDT</Button>{peerLinkHiddenByDefault(l, services) && (ru ? " · сервис–сервис, скрыта" : " · service to service, hidden")}</li>)}</ul>
     </details>
-    {chosen && <div className="break-all rounded-lg border border-rule p-2 text-xs">
+    {chosen && <div className="break-all rounded-md border border-rule p-2 text-xs">
       <p>{ru ? "Отправитель" : "Sender"} · {chosen.from}</p><p>{ru ? "Получатель" : "Recipient"} · {chosen.to}</p>
       <p>{formatGraphUnits(chosen.units, "USDT", locale)} USDT · {ru ? "Транзакций" : "Transactions"} · {chosen.txCount}</p>
-      <a className="text-brand underline" href={"https://tronscan.org/#/transaction/" + chosen.latest.txId} target="_blank" rel="noopener noreferrer">{ru ? "Последняя транзакция в TRONSCAN" : "Latest transaction on TRONSCAN"}</a>
-      <button type="button" className="ml-3 underline" onClick={() => setPicked("")}>{ru ? "Закрыть" : "Close"}</button>
+      <a className="inline-flex min-h-11 items-center text-brand underline" href={"https://tronscan.org/#/transaction/" + chosen.latest.txId} target="_blank" rel="noopener noreferrer">{ru ? "Последняя транзакция в TRONSCAN" : "Latest transaction on TRONSCAN"}</a>
+      <Button variant="quiet" size="sm" className="ml-3" onClick={() => setPicked("")}>{ru ? "Закрыть" : "Close"}</Button>
     </div>}
   </section>;
 }
