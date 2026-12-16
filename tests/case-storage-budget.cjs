@@ -53,8 +53,13 @@ test('case storage budget: versions stop at 100 MiB with WC413, packages too, ot
   assert.equal((await db.query('select count(*)::int as n from public.wallet_case_versions where case_id = $1', [caseA])).rows[0].n, saved);
 
   const archive = randomBytes(4_000_000).toString('base64');
-  await assert.rejects(db.query(`insert into public.wallet_case_packages(case_id, version, lang, archive_base64, archive_sha256, manifest_sha256)
-    values ($1, $2, 'en', $3, $4, $4)`, [caseA, saved, archive, 'a'.repeat(64)]), { code: 'WC413', message: 'case_storage_limit' });
+  const freeze = () => db.query(`insert into public.wallet_case_packages(case_id, version, lang, archive_base64, archive_sha256, manifest_sha256)
+    values ($1, $2, 'en', $3, $4, $4)`, [caseA, saved, archive, 'a'.repeat(64)]);
+  // Since C1 the site stores no package (20261217020100); the trigger still holds whoever may insert one.
+  await assert.rejects(freeze(), { code: '42501' });
+  await db.exec('reset role');
+  await assert.rejects(freeze(), { code: 'WC413', message: 'case_storage_limit' });
+  await db.exec('set role service_role');
 
   assert.equal((await db.query(`select public.commit_wallet_case($1, 'owner', $2, 0, $3::jsonb) as v`, [b, randomUUID(), document()])).rows[0].v, 1);
   await db.close();

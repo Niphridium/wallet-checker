@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { createCasePackage, readPackageProof } from "@/lib/cases/dossier-package";
 import { z } from "zod";
@@ -7,7 +8,7 @@ import { ownerRoute, privateJson } from "@/lib/api/owner-route";
 import { readCase } from "@/lib/cases/server";
 import { CaseDossierDocument } from "@/lib/pdf/CaseDossierDocument";
 import { graphXlsx, GRAPH_XLSX_TYPE } from "@/lib/risk/graph-xlsx";
-import { logCaseExport, readAudit } from "@/core/audit/server";
+import { logCaseExport, readAudit, type ExportSums } from "@/core/audit/server";
 import { caseDecision, caseHeader, decisionRows } from "@/core/cases/decision";
 
 const query = z.object({
@@ -15,6 +16,10 @@ const query = z.object({
   format: z.enum(DOSSIER_FORMATS),
   lang: z.enum(["ru", "en"]).catch("en"),
 });
+
+type Built = { bytes: Uint8Array<ArrayBuffer>; type: string; sums: ExportSums; headers?: Record<string, string> };
+const file = (bytes: Uint8Array<ArrayBuffer>, type: string): Built =>
+  ({ bytes, type, sums: { fileSha256: createHash("sha256").update(bytes).digest("hex") } });
 
 async function exportDossier(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const search = new URL(request.url).searchParams;
@@ -27,44 +32,43 @@ async function exportDossier(request: Request, { params }: { params: Promise<{ i
     if ((format === "zip") !== (request.method === "POST")) return privateJson({ error: "method" }, 405);
     const view = await readCase(owner, id, version, false);
     if (!view) return privateJson({ error: "not_found" }, 404);
-    // Every export writes its journal row first; a version whose text no longer gives its stored sum is not given out (C-23).
-    const log = await logCaseExport(owner, id, version, format, lang);
-    if (log.state === "not_found") return privateJson({ error: "not_found" }, 404);
-    if (log.state === "mismatch") return privateJson({ error: "evidence_mismatch" }, 409);
     // Every format shows the case as it is now: the header and, when closed, its decision row (core test 7).
     const header = caseHeader(view.item);
     const [close] = header.status === "closed" ? await readAudit(owner, { object: { kind: "case", id }, action: "case.close", limit: 1 }) : [];
     const decision = caseDecision(header, close);
-    const headers = {
-      "Cache-Control": "private, no-store",
-      "Content-Disposition": `attachment; filename="${dossierFilename(id, version, format)}"`,
-    };
+    let built: Built;
     if (format === "zip") {
       try {
         const dossier = buildDossier(view, await readDossierCollections(owner, view), decision);
-        const proof = await readPackageProof(owner, view, log.head, close);
+        const proof = await readPackageProof(owner, view, close);
         const pkg = createCasePackage(view, dossier, await renderToBuffer(CaseDossierDocument({ dossier, lang })), lang, proof);
-        return new Response(new Uint8Array(pkg.bytes), { headers: { ...headers, "Content-Type": "application/zip",
-          "X-Manifest-SHA256": pkg.manifestHash, "X-Archive-SHA256": pkg.archiveHash } });
+        built = { bytes: new Uint8Array(pkg.bytes), type: "application/zip",
+          sums: { manifestSha256: pkg.manifestHash, archiveSha256: pkg.archiveHash },
+          headers: { "X-Manifest-SHA256": pkg.manifestHash, "X-Archive-SHA256": pkg.archiveHash } };
       } catch (error) {
         if (error instanceof RangeError && error.message === "package_size") return privateJson({ error: "package_size" }, 413);
         if (error instanceof RangeError && error.message === "package_proof") return privateJson({ error: "audit_mismatch" }, 409);
         if (error instanceof RangeError && error.message === "package_personal") return privateJson({ error: "case_personal_data" }, 409);
         throw error;
       }
+    } else {
+      const dossier = buildDossier(view, format === "xlsx" ? [] : await readDossierCollections(owner, view), decision);
+      if (format === "json") built = file(new TextEncoder().encode(JSON.stringify(dossier)), "application/json");
+      else if (format === "csv") built = file(new TextEncoder().encode(dossierCsv(dossier, lang)), "text/csv; charset=utf-8");
+      else if (format === "xlsx") {
+        built = file(new Uint8Array(await graphXlsx(dossier.graph, { id, version, createdAt: view.versionCreatedAt,
+          chains: dossier.addresses.map(entry => entry.chain), transferDecisions: dossier.transferDecisions,
+          decision: decisionRows(decision, lang) }, lang,
+          dossier.nodeViews, dossier.paths, dossier.evidence, dossier.conclusion, dossier.annotations, dossier.connectionColors)), GRAPH_XLSX_TYPE);
+      } else built = file(new Uint8Array(await renderToBuffer(CaseDossierDocument({ dossier, lang }))), "application/pdf");
     }
-    const dossier = buildDossier(view, format === "xlsx" ? [] : await readDossierCollections(owner, view), decision);
-    if (format === "json") return Response.json(dossier, { headers });
-    if (format === "csv") return new Response(dossierCsv(dossier, lang), { headers: { ...headers, "Content-Type": "text/csv; charset=utf-8" } });
-    if (format === "xlsx") {
-      const bytes = await graphXlsx(dossier.graph, { id, version, createdAt: view.versionCreatedAt,
-        chains: dossier.addresses.map(entry => entry.chain), transferDecisions: dossier.transferDecisions,
-        decision: decisionRows(decision, lang) }, lang,
-        dossier.nodeViews, dossier.paths, dossier.evidence, dossier.conclusion, dossier.annotations, dossier.connectionColors);
-      return new Response(new Uint8Array(bytes), { headers: { ...headers, "Content-Type": GRAPH_XLSX_TYPE } });
-    }
-    const bytes = await renderToBuffer(CaseDossierDocument({ dossier, lang }));
-    return new Response(new Uint8Array(bytes), { headers: { ...headers, "Content-Type": "application/pdf" } });
+    // The journal row comes after a successful build and holds the sums of what is given out (security review of C1, F5).
+    // A version whose text no longer gives its stored sum gets an evidence.mismatch row instead, and no file (C-23).
+    const log = await logCaseExport(owner, id, version, format, lang, built.sums);
+    if (log.state === "not_found") return privateJson({ error: "not_found" }, 404);
+    if (log.state === "mismatch") return privateJson({ error: "evidence_mismatch" }, 409);
+    return new Response(built.bytes, { headers: { "Cache-Control": "private, no-store",
+      "Content-Disposition": `attachment; filename="${dossierFilename(id, version, format)}"`, "Content-Type": built.type, ...built.headers } });
   });
 }
 

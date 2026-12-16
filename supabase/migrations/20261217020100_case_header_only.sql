@@ -6,6 +6,11 @@
 --    a computed column is not yet computed in a before trigger (finding F-07).
 -- 3. Removed: transition_wallet_case with its lease check and its full copy of the document per status change, the
 --    4-argument commit_wallet_case, and wallet_case_stream_leases with its trigger. Old `lifecycle_action` values stay.
+-- 4. The journal becomes the only way to change a case (security review of C1, F3): a change of the header (status,
+--    disposition, archived, priority, due_at, current_version), a new case and a new version need a journal row about
+--    that case from the same transaction. Checked at commit, so the row may come after the change. Only now, because
+--    the previous release changed cases without rows until the deploy.
+-- 5. The site stores no issued ZIP since C1 (review F5): the server role keeps reading the old ones and adds none.
 begin;
 
 insert into public.core_audit_log (owner_id, actor_kind, action, object_kind, object_id, detail)
@@ -42,7 +47,8 @@ begin
     or (p_action = 'archive' and prior.archived) or (p_action = 'restore' and not prior.archived) then
     return 'invalid_transition';
   end if;
-  if p_action in ('close', 'reopen') and (pg_catalog.char_length(reason) not between 20 and 2000 or pg_catalog.octet_length(reason) > 6000) then
+  if p_action in ('close', 'reopen') and (pg_catalog.char_length(reason) not between 20 and 2000 or pg_catalog.octet_length(reason) > 6000
+      or reason ~ '[\u0001-\u0009\u000b-\u001f\u007f-\u009f]') then
     return 'invalid_reason';
   end if;
   if p_action = 'close' then
@@ -134,5 +140,42 @@ $$;
 drop function public.transition_wallet_case(uuid, uuid, integer, text);
 drop function public.commit_wallet_case(uuid, uuid, integer, jsonb);
 drop table public.wallet_case_stream_leases;
+
+-- At commit: the changed case has a journal row from this transaction (core_audit_log.xact). The table owner (a
+-- migration, or cases.py restoring a backup) is not held to it, as in core_audit_chain.
+create function public.core_case_journaled() returns trigger
+language plpgsql security invoker set search_path = '' as $$
+declare
+  table_owner boolean;
+  case_id uuid;
+begin
+  select pg_catalog.pg_get_userbyid(c.relowner) = current_user into table_owner from pg_catalog.pg_class c where c.oid = tg_relid;
+  if table_owner then return null; end if;
+  -- Two statements, because PL/pgSQL checks every field an expression names.
+  if tg_table_name = 'wallet_cases' then
+    case_id := new.id;
+  else
+    case_id := new.case_id;
+  end if;
+  if not exists (select 1 from public.wallet_cases c join public.core_audit_log l on l.owner_id = c.owner_id
+      where c.id = case_id and l.object_kind = 'case' and l.object_id = case_id::text and l.xact = pg_catalog.pg_current_xact_id()) then
+    raise exception using errcode = 'WC428', message = 'case_change_unjournaled';
+  end if;
+  return null;
+end;
+$$;
+create constraint trigger wallet_cases_journaled_insert after insert on public.wallet_cases
+  deferrable initially deferred for each row execute function public.core_case_journaled();
+create constraint trigger wallet_cases_journaled_update
+  after update of status, disposition, archived, priority, due_at, current_version on public.wallet_cases
+  deferrable initially deferred for each row
+  when (old.status is distinct from new.status or old.disposition is distinct from new.disposition or old.archived is distinct from new.archived
+    or old.priority is distinct from new.priority or old.due_at is distinct from new.due_at or old.current_version is distinct from new.current_version)
+  execute function public.core_case_journaled();
+create constraint trigger wallet_case_versions_journaled after insert on public.wallet_case_versions
+  deferrable initially deferred for each row execute function public.core_case_journaled();
+revoke all on function public.core_case_journaled() from public, anon, authenticated;
+
+revoke insert on public.wallet_case_packages from service_role;
 
 commit;
