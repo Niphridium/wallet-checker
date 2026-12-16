@@ -20,7 +20,7 @@ const panel = "rounded-md border border-rule bg-surface min-w-0 p-4 sm:p-5";
 const copy = {
   ru: {
     network: "Сеть", hash: "Хеш транзакции", submit: "Найти транзакцию", loading: "Получаем данные блокчейна…",
-    invalid_query: "Введите хеш из 64 шестнадцатеричных символов.", rate_limit: "Достигнут лимит запросов. Повторите через минуту.",
+    invalid_query: "Введите хеш из 64 шестнадцатеричных символов.", rate_limit: "Дневной лимит проверок исчерпан. Новые проверки — после 00:00\u00a0UTC.",
     not_found: "Транзакция пока не найдена в выбранной сети. Проверьте сеть и хеш.",
     provider_unavailable: "Источник данных временно недоступен. Повторите запрос позже.",
     confirmed: "Подтверждена", pending: "Ожидает подтверждения", failed: "Выполнена с ошибкой", unknown: "Исполнение не подтверждено",
@@ -43,7 +43,7 @@ const copy = {
   },
   en: {
     network: "Network", hash: "Transaction hash", submit: "Find transaction", loading: "Loading blockchain data…",
-    invalid_query: "Enter a 64-character hexadecimal hash.", rate_limit: "Request limit reached. Try again in a minute.",
+    invalid_query: "Enter a 64-character hexadecimal hash.", rate_limit: "The daily check limit is used up. New checks start after 00:00\u00a0UTC.",
     not_found: "The transaction could not be found on this network. Check the network and hash.",
     provider_unavailable: "The data provider is temporarily unavailable. Try again later.",
     confirmed: "Confirmed", pending: "Awaiting confirmation", failed: "Execution failed", unknown: "Execution not verified",

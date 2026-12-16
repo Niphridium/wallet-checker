@@ -20,12 +20,12 @@ import { validateAddress } from "@/lib/chains/address";
 import { fmtBalance, fmtDate, fmtDateTime, fmtUsdt, getDict, href, type Lang } from "@/lib/i18n";
 import { langFrom } from "@/lib/i18n/params";
 import { addressErrorText, adviceFor, findingsSummary, flagText, reportPresentation, riskEvidenceItems, usdtTotalsAvailable, verdictText } from "@/lib/i18n/report";
-import { clientIp, LIMITS, rateLimit } from "@/lib/rate-limit";
 import { mayBuildFromLink } from "@/lib/api/cross-site";
 import { buildReport } from "@/lib/risk/engine";
 import { buildGraph } from "@/lib/risk/graph";
 import type { Counterparty, RiskFlag, RiskLevel, RiskReport, Severity } from "@/lib/risk/types";
 import { chainLabel } from "@/lib/chains/chain";
+import { reserveGuest, type BudgetRefusal } from "@/shared/budget/budget";
 
 // Страница отчёта всегда динамическая (адрес в URL): язык берём из params при запросе,
 // а сама проверка стримится внутри <Suspense>.
@@ -86,9 +86,6 @@ async function ReportContent({
   const d = getDict(lang);
   const { id } = await params;
   if (isCheckId(id)) {
-    // Each view is a database read; one client may not page through stored checks without limit.
-    const view = rateLimit(`view:${clientIp(await headers())}`, LIMITS.reportView);
-    if (!view.ok) return <RateLimited lang={lang} limit={LIMITS.reportView} retryAfter={view.retryAfter} />;
     const snapshot = await readCheckSnapshot(id).catch(() => undefined);
     if (snapshot) return <Report report={snapshot.report} lang={lang} />;
     return <ReportUnavailable lang={lang} missing={snapshot === null} />;
@@ -119,8 +116,10 @@ async function ReportContent({
       </section>
     );
   }
-  const rl = rateLimit(`check:${clientIp(requestHeaders)}`, LIMITS.check);
-  if (!rl.ok) return <RateLimited lang={lang} limit={LIMITS.check} retryAfter={rl.retryAfter} />;
+  // One unit of the guest pool before the sources run (C-11). A refusal stores nothing; saved reports still open above.
+  const refused = await reserveGuest(requestHeaders);
+  if (refused === "unavailable") return <ReportUnavailable lang={lang} missing={false} />;
+  if (refused) return <RateLimited lang={lang} reason={refused} />;
 
   const report = await buildReport(check.address, { fresh: fresh === "1" });
   const snapshot = await storeCheckSnapshot(report).catch(() => undefined);
@@ -471,12 +470,12 @@ function Tag({ children }: { children: React.ReactNode }) {
   return <span className="ml-2 rounded px-1.5 py-0.5 text-xs font-medium bg-danger-tint text-danger-text">{children}</span>;
 }
 
-function RateLimited({ lang, limit, retryAfter }: { lang: Lang; limit: number; retryAfter: number }) {
+function RateLimited({ lang, reason }: { lang: Lang; reason: Exclude<BudgetRefusal, "unavailable"> }) {
   const d = getDict(lang);
   return (
     <section className="mt-6 max-w-2xl">
       <h1 className="text-2xl font-semibold">{d.report.rateLimitTitle}</h1>
-      <p className="mt-2 text-ink-soft">{d.report.rateLimitText(limit, retryAfter)}</p>
+      <p className="mt-2 text-ink-soft">{d.report.rateLimitText(reason)}</p>
     </section>
   );
 }

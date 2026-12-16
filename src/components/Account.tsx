@@ -20,6 +20,8 @@ import { ownerCaseDraftKeys } from "@/lib/cases/browser-draft";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Field";
 import { AccountFactors } from "@/components/SecondFactor";
+import { SpaceLine } from "@/core/space/SpaceLine";
+import type { Space } from "@/core/space/model";
 type Saved = { id: string; address: string; chain: Chain; generated_at: string; digest: string; report: RiskReport };
 /** The overview lists only the verdict of each saved report; the opened one comes complete as requestedReport. */
 type SavedSummary = Omit<Saved, "report"> & { report: Pick<RiskReport, "verdict" | "level" | "score"> };
@@ -30,6 +32,7 @@ type AccountOverviewData = {
   newAlertCount?: number | null;
   ofac?: { fetched_at: string; last_error: string | null } | null;
   requestedReport?: Saved | null;
+  space?: Space | null;
 };
 export function Account({ url, publicKey, lang, reportId, personal, monitor, alert, alertStatus, next }: { url: string; publicKey: string; lang: Lang; reportId?: string; personal?: string; monitor?: string; alert?: string; alertStatus?: AlertStatus; next?: string }) {
   const ru = lang === "ru";
@@ -161,6 +164,7 @@ export function Account({ url, publicKey, lang, reportId, personal, monitor, ale
       </div>
       <AccountFactors url={url} publicKey={publicKey} lang={lang} />
       {!personal && <Link id="personal-lists" href={href("/lists", lang)} className="inline-block scroll-mt-20 text-sm text-brand underline">{ru ? "Личные списки адресов" : "Personal address lists"}</Link>}
+      {data?.space && <SpaceLine space={data.space} lang={lang} />}
       {data?.ofac && <details className="rounded-md border border-rule bg-surface p-4 text-sm">
         <summary className="cursor-pointer font-medium">{ru ? "Статус обновления OFAC" : "OFAC refresh status"}</summary>
         <p className="mt-2 text-ink-soft">{ru ? "Последнее успешное обновление" : "Last successful refresh"} · {fmtDateTime(data.ofac.fetched_at, lang)} UTC</p>

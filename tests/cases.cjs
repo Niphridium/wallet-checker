@@ -304,7 +304,7 @@ function loadApp(db, { fetchSolidReceipt, waitForTron, bitcoinOutage, tronHistor
         }];
       },
     },
-    '@/lib/rate-limit': { LIMITS: {}, clientIp: () => 'fixture', rateLimit: () => ({ ok: true }) },
+    '@/shared/budget/budget': { reserveGuest: async () => null, reserveOwner: async () => null },
   };
   function resolve(file) {
     const target = [file, file + '.ts', file + '.tsx', path.join(file, 'index.ts')].find(candidate => fs.existsSync(candidate) && fs.statSync(candidate).isFile());

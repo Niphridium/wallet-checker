@@ -25,6 +25,12 @@ async function database() {
 test('case storage budget: versions stop at 100 MiB with WC413, packages too, other owners still save', { timeout: 300_000 }, async () => {
   const db = await database();
   const [a, b] = (await db.query(`insert into auth.users(email) values ('a@fixture.invalid'), ('b@fixture.invalid') returning id`)).rows.map(row => row.id);
+  // Only the owner's 100 MiB is tested here: the shared caps of 20261217010000_core_budget.sql (the 400 MB mark, the part
+  // of cases, 20 MiB of new versions a day) are raised the way PT-13 changes them. tests/core-budget.cjs tests those caps.
+  await db.exec(`create or replace function public.core_space_caps() returns table(part text, cap bigint)
+    language sql stable security invoker set search_path = '' as $$
+      values ('database', 8::bigint << 30), ('guest_copies', 8::bigint << 30), ('cases', 8::bigint << 30), ('cases_day', 8::bigint << 30), ('other', 8::bigint << 30)
+    $$`);
   await db.exec('set role service_role');
   // Random text does not compress, so every save stores about 5 MiB.
   const document = () => JSON.stringify({ title: 'Budget', notes: randomBytes(3_900_000).toString('base64') });

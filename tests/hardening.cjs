@@ -162,14 +162,18 @@ test('without Sec-Fetch-Site (older Safari) the Origin, then the Referer, tells 
     headers: { host: 'wallet.example', origin: 'https://attacker.example' } }))?.status, 403);
 });
 
-const noLimit = { rateLimit: () => ({ ok: true, retryAfter: 0 }), clientIp: () => 'fixture', LIMITS: {} };
+/** The daily limits without a database, as in local development: every reservation is granted (src/shared/budget/budget.ts). */
+const noLimit = load('src/shared/budget/budget.ts', using({ '@/lib/storage/server': { storageConfigured: () => false } }));
+const ownerRouteModule = load('src/lib/api/owner-route.ts', using({ '@/app/routes.manifest': real('src/app/routes.manifest.ts'), '@/lib/storage/server': {} }));
 
 test('guest routes that spend provider credits refuse requests from other sites before any work', async () => {
   let work = 0;
   const spend = async () => { work++; throw new Error('provider must not be called'); };
   const fixtures = {
     '@/lib/api/cross-site': crossSite,
-    '@/lib/rate-limit': noLimit,
+    '@/lib/api/owner-route': ownerRouteModule,
+    '@/lib/storage/server': { storageConfigured: () => false },
+    '@/shared/budget/budget': noLimit,
     '@/lib/chains/address': { validateAddress: async address => { work++; return { ok: true, address, chain: 'tron' }; } },
     '@/lib/chains/tron': { TRON_ADDRESS_RE: /^T\w{33}$/, validateTronAddress: async () => { work++; return { ok: true }; } },
     '@/lib/i18n': { DEFAULT_LANG: 'en', getDict: () => ({ api: {} }), href: x => x, isLang: () => true },
@@ -196,13 +200,13 @@ test('guest routes that spend provider credits refuse requests from other sites 
 });
 
 // A broken slot limit would leave the third scan waiting on a gate that never opens: the timeout turns that into a failure.
-test('peer links count each address against the limit and scan at most two batches at a time per instance', { timeout: 10_000 }, async () => {
-  const limiter = real('src/lib/rate-limit.ts');
-  let calls = 0, hold = true;
-  const gates = [];
+test('peer links scan at most two batches at a time per instance and take one guest unit per batch before the source', { timeout: 10_000 }, async () => {
+  let calls = 0, hold = true, refusal = null;
+  const gates = [], reserved = [];
   const route = load('src/app/api/graph/peer-links/route.ts', using({
     '@/lib/api/cross-site': crossSite,
-    '@/lib/rate-limit': limiter,
+    '@/lib/api/owner-route': ownerRouteModule,
+    '@/shared/budget/budget': { ...noLimit, reserveGuest: async (headers, cost = 1) => { reserved.push([headers.get('x-real-ip'), cost]); return refusal; } },
     '@/lib/chains/tron': { TRON_ADDRESS_RE: /^T\w{33}$/, validateTronAddress: async () => ({ ok: true }) },
     '@/lib/risk/peer-links': { peerHistory: address => {
       calls++;
@@ -214,24 +218,31 @@ test('peer links count each address against the limit and scan at most two batch
   const batch = (n, ip) => new Request('https://wallet.example/api/graph/peer-links', { method: 'POST', headers: { ...ownPage, 'x-real-ip': ip },
     body: JSON.stringify({ addresses: Array.from({ length: n }, (_, i) => 'T' + String(i).padStart(33, '0')) }) });
   const first = route.POST(batch(1, '192.0.2.1')), second = route.POST(batch(1, '192.0.2.2'));
-  await new Promise(resolve => setImmediate(resolve));
+  for (let i = 0; i < 100 && calls < 2; i++) await new Promise(resolve => setImmediate(resolve));
   const third = await route.POST(batch(1, '192.0.2.3'));
   assert.equal(third.status, 429);
-  assert.ok(Number(third.headers.get('Retry-After')) > 0);
+  assert.equal(third.headers.get('Retry-After'), '10');
   assert.equal(calls, 2);
   hold = false;
   for (const open of gates.splice(0)) open();
   assert.deepEqual([(await first).status, (await second).status], [200, 200]);
-  // The slots are free again; one IP may scan LIMITS.graphPeerLinks addresses a minute, counted by address.
-  const statuses = [];
-  for (let i = 0; i < 12; i++) statuses.push((await route.POST(batch(12, '192.0.2.9'))).status);
-  assert.equal(statuses.filter(status => status === 200).length * 12, limiter.LIMITS.graphPeerLinks);
-  assert.equal(statuses.at(-1), 429);
+  // A busy answer takes nothing; a batch of 12 histories is one unit.
+  assert.equal((await route.POST(batch(12, '192.0.2.9'))).status, 200);
+  assert.deepEqual(reserved, [['192.0.2.1', 1], ['192.0.2.2', 1], ['192.0.2.9', 1]]);
+  assert.equal(calls, 14);
+  // A used-up pool answers 429 until the next UTC day, and the source is not asked.
+  refusal = 'pool';
+  const limited = await route.POST(batch(12, '192.0.2.9'));
+  assert.equal(limited.status, 429);
+  assert.deepEqual(await limited.json(), { error: 'rate_limit' });
+  assert.ok(Number(limited.headers.get('Retry-After')) > 10);
+  assert.equal(calls, 14);
 });
 
 function ownerFixtures(db, extra = {}) {
   return {
-    '@/lib/rate-limit': extra.limiter ?? noLimit,
+    '@/shared/budget/budget': noLimit,
+    '@/core/space/space': { readSpace: async () => null },
     '@/app/routes.manifest': real('src/app/routes.manifest.ts'),
     '@/lib/storage/server': { storageConfigured: () => true, storageClient: () => db, requestOwner: async request =>
       request.headers.get('authorization') === 'Bearer owner' ? { id: 'owner-id' } : { refusal: 'sign_in' }, saveReport: async () => 'saved-id' },
@@ -247,15 +258,19 @@ test('the account overview lists saved reports without their full content; the r
     return chain;
   };
   const owner = load('src/lib/api/owner-route.ts', using(ownerFixtures({ from: query })));
+  const space = { measuredAt: '2026-12-17T03:00:00.000Z', parts: [{ part: 'database', bytes: 1, cap: 2, added30d: null }] };
   const route = load('src/app/api/account/route.ts', using({ ...ownerFixtures({ from: query }), '@/lib/api/owner-route': owner,
     '@/lib/risk/engine': {}, '@/lib/monitor/server': {}, '@/lib/lists/server': {}, '@/lib/storage/check-snapshots': {},
-    '@/programs/graph/radar/signals': real('src/programs/graph/radar/signals.ts') }));
+    '@/programs/graph/radar/signals': real('src/programs/graph/radar/signals.ts'), '@/core/space/space': { readSpace: async () => space } }));
   const reply = await route.GET(new Request('https://wallet.example/api/account?report=3c76cc06-7921-47cf-a502-4c423f5d9782', { headers: { authorization: 'Bearer owner' } }));
   assert.equal(reply.status, 200);
   const [list, requested] = selects.filter(([table]) => table === 'wallet_reports').map(([, columns]) => columns.split(','));
   assert.ok(!list.includes('report'), list.join());
   assert.ok(requested.includes('report'));
-  assert.deepEqual((await reply.json()).reports, [{ id: 'r', report: { verdict: 'clean', level: 'low', score: 5 } }]);
+  const body = await reply.json();
+  assert.deepEqual(body.reports, [{ id: 'r', report: { verdict: 'clean', level: 'low', score: 5 } }]);
+  // Database space travels only in this signed-in reply (C-39).
+  assert.deepEqual(body.space, space);
 });
 
 test('account actions accept only a check ID: a submitted report with a signature or a malformed body is refused', async () => {
@@ -269,19 +284,6 @@ test('account actions accept only a check ID: a submitted report with a signatur
   }
   assert.equal(resolved, 0);
   assert.equal((await post({ action: 'save', checkId: '3c76cc06-7921-47cf-a502-4c423f5d9782' })).status, 404);
-});
-
-test('the saved-report PDF is rate limited before the database is read', async () => {
-  let reads = 0;
-  const limiter = { ...noLimit, rateLimit: key => ({ ok: !key.startsWith('pdf:'), retryAfter: 30 }) };
-  const db = { from: () => { reads++; throw new Error('database must not be read'); } };
-  const fixtures = ownerFixtures(db, { limiter });
-  const route = load('src/app/api/saved-reports/[id]/pdf/route.ts', using({ ...fixtures, '@/lib/api/owner-route': load('src/lib/api/owner-route.ts', using(fixtures)),
-    '@react-pdf/renderer': {}, '@/lib/pdf/ReportDocument': {} }));
-  const reply = await route.GET(new Request('https://wallet.example/api/saved-reports/x/pdf', { headers: { authorization: 'Bearer owner' } }),
-    { params: Promise.resolve({ id: '3c76cc06-7921-47cf-a502-4c423f5d9782' }) });
-  assert.equal(reply.status, 429);
-  assert.equal(reads, 0);
 });
 
 test('a case save over the storage budget of its owner answers 409', async () => {

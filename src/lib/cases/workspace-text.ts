@@ -65,12 +65,15 @@ export function statusText(error: unknown, ru: boolean): string {
     case "package_size":
       return ru ? "Пакет превышает лимит скачивания. Используйте отдельные форматы досье." : "The package exceeds the download limit. Use the individual dossier formats.";
     case "case_storage_limit":
-      return ru ? "Новая версия не сохранена: кейсы аккаунта заняли 100 МБ. Сохранённые версии доступны, ваши правки остались в черновике."
-        : "The new version was not saved: this account's cases use 100 MB. Saved versions stay available, and your edits are still in the draft.";
+      return ru ? "Новая версия не сохранена: место для кейсов заполнено (100 МБ на аккаунт или общая отметка базы 400 МБ; занятость видна в «Кабинете»). Сохранённые версии доступны, ваши правки остались в черновике."
+        : "The new version was not saved: case storage is full (100 MB per account or the 400 MB database mark; usage is shown under Account). Saved versions stay available, and your edits are still in the draft.";
+    case "case_daily_limit":
+      return ru ? "Новая версия не сохранена: сегодня в кейсы уже записано 20 МБ новых версий. Сохранить можно после 00:00\u00a0UTC, ваши правки остались в черновике."
+        : "The new version was not saved: 20 MB of new case versions were already saved today. You can save after 00:00\u00a0UTC, and your edits are still in the draft.";
     case "case_size":
       return ru ? "Результат превышает доступный объём хранения в кейсе." : "This result exceeds the remaining storage space in the case.";
     case "rate_limit":
-      return ru ? "Слишком много запросов. Повторите через минуту." : "Too many requests. Try again in a minute.";
+      return ru ? "Дневной лимит проверок исчерпан. Новые проверки — после 00:00\u00a0UTC." : "The daily check limit is used up. New checks start after 00:00\u00a0UTC.";
     case "stream_interrupted":
       return ru ? "Связь прервалась. Повторите запуск для того же адреса, чтобы проверить, сохранился ли результат." : "The connection was interrupted. Retry the same address to check whether the result was saved.";
     case "snapshot_missing":

@@ -302,8 +302,9 @@ export const ru = {
     tag: { ofac: "санкции США", frozen: "заморожен" },
     sourcesTitle: "Источники",
     whatHint: "Что это значит",
-    rateLimitTitle: "Слишком много проверок подряд",
-    rateLimitText: (limit: number, retry: number) => `Чтобы сервис оставался быстрым для всех, с одного адреса можно делать до ${limit} проверок в минуту. Попробуйте снова через ${retry} с.`,
+    rateLimitTitle: "Лимит проверок на сегодня исчерпан",
+    /** The daily limit (00-security.md C-11): the shared pool of the day, or this visitor's network. */
+    rateLimitText: (reason: "pool" | "subject") => `${reason === "pool" ? "Общий дневной лимит проверок сайта исчерпан." : "С вашей сети сегодня было много проверок."} Новые проверки начнутся после 00:00\u00a0UTC; сохранённые отчёты открываются как обычно.`,
     tabTitle: (level: string, addr: string) => `${level}: ${addr}`,
     /** Verdicts that replace the risk level in the tab title. */
     tabVerdict: { sanctioned: "Под санкциями США", sanctioned_intl: "В санкционных списках", frozen: "USDT заморожены", insufficient: "Недостаточно данных" } as Record<string, string>,
@@ -333,11 +334,10 @@ export const ru = {
     authTitle: "Подлинность отчёта",
     authHash: "Контрольная сумма SHA-256 данных снимка:",
     authLink: "Онлайн-отчёт:",
-    rateLimit: (retry: number) => `Слишком много отчётов подряд. Попробуйте через ${retry} с.`,
     fileName: "wallet-check",
   },
 
-  api: { rateLimit: (retry: number) => `Слишком много проверок подряд. Попробуйте через ${retry} с.`, badRequest: "Некорректный запрос.", noAddress: "Не передан адрес." },
+  api: { rateLimit: (reason: "pool" | "subject"): string => ru.report.rateLimitText(reason), badRequest: "Некорректный запрос.", noAddress: "Не передан адрес." },
 
   project: {
     metaTitle: "О проекте",

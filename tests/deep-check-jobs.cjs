@@ -40,7 +40,7 @@ test('deep-check start persists both jobs before acknowledging and starts work a
         ? action(request.headers.get('Authorization')) : Response.json({ error: errors.outsider }, { status: 401 }),
     },
     '@/lib/cases/deep-check-worker': { deepCheckJobFields: '*', processDeepChecks: ids => calls.push(['worker', ids]) },
-    '@/lib/rate-limit': { LIMITS: {}, rateLimit: () => ({ ok: true }) },
+    '@/shared/budget/budget': { reserveOwner: async () => null },
     '@/lib/storage/server': { storageClient: () => db },
   });
   const start = (owner, items) => routes.POST(new Request('http://localhost', {

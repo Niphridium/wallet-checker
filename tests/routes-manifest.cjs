@@ -80,7 +80,7 @@ test('handlers without sign-in are exactly the seven public ones; the scheduler 
 
 test('every route.ts uses the wrapper with its own path, or is listed as public or cron (test 17)', () => {
   for (const { file, path: route, text, methods } of files) {
-    const calls = text.match(/\bownerRoute\(/g)?.length ?? 0;
+    const calls = text.match(/\bowner(?:Action)?Route\(/g)?.length ?? 0;
     const levels = methods.flatMap(method => rowsOf(route, method));
     if (!levels.some(signed)) {
       assert.equal(calls, 0, `${file} is public or cron but calls ownerRoute`);
@@ -88,15 +88,37 @@ test('every route.ts uses the wrapper with its own path, or is listed as public 
     }
     assert.ok(levels.every(signed), `${file}: a file is either signed-in or not`);
     const literal = JSON.stringify(route).replace(/[[\]]/g, '\\$&');
-    const named = text.match(new RegExp(`\\bownerRoute\\(request, (?:${literal}|\\{ path: ${literal}, action: )`, 'g'))?.length ?? 0;
+    // ownerActionRoute reads the action from the body after sign-in (review L-1 of S1).
+    const actionGate = `\\bownerActionRoute\\(request, ${literal}, `;
+    const named = text.match(new RegExp(`\\bownerRoute\\(request, (?:${literal}|\\{ path: ${literal}, action: )|${actionGate}`, 'g'))?.length ?? 0;
     assert.ok(calls >= 1, `${file} must call ownerRoute`);
     assert.equal(named, calls, `${file}: every ownerRoute call names ${route}`);
     for (const method of methods) {
       const access = new Set(rowsOf(route, method).map(row => row.access));
-      if (access.size > 1) assert.match(text, new RegExp(`\\bownerRoute\\(request, \\{ path: ${literal}, action: `),
+      if (access.size > 1) assert.match(text, new RegExp(`\\bownerRoute\\(request, \\{ path: ${literal}, action: |${actionGate}`),
         `${file}: ${method} has several levels, so it must pass the action it is about to do`);
     }
   }
+});
+
+test('no signed-in handler reads the request body before the sign-in check (review L-1 of S1)', () => {
+  // Before the wrapper a handler may read the URL, headers and method, but neither the body nor hand the request on.
+  const bodyRead = /\brequest\.(?:json|text|formData|arrayBuffer|blob|body|clone)\b|\b\w+\(request\b(?!\.(?:url|headers|method)\b)/;
+  let handlers = 0;
+  for (const { file, path: route, text, methods } of files) {
+    for (const method of methods.filter(method => rowsOf(route, method).some(signed))) {
+      // The handler is `export function GET(` or a function exported under the method's name.
+      const name = new RegExp(`\\b(\\w+) as ${method}\\b`).exec(text)?.[1] ?? method;
+      const signature = text.search(new RegExp(`(?:export )?(?:async )?function ${name}\\(`));
+      // The body of the function starts after its parameter list.
+      const start = signature < 0 ? -1 : text.indexOf(') {', signature) + 3;
+      const gate = start < 3 ? -1 : text.slice(start).search(/\bowner(?:Action)?Route\(/);
+      assert.ok(gate > 0, `${file}: ${method} has no sign-in wrapper`);
+      assert.doesNotMatch(text.slice(start, start + gate), bodyRead, `${file}: ${method} reads the body before the sign-in check`);
+      handlers++;
+    }
+  }
+  assert.equal(handlers, new Set(ROUTES.filter(signed).map(row => `${row.method} ${row.path}`)).size);
 });
 
 test('the actions of each handler are listed: action literals of its schema and the dossier formats', () => {
@@ -158,6 +180,7 @@ const SQL_DELETIONS = [
   '20261201162000_wallet_transaction_api_checks.sql public.wallet_transaction_api_checks',
   '20261201192000_wallet_case_lifecycle.sql public.wallet_case_stream_leases',
   '20261216130000_named_lists_wallet_only.sql public.wallet_named_entries',
+  '20261217010000_core_budget.sql public.core_budget',
 ];
 
 test('migrations delete only from the listed tables', () => {

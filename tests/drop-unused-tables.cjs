@@ -298,6 +298,14 @@ test('drop of unused tables: every function the site calls with rpc() still runs
   assert.ok((await call('list_wallet_analysis_history', { p_owner: owner, p_kind: 'wallet', p_chain: null, p_query: null, p_since: null,
     p_filter: null, p_offset: 0, p_limit: 20 })).length >= 1);
 
+  // Daily limits, the shared TronGrid queue and database space (wave S2).
+  assert.equal(await one('reserve_budget', { p_pool: 'guest', p_cost: 1, p_subject: 'd'.repeat(64) }), 'ok');
+  assert.equal(await one('reserve_budget', { p_pool: 'owner', p_cost: 2, p_subject: '' }), 'ok');
+  assert.equal(await one('core_budget_sweep', {}), 0);
+  assert.equal(await one('core_source_slot', { p_source: 'tron', p_gap_ms: 340, p_max_wait_ms: 10_000 }), 0);
+  assert.equal(await one('core_source_hold', { p_source: 'tron', p_ms: 0 }), 0);
+  assert.ok((await call('core_space', {})).some(row => row.part === 'database' && Number(row.bytes) > 0));
+
   assert.deepEqual([...called].sort(), [...rpcNames()].sort(), 'the fixture calls exactly the functions src/ calls');
   await db.close();
 });

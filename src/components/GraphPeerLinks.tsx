@@ -26,8 +26,10 @@ async function readBatch(addresses: string[], members: string[], signal: AbortSi
       continue;
     }
     if (response.ok) return (await response.json()).histories;
-    if ((response.status !== 429 && response.status < 500) || attempt >= 2) throw Error("Peer history unavailable");
-    await wait(Math.max(1, Number(response.headers.get("Retry-After")) || (response.status === 429 ? 60 : 2)) * 1000, signal);
+    const retryAfter = Number(response.headers.get("Retry-After"));
+    // A used-up daily limit answers with the time until the next UTC day: stop instead of waiting for it.
+    if ((response.status !== 429 && response.status < 500) || attempt >= 2 || retryAfter > 60) throw Error("Peer history unavailable");
+    await wait(Math.max(1, retryAfter || (response.status === 429 ? 60 : 2)) * 1000, signal);
   }
 }
 
