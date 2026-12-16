@@ -143,8 +143,8 @@ function WalletFacts({ wallet, lang }: { wallet: CardData["wallet"]; lang: Lang 
           : wallet.active ? "—" : (ru ? "на паузе: не проверяем" : "paused: not checked")}</dd></div>
     </dl>
     {wallet.last_error && <Notice kind="warn">{failureText(wallet.last_error, ru)}</Notice>}
-    {wallet.cases.length > 0 && <p className="flex flex-wrap gap-x-4 text-sm"><span className="text-ink-soft">{ru ? "Кейсы:" : "Cases:"}</span>
-      {wallet.cases.map(item => <Link key={item.id} className="link break-words" href={href(`/cases/${item.id}`, lang)}>{item.title}</Link>)}</p>}
+    {wallet.cases.length > 0 && <p className="flex flex-wrap items-center gap-x-4 text-sm"><span className="text-ink-soft">{ru ? "Кейсы:" : "Cases:"}</span>
+      {wallet.cases.map(item => <Link key={item.id} className="link inline-flex min-h-11 items-center break-words" href={href(`/cases/${item.id}`, lang)}>{item.title}</Link>)}</p>}
   </div>;
 }
 
@@ -192,8 +192,8 @@ function ScoreTrend({ history, latest, end, lang }: { history: RadarPoint[]; lat
   const points = radarTrend(history, latest, 30, end);
   const held = hasRadarScore(latest) ? latest.score : null;
   const scores = points.flatMap(point => point.score === null ? [] : [point.score]);
-  const x = (time: number) => 28 + 264 * (time - start) / (end - start);
-  const y = (score: number) => 68 - .58 * score;
+  const x = (time: number) => 34 + 276 * (time - start) / (end - start);
+  const y = (score: number) => 86 - .76 * score;
   const axis = (time: number) => new Intl.DateTimeFormat(lang, { day: "numeric", month: "short", timeZone: "UTC" }).format(time);
   const from = Math.max(start, Date.parse(latest.generated_at));
   const label = held === null ? (ru ? "Балл последнего отчёта не определён." : "The score of the latest report is not known.")
@@ -202,22 +202,22 @@ function ScoreTrend({ history, latest, end, lang }: { history: RadarPoint[]; lat
   return <section aria-labelledby="radar-trend" className="space-y-3 rounded-md border border-rule bg-surface p-5">
     <h2 id="radar-trend" className="type-h3">{ru ? "Балл за 30 дней" : "Score over 30 days"}</h2>
     <figure className="space-y-2">
-      <svg viewBox="0 0 304 88" role="img" aria-label={label} className="w-full max-w-2xl text-ink-soft">
+      <svg viewBox="0 0 320 112" role="img" aria-label={label} className="w-full max-w-md text-ink-soft">
         {[0, 50, 100].map(tick => <g key={tick}>
-          <line x1="26" x2="292" y1={y(tick)} y2={y(tick)} stroke="currentColor" strokeOpacity=".25" />
-          <text x="20" y={y(tick) + 3} fill="currentColor" textAnchor="end" fontSize="8">{tick}</text>
+          <line x1="30" x2="310" y1={y(tick)} y2={y(tick)} stroke="currentColor" strokeOpacity=".25" />
+          <text x="26" y={y(tick) + 4} fill="currentColor" textAnchor="end" fontSize="11">{tick}</text>
         </g>)}
         {points.map((item, index) => {
           if (item.score === null) return null;
           const before = points[index - 1];
           return <g key={item.id}>
-            {before && before.score !== null && <line x1={x(before.time)} y1={y(before.score)} x2={x(item.time)} y2={y(item.score)} stroke="var(--brand)" strokeWidth="1.6" />}
-            <circle cx={x(item.time)} cy={y(item.score)} r="2.6" fill="var(--brand)"><title>{axis(item.time)} · {item.score}</title></circle>
+            {before && before.score !== null && <line x1={x(before.time)} y1={y(before.score)} x2={x(item.time)} y2={y(item.score)} stroke="var(--brand)" strokeWidth="2" />}
+            <circle cx={x(item.time)} cy={y(item.score)} r="3.2" fill="var(--brand)"><title>{axis(item.time)} · {item.score}</title></circle>
           </g>;
         })}
-        {held !== null && end > from && <line x1={x(from)} y1={y(held)} x2={x(end)} y2={y(held)} stroke="var(--brand)" strokeWidth="1.6" strokeDasharray="3 3" />}
-        <text x="28" y="84" fontSize="9" fill="currentColor">{axis(start)}</text>
-        <text x="292" y="84" fontSize="9" fill="currentColor" textAnchor="end">{axis(end)}</text>
+        {held !== null && end > from && <line x1={x(from)} y1={y(held)} x2={x(end)} y2={y(held)} stroke="var(--brand)" strokeWidth="2" strokeDasharray="4 4" />}
+        <text x="34" y="106" fontSize="11" fill="currentColor">{axis(start)}</text>
+        <text x="310" y="106" fontSize="11" fill="currentColor" textAnchor="end">{axis(end)}</text>
       </svg>
       <figcaption className="text-sm text-ink-soft">{label} {ru ? "Точка — сохранённый отчёт; пунктир — балл не менялся до последней проверки; разрыв — смена методики или проверка без балла."
         : "A dot is a saved report; the dashed line is a score unchanged up to the last check; a gap is a change of methodology or a check without a score."}</figcaption>

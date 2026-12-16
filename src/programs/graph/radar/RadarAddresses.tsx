@@ -145,9 +145,9 @@ function Addresses({ token, lang, day, focusAddress }: { token: string; lang: La
               : "Add a TRON or Bitcoin address below: we check it once a day and send a signal to the inbox if its risk rises."} />}
         columns={[
           { key: "address", header: ru ? "Адрес" : "Address", primary: true, render: ({ wallet }) => <span className="flex min-w-0 flex-col items-start">
-            <Link className="link inline-flex min-h-11 min-w-0 items-center font-medium" href={href(`/radar?wallet=${wallet.id}`, lang)}>
+            <Link className="link -my-3 inline-flex min-h-11 min-w-0 items-center font-medium" href={href(`/radar?wallet=${wallet.id}`, lang)}>
               <span translate={wallet.label ? undefined : "no"} className={wallet.label ? "break-words" : "break-all font-mono"}>{walletName(wallet)}</span></Link>
-            <span className="text-sm text-ink-soft">{[chainLabel(wallet.chain), !wallet.active && (ru ? "на паузе" : "paused"),
+            <span className="text-sm font-normal text-ink-soft">{[chainLabel(wallet.chain), !wallet.active && (ru ? "на паузе" : "paused"),
               wallet.last_error && (ru ? "проверка не завершилась" : "check incomplete")].filter(Boolean).join(" · ")}</span>
           </span> },
           { key: "risk", header: ru ? "Риск" : "Risk", render: ({ wallet }) => wallet.level && wallet.score !== null
@@ -158,8 +158,8 @@ function Addresses({ token, lang, day, focusAddress }: { token: string; lang: La
               : <span className={delta > 0 ? "font-semibold text-danger-text" : undefined}>{signed(delta)}</span>;
           } })),
           { key: "signals", header: ru ? "Сигналы" : "Signals", render: ({ wallet }) => wallet.task
-            ? <Link className="link inline-flex min-h-11 items-center" href={href(taskPath(wallet.task.id, true), lang)}
-              aria-label={`${ru ? "Задача сигналов" : "Signals task"}: ${walletName(wallet)}`}>{ru ? `в задаче: ${wallet.task.signal_count}` : `in task: ${wallet.task.signal_count}`}</Link>
+            ? <Link className="link -my-3 inline-flex min-h-11 items-center" href={href(taskPath(wallet.task.id, true), lang)}>
+              {wallet.task.signal_count} {ru ? "во «Входящих»" : "in the inbox"}<span className="sr-only">: {walletName(wallet)}</span></Link>
             : "—" },
         ]} />
     </section>
@@ -178,21 +178,23 @@ function RiseBars({ bars, day, lang }: { bars: { day: string; wallets: string[] 
     {top ? <>
       <p className="text-sm text-ink-soft">{ru ? "Сколько адресов получили балл выше прежнего, за 30 дней. Столбец показывает эти адреса в таблице."
         : "How many addresses got a higher score, over 30 days. A bar shows those addresses in the table."}</p>
-      {/* The newest days stand on the right; on a phone the strip scrolls and opens at its right end. */}
+      {/* The newest days stand on the right; on a phone the strip and its dates scroll and open at the right end. */}
       <div dir="rtl" className="overflow-x-auto">
-        <ol dir="ltr" className="flex h-28 min-w-max items-end gap-1 border-b border-rule sm:min-w-0">
-          {bars.map(bar => {
-            const count = bar.wallets.length;
-            const picked = bar.day === day;
-            const column = <span aria-hidden className={`block w-full rounded-t-sm ${picked ? "bg-accent" : "bg-brand"}`} style={{ height: `${count / top * 100}%` }} />;
-            return count ? <li key={bar.day} className="flex h-full w-11 shrink-0 sm:w-auto sm:flex-1">
-              <Link className="flex h-full w-full items-end rounded-t-sm hover:bg-surface-2" href={href(picked ? "/radar" : `/radar?day=${bar.day}`, lang)} scroll={false}
-                aria-current={picked ? "true" : undefined} aria-label={`${date(bar.day)}: ${ru ? "адресов с ростом" : "addresses with a rise"} ${count}`}>{column}</Link>
-            </li> : <li key={bar.day} aria-hidden className="h-full w-11 shrink-0 sm:w-auto sm:flex-1" />;
-          })}
-        </ol>
+        <div dir="ltr" className="min-w-max space-y-2 sm:min-w-0">
+          <ol className="flex h-28 items-end gap-1 border-b border-rule">
+            {bars.map(bar => {
+              const count = bar.wallets.length;
+              const picked = bar.day === day;
+              const column = <span aria-hidden className={`block w-full rounded-t-sm ${picked ? "bg-accent" : "bg-brand"}`} style={{ height: `${count / top * 100}%` }} />;
+              return count ? <li key={bar.day} className="flex h-full w-11 shrink-0 sm:w-auto sm:flex-1">
+                <Link className="flex h-full w-full items-end rounded-t-sm hover:bg-surface-2" href={href(picked ? "/radar" : `/radar?day=${bar.day}`, lang)} scroll={false}
+                  aria-current={picked ? "true" : undefined} aria-label={`${date(bar.day)}: ${ru ? "адресов с ростом" : "addresses with a rise"} ${count}`}>{column}</Link>
+              </li> : <li key={bar.day} aria-hidden className="h-full w-11 shrink-0 sm:w-auto sm:flex-1" />;
+            })}
+          </ol>
+          <p className="flex justify-between text-sm text-ink-soft"><span>{date(bars[0].day)}</span><span>{date(bars[bars.length - 1].day)}</span></p>
+        </div>
       </div>
-      <p className="flex justify-between text-sm text-ink-soft"><span>{date(bars[0].day)}</span><span>{date(bars[bars.length - 1].day)}</span></p>
     </> : <p className="text-sm text-ink-soft">{ru ? "За 30 дней ни один адрес не получил балл выше прежнего." : "No address got a higher score in 30 days."}</p>}
   </section>;
 }

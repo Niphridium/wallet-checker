@@ -43,7 +43,8 @@ export function TaskRow({ task, lang, view = "inbox", review, busy }: {
     task.due_at && task.state !== "done" ? `${ru ? "срок" : "due"} ${fmtDateTime(task.due_at, lang)}\u00a0UTC` : "",
     `${ru ? "изменена" : "changed"} ${fmtDateTime(task.updated_at, lang)}\u00a0UTC`].filter(Boolean);
   return <li className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-3">
-    <div className="min-w-0 flex-1">
+    {/* With two actions the text keeps at least 16rem: on a phone the actions go below it. */}
+    <div className={`min-w-0 ${reviewable ? "grow basis-64" : "flex-1"}`}>
       <p className="break-words font-medium">{title}</p>
       <p className="text-sm text-ink-soft">{meta.join(" · ")}</p>
       {(late || task.repeat || task.priority === "high") && <p className="mt-1 flex flex-wrap gap-2">
@@ -82,8 +83,8 @@ export function TaskList({ lang, token, view, state }: { lang: Lang; token: stri
     setClosing(before => new Set(before).add(task.id));
     setSaid(null);
     ownerJson<TaskView>(`/api/tasks/${task.id}`, token, { method: "POST", json: { action: "close", rev: task.rev, disposition: REVIEWED } })
-      .then(() => setSaid({ kind: "info", text: ru ? `«${taskTitle(task, lang)}» — просмотрено. Задача во вкладке «Закрытые»; её можно открыть снова.`
-        : `«${taskTitle(task, lang)}» is reviewed. The task is in «Closed» and can be reopened.` }),
+      .then(() => setSaid({ kind: "info", text: ru ? "Просмотрено: задача закрыта и перешла во вкладку «Закрытые». Её можно открыть снова."
+        : "Reviewed: the task is closed and moved to «Closed». It can be reopened." }),
       reason => setSaid({ kind: "error", text: taskError(reason instanceof Error ? reason.message : "unavailable", ru) }))
       .finally(() => {
         setClosing(before => { const after = new Set(before); after.delete(task.id); return after; });
