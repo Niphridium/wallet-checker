@@ -13,6 +13,7 @@ import { graphTxTime } from "@/lib/risk/graph-timeline";
 import { BRAND } from "@/lib/site/config";
 import { FONT, GRAPH, NODE_MARKS, PALETTE, type NodeMark } from "@/lib/ui/palette";
 import { untrustedText } from "@/shared/untrusted-text";
+import { decisionRows, type CaseDecision } from "./decision";
 import { defaultGraphReport, GRAPH_REPORT_LIMITS, graphReportNodes, reportOnGraph } from "./graph-report";
 
 /*
@@ -40,6 +41,8 @@ export type GraphReportContent = {
   versionCreatedAt: string;
   /** TA-7: the stored SHA-256 of the version text; the route gives the file out only when the text still matches it. */
   sha256: string;
+  /** Core test 7: the header of the case at export time and, for a closed case, its decision row, as every export prints it. */
+  decision: [string, string][];
   conclusion: string[];
   scheme: {
     nodes: { id: string; x: number; y: number; label: string; risk: NodeRisk; type: NodeType; ring?: NodeMark }[];
@@ -60,9 +63,10 @@ const utc = (at: string | number) => new Date(at).toISOString().slice(0, 16).rep
 
 /**
  * What the PDF of one saved version shows, in plain text only (C-16): every string of the document passes untrustedText
- * (C-15). The composition comes from the version; a version without one gets the default.
+ * (C-15). The composition comes from the version; a version without one gets the default. `decision` is the case as it is
+ * now, which the dossier route reads for every format.
  */
-export function graphReportContent(view: CaseView, lang: Lang): GraphReportContent {
+export function graphReportContent(view: CaseView, lang: Lang, decision: CaseDecision): GraphReportContent {
   const ru = lang === "ru";
   const document: CaseDocument = withoutPersonalMatches(view.document);
   const graph = caseDossierGraph(document);
@@ -116,6 +120,7 @@ export function graphReportContent(view: CaseView, lang: Lang): GraphReportConte
     heading: `${BRAND.name[lang]}. ${ru ? "Отчёт по графу" : "Graph report"}`,
     title: clean(report.title, GRAPH_REPORT_LIMITS.title) || clean(document.title, GRAPH_REPORT_LIMITS.title) || (ru ? "Без названия" : "Untitled"),
     caseId: view.item.id, version: view.version, versionCreatedAt: view.versionCreatedAt, sha256: view.sha256 ?? "",
+    decision: decisionRows(decision, lang).map(([label, value]) => [label, clean(value, 2_100)]),
     conclusion: report.conclusion.slice(0, GRAPH_REPORT_LIMITS.conclusion).split(/\n+/).map(line => clean(line, GRAPH_REPORT_LIMITS.conclusion)).filter(Boolean),
     scheme: {
       nodes: nodes.map(node => ({ id: node.id, x: node.x, y: node.y, label: name(node) ?? clean(node.label, 60), risk: node.risk, type: node.type,
@@ -247,6 +252,9 @@ export function GraphReportDocument({ content }: { content: GraphReportContent }
       <Text>{ru ? "Кейс" : "Case"} · <Text style={s.mono}>{content.caseId}</Text></Text>
       <Text>{version} · {utc(content.versionCreatedAt)}</Text>
       <Text>{ru ? "SHA-256 версии" : "Version SHA-256"} · <Text style={s.mono}>{content.sha256 || "—"}</Text></Text>
+
+      <Text style={s.section} minPresenceAhead={28}>{ru ? "Решение по кейсу" : "Case decision"}</Text>
+      {content.decision.map(([label, value]) => <Text key={label} hyphenationCallback={breakWords}>{label} · {value}</Text>)}
 
       <Text style={s.section} minPresenceAhead={30}>{ru ? "Вывод автора" : "Author's conclusion"}</Text>
       {content.conclusion.length ? content.conclusion.map((line, index) => <Text key={index} style={s.paragraph} hyphenationCallback={breakWords}>{line}</Text>)

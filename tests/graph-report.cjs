@@ -176,8 +176,10 @@ test.before(async () => {
   const load = sources({ 'server-only': {}, '@react-pdf/renderer': await import('@react-pdf/renderer') });
   modules = { report: load('src/core/cases/graph-report.ts'), document: load('src/core/cases/GraphReportDocument.tsx'), renderer: await import('@react-pdf/renderer') };
 });
-async function render(view, lang = 'ru') {
-  const content = modules.document.graphReportContent(view, lang);
+/** The case as the dossier route reads it for every format (core test 7): here a case in work. */
+const openDecision = { status: 'in_work', archived: false, priority: 'normal', dueAt: null };
+async function render(view, lang = 'ru', decision = openDecision) {
+  const content = modules.document.graphReportContent(view, lang, decision);
   const bytes = await modules.renderer.renderToBuffer(modules.document.GraphReportDocument({ content }));
   return { content, bytes, pages: pdfPages(bytes) };
 }
@@ -295,7 +297,22 @@ test('TA-7: the PDF names the version and carries its SHA-256; a changed documen
   assert.ok(squeeze(b.pages[0]).includes(squeeze(`SHA-256 версии · ${sha256(jsonbText(changed))}`)));
   assert.ok(!squeeze(b.pages.join('')).includes(a.content.sha256));
   // The same version always gives the same content: nothing in it depends on the moment of the download.
-  assert.deepEqual(modules.document.graphReportContent(view, 'ru'), a.content);
+  assert.deepEqual(modules.document.graphReportContent(view, 'ru', openDecision), a.content);
+});
+
+test('core 7: the graph report prints the case as it is now and, for a closed case, its decision row, like every export', async () => {
+  const view = caseView(caseDocument());
+  const open = await render(view);
+  for (const value of ['Решение по кейсу', 'Состояние · В работе', 'Важность · Обычная', 'Срок · не задан']) assert.ok(squeeze(open.pages[0]).includes(squeeze(value)), value);
+  const closed = await render(view, 'ru', { ...openDecision, status: 'closed', disposition: 'suspicion', codeList: 2, approval: 'self',
+    reason: 'Средства дошли до санкционного\u202E сервиса за два перехода', decidedAt: stamp, seq: 7 });
+  for (const value of ['Состояние · Закрыт', 'Код закрытия · Обоснованное подозрение (suspicion, список кодов 2)', 'Решение · одобрено автором',
+    'Причина · Средства дошли до санкционного сервиса за два перехода', 'Закрыт · 2026-11-29 10:00 UTC · строка журнала 7']) {
+    assert.ok(squeeze(closed.pages[0]).includes(squeeze(value)), value);
+  }
+  assert.ok(!closed.content.decision.flat().join('').includes('\u202E'), 'direction marks are cut from the reason');
+  const english = await render(view, 'en', { ...openDecision, status: 'closed', disposition: 'suspicion', codeList: 2, approval: 'self' });
+  assert.ok(squeeze(english.pages[0]).includes(squeeze('Decision · approved by the author')));
 });
 
 test('the composition block: one schema, untrusted text cleaned, at most 150 known nodes, unknown ones dropped', () => {

@@ -4010,3 +4010,78 @@ test('graph report: a browser draft carries the composition; the draft history m
   assert.equal(caseGraphHistory(edited, { type: 'report', report: { ...report } }), edited, 'the same composition changes nothing');
   assert.deepEqual([edited.past.length, caseGraphHistory(edited, { type: 'undo' }).draft.document.graphReport], [0, report]);
 });
+
+test('graph report: the dossier route gives the PDF of one saved version at the owner level and logs its sum after the build; a failed build or a changed version gives nothing out (TA-3, TA-5, TA-7, review F5)', async () => {
+  const renderer = await import('@react-pdf/renderer');
+  const documents = [];
+  let failing = false;
+  const { app, db, change } = await deskCase({ renderer, onDossierDocument: value => {
+    if (failing) throw Error('fixture: the PDF build fails');
+    documents.push(value);
+  } });
+  const sha = bytes => hashOf('sha256').update(bytes).digest('hex');
+  const get = (version, { lang = 'ru', owner = 'alice', method = 'GET', format = 'graph-pdf' } = {}) => app.dossier[method](new Request(
+    `https://wallet.example/api/cases/${id}/dossier?version=${version}&lang=${lang}&format=${format}`,
+    { method, headers: owner ? { authorization: owner } : {} }), { params: Promise.resolve({ id }) });
+  const text = () => pdfText(documents.at(-1)).replace(/\s+/g, ' ');
+  // The owner's personal list entries for both addresses: nothing of them may reach the PDF (TA-3, C-33).
+  for (const address of [tron, party]) {
+    db.personalLabels.push({ id: checkId, owner_id: 'alice', chain: 'tron', address, active: true, category: 'TRAP-CATEGORY', label: 'TRAP-LABEL',
+      reason: 'TRAP-NOTE', source: 'https://trap.example/TRAP-SOURCE', list_name: 'TRAP-LIST', updated_at: stamp });
+  }
+  const composition = { title: 'Отчёт по цепочке', conclusion: 'Средства прошли через сервис.', nodes: 'visible', notes: true, transfers: true };
+  assert.equal((await change(1, { graphReport: composition })).status, 200);
+  const rows = db.journal.length;
+  assert.deepEqual(db.journal.map(row => row.action), ['case.version', 'case.version'], 'each saved version has its journal row');
+  // Refusals write no row: another owner, a POST, an unknown format, no session.
+  assert.equal((await get(2, { owner: 'bob' })).status, 404);
+  assert.equal((await get(2, { method: 'POST' })).status, 405);
+  assert.equal((await get(2, { format: 'graph-svg' })).status, 400);
+  assert.equal((await get(2, { owner: null })).status, 401);
+  assert.equal(db.journal.length, rows, 'a refused export writes no row');
+
+  const response = await get(2);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'application/pdf');
+  assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  assert.equal(response.headers.get('content-disposition'), `attachment; filename="nexus-graph-report-${id}-v2.pdf"`);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  assert.equal(bytes.subarray(0, 5).toString(), '%PDF-');
+  const stored = db.versions.find(row => row.case_id === id && row.version === 2);
+  // The journal row comes after the build and holds the SHA-256 of the file given out (review F5).
+  assert.equal(db.journal.length, rows + 1);
+  assert.equal(db.journal.at(-1).action, 'case.export');
+  assert.deepEqual(JSON.parse(db.journal.at(-1).detail), { version: 2, format: 'graph-pdf', lang: 'ru', sha256: stored.sha256, fileSha256: sha(bytes) });
+  for (const value of ['Рабочий документ автора. Это не публичный отчёт Nexus и не юридическое заключение.', 'Nexus. Отчёт по графу', 'Отчёт по цепочке',
+    'Версия 2', stored.sha256, 'Средства прошли через сервис.', 'Решение по кейсу', 'Состояние · В работе']) assert.ok(text().includes(value), value);
+  assert.doesNotMatch(text(), /TRAP/);
+
+  // A version saved before C1 with personal matches inside: they are cut before anything is drawn.
+  stored.document.deepChecks = [{ id: deskUuid(40), chain: 'tron', address: tron, generatedAt: stamp, complete: true, score: 0, verdict: 'clean', flags: [],
+    counterparties: [], evidence: [], personalMatches: [{ listId: 'TRAP-LIST', address: party, label: 'TRAP-LABEL', category: 'TRAP-CATEGORY', reason: 'TRAP-NOTE' }] }];
+  stored.sha256 = sha256(jsonbText(stored.document));
+  assert.equal((await get(2)).status, 200);
+  assert.doesNotMatch(text(), /TRAP/);
+
+  // A failed build writes no row and gives no file.
+  const before = db.journal.length;
+  failing = true;
+  assert.equal((await get(2)).status, 503);
+  failing = false;
+  assert.equal(db.journal.length, before, 'a failed build writes no row');
+
+  // A version whose text no longer gives its stored sum: an evidence.mismatch row and no file (TA-7, C-23).
+  const original = structuredClone(stored.document);
+  stored.document.graphReport.conclusion = 'Changed under the sum';
+  const refused = await get(2);
+  assert.equal(refused.status, 409);
+  assert.deepEqual(await refused.json(), { error: 'evidence_mismatch' });
+  assert.equal(db.journal.at(-1).action, 'evidence.mismatch');
+  assert.equal(JSON.parse(db.journal.at(-1).detail).format, 'graph-pdf');
+  stored.document = original;
+
+  // The first version, in English: the PDF names its own version and has the default composition.
+  assert.equal((await get(1, { lang: 'en' })).status, 200);
+  for (const value of ["Author's working document. This is not a public Nexus report and not a legal opinion.", 'Version 1', 'Desk',
+    'No conclusion recorded.']) assert.ok(text().includes(value), value);
+});
