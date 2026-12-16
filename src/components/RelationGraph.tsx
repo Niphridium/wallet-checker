@@ -101,7 +101,7 @@ export type GraphDeskLayout = {
   rings: ReadonlyMap<string, string>;
   /** The ends of an edge once closed groups stand in for their nodes; undefined for an edge inside one closed group. */
   rewire: (edge: { source: string; target: string }) => { source: string; target: string } | undefined;
-  /** «По времени»: the place of each node and the dates over the columns. */
+  /** Places the desk chose (time columns, group bands), and the dates over the columns. */
   positions?: ReadonlyMap<string, Point>;
   headers?: { id: string; x: number; y: number; label: string }[];
 };
@@ -218,6 +218,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
   const fitPeersAfterEdit = useRef<string | undefined>(undefined);
   const viewport = useRef<{ zoom: number; pan: { x: number; y: number } } | null>(null);
   const cameraRevision = useRef<number | undefined>(undefined);
+  const deskPlaced = useRef(false);
   const requests = useRef(new Map<string, AbortController>());
   const expanded = useRef(new Set<string>());
   const [rendered, setRendered] = useState<{ graph: ReportGraph; core: Core }>();
@@ -719,13 +720,26 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
 
   const frameGraph = useCallback((cy = cyRef.current) => {
     fitGraph(cy);
-    if (!cy || !workspace || fullGraph || cy.zoom() >= (cy.width() < 500 ? 0.5 : 0.8)) return;
+    const readable = cy && cy.width() < 500 ? 0.5 : 0.8;
+    if (!cy || !workspace || cy.zoom() >= readable) return;
+    if (timeOrder) {
+      // «По времени»: the time line from its first column at a readable size; later columns are a pan away.
+      const box = cy.elements().boundingBox();
+      const pad = cy.width() < 500 ? 24 : 55;
+      // The dates sit at the top, below the buttons that float over the canvas.
+      const top = cy.width() < 500 ? 64 : 84;
+      cy.zoom(readable);
+      cy.pan({ x: pad - box.x1 * readable, y: (box.y2 - box.y1) * readable <= cy.height() - top - pad
+        ? Math.max(top - box.y1 * readable, cy.height() / 2 - (box.y1 + box.y2) / 2 * readable) : top - box.y1 * readable });
+      return;
+    }
+    if (fullGraph) return;
     const selected = cy.getElementById(selectedId.current);
     const focus = selected.isNode() ? selected : cy.nodes('node[type = "address"]').first();
     if (focus.empty()) return;
     cy.zoom(1);
     cy.center(focus);
-  }, [fitGraph, workspace, fullGraph]);
+  }, [fitGraph, workspace, fullGraph, timeOrder]);
 
   useEffect(() => {
     if (!large) return;
@@ -769,7 +783,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
       cy.resize();
       if (layoutChanged) {
         cy.elements().toggleClass("narrow-graph", width < narrowCanvasWidth);
-        if (!timeOrder) for (const [id, point] of layoutFlow(width < narrowCanvasWidth)) cy.getElementById(id).position(point);
+        if (!deskPlaced.current) for (const [id, point] of layoutFlow(width < narrowCanvasWidth)) cy.getElementById(id).position(point);
         applyGraphLabels(cy, presentation.current.views, presentation.current.labels, presentation.current.usdLabels);
       }
       if (liveCamera) cy.viewport(restoreGraphCamera(liveCamera, width, height));
@@ -777,7 +791,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
     });
     resize.observe(element);
     return () => resize.disconnect();
-  }, [rendered, ready, frameGraph, camera, workspace, layoutFlow, timeOrder]);
+  }, [rendered, ready, frameGraph, camera, workspace, layoutFlow]);
 
   useEffect(() => {
     if (!workspace || camera || initialFocus) return;
@@ -887,10 +901,11 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
         const node = visibleNodes.get(id);
         return flowPositions.get(id) ?? manualPositions?.[id] ?? columnPos?.get(id) ?? (node ? { x: node.x, y: node.y } : { x: 0, y: 0 });
       };
-      // «По времени» puts a node in its column unless the analyst dragged it afterwards.
+      // The desk's places (time columns, group bands) hold unless the analyst dragged the node afterwards.
       const place = (id: string, time?: Point) => time ? manualPositions?.[id] ?? time : placed(id);
       const deskLayout = deskLayoutOf?.({ nodes: visible.nodes, edges: visible.edges, rootId: columnRoot,
         origin: columnRoot ? placed(columnRoot) : { x: 0, y: 0 }, place });
+      deskPlaced.current = Boolean(deskLayout?.positions);
       cy = cytoscape({
         container: box.current,
         elements: [

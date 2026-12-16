@@ -1,10 +1,12 @@
 import { chooseRows, COLUMN_LAYOUT, type FlowNode, type Point } from "@/lib/risk/graph-columns";
+import { bandPoints } from "./bands";
 import type { Lang } from "@/lib/i18n";
 
 /*
  * «По времени» on the investigation desk (wave G1): the column of a node is the time of its first transfer on the canvas,
  * left to right. A node whose transfers carry no date goes to the last column, «без даты». Days fold into months, and
- * months into years, when there would be more than 12 columns. A pure function: nodes and edges in, columns and points out.
+ * months into years, when there would be more than 12 columns. Each group of the desk gets its own band (bands.ts), so its box
+ * spans its columns without covering anybody else. A pure function: nodes and edges in, columns and points out.
  */
 export const UNDATED = "undated";
 export const TIME_COLUMN_LIMIT = 12;
@@ -33,7 +35,9 @@ export function firstTransferTimes(nodes: readonly FlowNode[], edges: readonly T
   return first;
 }
 
-export function timeColumns(nodes: readonly FlowNode[], edges: readonly TimedEdge[], rootId?: string, origin: Point = { x: 0, y: 0 }) {
+/** `bandOf` numbers the band of a node: 0 for ungrouped nodes, then one band per group, top to bottom. */
+export function timeColumns(nodes: readonly FlowNode[], edges: readonly TimedEdge[], rootId?: string, origin: Point = { x: 0, y: 0 },
+  bandOf: (id: string) => number = () => 0) {
   const first = firstTransferTimes(nodes, edges);
   const times = [...first.values()];
   const unit = (["day", "month", "year"] as const).find(candidate =>
@@ -54,24 +58,25 @@ export function timeColumns(nodes: readonly FlowNode[], edges: readonly TimedEdg
   if (undated.length) columns.push({ key: UNDATED, unit: UNDATED, members: undated.sort((a, b) => a.localeCompare(b)) });
 
   const rows = chooseRows(columns.map((column, depth) => ({ side: 1 as const, depth, n: column.members.length })));
-  const positions = new Map<string, Point>();
   const headers: TimeHeader[] = [];
+  const left: number[] = [];
   let x = 0;
   for (const column of columns) {
-    const subs = Math.ceil(column.members.length / rows);
-    column.members.forEach((id, i) => {
-      const sub = Math.floor(i / rows);
-      const count = Math.min(rows, column.members.length - sub * rows);
-      positions.set(id, { x: x + sub * COLUMN_LAYOUT.sub, y: (i % rows - (count - 1) / 2 + (sub % 2 ? 0.5 : 0)) * COLUMN_LAYOUT.row });
-    });
+    // A column is as wide as its longest band needs.
+    const counts = new Map<number, number>();
+    for (const id of column.members) counts.set(bandOf(id), (counts.get(bandOf(id)) ?? 0) + 1);
+    const subs = Math.max(1, ...[...counts.values()].map(count => Math.ceil(count / rows)));
+    left.push(x);
     headers.push({ key: column.key, x: x + (subs - 1) * COLUMN_LAYOUT.sub / 2, y: 0 });
     x += COLUMN_LAYOUT.column + (subs - 1) * COLUMN_LAYOUT.sub;
   }
+  const positions = new Map([...bandPoints(columns.map(column => column.members), left, bandOf, COLUMN_LAYOUT.row, rows)]
+    .map(([id, point]) => [id, { x: point.along, y: point.across }]));
   // The root keeps its place on the canvas, so arranging does not move the view away from it.
   const anchor = (rootId && positions.get(rootId)) || { x: 0, y: 0 };
-  const top = Math.min(0, ...[...positions.values()].map(point => point.y)) - COLUMN_LAYOUT.row;
+  const ceiling = Math.min(0, ...[...positions.values()].map(point => point.y)) - COLUMN_LAYOUT.row;
   for (const [id, point] of positions) positions.set(id, { x: point.x - anchor.x + origin.x, y: point.y - anchor.y + origin.y });
-  for (const header of headers) Object.assign(header, { x: header.x - anchor.x + origin.x, y: top - anchor.y + origin.y });
+  for (const header of headers) Object.assign(header, { x: header.x - anchor.x + origin.x, y: ceiling - anchor.y + origin.y });
   return { columns, positions, headers };
 }
 

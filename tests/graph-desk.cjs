@@ -36,6 +36,7 @@ const { caseNodeGroups, caseNodeColors, marksOnGraph } = load('src/core/cases/de
 const { CASE_LIMITS } = load('src/lib/cases/model.ts');
 const { NODE_MARKS, NODE_MARK_KEYS } = load('src/lib/ui/palette.ts');
 const { timeColumns, timeColumnLabel, UNDATED } = load('src/programs/graph/desk/time-columns.ts');
+const { bandedSteps } = load('src/programs/graph/desk/bands.ts');
 const marks = load('src/programs/graph/desk/node-marks.ts');
 const { EXPAND_LIMIT, pickPeer, expansionBatch } = load('src/programs/graph/desk/expand-choice.ts');
 const { nodeMarkSheet } = load('src/core/cases/desk-sheet.ts');
@@ -155,6 +156,67 @@ test('«По времени»: the first transfer of a node decides; long period
   assert.equal(spread.columns[1].members.length, 10);
   const empty = timeColumns([], [], undefined);
   assert.deepEqual([empty.columns, empty.headers, empty.positions.size], [[], [], 0]);
+});
+
+test('«По времени» with groups: each group gets its own band, so its box holds only its members; columns stay by date', () => {
+  const nodes = ['a:root', 'a:b', 'a:c', 'a:d', 'a:e', 'a:f'].map(id => ({ id, type: id === 'a:root' ? 'address' : 'wallet' }));
+  const edges = [
+    transfer('e1', 'a:b', 'a:root', day('2026-11-01')),
+    transfer('e2', 'a:root', 'a:c', day('2026-11-02')),
+    transfer('e3', 'a:root', 'a:d', day('2026-11-03')),
+    transfer('e4', 'a:root', 'a:e', day('2026-11-02')),
+    transfer('e5', 'a:f', 'a:root', day('2026-11-03')),
+  ];
+  const lanes = new Map([['a:b', 1], ['a:d', 1], ['a:e', 2]]);
+  const plain = timeColumns(nodes, edges, 'a:root', { x: 500, y: 300 });
+  const layout = timeColumns(nodes, edges, 'a:root', { x: 500, y: 300 }, id => lanes.get(id) ?? 0);
+  const at = id => layout.positions.get(id);
+  assert.deepEqual(layout.columns, plain.columns, 'groups do not change the columns');
+  for (const id of ['a:b', 'a:c', 'a:d', 'a:e', 'a:f']) assert.equal(at(id).x, plain.positions.get(id).x, id + ' keeps its column');
+  assert.deepEqual(at('a:root'), { x: 500, y: 300 }, 'the root keeps its place');
+  // A group box spans its members (with their labels and padding): every other node stays well clear of that band.
+  const clear = (members, others) => {
+    const top = Math.min(...members.map(id => at(id).y)), bottom = Math.max(...members.map(id => at(id).y));
+    for (const id of others) assert.ok(at(id).y <= top - 100 || at(id).y >= bottom + 100, `${id} is outside the band of ${members}`);
+  };
+  clear(['a:b', 'a:d'], ['a:root', 'a:c', 'a:e', 'a:f']);
+  clear(['a:e'], ['a:root', 'a:b', 'a:c', 'a:d', 'a:f']);
+  assert.ok(at('a:root').y < at('a:b').y && at('a:b').y < at('a:e').y, 'ungrouped nodes first, then the groups in their order');
+  assert.ok(layout.headers.every(header => header.y < Math.min(...[...layout.positions.values()].map(point => point.y))));
+  assert.deepEqual(timeColumns(nodes, edges, 'a:root', { x: 500, y: 300 }, () => 0).positions, plain.positions, 'one band is the plain layout');
+});
+
+test('«По шагам» with groups: columns stay, each group moves to its own band; no groups leave the layout alone', () => {
+  // Senders left, the checked address in the middle, recipients right: the column layout of the case canvas.
+  const wide = new Map([['a:s1', { x: -320, y: -126 }], ['a:s2', { x: -320, y: -42 }], ['a:s3', { x: -320, y: 42 }], ['a:s4', { x: -320, y: 126 }],
+    ['a:root', { x: 0, y: 0 }], ['a:r1', { x: 320, y: -42 }], ['a:r2', { x: 320, y: 42 }]].map(([id, p]) => [id, { x: p.x + 500, y: p.y + 300 }]));
+  const groups = new Map([['a:s2', 1], ['a:s4', 1], ['a:r1', 1], ['a:s3', 2]]);
+  const bandOf = id => groups.get(id) ?? 0;
+  assert.equal(bandedSteps(wide, () => 0, 'a:root'), undefined, 'no groups: nothing moves');
+  // The funds-flow preview: the top sender left, the address, the top recipient right. A box around the sender holds nobody else.
+  const preview = new Map([['a:s1', { x: 275, y: 310 }], ['a:root', { x: 500, y: 310 }], ['a:r1', { x: 725, y: 310 }]]);
+  assert.equal(bandedSteps(preview, id => id === 'a:s1' ? 1 : 0, 'a:root'), undefined, 'a box with nobody else inside: nothing moves');
+  const across = bandedSteps(preview, id => id === 'a:root' ? 0 : 1, 'a:root');
+  assert.deepEqual(['a:s1', 'a:root', 'a:r1'].map(id => across.get(id).x), [275, 500, 725], 'sender left, recipient right');
+  assert.ok(across.get('a:s1').y >= 310 + 100 && across.get('a:s1').y === across.get('a:r1').y, 'a group across the address moves below it');
+  const banded = bandedSteps(wide, bandOf, 'a:root');
+  const at = id => banded.get(id);
+  for (const id of wide.keys()) assert.equal(at(id).x, wide.get(id).x, id + ' keeps its column');
+  assert.deepEqual(at('a:root'), wide.get('a:root'), 'the root keeps its place');
+  const clear = (members, axis) => {
+    const low = Math.min(...members.map(id => at(id)[axis])), high = Math.max(...members.map(id => at(id)[axis]));
+    for (const id of banded.keys()) if (!members.includes(id)) assert.ok(at(id)[axis] <= low - 100 || at(id)[axis] >= high + 100, `${id} is outside the band of ${members}`);
+  };
+  clear(['a:s2', 'a:s4', 'a:r1'], 'y');
+  clear(['a:s3'], 'y');
+  assert.ok(at('a:s2').y < at('a:s4').y, 'the order inside a column is kept');
+  assert.ok(at('a:s1').y < at('a:s2').y && at('a:s2').y < at('a:s3').y, 'ungrouped first, then the groups in order');
+  // A narrow canvas turns the layout: rows instead of columns, and the bands go across.
+  const narrow = new Map([...wide].map(([id, p]) => [id, { x: p.y, y: p.x }]));
+  const turned = bandedSteps(narrow, bandOf, 'a:root');
+  for (const id of narrow.keys()) assert.equal(turned.get(id).y, narrow.get(id).y, id + ' keeps its row');
+  assert.deepEqual(turned.get('a:root'), narrow.get('a:root'));
+  assert.ok(turned.get('a:s1').x < turned.get('a:s2').x && turned.get('a:s2').x < turned.get('a:s3').x);
 });
 
 test('CA-5: expanding counterparties takes at most 10 per press; the 11th is refused; no free report slot stops it', () => {

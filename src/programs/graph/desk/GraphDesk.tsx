@@ -12,6 +12,7 @@ import { shortAddr, type GraphEdge, type GraphNode } from "@/lib/risk/graph";
 import { graphCounterpartyRows } from "@/lib/risk/graph-counterparties";
 import { formatGraphUnits } from "@/lib/risk/graph-transfer-filter";
 import { NODE_MARK_KEYS, NODE_MARKS, type NodeMark } from "@/lib/ui/palette";
+import { bandedSteps } from "./bands";
 import { EXPAND_LIMIT, expansionBatch, pickPeer } from "./expand-choice";
 import { addGroup, colorNodes, joinGroup, leaveGroup, markCanvas, markName, removeGroup, renameGroup, rewire, setGroupCollapsed, setGroupColor,
   type MarkRefusal, type NodeMarks } from "./node-marks";
@@ -30,9 +31,13 @@ export function DeskCanvas({ deskInput, ...props }: GraphCanvasProps) {
 
 export function useGraphDesk({ lang, marks, order, edit, expansion }: GraphDeskInput & { lang: Lang }): GraphDesk {
   const layout = useCallback<GraphDesk["layout"]>(({ nodes, edges, rootId, origin, place }) => {
-    const time = order === "time" ? timeColumns(nodes, edges, rootId, origin) : undefined;
-    const canvas = markCanvas(marks, new Set(nodes.map(node => node.id)), id => place(id, time?.positions.get(id)), lang);
-    return { ...canvas, rewire: edge => rewire(edge, canvas), positions: time?.positions,
+    // Each group gets its own band in either order, so a group box never covers a node outside the group.
+    const band = new Map(marks.groups.flatMap((group, index) => group.members.map(member => [member, index + 1] as const)));
+    const bandOf = (id: string) => band.get(id) ?? 0;
+    const time = order === "time" ? timeColumns(nodes, edges, rootId, origin, bandOf) : undefined;
+    const positions = time?.positions ?? bandedSteps(new Map(nodes.map(node => [node.id, place(node.id)])), bandOf, rootId);
+    const canvas = markCanvas(marks, new Set(nodes.map(node => node.id)), id => place(id, positions?.get(id)), lang);
+    return { ...canvas, rewire: edge => rewire(edge, canvas), positions,
       headers: time?.headers.map((header, index) => ({ id: "time:" + header.key, x: header.x, y: header.y, label: timeColumnLabel(time.columns[index], lang) })) };
   }, [marks, order, lang]);
   return useMemo(() => ({
