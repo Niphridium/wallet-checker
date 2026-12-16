@@ -7,7 +7,7 @@ import { ownerRoute, privateJson } from "@/lib/api/owner-route";
 import { readCase } from "@/lib/cases/server";
 import { CaseDossierDocument } from "@/lib/pdf/CaseDossierDocument";
 import { graphXlsx, GRAPH_XLSX_TYPE } from "@/lib/risk/graph-xlsx";
-import { nodeMarkSheet } from "@/programs/graph/desk/desk-sheet";
+import { nodeMarkSheet } from "@/core/cases/desk-sheet";
 
 const query = z.object({
   version: z.string().regex(/^[1-9][0-9]{0,9}$/).transform(Number).pipe(z.number().max(2_147_483_647)),

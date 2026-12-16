@@ -2,7 +2,7 @@ import type { CaseNodeColors, CaseNodeGroup } from "@/lib/cases/model";
 import type { ReportGraph } from "@/lib/risk/graph";
 import type { GraphXlsxSheet } from "@/lib/risk/graph-xlsx";
 import { CASE_LIMITS } from "@/lib/cases/model";
-import { markName } from "./node-marks";
+import { NODE_MARK_NAMES } from "@/lib/ui/palette";
 import { untrustedText } from "@/shared/untrusted-text";
 
 /** The XLSX sheet of node groups and node colours of a case version (wave G1). Names are text cells, never formulas. */
@@ -16,10 +16,10 @@ export function nodeMarkSheet(document: { groups?: CaseNodeGroup[]; nodeColors?:
   const grouped = new Set<string>();
   for (const group of groups) for (const id of group.members) {
     grouped.add(id);
-    rows.push([untrustedText(group.name, CASE_LIMITS.groupName), markName(group.color, lang), group.collapsed ? (ru ? "Да" : "Yes") : (ru ? "Нет" : "No"),
-      id, address(id), colors[id] ? markName(colors[id], lang) : null]);
+    rows.push([untrustedText(group.name, CASE_LIMITS.groupName), NODE_MARK_NAMES[group.color][lang], group.collapsed ? (ru ? "Да" : "Yes") : (ru ? "Нет" : "No"),
+      id, address(id), colors[id] ? NODE_MARK_NAMES[colors[id]][lang] : null]);
   }
-  for (const [id, color] of Object.entries(colors)) if (!grouped.has(id)) rows.push([null, null, null, id, address(id), markName(color, lang)]);
+  for (const [id, color] of Object.entries(colors)) if (!grouped.has(id)) rows.push([null, null, null, id, address(id), NODE_MARK_NAMES[color][lang]]);
   return {
     name: ru ? "Группы и цвета узлов" : "Node groups and colours",
     headers: ru ? ["Группа", "Цвет группы", "Свёрнута", "ID узла", "Адрес", "Цвет узла"] : ["Group", "Group colour", "Collapsed", "Node ID", "Address", "Node colour"],

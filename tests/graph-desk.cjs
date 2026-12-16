@@ -38,7 +38,7 @@ const { NODE_MARKS, NODE_MARK_KEYS } = load('src/lib/ui/palette.ts');
 const { timeColumns, timeColumnLabel, UNDATED } = load('src/programs/graph/desk/time-columns.ts');
 const marks = load('src/programs/graph/desk/node-marks.ts');
 const { EXPAND_LIMIT, pickPeer, expansionBatch } = load('src/programs/graph/desk/expand-choice.ts');
-const { nodeMarkSheet } = load('src/programs/graph/desk/desk-sheet.ts');
+const { nodeMarkSheet } = load('src/core/cases/desk-sheet.ts');
 const { caseGraphHistory, emptyGraphHistory } = load('src/lib/cases/graph-history.ts');
 
 const RLO = '\u202E', LRI = '\u2066', PDI = '\u2069', ZWSP_BOM = '\uFEFF';
