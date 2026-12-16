@@ -87,7 +87,7 @@ const RU: Guide[] = [
         "OFAC SDN загружается из официальной выгрузки; число TRON-адресов в базе и дата публикации указаны на странице «Методика».",
         "Совпадение адреса — серьёзный флаг весом 90. Санкционный кошелёк среди контрагентов — предупреждение весом 45 (при объёме от 1 USDT в окне наблюдения).",
       ] },
-      { h: "Чем санкции отличаются от меток сервисов", p: ["Кроме санкций, сервис использует импортированные метки сервисов (биржи, миксеры, площадки повышенного риска). Метки — это атрибуция из файлов, без независимой проверки. Они влияют на балл, но не являются официальными санкциями и не подтверждают владение или нарушение. В отчёте эти два типа находок разделены."] },
+      { h: "Чем санкции отличаются от меток сервисов", p: ["Кроме санкций, сервис использует импортированные метки сервисов (биржи, миксеры, площадки повышенного риска). Метки — это атрибуция из файлов, без независимой проверки. В отчёте они идут как наблюдения и на балл не влияют; это не официальные санкции, и они не подтверждают владение или нарушение. В отчёте эти два типа находок разделены."] },
     ],
     faq: [
       { q: "Если адрес есть в OFAC, можно ли с ним работать не из США?", a: "Формально санкции США обязательны для лиц под юрисдикцией США, но биржи и банки в других странах обычно тоже блокируют такие операции. Для любой лицензированной организации это как минимум основание для отказа и внутреннего расследования." },
@@ -197,7 +197,7 @@ const EN: Guide[] = [
         "OFAC SDN is loaded from the official export; the number of TRON addresses in the database and the publication date are shown on the “Methodology” page.",
         "An address match is a serious flag weighing 90. A sanctioned wallet among counterparties is a warning weighing 45 (with volume of 1 USDT or more in the observation window).",
       ] },
-      { h: "How sanctions differ from service labels", p: ["Besides sanctions, the service uses imported service labels (exchanges, mixers, high-risk venues). Labels are attribution from files without independent verification. They affect the score but are not official sanctions and do not prove ownership or wrongdoing. The report keeps the two kinds of findings apart."] },
+      { h: "How sanctions differ from service labels", p: ["Besides sanctions, the service uses imported service labels (exchanges, mixers, high-risk venues). Labels are attribution from files without independent verification. The report shows them as notes that do not change the score; they are not official sanctions and do not prove ownership or wrongdoing. The report keeps the two kinds of findings apart."] },
     ],
     faq: [
       { q: "If an address is on OFAC, can I deal with it from outside the US?", a: "Formally, US sanctions bind US persons, but exchanges and banks elsewhere usually block such transactions too. For any licensed institution it is at least grounds for refusal and an internal investigation." },

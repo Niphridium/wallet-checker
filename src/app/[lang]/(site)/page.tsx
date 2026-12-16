@@ -43,7 +43,7 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
       <HomeSection id="levels" kicker={h.levelsKicker} title={h.levelsTitle}>
         <ul className="max-w-3xl divide-y divide-rule border-y border-rule">
           {h.levels.map((l) => (
-            <li key={l.level} className="py-4 sm:grid sm:grid-cols-[15rem_minmax(0,1fr)] sm:gap-6">
+            <li key={l.level} className="py-4 sm:grid sm:grid-cols-[17rem_minmax(0,1fr)] sm:gap-6">
               <div className="flex flex-wrap items-center gap-3">
                 <RiskBadge level={l.level} lang={lang} />
                 <span className="whitespace-nowrap text-ink-soft tabular-nums">{l.range}</span>

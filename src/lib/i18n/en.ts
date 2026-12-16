@@ -47,7 +47,7 @@ export const en: Dict = {
       { id: "sanctions", title: "Sanctions", text: "Whether the address is on the US Treasury OFAC SDN sanctions list and which entity the list names." },
       { id: "freeze", title: "USDT freeze", text: "Whether Tether has blacklisted the address. The report uses the USDT contract response for its snapshot; recent reports may be cached." },
       { id: "connections", title: "Connections", text: "Who the address exchanged funds with: any sanctioned or frozen wallets among its counterparties." },
-      { id: "labels", title: "Service labels", text: "Imported address and counterparty labels also affect the score. They are separate from official sanctions and are not independently verified." },
+      { id: "labels", title: "Service labels", text: "Imported address and counterparty labels are shown as notes: they do not change the score. They are not official sanctions and are not independently verified." },
       { id: "behaviour", title: "Behaviour", text: "Address age, pass-through patterns, address-poisoning attempts in the transfer history." },
     ],
     howKicker: "No sign-up",
@@ -426,7 +426,7 @@ export const en: Dict = {
     ],
     checksTitle: "What is checked",
     checks: [
-      ["Service labels.", " Imported labels for the address and counterparties also affect the score; they are not official sanctions."],
+      ["Service labels.", " Imported labels for the address and counterparties are shown as notes and do not change the score; they are not official sanctions."],
       ["Sanctions.", " Whether the address is on the official OFAC SDN list."],
       ["Freeze.", " Whether Tether has blocked USDT on the address."],
       ["Connections.", " Whether any of the wallets the address exchanged USDT with are sanctioned or frozen. The blacklist is checked for the largest counterparties."],
