@@ -10,6 +10,8 @@ import { storageClient } from "@/lib/storage/server";
 import { normalizeTransactionHash } from "@/lib/transactions/model";
 import { needsSnapshotBalances, type SnapshotBalanceSource, buildCaseGraph, placeCaseSnapshotTransfers, CASE_COORDINATE_LIMIT, CASE_LIMITS, type CaseAddress, type CaseDocument, type CaseListItem, type CaseView } from "./model";
 import { colorsOnGraph, connectionColorsSchema } from "./connection-colors";
+import { caseNodeColors, caseNodeGroups, marksOnGraph } from "@/core/cases/desk-fields";
+import { caseGraphReport, reportOnGraph, type CaseGraphReport } from "@/core/cases/graph-report";
 import { caseAnnotations } from "./annotations";
 import { savedRiskProfile } from "./risk-preview";
 import { caseGraphView } from "./graph-view";
@@ -18,7 +20,8 @@ import { graphImportSource, retainCopiedEvidence } from "./graph-import";
 import type { GraphLibraryFocus } from "./graph-library";
 import type { CaseReportSource } from "./report-source";
 
-const columns = "id,title,current_version,updated_at,closed,archived";
+// The header of a case since C1: status, code, priority, deadline and the revision every change checks (ADR-003).
+const columns = "id,title,current_version,updated_at,closed,archived,status,disposition,priority,due_at,rev";
 const title = z.string().trim().min(1).max(CASE_LIMITS.title);
 const coordinate = z.number().finite().min(-CASE_COORDINATE_LIMIT).max(CASE_COORDINATE_LIMIT);
 const position = z.object({ x: coordinate, y: coordinate });
@@ -67,6 +70,8 @@ export const createCaseInput = z.object({
     importFrom: graphImportSource.optional(),
     nodeViews: graphNodeViews.optional(),
     connectionColors: connectionColorsSchema.optional(),
+    groups: caseNodeGroups.optional(),
+    nodeColors: caseNodeColors.optional(),
     annotations: caseAnnotations.optional(),
     riskProfile: savedRiskProfile.optional(),
     graphView: caseGraphView.nullable().optional(),
@@ -84,9 +89,12 @@ export const updateCaseInput = z.object({
   routes: graphRoutes,
   nodeViews: graphNodeViews.optional(),
   connectionColors: connectionColorsSchema.optional(),
+  groups: caseNodeGroups.optional(),
+  nodeColors: caseNodeColors.optional(),
   annotations: caseAnnotations.optional(),
   riskProfile: savedRiskProfile.optional(),
   graphView: caseGraphView.nullable().optional(),
+  graphReport: caseGraphReport.optional(),
 });
 
 const CASE_MAX_BYTES = 3 * 1024 * 1024;
@@ -108,7 +116,7 @@ export async function readCase(owner: string, id: string, version?: number, incl
   const selected = version ?? item.current_version;
   if (selected > item.current_version) return null;
   const { data: snapshot, error: snapshotError } = await db.from("wallet_case_versions")
-    .select("version,document,created_at").eq("case_id", id).eq("version", selected).maybeSingle();
+    .select("version,document,created_at,sha256").eq("case_id", id).eq("version", selected).maybeSingle();
   if (snapshotError) throw new Error("Case version unavailable");
   if (!snapshot) return null;
   const { data: history, error: historyError } = includeHistory
@@ -116,12 +124,14 @@ export async function readCase(owner: string, id: string, version?: number, incl
       .lte("version", item.current_version).order("version", { ascending: false }).limit(50)
     : { data: [], error: null };
   if (historyError) throw new Error("Case history unavailable");
-  return { item, version: snapshot.version, versionCreatedAt: snapshot.created_at, document: snapshot.document, history: history ?? [] };
+  return { item, version: snapshot.version, versionCreatedAt: snapshot.created_at, document: snapshot.document, history: history ?? [],
+    sha256: snapshot.sha256 ?? null };
 }
 
 export async function commitCase(owner: string, id: string, baseVersion: number, document: CaseDocument): Promise<number> {
+  // Every version the site saves on a request is the signed-in owner's act; the journal row names him (C-23).
   const { data, error } = await storageClient().rpc("commit_wallet_case", {
-    p_owner: owner, p_case: id, p_base: baseVersion, p_document: document,
+    p_owner: owner, p_actor: "owner", p_case: id, p_base: baseVersion, p_document: document,
   });
   if (error) throw error;
   if (typeof data !== "number") throw new Error("Case save failed");
@@ -174,7 +184,8 @@ export async function readCaseReportSnapshot(owner: string, source: CaseReportSo
   return { id: source.id, chain: report.chain, address: report.address, checkedAt: report.generatedAt, graph: buildCaseReportGraph(report) };
 }
 
-export async function createGraphDocument(owner: string, document: CaseDocument, graph: NonNullable<z.infer<typeof createCaseInput>["graph"]>, copySource?: CaseDocument) {
+export async function createGraphDocument(owner: string, document: CaseDocument,
+  graph: NonNullable<z.infer<typeof createCaseInput>["graph"]> & { graphReport?: CaseGraphReport }, copySource?: CaseDocument) {
   const addresses = new Map(document.addresses.map(entry => [entry.address, entry]));
   const ids = new Set(graph.snapshotIds);
   const attached = graph.reportSource ?? (graph.attachId ? { kind: "check", id: graph.attachId } as const : undefined);
@@ -210,6 +221,14 @@ export async function createGraphDocument(owner: string, document: CaseDocument,
   if (colors) draft.connectionColors = colors;
   else delete draft.connectionColors;
   const included = new Set(built.nodes.map(node => node.id));
+  const marks = marksOnGraph(graph.groups ?? draft.groups, graph.nodeColors ?? draft.nodeColors, included);
+  if (marks.groups) draft.groups = marks.groups;
+  else delete draft.groups;
+  if (marks.nodeColors) draft.nodeColors = marks.nodeColors;
+  else delete draft.nodeColors;
+  const report = reportOnGraph(graph.graphReport ?? draft.graphReport, included);
+  if (report) draft.graphReport = report;
+  else delete draft.graphReport;
   draft.positions = Object.fromEntries(Object.entries(graph.positions).filter(([id]) => included.has(id)));
   const nodeViews = Object.entries(graph.nodeViews ?? draft.nodeViews ?? {}).flatMap(([id, view]) => {
     if (!included.has(id) || (!view.label && !view.note && !view.pinned && !view.hidden)) return [];
@@ -246,5 +265,6 @@ export async function updateDocument(owner: string, previous: CaseDocument, inpu
   return createGraphDocument(owner, {
     ...previous, title: input.title, notes: input.notes, addresses: [...addresses.values()],
   }, { positions: input.positions, snapshotIds: input.snapshotIds, attachId: input.snapshotId, routes: input.routes,
-    connectionColors: input.connectionColors, nodeViews: input.nodeViews, annotations: input.annotations, graphView: input.graphView, riskProfile: input.riskProfile });
+    connectionColors: input.connectionColors, groups: input.groups, nodeColors: input.nodeColors, nodeViews: input.nodeViews,
+    annotations: input.annotations, graphView: input.graphView, riskProfile: input.riskProfile, graphReport: input.graphReport });
 }

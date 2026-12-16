@@ -2,6 +2,9 @@ import type { CaseMergeChoices, CaseMergeConflict } from "@/lib/cases/merge-draf
 import { caseGraphView, viewConflictValue } from "@/lib/cases/graph-view";
 
 import { describeRiskParameters } from "@/lib/cases/risk-preview";
+import type { CaseNodeGroup } from "@/lib/cases/model";
+import { NODE_MARK_NAMES, type NodeMark } from "@/lib/ui/palette";
+import type { CaseGraphReport } from "@/core/cases/graph-report";
 import { Button } from "@/components/ui/Button";
 
 const fieldNames = {
@@ -14,7 +17,9 @@ const fieldNames = {
   riskProfile: ["Профиль риска кейса", "Case risk profile"],
   missingConnection: ["Связь отсутствует в объединённом графе", "Connection is missing from the merged graph"],
   connectionColor: ["Цвет связи", "Connection color"],
+  group: ["Группа узлов", "Node group"], nodeColor: ["Цвет узла", "Node colour"],
   graphView: ["Сохранённый вид графа", "Saved graph view"],
+  graphReport: ["Состав отчёта графа", "Graph report composition"],
 };
 
 function formatValue(conflict: CaseMergeConflict, value: CaseMergeConflict["local"], ru: boolean) {
@@ -27,6 +32,21 @@ function formatValue(conflict: CaseMergeConflict, value: CaseMergeConflict["loca
   }
   if (conflict.field === "address" && !value) return ru ? "Адрес убран" : "Address removed";
   if (conflict.field === "annotation" && !value) return ru ? "Аннотация удалена" : "Annotation removed";
+  if (conflict.field === "group") {
+    if (typeof value !== "string") return ru ? "Группа удалена" : "Group removed";
+    const group: CaseNodeGroup = JSON.parse(value);
+    return [group.name, NODE_MARK_NAMES[group.color][ru ? "ru" : "en"], (ru ? "Узлов " : "Nodes ") + group.members.length,
+      group.collapsed && (ru ? "Свёрнута" : "Collapsed")].filter(Boolean).join(" · ");
+  }
+  if (conflict.field === "graphReport") {
+    if (typeof value !== "string") return ru ? "Состав по умолчанию" : "Default composition";
+    const report: CaseGraphReport = JSON.parse(value);
+    return [report.title || "—", report.nodes === "visible" ? (ru ? "Все узлы, кроме скрытых" : "All nodes except hidden ones") : (ru ? "Выбрано узлов " : "Chosen nodes ") + report.nodes.length,
+      report.notes && (ru ? "Заметки" : "Notes"), report.transfers && (ru ? "Переводы" : "Transfers"),
+      report.conclusion && (ru ? "Вывод: " : "Conclusion: ") + report.conclusion.slice(0, 160)].filter(Boolean).join(" · ");
+  }
+  if (conflict.field === "nodeColor") return typeof value === "string" && value in NODE_MARK_NAMES
+    ? NODE_MARK_NAMES[value as NodeMark][ru ? "ru" : "en"] : ru ? "Без цвета" : "No colour";
   return value || "—";
 }
 

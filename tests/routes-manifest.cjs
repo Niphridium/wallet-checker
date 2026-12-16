@@ -409,14 +409,14 @@ test('handlers without sign-in are exactly the seven public ones; the scheduler 
 test('every signed-in handler ends in its own ownerRoute call with its path; public and cron files never call it (test 17)', () => {
   assert.deepEqual(wrappers(routes, ROUTES), []);
   const handlers = routes.flatMap(route => route.handlers.filter(({ method }) => rowsOf(route.path, method).every(signed) && rowsOf(route.path, method).length));
-  assert.equal(handlers.length, 47); // file and method pairs
-  assert.equal(new Set(handlers.map(handler => handler.fn)).size, 46); // the dossier's one function serves GET and POST
+  assert.equal(handlers.length, 48); // file and method pairs
+  assert.equal(new Set(handlers.map(handler => handler.fn)).size, 47); // the dossier's one function serves GET and POST
 });
 
 test('every signed-in handler answers 401 without a session, and every cron handler without the secret, before storage or network', async () => {
   const before = calls.count;
   assert.deepEqual(await behaviour(files, routes, ROUTES), []);
-  assert.equal(calls.count - before, 47 + 4 * 2); // each signed-in file and method once; each cron handler without and with a wrong secret
+  assert.equal(calls.count - before, 48 + 4 * 2); // each signed-in file and method once; each cron handler without and with a wrong secret
 });
 
 test('no signed-in handler reads the request body before the sign-in check (review L-1 of S1)', () => {
@@ -444,12 +444,16 @@ test('the actions of each handler are listed: action literals of its schema and 
   const formats = [...fs.readFileSync(path.join(root, 'src/lib/cases/dossier.ts'), 'utf8')
     .match(/DOSSIER_FORMATS = \[([^\]]*)\]/)[1].matchAll(/"([a-z]+)"/g)].map(match => match[1]);
   assert.ok(formats.length >= 5);
+  // The report inside the graph (wave G2): one more format of the dossier route, named in core/cases/graph-report.ts.
+  const graphFormat = fs.readFileSync(path.join(root, 'src/core/cases/graph-report.ts'), 'utf8').match(/GRAPH_REPORT_FORMAT = "([a-z-]+)"/)[1];
+  assert.equal(graphFormat, 'graph-pdf');
   for (const { file, path: route, text } of routes) {
     const actions = new Set();
     for (const match of text.matchAll(/\baction: z\.(?:literal\(("[^"]+")\)|enum\(\[([^\]]+)\]\))/g)) {
       for (const name of (match[1] ?? match[2]).matchAll(/"([^"]+)"/g)) actions.add(name[1]);
     }
     if (/z\.enum\(DOSSIER_FORMATS\)/.test(text)) formats.forEach(format => actions.add(format));
+    if (/z\.literal\(GRAPH_REPORT_FORMAT\)/.test(text)) actions.add(graphFormat);
     const listed = new Set(rowsOf(route).map(row => row.action).filter(Boolean));
     for (const action of actions) assert.ok(listed.has(action), `${file}: action ${action} is missing from the list`);
     for (const action of listed) assert.ok(actions.has(action) || text.includes(`"${action}"`), `${route}: listed action ${action} is not in the handler`);
@@ -466,6 +470,9 @@ test('file downloads and imports need a fresh code; the PDF needs the owner leve
   for (const format of ['csv', 'json', 'xlsx']) assert.equal(level('/api/cases/[id]/dossier', 'GET', format), 'fresh');
   assert.equal(level('/api/cases/[id]/dossier', 'POST', 'zip'), 'fresh');
   assert.equal(level('/api/cases/[id]/dossier', 'GET', 'pdf'), 'owner');
+  // TA-5 of 05-app.md: the graph report is a PDF at the owner level, on GET only, like the dossier PDF.
+  assert.deepEqual(ROUTES.filter(row => row.action === 'graph-pdf').map(row => `${row.method} ${row.path} ${row.access} ${row.file}`),
+    ['GET /api/cases/[id]/dossier owner pdf']);
   assert.equal(level('/api/saved-reports/[id]/pdf', 'GET'), 'owner');
   assert.equal(level('/api/batch-checks', 'GET', 'csv'), 'fresh');
   assert.equal(level('/api/batch-checks', 'POST', 'start'), 'fresh');
@@ -595,6 +602,17 @@ test('the count of signed-in actions', () => {
   const pairs = new Set(ROUTES.filter(signed).map(row => `${row.method} ${row.path}`)).size;
   console.log(`routes.manifest: ${routes.length} route files; ${owner + fresh} signed-in actions (${owner} owner, ${fresh} fresh) in ${pairs} file-method pairs; `
     + `${ROUTES.filter(row => row.access === 'public').length} public, ${ROUTES.filter(row => row.access === 'cron').length} cron`);
-  assert.equal(owner + fresh, 79);
+  assert.equal(owner + fresh, 82);
   assert.equal(fresh, 8);
+});
+
+test('the route files of the core: the case routes from before and, from wave C1, /api/audit only (test 13)', () => {
+  // 01-core-cases.md allows the core four new route files in all: audit (C1), tasks and tasks/[id] (C2), core/status (C3).
+  const core = [...new Set(ROUTES.filter(row => row.layer === 'core').map(row => row.path))].sort();
+  assert.deepEqual(core, ['/api/audit', '/api/cases', '/api/cases/[id]', '/api/cases/[id]/conclusion', '/api/cases/[id]/deep-check/jobs',
+    '/api/cases/[id]/deep-check/jobs/[runId]', '/api/cases/[id]/deep-check/jobs/[runId]/resume', '/api/cases/[id]/dossier',
+    '/api/cases/[id]/lifecycle', '/api/cases/[id]/receipts', '/api/cases/[id]/report', '/api/cases/[id]/transfer-review', '/api/cases/report',
+    '/api/cron/deep-checks']);
+  // The journal is read and checked; nothing on the site writes it except the SQL functions of a change.
+  assert.deepEqual(ROUTES.filter(row => row.path === '/api/audit').map(row => `${row.method} ${row.action} ${row.access}`), ['GET read owner', 'GET verify owner']);
 });

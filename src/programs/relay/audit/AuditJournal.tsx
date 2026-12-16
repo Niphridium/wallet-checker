@@ -1,0 +1,240 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { AddressText } from "@/components/ui/AddressText";
+import { Button } from "@/components/ui/Button";
+import { Disclosure } from "@/components/ui/Disclosure";
+import { SignInPrompt } from "@/components/ui/EmptyState";
+import { Field, Input } from "@/components/ui/Field";
+import { Notice } from "@/components/ui/Notice";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { ACTION_LABELS, ACTOR_LABELS, auditDetail, type AuditCheck, type AuditHead, type AuditPage, type AuditRow } from "@/core/audit/model";
+import { APPROVAL_LABEL, DISPOSITION_LABELS, PRIORITY_LABELS, type Priority, type StoredDisposition } from "@/core/codes";
+import { ownerJson } from "@/lib/api/client";
+import { statusText } from "@/lib/cases/workspace-text";
+import { fmtDateTime, href, type Lang } from "@/lib/i18n";
+import { useBrowserSession } from "@/lib/storage/use-session";
+
+type Pages = { rows: AuditRow[]; next: number | null; state: "loading" | "ready" | "more" | "error"; error: string };
+const failed = (reason: unknown) => reason instanceof Error ? reason.message : "unavailable";
+
+/** Pages of the owner's journal, all rows or one case's, newest first (api/audit, 50 rows a page). */
+function useAuditPages(token: string, object?: string) {
+  const [pages, setPages] = useState<Pages>({ rows: [], next: null, state: "loading", error: "" });
+  const page = useCallback((cursor?: number) => ownerJson<AuditPage>(`/api/audit?${new URLSearchParams({
+    ...(object && { object }), ...(cursor && { cursor: String(cursor) }) })}`, token), [object, token]);
+  useEffect(() => {
+    let live = true;
+    page().then(first => { if (live) setPages({ rows: first.rows, next: first.next, state: "ready", error: "" }); },
+      reason => { if (live) setPages(before => ({ ...before, state: "error", error: failed(reason) })); });
+    return () => { live = false; };
+  }, [page]);
+  function more() {
+    const cursor = pages.next;
+    if (!cursor || pages.state === "more") return;
+    setPages(before => ({ ...before, state: "more" }));
+    page(cursor).then(added => setPages(before => ({ rows: [...before.rows, ...added.rows], next: added.next, state: "ready", error: "" })),
+      reason => setPages(before => ({ ...before, state: "error", error: failed(reason) })));
+  }
+  return { ...pages, more };
+}
+
+/** What a row says besides its action: the version, the code with «одобрено автором», the reason, the format and its sums. */
+function detailLines(row: AuditRow, lang: Lang): string[] {
+  const ru = lang === "ru";
+  const detail = auditDetail(row);
+  const lines: string[] = [];
+  const text = (value: unknown) => typeof value === "string" ? value : typeof value === "number" ? String(value) : "";
+  if (text(detail.version)) lines.push(`${ru ? "Версия" : "Version"} ${text(detail.version)}${text(detail.format) ? ` · ${text(detail.format).toUpperCase()}` : ""}`);
+  const code = text(detail.disposition) as StoredDisposition;
+  if (code && Object.hasOwn(DISPOSITION_LABELS, code)) lines.push(`${ru ? "Код" : "Code"}: ${DISPOSITION_LABELS[code][lang]}`
+    + `${detail.approval === "self" ? ` · ${APPROVAL_LABEL[lang]}` : ""}`);
+  if (text(detail.reason)) lines.push(`${ru ? "Причина" : "Reason"}: ${text(detail.reason)}`);
+  const priority = text(detail.priority) as Priority;
+  if (row.action === "case.reopen" && Object.hasOwn(PRIORITY_LABELS, priority)) lines.push(`${ru ? "Важность" : "Priority"}: ${PRIORITY_LABELS[priority][lang]}`
+    + `${text(detail.dueAt) ? ` · ${ru ? "срок" : "due"} ${fmtDateTime(text(detail.dueAt), lang)} UTC` : ""}`);
+  if (row.action === "evidence.backfill") lines.push(ru ? `Версий кейсов: ${text(detail.caseVersions)} · отчётов: ${text(detail.reports)}`
+    : `Case versions: ${text(detail.caseVersions)} · reports: ${text(detail.reports)}`);
+  // The sums of what an export gave out (security review of C1, F5): the owner compares them with the downloaded file.
+  if (row.action === "case.export") for (const [key, label] of [["manifestSha256", ru ? "описи" : "of the manifest"],
+    ["archiveSha256", ru ? "архива" : "of the archive"], ["fileSha256", ru ? "файла" : "of the file"]]) {
+    if (text(detail[key])) lines.push(`SHA-256 ${label}: ${text(detail[key])}`);
+  }
+  return lines;
+}
+
+function AuditList({ rows, lang, withCase }: { rows: AuditRow[]; lang: Lang; withCase?: boolean }) {
+  const ru = lang === "ru";
+  return (
+    <ol className="divide-y divide-rule">
+      {rows.map(row => <li key={row.seq} className="py-3">
+        <p className="font-medium">{ACTION_LABELS[row.action]?.[lang] ?? row.action}</p>
+        <p className="text-sm text-ink-soft">{fmtDateTime(row.at, lang, true)}&nbsp;UTC · {ACTOR_LABELS[row.actor_kind][lang]} · {ru ? "строка" : "row"} {row.seq}
+          {withCase && row.object_kind === "case" && <> · <a className="link" href={href(`/cases/${row.object_id}`, lang)}>
+            {ru ? "кейс" : "case"} <span translate="no">{row.object_id.slice(0, 8)}</span></a></>}
+        </p>
+        {detailLines(row, lang).map(line => <p key={line} className="break-words text-sm">{line}</p>)}
+        <p className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-ink-soft">{ru ? "Хеш строки" : "Row hash"}
+          <AddressText value={row.hash} kind="hash" display="short" copy lang={lang} /></p>
+      </li>)}
+    </ol>
+  );
+}
+
+function MoreRows({ next, state, lang, more }: { next: number | null; state: string; lang: Lang; more: () => void }) {
+  const ru = lang === "ru";
+  if (!next) return null;
+  return <Button size="sm" className="mt-3" loading={state === "more"} loadingLabel={ru ? "Загружаем…" : "Loading…"} onClick={more}>
+    {ru ? "Показать ещё" : "Show more"}</Button>;
+}
+
+function Hash({ head, lang }: { head: AuditHead; lang: Lang }) {
+  return <p className="break-all font-mono text-sm" translate="no">{lang === "ru" ? "Строка" : "Row"} {head.seq} · {head.hash}</p>;
+}
+
+/**
+ * «История» of one case: its rows of the journal, and the checksums of the shown version and of the newest row
+ * (05-app.md, Relay → Кейс, «Контрольные суммы»).
+ */
+export function CaseHistory({ caseId, token, lang, version, versionSha256 }: { caseId: string; token: string; lang: Lang; version: number; versionSha256?: string | null }) {
+  const ru = lang === "ru";
+  const { rows, next, state, error, more } = useAuditPages(token, `case:${caseId}`);
+  return (
+    <section className="space-y-3 rounded-md border border-rule bg-surface p-5" aria-busy={state === "loading" || undefined}>
+      <h3 className="font-semibold">{ru ? "Журнал кейса" : "Case journal"}</h3>
+      <p className="text-sm text-ink-soft">{ru ? "Кто и когда сохранял, закрывал, возвращал и выгружал кейс. Строки только добавляются."
+        : "Who saved, closed, returned and exported the case, and when. Rows are only ever added."}</p>
+      <div aria-live="polite">
+        {state === "loading" && <p className="text-sm text-ink-soft">{ru ? "Загружаем историю…" : "Loading the history…"}</p>}
+        {state === "error" && <Notice kind="error">{statusText(new Error(error), ru)}</Notice>}
+      </div>
+      {state !== "loading" && state !== "error" && (rows.length ? <AuditList rows={rows} lang={lang} />
+        : <p className="text-sm text-ink-soft">{ru ? "Строк пока нет: кейс сохранён до появления журнала." : "No rows yet: the case was saved before the journal existed."}</p>)}
+      <MoreRows next={next} state={state} lang={lang} more={more} />
+      <Disclosure summary={ru ? "Контрольные суммы" : "Checksums"}>
+        <div className="space-y-2 text-sm text-ink-soft">
+          {versionSha256 && <><p>{ru ? `SHA-256 текста версии ${version}` : `SHA-256 of the text of version ${version}`}</p>
+            <p className="break-all font-mono text-ink" translate="no">{versionSha256}</p></>}
+          {rows[0] && <><p>{ru ? "Последняя строка журнала по кейсу" : "Newest journal row of the case"}</p><Hash head={rows[0]} lang={lang} /></>}
+          <p>{ru ? "Те же суммы лежат в пакете ZIP: файл проверки сверяет их без сети." : "The ZIP package carries the same sums; the offline verifier checks them."}</p>
+        </div>
+      </Disclosure>
+    </section>
+  );
+}
+
+/** The answer of a check: the chain, and with a recorded head whether its row still has that hash (security review of C1, F4). */
+function CheckResult({ check, lang }: { check: Check; lang: Lang }) {
+  const ru = lang === "ru";
+  if (check.failed) return <Notice kind="error">{check.failed}</Notice>;
+  if (!check.ok) return <Notice kind="error" title={ru ? "Цепочка не сходится" : "The chain is broken"}>{ru
+    ? `Первая строка, которая не сходится: ${check.brokenAt}. Строки до неё проверены: ${check.checked}.`
+    : `First row that does not hold: ${check.brokenAt}. Rows before it checked: ${check.checked}.`}</Notice>;
+  const row = check.recorded?.seq;
+  if (check.expected === "differs") return <Notice kind="error" title={ru ? "Записанная голова не совпала" : "The recorded head does not match"}>{ru
+    ? `У строки ${row} теперь другой хеш: журнал меняли после того, как вы его записали, или хеш записан с ошибкой.`
+    : `Row ${row} now has another hash: the journal was changed after you wrote it down, or the hash was written down wrong.`}</Notice>;
+  if (check.expected === "missing") return <Notice kind="error" title={ru ? "Записанной строки нет" : "The recorded row is missing"}>{ru
+    ? `Строки ${row} в журнале нет: конец журнала убран, или номер записан с ошибкой.`
+    : `There is no row ${row} in the journal: its end was removed, or the number was written down wrong.`}</Notice>;
+  if (check.expected === "match") return <Notice kind="info" title={ru ? "Записанная голова на месте" : "The recorded head is in place"}>{ru
+    ? `У строки ${row} тот же хеш, и вся цепочка сходится. Проверено строк: ${check.checked}.`
+    : `Row ${row} has the same hash, and the whole chain holds. Rows checked: ${check.checked}.`}</Notice>;
+  return <Notice kind="info" title={ru ? "Цепочка сходится" : "The chain holds"}>{ru
+    ? `Проверено строк: ${check.checked}. Сверьте голову с записанной вне сайта: так видно, не убран ли конец журнала.`
+    : `Rows checked: ${check.checked}. Check the head against the one you recorded outside the site: that shows whether the end was removed.`}</Notice>;
+}
+
+/** «Журнал» (Relay): every row of the owner, the check of the whole chain and its head to record outside the site. */
+export function AuditJournal({ lang, url, publicKey }: { lang: Lang; url: string; publicKey: string }) {
+  const ru = lang === "ru";
+  const session = useBrowserSession(url, publicKey);
+  const title = ru ? "Журнал" : "Journal";
+  if (session === undefined) return <><PageHeader title={title} /><p role="status" className="text-ink-soft">{ru ? "Проверяем вход…" : "Checking your session…"}</p></>;
+  if (!session) return <><PageHeader title={title} /><SignInPrompt lang={lang} what={title} next="/audit" /></>;
+  return <Journal key={session.user.id} token={session.access_token} lang={lang} />;
+}
+
+/** «Строка 120 · 3f2a…», «120:3f2a…» or «120 3f2a…»: the head as the owner wrote it down. */
+function parseHead(text: string): AuditHead | null {
+  const match = /^\s*(?:строка|row)?\s*([1-9]\d{0,14})\s*[·:]?\s*([0-9a-f]{64})\s*$/i.exec(text);
+  return match ? { seq: Number(match[1]), hash: match[2].toLowerCase() } : null;
+}
+
+type Check = AuditCheck & { running?: boolean; failed?: string; recorded?: AuditHead };
+
+function Journal({ token, lang }: { token: string; lang: Lang }) {
+  const ru = lang === "ru";
+  const { rows, next, state, error, more } = useAuditPages(token);
+  const [check, setCheck] = useState<Check>();
+  const [recorded, setRecorded] = useState("");
+  const [recordedError, setRecordedError] = useState("");
+
+  /** The whole chain from row 1; with a recorded head, the first call also says whether its row still has that hash. */
+  async function verifyChain(expected?: AuditHead) {
+    setCheck({ ok: true, checked: 0, next: 1, head: null, running: true, recorded: expected });
+    let checked = 0;
+    let found: AuditCheck["expected"];
+    try {
+      for (let from: number | null = 1; from;) {
+        const query: Record<string, string> = expected && from === 1 ? { verify: "1", expect: `${expected.seq}:${expected.hash}` } : { verify: "1", from: String(from) };
+        const page: AuditCheck = await ownerJson<AuditCheck>(`/api/audit?${new URLSearchParams(query)}`, token);
+        found ??= page.expected;
+        checked += page.checked;
+        if (!page.ok || !page.next) return setCheck({ ...page, checked, expected: found, recorded: expected });
+        from = page.next;
+        setCheck({ ...page, checked, expected: found, running: true, recorded: expected });
+      }
+    } catch (reason) {
+      setCheck({ ok: false, checked, next: null, head: null, failed: statusText(reason, ru) });
+    }
+  }
+
+  function compare() {
+    const expected = parseHead(recorded);
+    setRecordedError(expected ? "" : ru ? "Введите номер строки и хеш из 64 знаков 0–9 и a–f, например «120 · 3f2a…»."
+      : "Enter the row number and the 64-character hash of 0–9 and a–f, for example “120 · 3f2a…”.");
+    if (expected) void verifyChain(expected);
+  }
+
+  const head = check?.head ?? (rows[0] ? { seq: rows[0].seq, hash: rows[0].hash } : null);
+  return <>
+    <PageHeader title={ru ? "Журнал" : "Journal"}
+      purpose={ru ? "Все действия с кейсами по порядку. Каждая строка связана с предыдущей хешем: изменить или убрать строку незаметно нельзя."
+        : "Every action on cases in order. Each row is linked to the one before by a hash, so no row can be changed or removed unnoticed."}
+      action={<Button variant="primary" loading={check?.running && !check.recorded} loadingLabel={ru ? "Проверяем…" : "Checking…"}
+        disabled={check?.running} onClick={() => void verifyChain()}>{ru ? "Проверить цепочку" : "Verify the chain"}</Button>} />
+    <div className="space-y-5">
+      <div aria-live="polite">
+        {check && !check.running && <CheckResult check={check} lang={lang} />}
+      </div>
+      <Disclosure tone="panel" summary={ru ? "Голова журнала" : "Journal head"}>
+        <div className="space-y-4 text-sm text-ink-soft">
+          <div className="space-y-2">
+            {head ? <Hash head={head} lang={lang} /> : <p>{ru ? "Строк пока нет." : "No rows yet."}</p>}
+            <p>{ru ? "Запишите номер и хеш вне сайта, например в заметках телефона. Если хеш этой строки позже изменится или строк станет меньше, журнал правили."
+              : "Write the number and the hash down outside the site, for example in a phone note. If this row's hash later changes or there are fewer rows, the journal was edited."}</p>
+          </div>
+          <form className="space-y-3" noValidate onSubmit={event => { event.preventDefault(); compare(); }}>
+            <Field label={ru ? "Записанная голова" : "Recorded head"} error={recordedError || undefined}
+              hint={ru ? "Номер строки и хеш, как вы их записали." : "The row number and the hash as you wrote them down."}>
+              <Input mono name="head" autoComplete="off" spellCheck={false} value={recorded} onChange={event => setRecorded(event.target.value)} />
+            </Field>
+            <Button type="submit" loading={check?.running && !!check.recorded} loadingLabel={ru ? "Сверяем…" : "Checking…"} disabled={check?.running}>
+              {ru ? "Сверить с записанной головой" : "Check a recorded head"}</Button>
+          </form>
+        </div>
+      </Disclosure>
+      <section className="rounded-md border border-rule bg-surface p-5" aria-busy={state === "loading" || undefined}>
+        <h2 className="type-h3">{ru ? "Строки журнала" : "Journal rows"}</h2>
+        <div aria-live="polite">
+          {state === "loading" && <p className="mt-2 text-sm text-ink-soft">{ru ? "Загружаем журнал…" : "Loading the journal…"}</p>}
+          {state === "error" && <Notice kind="error">{statusText(new Error(error), ru)}</Notice>}
+        </div>
+        {state !== "loading" && state !== "error" && (rows.length ? <AuditList rows={rows} lang={lang} withCase />
+          : <p className="mt-2 text-sm text-ink-soft">{ru ? "Строк пока нет. Они появятся, когда вы сохраните, закроете или выгрузите кейс." : "No rows yet. They appear when you save, close or export a case."}</p>)}
+        <MoreRows next={next} state={state} lang={lang} more={more} />
+      </section>
+    </div>
+  </>;
+}

@@ -47,6 +47,10 @@ async function sha(file){
   const bytes=await file.arrayBuffer();
   return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),n=>n.toString(16).padStart(2,"0")).join("");
 }
+// A ZIP is read twice: by the central directory, as unzip, bsdtar, Python's zipfile and fflate.unzipSync open it, and by
+// the local headers, as ditto (Archive Utility) and other streaming readers walk it. It is refused unless every local
+// header sits where the directory points, one entry after another, with no other local header signature before the
+// directory, and both readings give the same names and bytes. The bytes checked are those people open.
 function unpack(input) {
   const invalid=t("Некорректный ZIP или превышен размер пакета.","Invalid ZIP or package size limit exceeded.");
   const directory=new Map();
@@ -59,7 +63,57 @@ function unpack(input) {
     directory.set(entry.name,entry.originalSize);
     return false;
   }});
-  const entries=new Map(), started=new Set();
+  expect(directory.size>0,invalid);
+  layout(input,directory.size,invalid);
+  const opened=fflate.unzipSync(input), streamed=stream(input,directory,invalid), entries=new Map();
+  for(const [name,size] of directory){
+    const bytes=opened[name], other=streamed.get(name);
+    expect(bytes?.length===size && other?.length===size && same(bytes,other),invalid);
+    entries.set(name,new Blob([bytes]));
+  }
+  expect(Object.keys(opened).length===directory.size && streamed.size===directory.size,invalid);
+  return entries;
+}
+function same(a,b){
+  for(let i=0;i<a.length;i++)if(a[i]!==b[i])return false;
+  return true;
+}
+// From the first byte: each local header where its directory entry points, with the same method, compressed size and
+// name, and the next one right after its data; then the directory and its end record. No entry has flags, an extra
+// field, a comment, a disk number or attributes, and the archive has no comment: Nexus writes none, and they are where
+// readers find a ZIP64 record or another name (review F1). A local header signature anywhere else before the directory,
+// as in bytes after the end of a deflate stream, is refused: ditto would open it as an entry.
+function layout(input,count,invalid){
+  const view=new DataView(input.buffer,input.byteOffset,input.byteLength), end=input.length-22, headers=new Set();
+  expect(end>=0 && view.getUint32(end,true)===0x06054b50 && view.getUint32(end+4,true)===0 && view.getUint16(end+8,true)===count &&
+    view.getUint16(end+10,true)===count && view.getUint16(end+20,true)===0,invalid);
+  const start=view.getUint32(end+16,true);
+  expect(start+view.getUint32(end+12,true)===end,invalid);
+  let at=start, local=0;
+  for(let i=0;i<count;i++){
+    expect(at+46<=end && view.getUint32(at,true)===0x02014b50 && view.getUint16(at+8,true)===0 && view.getUint32(at+30,true)===0 &&
+      view.getUint32(at+34,true)===0 && view.getUint32(at+38,true)===0,invalid);
+    const size=view.getUint32(at+20,true), length=view.getUint16(at+28,true);
+    expect(view.getUint32(at+42,true)===local && local+30+length<=start && view.getUint32(local,true)===0x04034b50 &&
+      view.getUint16(local+6,true)===0 && view.getUint16(local+8,true)===view.getUint16(at+10,true) && view.getUint32(local+18,true)===size &&
+      view.getUint16(local+26,true)===length && view.getUint16(local+28,true)===0 &&
+      same(input.subarray(local+30,local+30+length),input.subarray(at+46,at+46+length)),invalid);
+    if(view.getUint16(at+10,true)===8)expect(size>0 && local+30+length+size<=start && endsLast(input.subarray(local+30+length,local+30+length+size)),invalid);
+    headers.add(local);
+    local+=30+length+size;
+    at+=46+length;
+  }
+  expect(at===end && local===start,invalid);
+  for(let i=0;i+4<=start;i++)expect(input[i]!==0x50 || view.getUint32(i,true)!==0x04034b50 || headers.has(i),invalid);
+}
+// A deflate stream must need its last byte. Bytes after its end, still inside the entry, are where ditto (Archive
+// Utility) reads the next record, so it would open fewer files than the directory lists (review C1, round 3).
+function endsLast(data){
+  try{fflate.inflateSync(data.subarray(0,data.length-1));}catch{return true;}
+  return false;
+}
+function stream(input,directory,invalid){
+  const files=new Map(), started=new Set();
   const decoder=new fflate.Unzip(file=>{
     expect(directory.has(file.name) && !started.has(file.name) && file.originalSize===directory.get(file.name),invalid);
     started.add(file.name);
@@ -72,7 +126,10 @@ function unpack(input) {
       chunks.push(chunk);
       if(final){
         expect(length===file.originalSize,invalid);
-        entries.set(file.name,new Blob(chunks));
+        const bytes=new Uint8Array(length);
+        let at=0;
+        for(const part of chunks){bytes.set(part,at);at+=part.length;}
+        files.set(file.name,bytes);
       }
     };
     file.start();
@@ -81,8 +138,7 @@ function unpack(input) {
   for(let offset=0;offset<input.length;offset+=4096){
     decoder.push(input.subarray(offset,offset+4096),offset+4096>=input.length);
   }
-  expect(directory.size>0 && entries.size===directory.size,invalid);
-  return entries;
+  return files;
 }
 async function verify(entries,expectedHash,log) {
   const invalid=t("Неверный состав пакета или структура данных.","Unexpected package contents or invalid data structure.");
@@ -101,17 +157,21 @@ async function verify(entries,expectedHash,log) {
   }
   log(expectedHash?t("Целостность подтверждена по описи из рабочего места.","Integrity matches the manifest from Nexus."):
     t("Файлы совпадают с вложенной описью. Контрольная сумма из рабочего места не указана.","Files match the enclosed manifest. No independent manifest checksum was supplied."));
-  if(![1,2,3].includes(m.schema) || m.scope!=="saved-case" || m.calculator!=="case-history-units-v1"){
+  if(![1,2,3,4].includes(m.schema) || m.scope!=="saved-case" || m.calculator!=="case-history-units-v1"){
     log(t("Пересчёт недоступен для этой версии методики или формата.","Unsupported format or methodology. Recalculation unavailable."));return;
   }
   const names=["dossier.pdf","dossier.csv","dossier.json","history.json","metrics.json"];
-  if(m.schema===3) names.push("event-receipts.json");
-  const hasRunReceipts=m.schema===2 || (m.schema===3 && entries.has("receipts.json"));
+  // Schema 4 names its receipt files by their presence; schemas 2 and 3 by the number.
+  const hasEventReceipts=m.schema===3 || (m.schema===4 && entries.has("event-receipts.json"));
+  if(hasEventReceipts) names.push("event-receipts.json");
+  if(m.schema===4) names.push("version.json","audit.json");
+  const hasRunReceipts=m.schema===2 || (m.schema>=3 && entries.has("receipts.json"));
   if(hasRunReceipts)names.push("receipts.json",...m.files.map(f=>f.name).filter(n=>/^receipt-[a-f0-9]{64}\.json$/.test(n)));
   expect(names.length===m.files.length && names.every(n=>entries.has(n)),invalid);
   const read=async n=>JSON.parse(await entries.get(n+".json").text());
   const [d,h,k]=await Promise.all(["dossier","history","metrics"].map(read));
   expect([d,h,k].every(x=>x.caseId===m.caseId && x.version===m.version) && h.lang===m.lang && k.lang===m.lang,invalid);
+  if(m.schema===4) await proveVersion(m,entries,d,read,log);
   const nodes=new Set(d.graph.nodes.map(n=>n.id));
   expect(nodes.size===d.graph.nodes.length && d.graph.edges.every(e=>nodes.has(e.source)&&nodes.has(e.target)),invalid);
   const checksById=new Map(d.checks.filter(r=>r.type==="deep_check").map(r=>[r.id,r]));
@@ -179,7 +239,7 @@ async function verify(entries,expectedHash,log) {
   const decisions=d.transferDecisions??[];
   expect(Array.isArray(decisions),invalid);
   const confirmed=decisions.filter(row=>row.match), replayable=confirmed.filter(row=>row.match.receiptHash);
-  if(m.schema===3){
+  if(hasEventReceipts){
     const packet=await read("event-receipts");
     expect(packet.caseId===m.caseId && packet.version===m.version && packet.lang===m.lang &&
       packet.decoder==="tron-usdt-log-v1" && packet.sources && typeof packet.sources==="object" && replayable.length>0,invalid);
@@ -228,6 +288,60 @@ async function verify(entries,expectedHash,log) {
   log(t("Версия","Version")+" "+m.version+" · "+t("узлов","nodes")+" "+k.nodes+" · "+t("связей","edges")+" "+k.edges+" · "+t("путей","paths")+" "+k.paths);
   log(t("Сборов с пересчитанными суммами","Checks with recalculated totals")+" · "+(history.size-missing));
   if(missing)log(t("Сборов без сохранённых строк для пересчёта","Checks without saved rows for recalculation")+" · "+missing);
+}
+// Schema 4: version.json is the exact text whose SHA-256 the database keeps, and audit.json holds the journal rows of this
+// case only, up to the newest one when the package was built: the head, which the manifest names. Each row is recomputed.
+// A row is tied to the head only in the run of consecutive numbers that ends at it, where each row holds the hash of the
+// one before; rows of other cases stay out of the file, so every other row is checked on its own. The full anchor is the
+// manifest SHA-256 from Nexus, which the journal row of the export records too.
+async function proveVersion(m,entries,d,read,log){
+  const invalid=t("Сумма версии или строки журнала не сходятся.","The version sum or the journal rows do not match.");
+  const hex=/^[a-f0-9]{64}$/, text=s=>sha(new Blob([s])), detail=r=>JSON.parse(r.detail);
+  expect(hex.test(m.versionSha256),invalid);
+  expect(await sha(entries.get("version.json"))===m.versionSha256,t("version.json отличается от суммы версии.","version.json differs from the version sum."));
+  const a=await read("audit");
+  expect(a.caseId===m.caseId && a.version===m.version && a.lang===m.lang && /^[a-f0-9-]{36}$/.test(a.ownerId) &&
+    Array.isArray(a.rows) && a.rows.length<=502,invalid);
+  let previous;
+  for(const r of a.rows){
+    expect(Number.isSafeInteger(r.seq) && r.seq>0 && (!previous || r.seq>previous.seq) && r.object_kind==="case" && r.object_id===m.caseId &&
+      ["owner","system"].includes(r.actor_kind) && typeof r.at==="string" && typeof r.action==="string" && typeof r.detail==="string" &&
+      hex.test(r.prev_hash) && hex.test(r.hash) && await text(r.detail)===r.detail_sha256 &&
+      await text([r.prev_hash,String(r.seq),a.ownerId,r.at,r.actor_kind,r.actor_id??"",r.action,r.object_kind,r.object_id,r.detail_sha256].join("\n"))===r.hash &&
+      (!previous || previous.seq!==r.seq-1 || r.prev_hash===previous.hash),invalid);
+    previous=r;
+  }
+  const head=a.rows.at(-1), tied=new Set();
+  expect(head ? m.auditHead?.seq===head.seq && m.auditHead.hash===head.hash : m.auditHead===null,invalid);
+  for(let i=a.rows.length-1;i>=0 && (!tied.size || a.rows[i].seq===a.rows[i+1].seq-1);i--)tied.add(a.rows[i].seq);
+  const tie=r=>tied.has(r.seq)?t(" · связана с головой"," · tied to the head"):t(" · проверена только по описи"," · checked only against the manifest");
+  const saved=a.rows.find(r=>r.action==="case.version" && detail(r).version===m.version);
+  if(saved){
+    expect(detail(saved).sha256===m.versionSha256,invalid);
+    log(t("Текст версии совпал с суммой в строке журнала ","The version text matches its sum in journal row ")+saved.seq+tie(saved));
+  }else log(t("Текст версии совпал с суммой в описи. Строки о сохранении этой версии в пакете нет: у версий, сохранённых до журнала, её нет.",
+    "The version text matches the sum in the manifest. The package has no row about saving this version: versions saved before the journal have none."));
+  const decision=d.decision;
+  if(decision?.status==="closed" && decision.disposition!=="not_recorded")expect(Number.isSafeInteger(decision.seq),invalid);
+  if(decision?.seq!==undefined){
+    const row=a.rows.find(r=>r.seq===decision.seq), close=row && detail(row);
+    expect(close && row.action==="case.close" && close.disposition===decision.disposition && close.approval===decision.approval &&
+      close.reason===decision.reason,invalid);
+    log(t("Решение по кейсу совпало со строкой журнала ","The case decision matches journal row ")+row.seq+" · "+close.disposition+
+      (close.approval==="self"?t(" · одобрено автором"," · approved by the author"):"")+tie(row));
+  }else if(decision?.status==="closed")log(t("Кейс закрыт до журнала: строки решения нет.","The case was closed before the journal: there is no decision row."));
+  if(head){
+    const first=Math.min(...tied), rest=a.rows.length-tied.size;
+    log(t("Строк журнала по кейсу: ","Journal rows of the case: ")+a.rows.length+". "+(first===head.seq
+      ?t("С головой (строка "+head.seq+" · "+head.hash+") ссылками не связана ни одна другая строка",
+        "No other row is tied by its links to the head (row "+head.seq+" · "+head.hash+")")
+      :t("С головой (строка "+head.seq+" · "+head.hash+") ссылками связаны строки "+first+"–"+head.seq,
+        "Tied by their links to the head (row "+head.seq+" · "+head.hash+"): rows "+first+"–"+head.seq))+
+      (rest?t("; остальные ("+rest+") проверены только каждая сама по себе.","; the other "+rest+" are each checked on their own only."):"."));
+  }else log(t("Строк журнала по кейсу в пакете нет: кейс сохранён до журнала и с тех пор не менялся.",
+    "The package has no journal rows: the case was saved before the journal and has not changed since."));
+  log(t("Полная опора — SHA-256 описи из Nexus; его же хранит строка журнала о выгрузке. Голову владелец сверяет на странице «Журнал»: «Сверить с записанной головой».",
+    "The full anchor is the manifest SHA-256 from Nexus; the journal row of the export holds it too. The owner checks the head on the Journal page: «Check a recorded head»."));
 }
 for(const id of ["archive","receipt","hash"])el(id).oninput=()=>{el("results").textContent="";};
 el("check").onclick=async()=>{

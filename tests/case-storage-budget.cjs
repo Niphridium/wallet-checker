@@ -29,7 +29,8 @@ test('case storage budget: versions stop at 100 MiB with WC413, packages too, ot
   // of cases, 20 MiB of new versions a day) are raised the way PT-13 changes them. tests/core-budget.cjs tests those caps.
   await db.exec(`create or replace function public.core_space_caps() returns table(part text, cap bigint)
     language sql stable security invoker set search_path = '' as $$
-      values ('database', 8::bigint << 30), ('guest_copies', 8::bigint << 30), ('cases', 8::bigint << 30), ('cases_day', 8::bigint << 30), ('other', 8::bigint << 30)
+      values ('database', 8::bigint << 30), ('reserve', 8::bigint << 30), ('guest_copies', 8::bigint << 30), ('cases', 8::bigint << 30),
+        ('cases_day', 8::bigint << 30), ('audit', 8::bigint << 30), ('other', 8::bigint << 30)
     $$`);
   await db.exec('set role service_role');
   // Random text does not compress, so every save stores about 5 MiB.
@@ -38,7 +39,7 @@ test('case storage budget: versions stop at 100 MiB with WC413, packages too, ot
   let saved = 0, refused;
   while (saved < 40 && !refused) {
     try {
-      assert.equal((await db.query('select public.commit_wallet_case($1, $2, $3, $4::jsonb) as v', [a, caseA, saved, document()])).rows[0].v, saved + 1);
+      assert.equal((await db.query(`select public.commit_wallet_case($1, 'owner', $2, $3, $4::jsonb) as v`, [a, caseA, saved, document()])).rows[0].v, saved + 1);
       saved++;
     } catch (error) {
       refused = error;
@@ -52,9 +53,14 @@ test('case storage budget: versions stop at 100 MiB with WC413, packages too, ot
   assert.equal((await db.query('select count(*)::int as n from public.wallet_case_versions where case_id = $1', [caseA])).rows[0].n, saved);
 
   const archive = randomBytes(4_000_000).toString('base64');
-  await assert.rejects(db.query(`insert into public.wallet_case_packages(case_id, version, lang, archive_base64, archive_sha256, manifest_sha256)
-    values ($1, $2, 'en', $3, $4, $4)`, [caseA, saved, archive, 'a'.repeat(64)]), { code: 'WC413', message: 'case_storage_limit' });
+  const freeze = () => db.query(`insert into public.wallet_case_packages(case_id, version, lang, archive_base64, archive_sha256, manifest_sha256)
+    values ($1, $2, 'en', $3, $4, $4)`, [caseA, saved, archive, 'a'.repeat(64)]);
+  // Since C1 the site stores no package (20261217020100); the trigger still holds whoever may insert one.
+  await assert.rejects(freeze(), { code: '42501' });
+  await db.exec('reset role');
+  await assert.rejects(freeze(), { code: 'WC413', message: 'case_storage_limit' });
+  await db.exec('set role service_role');
 
-  assert.equal((await db.query('select public.commit_wallet_case($1, $2, 0, $3::jsonb) as v', [b, randomUUID(), document()])).rows[0].v, 1);
+  assert.equal((await db.query(`select public.commit_wallet_case($1, 'owner', $2, 0, $3::jsonb) as v`, [b, randomUUID(), document()])).rows[0].v, 1);
   await db.close();
 });

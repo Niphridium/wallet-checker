@@ -7,6 +7,8 @@ export type GraphMenuItem = {
   label: string;
   /** Пункт-переключатель: состояние читается вслух как «отмечено». */
   checked?: boolean;
+  /** Один из взаимоисключающих пунктов (menuitemradio): отмечен только текущий. */
+  radio?: boolean;
   disabled?: boolean;
   /** Начать новую группу пунктов с разделителя. */
   separated?: boolean;
@@ -89,10 +91,13 @@ export function GraphMoreMenu({ label, items }: { label: string; items: GraphMen
     <div ref={menu} id={id} popover="auto" role="menu" aria-label={label} onKeyDown={move}
       className="fixed inset-auto m-0 max-h-[calc(100dvh-1rem)] min-w-56 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-md border border-rule bg-surface p-1 text-ink shadow-pop">
       {items.map(item => {
-        const role = item.checked === undefined ? "menuitem" : "menuitemcheckbox";
+        const role = item.checked === undefined ? "menuitem" : item.radio ? "menuitemradio" : "menuitemcheckbox";
         const content = <>
-          {item.checked !== undefined && <span aria-hidden className={`grid size-4 shrink-0 place-items-center rounded border ${item.checked ? "border-brand bg-brand text-brand-ink" : "border-control"}`}>
-            {item.checked && "✓"}</span>}
+          {item.checked !== undefined && (item.radio
+            ? <span aria-hidden className={`grid size-4 shrink-0 place-items-center rounded-full border ${item.checked ? "border-brand" : "border-control"}`}>
+              {item.checked && <span className="size-2 rounded-full bg-brand" />}</span>
+            : <span aria-hidden className={`grid size-4 shrink-0 place-items-center rounded border ${item.checked ? "border-brand bg-brand text-brand-ink" : "border-control"}`}>
+              {item.checked && "✓"}</span>)}
           {item.label}
         </>;
         return <div key={item.key} role="none" className={item.separated ? "mt-1 border-t border-rule pt-1" : undefined}>

@@ -23,6 +23,9 @@ TABLES = (
     "wallet_personal_addresses", "wallet_monitors", "wallet_monitor_events",
     "wallet_monitor_alert_history", "wallet_monitor_seen_transactions",
     "core_budget",
+    # The journal of 20261217020000_core_audit.sql, after the rows it describes. A restore writes it as the owner of the
+    # table: each row keeps its time and the trigger computes its chain again, so a changed row stops the restore.
+    "core_audit_log",
 )
 # Removed by 20261216140000_drop_unused_tables.sql. Older backups still list them; restore skips their rows with a warning.
 RETIRED = ("wallet_case_reviews", "wallet_demo_transfer_workspaces")
@@ -30,6 +33,9 @@ RETIRED = ("wallet_case_reviews", "wallet_demo_transfer_workspaces")
 ADDED = ("core_budget",)
 # Guest network rows are deleted after two days by the daily job. A backup keeps only the pool rows (caps and counters).
 ROWS = {"core_budget": sql.SQL(" where subject = ''")}
+# The transaction that wrote a journal row is not part of the record (outside its hash): a restore writes it again,
+# so an old number never matches a new transaction (security review of C1, F3).
+OMIT = {"core_audit_log": sql.SQL(" - 'xact'")}
 FORMAT = "wallet-checker-investigations-v1"
 DRAFT_SCOPE = "Server-committed versions only. Unsynced browser drafts and local storage are excluded."
 
@@ -76,8 +82,9 @@ def schema(db, table):
 
 
 def rows_digest(db, table, spec, out=None):
-    statement = sql.SQL("select to_jsonb(t)::text from {} t{} order by {}").format(
-        sql.Identifier("public", table), ROWS.get(table, sql.SQL("")), sql.SQL(",").join(map(sql.Identifier, spec["keys"])))
+    statement = sql.SQL("select (to_jsonb(t){})::text from {} t{} order by {}").format(
+        OMIT.get(table, sql.SQL("")), sql.Identifier("public", table), ROWS.get(table, sql.SQL("")),
+        sql.SQL(",").join(map(sql.Identifier, spec["keys"])))
     count, check = 0, hashlib.sha256()
     with db.cursor(name="backup_rows") as cur:
         cur.execute(statement)
@@ -102,6 +109,31 @@ def check_history(db):
     require(not missing, "Incomplete case version history")
 
 
+def check_journal(db):
+    """Each owner's journal chain holds, and each saved case version and report still gives its stored sum (C-34).
+    Answers the head of each chain: owner, row number and hash, to record outside the database."""
+    owners = db.execute("""select owner_id from public.core_audit_log union select owner_id from public.wallet_cases
+                        union select owner_id from public.wallet_reports order by 1""").fetchall()
+    heads = []
+    for (owner,) in owners:
+        start, head = 1, None
+        while start is not None:
+            (result,) = db.execute("select public.verify_core_audit(%s, %s)", (owner, start)).fetchone()
+            require(result["ok"], "Journal chain does not hold at row %s" % result.get("brokenAt"))
+            start, head = result.get("next"), result.get("head")
+        (sums,) = db.execute("select public.verify_evidence_digests(%s)", (owner,)).fetchone()
+        require(not sums["mismatches"], "Saved evidence no longer gives its sum: " + json.dumps(sums["mismatches"]))
+        if head:
+            heads.append("%s %d %s" % (owner, head["seq"], head["hash"]))
+    return heads
+
+
+def check_head(db, expected):
+    """A journal head recorded outside the database, (row, hash), still has that hash (security review of C1, F4)."""
+    require(db.execute("select 1 from public.core_audit_log where seq = %s and hash = %s", expected).fetchone(),
+            "Journal row %d no longer has the recorded hash" % expected[0])
+
+
 def settings(db):
     db.execute("set local time zone 'UTC'")
     db.execute("set local datestyle='ISO, YMD'")
@@ -119,6 +151,9 @@ def backup(args):
                     db.execute("set transaction isolation level repeatable read read only")
                     settings(db)
                     check_history(db)
+                    heads = check_journal(db)
+                    if args.expect_head:
+                        check_head(db, args.expect_head)
                     manifest = {"format": FORMAT, "drafts": DRAFT_SCOPE, "tables": {}}
                     for table in TABLES:
                         spec = schema(db, table)
@@ -132,6 +167,8 @@ def backup(args):
         checksum = hashlib.file_digest(encrypted, "sha256").hexdigest()
         os.fsync(encrypted.fileno())
         os.link(encrypted.name, args.file)  # Atomic publication, never replaces an existing backup.
+    for head in heads:
+        print("Journal head (owner, row, hash)", head)
     print("Encrypted backup SHA-256", checksum)
 
 
@@ -190,8 +227,9 @@ def restore(args):
             next_seq = db.execute("select coalesce(max(seq),0)+1 from public.wallet_assistant_questions").fetchone()[0]
             db.execute(sql.SQL("alter sequence public.wallet_assistant_questions_seq_seq restart with {}").format(sql.Literal(next_seq)))
     print("Restored and verified", manifest["tables"]["wallet_cases"]["count"], "cases,",
-          manifest["tables"]["wallet_case_versions"]["count"], "versions and",
-          manifest["tables"]["wallet_case_packages"]["count"], "issued ZIP files.")
+          manifest["tables"]["wallet_case_versions"]["count"], "versions,",
+          manifest["tables"]["wallet_case_packages"]["count"], "issued ZIP files and",
+          manifest["tables"].get("core_audit_log", {}).get("count", 0), "journal rows.")
 
 
 def main():
@@ -200,6 +238,9 @@ def main():
     create = commands.add_parser("backup")
     create.add_argument("file", type=Path)
     create.add_argument("--recipient", required=True)
+    create.add_argument("--expect-head", metavar="ROW:HASH", help="a journal head recorded earlier; the backup stops if that row no longer has that hash",
+                        type=lambda s: (int(s.split(":")[0]), s.split(":")[1]) if re.fullmatch(r"[1-9][0-9]{0,14}:[0-9a-f]{64}", s)
+                        else parser.error("Invalid journal head, expected ROW:HASH"))
     load = commands.add_parser("restore")
     load.add_argument("file", type=Path)
     load.add_argument("--identity", type=Path, required=True)

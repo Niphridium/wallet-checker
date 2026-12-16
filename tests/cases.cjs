@@ -11,6 +11,17 @@ const tron = 'TA4Wt1DUCqz6YegbnsmqsWC5uUfbdBqPxm';
 const party = 'TA9pkx4DFxrEw8JZzUtyDrh2uAat1LDuJL';
 const btc = '1BoatSLRHtKNngkdXEeobR76b53LETtpyT';
 const stamp = '2026-11-29T00:00:00Z';
+const { createHash: hashOf } = require('node:crypto');
+const sha256 = text => hashOf('sha256').update(text, 'utf8').digest('hex');
+/** The text PostgreSQL prints for a jsonb value: keys by length, then bytes; one space after ':' and ','. */
+const jsonbText = value => value === null || typeof value !== 'object' ? JSON.stringify(value)
+  : Array.isArray(value) ? `[${value.map(jsonbText).join(', ')}]`
+  : `{${Object.keys(value).filter(key => value[key] !== undefined)
+    .sort((a, b) => Buffer.byteLength(a) - Buffer.byteLength(b) || Buffer.compare(Buffer.from(a), Buffer.from(b)))
+    .map(key => `${JSON.stringify(key)}: ${jsonbText(value[key])}`).join(', ')}}`;
+/** The hash of a journal row, as core_audit_hash and assets/verify-case.html compute it. */
+const auditHash = (row, owner) => sha256([row.prev_hash, String(row.seq), owner, row.at, row.actor_kind, row.actor_id ?? '', row.action,
+  row.object_kind, row.object_id, row.detail_sha256].join('\n'));
 
 function mockDatabase({ lifecycleRpc, graphVersionMatches = [], graphNameMatches = [] } = {}) {
   const packages = [];
@@ -23,14 +34,26 @@ function mockDatabase({ lifecycleRpc, graphVersionMatches = [], graphNameMatches
   const personalLabels = [];
   const reports = [];
   const searches = [];
+  const journal = [];
   let raced = false;
   let storageFull = false;
-  function commitCase(p_owner, p_case, p_base, p_document) {
+  // One row of the owner's chain, as core_audit writes it (20261217020000_core_audit.sql).
+  function audit(owner, actor, action, caseId, detail) {
+    const last = journal.filter(row => row.owner_id === owner).at(-1);
+    const row = { owner_id: owner, seq: (last?.seq ?? 0) + 1, at: new Date().toISOString(), actor_kind: actor, actor_id: actor === 'owner' ? owner : null,
+      action, object_kind: 'case', object_id: caseId, detail: jsonbText(detail), prev_hash: last?.hash ?? '0'.repeat(64) };
+    row.detail_sha256 = sha256(row.detail);
+    row.hash = auditHash(row, owner);
+    journal.push(row);
+    return row;
+  }
+  function commitCase(p_owner, p_case, p_base, p_document, p_actor = 'owner') {
     const item = cases.find(row => row.id === p_case);
     if (item && item.owner_id !== p_owner) return 0;
     if (p_base === 0) {
       if (item) return item.current_version;
-      cases.push({ archived: false, closed: false, id: p_case, owner_id: p_owner, title: p_document.title, current_version: 1, updated_at: stamp });
+      cases.push({ archived: false, closed: false, id: p_case, owner_id: p_owner, title: p_document.title, current_version: 1, updated_at: stamp,
+        status: 'in_work', disposition: null, priority: 'normal', due_at: null, rev: 0 });
     } else {
       if (!item) return 0;
       if (raced || item.current_version !== p_base) return -(item.current_version + Number(raced));
@@ -38,8 +61,89 @@ function mockDatabase({ lifecycleRpc, graphVersionMatches = [], graphNameMatches
       item.title = p_document.title;
     }
     const version = p_base + 1;
-    versions.push({ case_id: p_case, version, document: structuredClone(p_document), created_at: stamp });
+    const document = structuredClone(p_document);
+    versions.push({ case_id: p_case, version, document, created_at: stamp, sha256: sha256(jsonbText(document)) });
+    audit(p_owner, p_actor, 'case.version', p_case, { version, sha256: sha256(jsonbText(document)) });
     return version;
+  }
+  // transition_case of 20261217020100_case_header_only.sql, without the deadline arithmetic.
+  function transitionCase({ p_owner, p_actor, p_case, p_rev, p_action, p_detail }) {
+    if (p_actor !== 'owner') return 'invalid_actor';
+    if (!['close', 'reopen', 'archive', 'restore'].includes(p_action)) return 'invalid_action';
+    const item = cases.find(row => row.id === p_case && row.owner_id === p_owner);
+    if (!item) return 'not_found';
+    if (p_rev !== item.rev) return 'conflict';
+    const closed = item.status === 'closed';
+    if ((p_action === 'close' && (closed || item.archived)) || (p_action === 'reopen' && (!closed || item.archived))
+      || (p_action === 'archive' && item.archived) || (p_action === 'restore' && !item.archived)) return 'invalid_transition';
+    const reason = (p_detail.reason ?? '').trim();
+    if (['close', 'reopen'].includes(p_action) && (reason.length < 20 || reason.length > 2000
+      || /[\u0001-\u0009\u000b-\u001f\u007f-\u009f]/.test(reason))) return 'invalid_reason';
+    const code = p_detail.disposition;
+    if (p_action === 'close') {
+      if (!['suspicion', 'other_unfair_practice', 'explained', 'accepted_practice', 'false_positive_logic', 'false_positive_data',
+        'insufficient_data'].includes(code)) return 'invalid_disposition';
+      const document = currentDocument(item);
+      if (['suspicion', 'other_unfair_practice'].includes(code) && !document.conclusion?.text?.trim()) return 'needs_conclusion';
+      if (['explained', 'accepted_practice'].includes(code) && !['snapshots', 'deepChecks', 'paths'].some(key => document[key]?.length)) return 'needs_evidence';
+    }
+    if (['close', 'archive'].includes(p_action) && jobs.some(job => job.case_id === p_case && activeStates.includes(job.state))) return 'collection_active';
+    const priority = p_action === 'reopen' ? p_detail.priority ?? item.priority : undefined;
+    if (priority && !['low', 'normal', 'high'].includes(priority)) return 'invalid_priority';
+    const dueAt = p_action === 'reopen' ? p_detail.dueAt ?? new Date(Date.now() + { high: 1, normal: 7, low: 20 }[priority] * 86_400_000).toISOString().slice(0, 19) + 'Z' : undefined;
+    const before = { ...item };
+    const status = { close: 'closed', reopen: 'in_work' }[p_action] ?? item.status;
+    Object.assign(item, { status, closed: status === 'closed', rev: item.rev + 1,
+      disposition: p_action === 'close' ? code : p_action === 'reopen' ? null : item.disposition, priority: priority ?? item.priority,
+      due_at: p_action === 'reopen' ? dueAt : p_action === 'close' ? null : item.due_at,
+      archived: p_action === 'archive' ? true : p_action === 'restore' ? false : item.archived });
+    const lifecycle = ['close', 'reopen'].includes(p_action);
+    audit(p_owner, p_actor, 'case.' + p_action, p_case, { version: before.current_version, rev: item.rev,
+      from: lifecycle ? before.status : undefined, to: lifecycle ? status : undefined,
+      disposition: p_action === 'close' ? code : undefined, previousDisposition: p_action === 'reopen' ? before.disposition ?? undefined : undefined,
+      codes: p_action === 'close' ? 2 : undefined, approval: p_action === 'close' && ['suspicion', 'other_unfair_practice'].includes(code) ? 'self' : undefined,
+      reason: lifecycle ? reason : undefined, priority, dueAt,
+      archived: ['archive', 'restore'].includes(p_action) ? p_action === 'archive' : undefined });
+    return 'saved';
+  }
+  // log_case_export of 20261217020000_core_audit.sql: called after the file is built, with its sums (review F5).
+  function logCaseExport({ p_owner, p_case, p_version, p_format, p_lang, p_files }) {
+    assert.ok(['pdf', 'csv', 'json', 'xlsx', 'zip', 'graph-pdf'].includes(p_format) && ['ru', 'en'].includes(p_lang), 'log_case_export: invalid format');
+    const keys = p_format === 'zip' ? ['archiveSha256', 'manifestSha256'] : ['fileSha256'];
+    assert.ok(p_files && typeof p_files === 'object' && !Array.isArray(p_files) && JSON.stringify(Object.keys(p_files).sort()) === JSON.stringify(keys)
+      && Object.values(p_files).every(value => /^[0-9a-f]{64}$/.test(value)), 'log_case_export: invalid file sums');
+    const item = cases.find(row => row.id === p_case && row.owner_id === p_owner);
+    const version = item && versions.find(row => row.case_id === p_case && row.version === p_version);
+    if (!version) return { state: 'not_found' };
+    const computed = sha256(jsonbText(version.document)), matches = version.sha256 === computed;
+    audit(p_owner, 'owner', matches ? 'case.export' : 'evidence.mismatch', p_case, matches
+      ? { version: p_version, format: p_format, lang: p_lang, sha256: version.sha256, ...p_files }
+      : { version: p_version, format: p_format, lang: p_lang, sha256: version.sha256, computed });
+    return { state: matches ? 'ok' : 'mismatch', sha256: version.sha256 };
+  }
+  // verify_core_audit of 20261217020000_core_audit.sql: up to 2,000 rows of the owner's chain from p_from.
+  function verifyCoreAudit({ p_owner, p_from }) {
+    const chain = journal.filter(row => row.owner_id === p_owner);
+    const last = chain.at(-1);
+    const head = last ? { seq: last.seq, hash: last.hash } : null;
+    const first = Math.max(p_from ?? 1, 1);
+    let previous = first === 1 ? '0'.repeat(64) : chain.find(row => row.seq === first - 1)?.hash;
+    if (!previous) return { ok: false, checked: 0, brokenAt: first - 1, head };
+    let checked = 0;
+    for (const row of chain.filter(item => item.seq >= first).slice(0, 2000)) {
+      if (row.seq !== first + checked || row.prev_hash !== previous || row.detail_sha256 !== sha256(row.detail) || row.hash !== auditHash(row, p_owner)) {
+        return { ok: false, checked, brokenAt: first + checked, head };
+      }
+      previous = row.hash;
+      checked++;
+    }
+    return { ok: true, checked, next: head && first + checked <= head.seq ? first + checked : null, head };
+  }
+  function readCoreAudit({ p_owner, p_object_kind, p_object_id, p_action, p_before, p_limit }) {
+    return journal.filter(row => row.owner_id === p_owner && (!p_object_kind || (row.object_kind === p_object_kind && row.object_id === p_object_id))
+      && (!p_action || row.action === p_action) && (p_before == null || row.seq < p_before))
+      .sort((a, b) => b.seq - a.seq).slice(0, Math.min(Math.max(p_limit ?? 50, 1), 500))
+      .map(row => { const copy = structuredClone(row); delete copy.owner_id; return copy; });
   }
   // Deep-check job RPCs, following 20261201113000_wallet_deep_check_jobs.sql and 20261202161234_wallet_deep_check_period.sql.
   const activeStates = ['queued', 'collect', 'analyze', 'save'];
@@ -110,7 +214,7 @@ function mockDatabase({ lifecycleRpc, graphVersionMatches = [], graphNameMatches
         const next = { ...document, deepChecks: [...checks, p_report] };
         if (JSON.stringify(next).length > 3 * 1024 * 1024) outcome = 'case_size';
         else {
-          saved = commitCase(job.owner_id, job.case_id, item.current_version, next);
+          saved = commitCase(job.owner_id, job.case_id, item.current_version, next, 'system');
           assert.ok(saved > 0, 'Deep check case changed while locked');
           partial = !p_report.complete;
         }
@@ -123,7 +227,7 @@ function mockDatabase({ lifecycleRpc, graphVersionMatches = [], graphNameMatches
   }
   return {
     fillStorage: () => { storageFull = true; },
-    packages, jobs, jobStates, cases, versions, mentions, transactionAnalyses, personalLabels, reports, searches, race: () => { raced = true; },
+    packages, jobs, jobStates, cases, versions, mentions, transactionAnalyses, personalLabels, reports, searches, journal, race: () => { raced = true; },
     storageClient: () => ({
       from(table) {
         const rows = { wallet_case_packages: packages, wallet_deep_check_jobs: jobs, wallet_cases: cases, wallet_case_versions: versions, wallet_address_mentions: mentions, wallet_transaction_analyses: transactionAnalyses,
@@ -135,8 +239,13 @@ function mockDatabase({ lifecycleRpc, graphVersionMatches = [], graphNameMatches
         let limit;
         let deleting = false;
         let patch;
+        // A column is `name` or `alias:name::text`, as PostgREST reads it; a jsonb cast to text prints as PostgreSQL does.
+        const column = spec => /^(?:(\w+):)?(\w+)(?:::(text))?$/.exec(spec).slice(1);
         function selection() {
-          return { ...(wantsCount && { count: filtered.length }), data: filtered.slice(0, limit).map(row => structuredClone(Object.fromEntries(columns.map(key => [key, row[key]])))) };
+          return { ...(wantsCount && { count: filtered.length }), data: filtered.slice(0, limit).map(row => structuredClone(Object.fromEntries(columns.map(spec => {
+            const [alias, name, cast] = column(spec);
+            return [alias ?? name, cast && row[name] !== null && typeof row[name] === 'object' ? jsonbText(row[name]) : row[name]];
+          })))) };
         }
         return {
           insert(value) {
@@ -199,8 +308,11 @@ function mockDatabase({ lifecycleRpc, graphVersionMatches = [], graphNameMatches
         };
       },
       async rpc(name, args) {
-        const { p_owner, p_case, p_base, p_document } = args;
-        if (name === 'transition_wallet_case') return { data: lifecycleRpc(args) };
+        const { p_owner, p_case, p_base, p_document, p_actor } = args;
+        if (name === 'transition_case') return { data: lifecycleRpc ? lifecycleRpc(args) : transitionCase(args) };
+        if (name === 'log_case_export') return { data: logCaseExport(args) };
+        if (name === 'read_core_audit') return { data: readCoreAudit(args) };
+        if (name === 'verify_core_audit') return { data: verifyCoreAudit(args) };
         if (name === 'search_wallet_workspace') {
           searches.push(args);
           return { data: [] };
@@ -227,13 +339,13 @@ function mockDatabase({ lifecycleRpc, graphVersionMatches = [], graphNameMatches
         if (name === 'save_wallet_history_page') return { data: jobs.some(job => job.id === args.p_id && job.lease_id === args.p_lease) };
         if (name === 'finish_wallet_deep_check') return finishDeepCheck(args);
         assert.equal(name, 'commit_wallet_case');
-        return { data: commitCase(p_owner, p_case, p_base, p_document) };
+        return { data: commitCase(p_owner, p_case, p_base, p_document, p_actor) };
       },
     }),
   };
 }
 
-function loadApp(db, { fetchSolidReceipt, waitForTron, bitcoinOutage, tronHistory, bitcoinHistory, historyCalls = [], renderer, onDossierDocument, monitorAlerts, monitoredWallets, ofacByChain = {}, checkReports = {} } = {}) {
+function loadApp(db, { fetchSolidReceipt, waitForTron, bitcoinOutage, tronHistory, bitcoinHistory, historyCalls = [], renderer, onDossierDocument, monitorAlerts, monitoredWallets, ofacByChain = {}, checkReports = {}, budget = {} } = {}) {
   const root = path.join(__dirname, '..', 'src');
   const modules = new Map();
   const afterTasks = [];
@@ -304,7 +416,7 @@ function loadApp(db, { fetchSolidReceipt, waitForTron, bitcoinOutage, tronHistor
         }];
       },
     },
-    '@/shared/budget/budget': { reserveGuest: async () => null, reserveOwner: async () => null },
+    '@/shared/budget/budget': { reserveGuest: async () => null, reserveOwner: async () => null, ...budget },
   };
   function resolve(file) {
     const target = [file, file + '.ts', file + '.tsx', path.join(file, 'index.ts')].find(candidate => fs.existsSync(candidate) && fs.statSync(candidate).isFile());
@@ -360,6 +472,7 @@ function loadApp(db, { fetchSolidReceipt, waitForTron, bitcoinOutage, tronHistor
     csvCells: resolve(path.join(root, 'lib/lists/csv')).csvCells,
     detail: resolve(path.join(root, 'app/api/cases/[id]/route')),
     lifecycle: resolve(path.join(root, 'app/api/cases/[id]/lifecycle/route')),
+    audit: resolve(path.join(root, 'app/api/audit/route')),
     conclusion: resolve(path.join(root, 'app/api/cases/[id]/conclusion/route')),
     formatEvidenceAmount: resolve(path.join(root, 'lib/cases/evidence')).formatEvidenceAmount,
     deepCheckJobs: resolve(path.join(root, 'app/api/cases/[id]/deep-check/jobs/route')),
@@ -376,6 +489,9 @@ function loadApp(db, { fetchSolidReceipt, waitForTron, bitcoinOutage, tronHistor
     layoutCaseGraph: resolve(path.join(root, 'lib/cases/graph-layout')).layoutCaseGraph,
     buildCaseGraph: resolve(path.join(root, 'lib/cases/model')).buildCaseGraph,
     buildGraph: resolve(path.join(root, 'lib/risk/graph')).buildGraph,
+    caseServer: resolve(path.join(root, 'lib/cases/server')),
+    checkRoute: () => resolve(path.join(root, 'app/api/check/route')),
+    loadGraphHistory: resolve(path.join(root, 'lib/cases/load-graph-history')).loadGraphHistory,
   };
 }
 
@@ -398,26 +514,100 @@ const deepCheckJob = (db, runId) => {
   return { state, version, partial, error_code };
 };
 
-test('case status endpoint binds the signed-in owner and preserves conflict reasons', async () => {
-  let outcome = 'collection_active';
+test('case status endpoint binds the signed-in owner, reads the body after sign-in and keeps each refusal reason (core 18, review F8)', async () => {
+  let outcome;
   const calls = [];
   const app = loadApp(mockDatabase({ lifecycleRpc: args => {
     calls.push(args);
     return args.p_owner === 'alice' ? outcome : 'not_found';
   } }));
-  const post = (action, owner = 'alice') => send(app.lifecycle.POST, {
-    method: 'POST', owner, body: { baseVersion: 2, action, owner: 'alice' },
-  });
-  assert.equal((await post('delete')).status, 400);
-  assert.equal((await post('close', '')).status, 401);
-  assert.deepEqual(calls, []);
-  for (outcome of ['collection_active', 'conflict', 'invalid_transition']) {
-    const response = await post('close');
-    assert.equal(response.status, 409);
-    assert.deepEqual(await response.json(), { error: outcome });
+  const reason = 'Funds reached a sanctioned service in two hops';
+  const post = (body, owner = 'alice') => send(app.lifecycle.POST, { method: 'POST', owner, body });
+  assert.equal((await post({ action: 'close', rev: 0, disposition: 'suspicion', reason }, '')).status, 401);
+  for (const body of [{ action: 'delete', rev: 0 }, { baseVersion: 2, action: 'close' }, { action: 'close', disposition: 'suspicion', reason },
+    { action: 'close', rev: -1, disposition: 'suspicion', reason }, { action: 'close', rev: 0, disposition: 'suspicion', reason: ' '.repeat(30) + 'short' },
+    { action: 'close', rev: 0, disposition: 'policy_no_action', reason }, { action: 'close', rev: 0, disposition: 'not_recorded', reason },
+    { action: 'reopen', rev: 1, reason, priority: 'urgent' }, { action: 'reopen', rev: 1, reason, dueAt: 'tomorrow' },
+    // Control characters C0 and C1 inside the reason (review F8): a tab, a carriage return, an escape, a NEL.
+    ...['\t', '\r', '\u001b[31m', '\u0085'].map(mark => ({ action: 'close', rev: 0, disposition: 'suspicion', reason: `Funds${mark} reached a sanctioned service` }))]) {
+    const response = await post(body);
+    assert.equal(response.status, 400, JSON.stringify(body));
+    assert.deepEqual(await response.json(), { error: 'invalid_case' });
   }
-  assert.equal((await post('restore', 'bob')).status, 404);
-  assert.deepEqual(calls.at(-1), { p_owner: 'bob', p_case: id, p_base: 2, p_action: 'restore' });
+  assert.deepEqual(calls, []);
+  // A line feed is plain text.
+  outcome = 'saved';
+  assert.notEqual((await post({ action: 'close', rev: 0, disposition: 'suspicion', reason: `${reason}\nSecond line` })).status, 400);
+  assert.equal(calls.at(-1).p_detail.reason, `${reason}\nSecond line`);
+  for (const [result, status, error] of [['conflict', 409, 'case_changed'], ['collection_active', 409, 'collection_active'],
+    ['invalid_transition', 409, 'invalid_transition'], ['needs_conclusion', 409, 'needs_conclusion'], ['needs_evidence', 409, 'needs_evidence'],
+    ['invalid_reason', 400, 'invalid_reason'], ['invalid_due', 400, 'invalid_due'], ['invalid_actor', 503, 'unavailable']]) {
+    outcome = result;
+    const response = await post({ action: 'close', rev: 4, disposition: 'suspicion', reason: `  ${reason}  `, owner: 'bob' });
+    assert.equal(response.status, status, result);
+    assert.deepEqual(await response.json(), { error }, result);
+  }
+  // The owner of the session, not of the body; the reason without its white space; the author is the owner.
+  assert.deepEqual(calls.at(-1), { p_owner: 'alice', p_actor: 'owner', p_case: id, p_rev: 4, p_action: 'close', p_detail: { disposition: 'suspicion', reason } });
+  assert.equal((await post({ action: 'restore', rev: 3 }, 'bob')).status, 404);
+  assert.deepEqual(calls.at(-1), { p_owner: 'bob', p_actor: 'owner', p_case: id, p_rev: 3, p_action: 'restore', p_detail: {} });
+});
+
+test('the journal check compares a head the owner recorded outside the site, with checked input and only the owner\'s rows (review F4)', async () => {
+  const db = mockDatabase();
+  const app = loadApp(db);
+  const get = (query, owner = 'alice') => app.audit.GET(new Request('https://wallet.example/api/audit?' + query, { headers: owner ? { authorization: owner } : {} }));
+  await send(app.collection.POST, { method: 'POST', body: { id, title: 'Journal' } });
+  assert.equal((await send(app.detail.PUT, { method: 'PUT', body: { baseVersion: 1, title: 'Journal', notes: 'Second', addresses: [tron], positions: {} } })).status, 200);
+  const [first, second] = db.journal;
+  assert.equal((await get('verify=1&expect=2:' + second.hash, '')).status, 401);
+  for (const query of ['verify=1&expect=0:' + second.hash, 'verify=1&expect=2:' + second.hash.toUpperCase(), 'verify=1&expect=2:abc',
+    'verify=1&expect=2', 'verify=1&expect=2:' + second.hash + '0', 'verify=1&expect=-2:' + second.hash, 'verify=1&from=2&expect=2:' + second.hash]) {
+    const response = await get(query);
+    assert.equal(response.status, 400, query);
+    assert.deepEqual(await response.json(), { error: 'invalid_audit' });
+  }
+  const answer = async (query, owner) => (await get(query, owner)).json();
+  // The whole chain from row 1, and whether the recorded row still has the recorded hash.
+  assert.deepEqual(await answer('verify=1&expect=2:' + second.hash), { ok: true, checked: 2, next: null, head: { seq: 2, hash: second.hash }, expected: 'match' });
+  assert.deepEqual(await answer('verify=1&expect=1:' + first.hash), { ok: true, checked: 2, next: null, head: { seq: 2, hash: second.hash }, expected: 'match' });
+  assert.equal((await answer('verify=1&expect=2:' + first.hash)).expected, 'differs');
+  assert.equal((await answer('verify=1&expect=3:' + second.hash)).expected, 'missing');
+  assert.deepEqual(await answer('verify=1&expect=2:' + second.hash, 'bob'), { ok: true, checked: 0, next: null, head: null, expected: 'missing' });
+  // Without a recorded head the answer is as before; a changed row breaks the chain and its hash no longer matches.
+  assert.deepEqual(await answer('verify=1&from=1'), { ok: true, checked: 2, next: null, head: { seq: 2, hash: second.hash } });
+  const recorded = second.hash;
+  second.hash = 'e'.repeat(64);
+  const changed = await answer('verify=1&expect=2:' + recorded);
+  assert.deepEqual([changed.ok, changed.brokenAt, changed.expected], [false, 2, 'differs']);
+});
+
+test('closing and reopening change only the header and write one journal row each; a stale rev changes nothing (core 5, 18)', async () => {
+  const db = mockDatabase();
+  const app = loadApp(db);
+  const reason = 'Funds reached a sanctioned service in two hops';
+  const post = body => send(app.lifecycle.POST, { method: 'POST', body });
+  await db.storageClient().rpc('commit_wallet_case', { p_owner: 'alice', p_case: id, p_base: 0, p_document: { title: 'Header', notes: '', addresses: [],
+    snapshots: [], positions: {}, conclusion: { id: checkId, text: 'Deposit address of the service.', savedAt: stamp, savedInVersion: 1, evidenceVersion: 1, citations: [] } } });
+  assert.deepEqual(await (await post({ action: 'close', rev: 0, disposition: 'explained', reason })).json(), { error: 'needs_evidence' });
+  const closed = await post({ action: 'close', rev: 0, disposition: 'suspicion', reason });
+  assert.equal(closed.status, 200);
+  const view = await closed.json();
+  assert.deepEqual([view.item.status, view.item.closed, view.item.disposition, view.item.rev, view.version], ['closed', true, 'suspicion', 1, 1]);
+  assert.equal(db.versions.length, 1, 'a status change copies no version');
+  assert.deepEqual(db.journal.map(row => row.action), ['case.version', 'case.close']);
+  const before = JSON.stringify([db.cases, db.journal]);
+  for (const body of [{ action: 'reopen', rev: 0, reason }, { action: 'archive', rev: 7 }]) {
+    const stale = await post(body);
+    assert.equal(stale.status, 409);
+    assert.deepEqual(await stale.json(), { error: 'case_changed' });
+  }
+  assert.equal(JSON.stringify([db.cases, db.journal]), before);
+  const reopened = await (await post({ action: 'reopen', rev: 1, reason, priority: 'high' })).json();
+  assert.deepEqual([reopened.item.status, reopened.item.disposition, reopened.item.priority, reopened.item.rev], ['in_work', null, 'high', 2]);
+  assert.ok(Math.abs(Date.parse(reopened.item.due_at) - Date.now() - 86_400_000) < 120_000, 'high priority: one day');
+  assert.deepEqual(JSON.parse(db.journal.at(-1).detail).previousDisposition, 'suspicion');
+  assert.equal(db.journal.length, 3);
 });
 
 test('locked TRON and BTC cases retain their snapshot and deny edits and new collection', async () => {
@@ -1163,40 +1353,95 @@ test('print and CSV preserve the event, exact units and analyst decision for the
   }
 });
 
-test('case ZIP is pinned, owner-only and stable across concurrent requests, retries and later case edits', async () => {
+test('case ZIP of schema 4 is built anew from the exact version text and the rows of its case; the export row comes after it with its sums (review F2, F5)', async () => {
   const db = mockDatabase();
   const app = loadApp(db, { renderer: await import('@react-pdf/renderer') });
   const { createHash } = require('node:crypto');
   const { unzipSync } = require('fflate');
   const sha = bytes => createHash('sha256').update(bytes).digest('hex');
-  const download = (v=1, lang='en', owner='alice', method='POST') => app.dossier[method](
-    new Request('https://wallet.example/api/cases/'+id+'/dossier?version='+v+'&format=zip&lang='+lang,
+  const other = 'c4bd34cd-cd40-4507-973c-4f21adaf888c';
+  const download = (v = 1, lang = 'en', owner = 'alice', method = 'POST', format = 'zip') => app.dossier[method](
+    new Request('https://wallet.example/api/cases/' + id + '/dossier?version=' + v + '&format=' + format + '&lang=' + lang,
       { method, headers: { authorization: owner } }), { params: Promise.resolve({ id }) });
+  const exported = () => JSON.parse(db.journal.at(-1).detail);
   await send(app.collection.POST, { method: 'POST', body: { id, title: 'Original' } });
-  assert.equal((await download(1,'en','alice','GET')).status,405);
-  assert.equal((await download(1,'en','bob')).status,404);
-  const [first,racing] = await Promise.all([download(), download()]);
-  assert.equal(db.packages.length,1);
-  assert.equal(first.status,200);
+  // A row of another case: no package of this case carries it (review F2).
+  await send(app.collection.POST, { method: 'POST', body: { id: other, title: 'Another case' } });
+  assert.equal((await download(1, 'en', 'alice', 'GET')).status, 405);
+  assert.equal((await download(1, 'en', 'bob')).status, 404);
+  assert.deepEqual(db.journal.map(row => row.action), ['case.version', 'case.version'], 'a refused export writes no row');
+  const [first, racing] = await Promise.all([download(), download()]);
+  assert.deepEqual([first.status, racing.status], [200, 200]);
+  assert.equal(db.packages.length, 0, 'a package is no longer stored');
   const bytes = Buffer.from(await first.arrayBuffer());
-  assert.equal(first.headers.get('x-archive-sha256'),sha(bytes));
-  assert.deepEqual(Buffer.from(await racing.arrayBuffer()),bytes);
-  const files=unzipSync(bytes);
-  const manifest=JSON.parse(Buffer.from(files['manifest.json']));
-  assert.equal(manifest.version,1);
-  assert.equal(manifest.caseId,id);
-  assert.equal(first.headers.get('x-manifest-sha256'),sha(files['manifest.json']));
-  for (const {name,size,sha256} of manifest.files) {
-    assert.equal(files[name].length,size);
-    assert.equal(sha(files[name]),sha256);
+  assert.equal(first.headers.get('x-archive-sha256'), sha(bytes));
+  const files = unzipSync(bytes);
+  const manifest = JSON.parse(Buffer.from(files['manifest.json']));
+  assert.deepEqual([manifest.schema, manifest.version, manifest.caseId], [4, 1, id]);
+  assert.equal(first.headers.get('x-manifest-sha256'), sha(files['manifest.json']));
+  assert.deepEqual(manifest.files.map(entry => entry.name).sort(),
+    ['audit.json', 'dossier.csv', 'dossier.json', 'dossier.pdf', 'history.json', 'metrics.json', 'version.json']);
+  for (const { name, size, sha256: sum } of manifest.files) {
+    assert.equal(files[name].length, size);
+    assert.equal(sha(files[name]), sum);
   }
-  assert.equal((await send(app.detail.PUT, { method: 'PUT', body: { baseVersion: 1, title: 'Later', notes:'', addresses:[tron], positions:{} } })).status,200);
-  assert.deepEqual(Buffer.from(await (await download()).arrayBuffer()),bytes);
-  assert.equal((await download(2)).status,200);
-  assert.equal((await download(1,'ru')).status,200);
-  assert.equal(db.packages.length,3);
-  db.packages[0].archive_base64=Buffer.from('damaged').toString('base64');
-  assert.equal((await download()).status,503);
+  // version.json is the exact text whose sum the database keeps; its saving row is in the package.
+  const stored = db.versions.find(row => row.case_id === id && row.version === 1);
+  assert.equal(Buffer.from(files['version.json']).toString(), jsonbText(stored.document));
+  assert.equal(manifest.versionSha256, stored.sha256);
+  const journal = JSON.parse(Buffer.from(files['audit.json']));
+  assert.deepEqual([journal.caseId, journal.version, journal.lang, journal.ownerId], [id, 1, 'en', 'alice']);
+  assert.ok(journal.rows.every(row => row.object_kind === 'case' && row.object_id === id), 'rows of this case only');
+  assert.deepEqual(JSON.parse(journal.rows[0].detail), { version: 1, sha256: stored.sha256 });
+  const head = journal.rows.at(-1);
+  assert.deepEqual(manifest.auditHead, { seq: head.seq, hash: head.hash });
+  assert.deepEqual(journal.rows.map(row => row.seq), journal.rows.map(row => row.seq).sort((a, b) => a - b));
+  assert.ok(journal.rows.every(row => row.hash === auditHash(row, 'alice') && row.detail_sha256 === sha(row.detail)));
+  // Each export row comes after its build and holds the manifest and archive sums of what went out (review F5).
+  assert.deepEqual(db.journal.map(row => row.action), ['case.version', 'case.version', 'case.export', 'case.export']);
+  const sums = db.journal.slice(2).map(row => JSON.parse(row.detail));
+  assert.ok(sums.some(detail => detail.manifestSha256 === first.headers.get('x-manifest-sha256') && detail.archiveSha256 === sha(bytes)));
+  for (const detail of sums) assert.deepEqual(Object.keys(detail).sort(), ['archiveSha256', 'format', 'lang', 'manifestSha256', 'sha256', 'version']);
+  // The head of a package is the newest row of its case when it is built; the export row follows it.
+  const next = await download();
+  const nextBytes = Buffer.from(await next.arrayBuffer());
+  const nextRows = JSON.parse(Buffer.from(unzipSync(nextBytes)['audit.json'])).rows;
+  assert.equal(nextRows.at(-1).seq, db.journal.at(-2).seq);
+  assert.deepEqual(exported(), { version: 1, format: 'zip', lang: 'en', sha256: stored.sha256,
+    manifestSha256: next.headers.get('x-manifest-sha256'), archiveSha256: sha(nextBytes) });
+  // Every other format: one row after the build, with the SHA-256 of the file given out.
+  for (const format of ['json', 'csv', 'pdf', 'xlsx']) {
+    const response = await download(1, 'en', 'alice', 'GET', format);
+    assert.equal(response.status, 200, format);
+    const body = Buffer.from(await response.arrayBuffer());
+    assert.deepEqual(exported(), { version: 1, format, lang: 'en', sha256: stored.sha256, fileSha256: sha(body) }, format);
+  }
+  // A later version does not change what the package of version 1 proves.
+  assert.equal((await send(app.detail.PUT, { method: 'PUT', body: { baseVersion: 1, title: 'Later', notes: '', addresses: [tron], positions: {} } })).status, 200);
+  const later = unzipSync(Buffer.from(await (await download()).arrayBuffer()));
+  assert.deepEqual(later['version.json'], files['version.json']);
+  assert.equal(JSON.parse(Buffer.from(later['manifest.json'])).versionSha256, manifest.versionSha256);
+  assert.equal((await download(2)).status, 200);
+  assert.equal((await download(1, 'ru')).status, 200);
+  // A version whose text no longer gives its sum is not given out in any format, and the mismatch is a journal row.
+  const original = structuredClone(stored.document);
+  stored.document.title = 'Changed under the sum';
+  for (const [method, format] of [['POST', 'zip'], ['GET', 'json'], ['GET', 'pdf']]) {
+    const refused = await download(1, 'en', 'alice', method, format);
+    assert.equal(refused.status, 409, format);
+    assert.deepEqual(await refused.json(), { error: 'evidence_mismatch' });
+    assert.equal(db.journal.at(-1).action, 'evidence.mismatch');
+    assert.deepEqual(Object.keys(exported()).sort(), ['computed', 'format', 'lang', 'sha256', 'version']);
+  }
+  stored.document = original;
+  assert.equal((await download()).status, 200);
+  // A journal row that no longer gives its hash stops the package before a byte goes out, and a failed build writes no row.
+  db.journal[0].detail = db.journal[0].detail.replace('"version": 1', '"version": 9');
+  const rows = db.journal.length;
+  const broken = await download();
+  assert.equal(broken.status, 409);
+  assert.deepEqual(await broken.json(), { error: 'audit_mismatch' });
+  assert.equal(db.journal.length, rows);
 });
 
 test('a full case storage budget still serves the dossier ZIP without storing it', async () => {
@@ -1216,10 +1461,10 @@ test('a full case storage budget still serves the dossier ZIP without storing it
   assert.equal(db.packages.length, 0);
 });
 
-test('an old case version still opens and its pinned ZIP verifies offline with unchanged hashes', async () => {
+/** assets/verify-case.html as the owner opens it, in English: the lines it writes for a ZIP and the manifest sum. */
+function offlineVerifier() {
   const vm = require('node:vm');
-  const { webcrypto, createHash } = require('node:crypto');
-  const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+  const { webcrypto } = require('node:crypto');
   const html = fs.readFileSync(path.join(__dirname, '../assets/verify-case.html'), 'utf8');
   const context = vm.createContext({
     matchTronReceipt: require('../src/lib/tron/receipt-proof.cjs').matchTronReceipt, fflate: require('fflate'), Blob, Uint8Array,
@@ -1227,33 +1472,270 @@ test('an old case version still opens and its pinned ZIP verifies offline with u
     document: { documentElement: {}, getElementById: () => ({ textContent: '' }) },
   });
   const offline = vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1] + '\n({verify,unpack})', context);
+  return async (bytes, hash) => {
+    const lines = [];
+    await offline.verify(offline.unpack(new Uint8Array(bytes)), hash, line => lines.push(line));
+    return lines;
+  };
+}
+
+test('the package of an old version carries the row that saved it, even behind 500 newer rows of the case', async () => {
+  const { createHash } = require('node:crypto');
+  const { unzipSync } = require('fflate');
+  const owner = '0f8fad5b-d9cb-469f-a165-70867728950e';
   const db = mockDatabase();
   const app = loadApp(db, { renderer: await import('@react-pdf/renderer') });
-  const download = () => app.dossier.POST(new Request('https://wallet.example/api/cases/' + id + '/dossier?version=2&format=zip&lang=en',
-    { method: 'POST', headers: { authorization: 'alice' } }), { params: Promise.resolve({ id }) });
-  assert.equal((await send(app.collection.POST, { method: 'POST', body: { id, title: 'Reviewed earlier' } })).status, 201);
-  assert.equal((await send(app.detail.PUT, { method: 'PUT', body: { baseVersion: 1, title: 'Reviewed earlier', notes: 'Approved by a reviewer',
-    addresses: [tron, btc], positions: { ['a:' + btc]: { x: 120, y: -80 } } } })).status, 200);
-  const before = await download();
-  assert.equal(before.status, 200);
-  const bytes = Buffer.from(await before.arrayBuffer());
-  const manifestHash = before.headers.get('x-manifest-sha256');
-  assert.equal((await send(app.detail.PUT, { method: 'PUT', body: { baseVersion: 2, title: 'Later', notes: '', addresses: [tron], positions: {} } })).status, 200);
-  const stored = structuredClone(db.versions.find(row => row.case_id === id && row.version === 2).document);
-  const opened = await send(app.detail.GET, { version: 2 });
-  assert.equal(opened.status, 200);
-  const view = await opened.json();
-  assert.equal(view.version, 2);
-  assert.equal(view.document.addresses.length, 2);
-  assert.deepEqual(view.document, stored);
-  const again = await download();
-  assert.equal(again.status, 200);
-  assert.equal(again.headers.get('x-manifest-sha256'), manifestHash);
-  assert.deepEqual(Buffer.from(await again.arrayBuffer()), bytes);
-  assert.equal(sha(require('fflate').unzipSync(bytes)['manifest.json']), manifestHash);
-  const lines = [];
-  await offline.verify(offline.unpack(new Uint8Array(bytes)), manifestHash, line => lines.push(line));
+  assert.equal((await send(app.collection.POST, { method: 'POST', owner, body: { id, title: 'Saved often' } })).status, 201);
+  for (let base = 1; base <= 501; base++) {
+    await db.storageClient().rpc('commit_wallet_case', { p_owner: owner, p_case: id, p_base: base, p_document: { title: 'Saved often',
+      notes: 'Save ' + base, addresses: [], snapshots: [], positions: {} } });
+  }
+  assert.equal(db.journal.length, 502);
+  const response = await app.dossier.POST(new Request('https://wallet.example/api/cases/' + id + '/dossier?version=2&format=zip&lang=en',
+    { method: 'POST', headers: { authorization: owner } }), { params: Promise.resolve({ id }) });
+  assert.equal(response.status, 200);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  const rows = JSON.parse(Buffer.from(unzipSync(bytes)['audit.json'])).rows;
+  assert.deepEqual([rows.length, rows[0].seq, rows.at(-1).seq], [501, 2, 502]);
+  assert.deepEqual(JSON.parse(rows[0].detail), { version: 2, sha256: db.versions.find(row => row.version === 2).sha256 });
+  const lines = await offlineVerifier()(bytes, response.headers.get('x-manifest-sha256'));
+  assert.ok(lines.includes('The version text matches its sum in journal row 2 · tied to the head'), lines.join('\n'));
+  assert.equal(createHash('sha256').update(bytes).digest('hex'), JSON.parse(db.journal.at(-1).detail).archiveSha256);
+});
+
+test('an entry whose packed bytes hold a ZIP local header signature is packed again until none is left, or the package is refused (review F1)', async () => {
+  const { deflateSync, unzipSync } = require('fflate');
+  // 1 MiB of letters (mulberry32, seed 2436): deflated at any level they hold PK\x03\x04 at byte 880,158, stored never.
+  const generated = (seed, mask, base) => {
+    const bytes = Buffer.alloc(1 << 20);
+    for (let i = 0, s = seed; i < bytes.length; i++) {
+      s = (s + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(s ^ (s >>> 15), s | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      bytes[i] = base + (((t ^ (t >>> 14)) >>> 0) & mask);
+    }
+    return bytes;
+  };
+  const signature = Buffer.from([0x50, 0x4b, 3, 4]);
+  const letters = generated(2436, 0x7f, 0x20);
+  assert.deepEqual([6, 9].map(level => Buffer.from(deflateSync(letters, { level })).indexOf(signature)), [880158, 880158]);
+  assert.equal(letters.indexOf(signature), -1);
+  let pdf = letters;
+  const renderer = { ...await import('@react-pdf/renderer'), renderToBuffer: async () => pdf };
+  // The verifier expects the owner's ID as the database keeps it.
+  const owner = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  const db = mockDatabase();
+  const app = loadApp(db, { renderer });
+  assert.equal((await send(app.collection.POST, { method: 'POST', owner, body: { id, title: 'Stray signature' } })).status, 201);
+  const download = () => app.dossier.POST(new Request('https://wallet.example/api/cases/' + id + '/dossier?version=1&format=zip&lang=en',
+    { method: 'POST', headers: { authorization: owner } }), { params: Promise.resolve({ id }) });
+  const response = await download();
+  assert.equal(response.status, 200);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  const methods = {};
+  for (let at = bytes.readUInt32LE(bytes.length - 6), end = bytes.length - 22; at < end; at += 46 + bytes.readUInt16LE(at + 28)) {
+    methods[bytes.toString('latin1', at + 46, at + 46 + bytes.readUInt16LE(at + 28))] = bytes.readUInt16LE(at + 10);
+  }
+  assert.deepEqual([methods['dossier.pdf'], methods['dossier.json']], [0, 8], 'the PDF is stored, the rest still deflated');
+  assert.ok(unzipSync(bytes)['dossier.pdf'].every((byte, i) => byte === letters[i]));
+  const lines = await offlineVerifier()(bytes, response.headers.get('x-manifest-sha256'));
   assert.match(lines[0], /Integrity matches/);
+  // Bytes that hold the signature themselves keep it at every level: no package, and no export row.
+  pdf = Buffer.concat([generated(7, 0xff, 0).subarray(0, 40000), signature, generated(8, 0xff, 0).subarray(0, 40000)]);
+  const rows = db.journal.length;
+  const refused = await download();
+  assert.equal(refused.status, 409);
+  assert.deepEqual(await refused.json(), { error: 'package_layout' });
+  assert.equal(db.journal.length, rows);
+});
+
+test('an old version still opens; its schema 4 ZIP verifies offline with the decision, says which rows are tied to the head, and a crafted one is refused (core 15, review F2)', async () => {
+  const { createHash } = require('node:crypto');
+  const { unzipSync, zipSync } = require('fflate');
+  const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+  // The verifier expects the owner's ID as the database keeps it.
+  const owner = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  const other = 'c4bd34cd-cd40-4507-973c-4f21adaf888c';
+  const db = mockDatabase();
+  const app = loadApp(db, { renderer: await import('@react-pdf/renderer') });
+  const reason = 'Funds reached a sanctioned service in two hops';
+  const download = version => app.dossier.POST(new Request('https://wallet.example/api/cases/' + id + '/dossier?version=' + version + '&format=zip&lang=en',
+    { method: 'POST', headers: { authorization: owner } }), { params: Promise.resolve({ id }) });
+  assert.equal((await send(app.collection.POST, { method: 'POST', owner, body: { id, title: 'Reviewed earlier' } })).status, 201);
+  assert.equal((await send(app.detail.PUT, { method: 'PUT', owner, body: { baseVersion: 1, title: 'Reviewed earlier', notes: 'Checked twice',
+    addresses: [tron, btc], positions: { ['a:' + btc]: { x: 120, y: -80 } } } })).status, 200);
+  // Rows 3 and 4 belong to another case: rows 1 and 2 of this case are then not tied to the head by links.
+  assert.equal((await send(app.collection.POST, { method: 'POST', owner, body: { id: other, title: 'Another case' } })).status, 201);
+  await db.storageClient().rpc('commit_wallet_case', { p_owner: owner, p_case: other, p_base: 1, p_document: { title: 'Another case', notes: 'Later',
+    addresses: [], positions: {} } });
+  const reviewed = (await (await send(app.detail.GET, { owner })).json()).document;
+  await db.storageClient().rpc('commit_wallet_case', { p_owner: owner, p_case: id, p_base: 2, p_document: { ...reviewed,
+    conclusion: { id: checkId, text: 'Deposit address of the service.', savedAt: stamp, savedInVersion: 3, evidenceVersion: 2, citations: [] } } });
+  assert.equal((await send(app.lifecycle.POST, { method: 'POST', owner, body: { action: 'close', rev: 0, disposition: 'suspicion', reason } })).status, 200);
+  assert.deepEqual(db.journal.map(row => [row.seq, row.object_id === id, row.action]), [[1, true, 'case.version'], [2, true, 'case.version'],
+    [3, false, 'case.version'], [4, false, 'case.version'], [5, true, 'case.version'], [6, true, 'case.close']]);
+  const stored = structuredClone(db.versions.find(row => row.case_id === id && row.version === 2).document);
+  const opened = await (await send(app.detail.GET, { owner, version: 2 })).json();
+  assert.deepEqual([opened.version, opened.document], [2, stored]);
+  const check = offlineVerifier();
+  // Version 2: rows 1, 2, 5 and 6 of the case, head 6; version 3 adds the export row 7 of the first download as its head.
+  for (const [version, saved, tie, head, count] of [[2, 2, 'checked only against the manifest', 6, 4], [3, 5, 'tied to the head', 7, 5]]) {
+    const response = await download(version);
+    assert.equal(response.status, 200);
+    const lines = await check(Buffer.from(await response.arrayBuffer()), response.headers.get('x-manifest-sha256'));
+    const at = line => assert.ok(lines.includes(line), lines.join('\n') + '\n---\n' + line);
+    assert.match(lines[0], /Integrity matches/);
+    at(`The version text matches its sum in journal row ${saved} · ${tie}`);
+    at('The case decision matches journal row 6 · suspicion · approved by the author · tied to the head');
+    at(`Journal rows of the case: ${count}. Tied by their links to the head (row ${head} · ${db.journal[head - 1].hash}): rows 5–${head}; `
+      + 'the other 2 are each checked on their own only.');
+    at('The full anchor is the manifest SHA-256 from Nexus; the journal row of the export holds it too. The owner checks the head on the '
+      + 'Journal page: «Check a recorded head».');
+  }
+  // Crafted packages: each file and the manifest stay consistent, so only the proof of schema 4 can catch the change.
+  const response = await download(3);
+  const genuine = response.headers.get('x-manifest-sha256');
+  const files = unzipSync(Buffer.from(await response.arrayBuffer()));
+  const text = name => Buffer.from(files[name]).toString();
+  const repack = (changes, manifestChanges = {}) => {
+    const next = { ...files, ...Object.fromEntries(Object.entries(changes).map(([name, value]) => [name, Buffer.from(value)])) };
+    const manifest = { ...JSON.parse(text('manifest.json')), ...manifestChanges };
+    manifest.files = manifest.files.map(entry => ({ ...entry, size: next[entry.name].length, sha256: sha(next[entry.name]) }));
+    next['manifest.json'] = Buffer.from(JSON.stringify(manifest) + '\n');
+    return { bytes: zipSync(next), hash: sha(next['manifest.json']) };
+  };
+  const refused = async ({ bytes, hash }, pattern) => assert.rejects(check(bytes, hash), pattern);
+  const version = text('version.json').replace('Checked twice', 'Checked twicE');
+  await refused(repack({ 'version.json': version }), /version\.json differs from the version sum/);
+  await refused(repack({ 'version.json': version }, { versionSha256: sha(version) }), /do not match/);
+  const audit = JSON.parse(text('audit.json'));
+  const closeAt = audit.rows.findIndex(row => row.action === 'case.close');
+  const rewrite = (index, change) => JSON.stringify({ ...audit, rows: audit.rows.map((row, at) => at === index ? change(row) : row) });
+  const softer = row => ({ ...row, detail: row.detail.replace('"approval": "self", ', '') });
+  await refused(repack({ 'audit.json': rewrite(closeAt, softer) }), /do not match/);
+  await refused(repack({ 'audit.json': rewrite(closeAt, row => ({ ...softer(row), detail_sha256: sha(softer(row).detail) })) }), /do not match/);
+  // The row rewritten with its own hash: the next row's link to it breaks.
+  await refused(repack({ 'audit.json': rewrite(closeAt, row => {
+    const next = { ...softer(row), detail_sha256: sha(softer(row).detail) };
+    return { ...next, hash: auditHash(next, owner) };
+  }) }), /do not match/);
+  // Without the head row, or with the decision of the dossier changed or without its row number, the package does not verify.
+  await refused(repack({ 'audit.json': JSON.stringify({ ...audit, rows: audit.rows.slice(0, -1) }) }), /do not match/);
+  const dossier = JSON.parse(text('dossier.json'));
+  await refused(repack({ 'dossier.json': JSON.stringify({ ...dossier, decision: { ...dossier.decision, reason: 'Another reason of the decision' } }) }), /do not match/);
+  await refused(repack({ 'dossier.json': JSON.stringify({ ...dossier, decision: { ...dossier.decision, seq: undefined } }) }), /do not match/);
+  // A decision row made up in the free slot 3, linked to row 2: it checks on its own, and the verifier says it is not
+  // tied to the head. Only the manifest sum from Nexus refuses it.
+  const madeUp = { ...audit.rows[closeAt], seq: 3, prev_hash: audit.rows[1].hash,
+    detail: audit.rows[closeAt].detail.replace(reason, 'A reason the owner never wrote') };
+  madeUp.detail_sha256 = sha(madeUp.detail);
+  madeUp.hash = auditHash(madeUp, owner);
+  const forged = repack({ 'audit.json': JSON.stringify({ ...audit, rows: [...audit.rows.slice(0, 2), madeUp, ...audit.rows.slice(2)] }),
+    'dossier.json': JSON.stringify({ ...dossier, decision: { ...dossier.decision, seq: 3, reason: 'A reason the owner never wrote' } }) });
+  const lines = await check(forged.bytes);
+  assert.ok(lines.includes('The case decision matches journal row 3 · suspicion · approved by the author · checked only against the manifest'), lines.join('\n'));
+  await refused({ bytes: forged.bytes, hash: genuine }, /checksum/);
+  // A wholly recomputed package is consistent in itself; the manifest sum from the workspace refuses it.
+  const crafted = repack({ 'version.json': version }, { versionSha256: sha(version) });
+  await refused({ bytes: crafted.bytes, hash: genuine }, /checksum/);
+});
+
+test('a case closed as «suspicion» shows the code, its list, «одобрено автором» and the reason in every export (core 7)', async () => {
+  const renderer = await import('@react-pdf/renderer');
+  const documents = [];
+  const db = mockDatabase();
+  const app = loadApp(db, { renderer, onDossierDocument: value => documents.push(value) });
+  const { unzipSync } = require('fflate');
+  const reason = 'Средства дошли до санкционного сервиса за два перехода';
+  await db.storageClient().rpc('commit_wallet_case', { p_owner: 'alice', p_case: id, p_base: 0, p_document: { title: 'Decision', notes: '', positions: {},
+    addresses: [{ chain: 'tron', address: tron }], snapshots: [],
+    conclusion: { id: checkId, text: 'Кошелёк — депозитный адрес сервиса.', savedAt: stamp, savedInVersion: 1, evidenceVersion: 1, citations: [] } } });
+  assert.equal((await send(app.lifecycle.POST, { method: 'POST', body: { action: 'close', rev: 0, disposition: 'suspicion', reason } })).status, 200);
+  const close = db.journal.at(-1);
+  assert.deepEqual(JSON.parse(close.detail), { version: 1, rev: 1, from: 'in_work', to: 'closed', disposition: 'suspicion', codes: 2, approval: 'self', reason });
+  const get = (format, lang = 'ru') => app.dossier[format === 'zip' ? 'POST' : 'GET'](new Request(
+    `https://wallet.example/api/cases/${id}/dossier?version=1&lang=${lang}&format=${format}`,
+    { method: format === 'zip' ? 'POST' : 'GET', headers: { authorization: 'alice' } }), { params: Promise.resolve({ id }) });
+  const decision = { status: 'closed', archived: false, priority: 'normal', dueAt: null, disposition: 'suspicion', codeList: 2, approval: 'self',
+    reason, decidedAt: close.at, seq: close.seq };
+  const printed = ['Закрыт', 'Обоснованное подозрение (suspicion, список кодов 2)', 'одобрено автором', reason, `строка журнала ${close.seq}`];
+  assert.deepEqual((await (await get('json')).json()).decision, decision);
+  const [row] = app.csvCells(await (await get('csv')).text()).filter(cells => cells[2] === 'case_decision');
+  for (const value of printed) assert.ok(row[12].includes(value), value);
+  assert.deepEqual(JSON.parse(row[13]), decision);
+  assert.equal((await get('pdf')).status, 200);
+  const pdf = pdfText(documents.at(-1)).replace(/\s+/g, ' ');
+  for (const value of ['Решение по кейсу', ...printed]) assert.ok(pdf.includes(value), value);
+  const { unzipSync: unzipExcel } = require(require.resolve('fflate', { paths: [require.resolve('write-excel-file/node')] }));
+  const worksheets = Object.values(unzipExcel(new Uint8Array(await (await get('xlsx')).arrayBuffer()))).map(xml => Buffer.from(xml).toString()).join('');
+  for (const value of printed) assert.ok(worksheets.includes(value), value);
+  const files = unzipSync(new Uint8Array(await (await get('zip')).arrayBuffer()));
+  assert.deepEqual(JSON.parse(Buffer.from(files['dossier.json'])).decision, decision);
+  assert.ok(Buffer.from(files['dossier.csv']).toString().includes('одобрено автором'));
+  const packed = JSON.parse(Buffer.from(files['audit.json'])).rows.find(item => item.seq === close.seq);
+  assert.deepEqual(JSON.parse(packed.detail).approval, 'self');
+  assert.match(pdfText(documents.at(-1)), /одобрено автором/, 'the PDF inside the package too');
+  // English labels; a code other than the two suspicion codes carries no approval.
+  const english = app.csvCells(await (await get('csv', 'en')).text()).find(cells => cells[2] === 'case_decision');
+  for (const value of ['Reasonable suspicion (suspicion, code list 2)', 'approved by the author']) assert.ok(english[12].includes(value), value);
+  assert.equal((await send(app.lifecycle.POST, { method: 'POST', body: { action: 'reopen', rev: 1, reason, priority: 'low' } })).status, 200);
+  const reopened = (await (await get('json')).json()).decision;
+  assert.deepEqual([reopened.status, reopened.priority, reopened.disposition, reopened.approval], ['in_work', 'low', undefined, undefined]);
+  assert.equal((await send(app.lifecycle.POST, { method: 'POST', body: { action: 'close', rev: 2, disposition: 'insufficient_data', reason } })).status, 200);
+  const plain = (await (await get('json')).json()).decision;
+  assert.deepEqual([plain.disposition, plain.approval, plain.codeList], ['insufficient_data', undefined, 2]);
+  assert.ok(!app.csvCells(await (await get('csv')).text()).find(cells => cells[2] === 'case_decision')[12].includes('одобрено автором'));
+});
+
+test('traps in the owner\'s personal lists and their labels and notes reach no export format (core 16)', async () => {
+  const renderer = await import('@react-pdf/renderer');
+  const documents = [];
+  const db = mockDatabase();
+  const app = loadApp(db, { renderer, onDossierDocument: value => documents.push(value) });
+  const { unzipSync } = require('fflate');
+  // Personal list entries for both addresses of the case: label, note (reason), source and category hold the traps.
+  for (const [chain, address] of [['tron', tron], ['bitcoin', btc], ['tron', party]]) {
+    db.personalLabels.push({ id: checkId, owner_id: 'alice', chain, address, active: true, category: 'TRAP-CATEGORY', label: 'TRAP-LABEL',
+      reason: 'TRAP-NOTE', source: 'https://trap.example/TRAP-SOURCE', list_name: 'TRAP-LIST', updated_at: stamp });
+  }
+  const snapshot = { id: checkId, chain: 'tron', address: tron, checkedAt: stamp, graph: { nodes: [{ id: 'a:' + tron, address: tron, kind: 'address' }], edges: [],
+    width: 500, height: 400 } };
+  const deepCheck = { id: '09c5a541-e0ed-4b0c-806a-edbd63ddc893', address: tron, chain: 'tron', generatedAt: stamp, complete: true, score: 0,
+    verdict: 'clean', flags: [], counterparties: [{ address: party, inUsdt: 1, outUsdt: 0, flags: [] }],
+    evidence: [{ txId: 'd'.repeat(64), from: [party], to: [tron], amount: 1, asset: 'USDT', attribution: 'direct', direction: 'incoming',
+      timestamp: Date.parse(stamp), eventIndex: 0 }] };
+  await db.storageClient().rpc('commit_wallet_case', { p_owner: 'alice', p_case: id, p_base: 0, p_document: { title: 'Clean case', notes: 'Case note',
+    positions: {}, addresses: [{ chain: 'tron', address: tron }, { chain: 'bitcoin', address: btc }], snapshots: [snapshot], deepChecks: [deepCheck] } });
+  const get = (format, lang) => app.dossier[format === 'zip' ? 'POST' : 'GET'](new Request(
+    `https://wallet.example/api/cases/${id}/dossier?version=1&lang=${lang}&format=${format}`,
+    { method: format === 'zip' ? 'POST' : 'GET', headers: { authorization: 'alice' } }), { params: Promise.resolve({ id }) });
+  const texts = async (format, lang) => {
+    const response = await get(format, lang);
+    assert.equal(response.status, 200, `${format} ${lang}`);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (format === 'pdf') return [Buffer.from(bytes).toString('latin1'), pdfText(documents.at(-1))];
+    if (format === 'zip') return [...Object.values(unzipSync(bytes)).map(file => Buffer.from(file).toString()), pdfText(documents.at(-1))];
+    if (format === 'xlsx') {
+      const { unzipSync: unzipExcel } = require(require.resolve('fflate', { paths: [require.resolve('write-excel-file/node')] }));
+      return Object.values(unzipExcel(bytes)).map(file => Buffer.from(file).toString());
+    }
+    return [Buffer.from(bytes).toString()];
+  };
+  for (const lang of ['ru', 'en']) {
+    for (const format of ['json', 'csv', 'xlsx', 'pdf', 'zip']) {
+      for (const text of await texts(format, lang)) assert.doesNotMatch(text, /TRAP/, `${format} ${lang}`);
+    }
+  }
+  // A version older than C1 with personal matches in a deep check (the database refuses new ones, WC422): its exact text is
+  // not packed, and the other formats list only their own fields.
+  db.versions[0].document.deepChecks[0].personalMatches = [{ listId: 'TRAP-LIST', address: party, label: 'TRAP-LABEL', category: 'TRAP-CATEGORY', reason: 'TRAP-NOTE' }];
+  db.versions[0].sha256 = sha256(jsonbText(db.versions[0].document));
+  const packed = await get('zip', 'en');
+  assert.equal(packed.status, 409);
+  assert.deepEqual(await packed.json(), { error: 'case_personal_data' });
+  for (const format of ['json', 'csv', 'xlsx', 'pdf']) {
+    for (const text of await texts(format, 'en')) assert.doesNotMatch(text, /TRAP/, `${format} of the older version`);
+  }
 });
 
 test('PDF, CSV and JSON export the same historical TRON/BTC case version and preserve clickable evidence', async () => {
@@ -2184,13 +2666,13 @@ test('remembered views are validated and versioned while dossier evidence and le
   assert.equal((await create({...firstView, hiddenConnections:['invalid']})).status,400);
   assert.equal((await create(firstView)).status, 201);
   const secondView = captureCaseGraphView({ center: { x: 245, y: -15 }, zoom: camera.zoom },
-    'out', false, filter, new Set([`a:${btc}`]), undefined, true, { names:'full', scores:false, networks:false, activity:false, monitoring:false, balances:false, categories:false, categoryIcons:false, amounts:'show' }, new Set([key]));
+    'out', false, filter, new Set([`a:${btc}`]), undefined, true, { names:'full', scores:false, networks:false, activity:false, monitoring:false, categoryIcons:false, amounts:'show' }, new Set([key]));
   // An explicit full graph is distinct from the ranked view in older versions.
   secondView.flowPreview = false;
   assert.equal(caseGraphViewsEqual(firstView, { ...firstView, flowPreview: false }), false);
   assert.equal(caseGraphViewsEqual({ ...firstView, flowPreview: true }, { ...firstView, flowPreview: false }), false);
   assert.deepEqual(secondView.hiddenConnections, [key]);
-  assert.deepEqual(secondView.labels, {names:'full', scores:false, networks:false, activity:false, monitoring:false, balances:false, categories:false, categoryIcons:false, amounts:'show'});
+  assert.deepEqual(secondView.labels, {names:'full', scores:false, networks:false, activity:false, monitoring:false, categoryIcons:false, amounts:'show'});
   assert.equal(secondView.individualTransfers, true);
   assert.equal(firstView.individualTransfers, undefined);
   const edit = (version, view, owner) => send(app.detail.PUT, { method: 'PUT', owner, body: { ...base, baseVersion: version, graphView: view } });
@@ -3334,4 +3816,318 @@ test('case transfer USD quotes validate provenance, round in base units and surv
     assert.deepEqual((await app.graphImport.parseGraphImport(JSON.stringify(packet))).document.annotations, [expected]);
   }
   assert.deepEqual(historyCalls, []);
+});
+
+/* Investigation desk (wave G1, 05-app.md §г): node groups, node colours and «По времени» in the case document (CA-4),
+   the size limit of a version, and expanding counterparties under the source limit (CA-5). */
+const deskUuid = index => `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`;
+const RLO = '\u202E';
+
+async function deskCase(options = {}) {
+  const evidence = [[tron, party], [party, tron]].map(([from, to], i) => ({ txId: String(i + 4).repeat(64), asset: 'USDT', amount: 1,
+    timestamp: Date.parse(stamp) + i * 86_400_000, from: [from], to: [to], attribution: 'direct', transfers: [{ from, to, amount: 1 }] }));
+  const report = { id: checkId, address: tron, chain: 'tron', generatedAt: stamp, level: 'low', flags: [], evidence,
+    counterparties: [{ address: party, inUsdt: 1, outUsdt: 1, flags: [] }] };
+  const db = mockDatabase();
+  const app = loadApp(db, { checkReports: { [checkId]: report }, ...options });
+  const base = { title: 'Desk', notes: '', addresses: [tron], positions: {} };
+  const created = await send(app.collection.POST, { method: 'POST', body: { ...base, id, graph: { positions: {}, snapshotIds: [checkId] } } });
+  assert.equal(created.status, 201);
+  const change = (baseVersion, fields, owner) => send(app.detail.PUT, { method: 'PUT', owner, body: { ...base, baseVersion, ...fields } });
+  return { app, db, base, change };
+}
+
+test('desk: groups and node colours save, reopen, merge and clear; members keep only nodes of the graph (CA-4)', async () => {
+  const { app, change } = await deskCase();
+  const pair = { id: deskUuid(1), name: '  Exchange pair ' + RLO, color: 'plum', members: [`a:${tron}`, `a:${party}`, 'a:TMissingNodeOfTheGraphxxxxxxxxxxx'] };
+  const thirteen = Array.from({ length: 13 }, (_, i) => ({ id: deskUuid(i + 1), name: 'G' + i, color: 'blue', members: [`a:T${i}`] }));
+  assert.equal((await change(1, { groups: thirteen })).status, 400);
+  assert.equal((await change(1, { groups: [{ ...pair, name: 'x'.repeat(61) }] })).status, 400);
+  assert.equal((await change(1, { groups: [{ ...pair, color: '#ff0000' }] })).status, 400);
+  assert.equal((await change(1, { nodeColors: { [`a:${tron}`]: 'red; background:url(x)' } })).status, 400);
+  assert.equal((await change(1, { groups: [pair] }, 'bob')).status, 404);
+  const saved = await change(1, { groups: [pair], nodeColors: { [`a:${party}`]: 'amber', 'a:TMissingNodeOfTheGraphxxxxxxxxxxx': 'teal' },
+    graphView: { center: { x: 0, y: 0 }, zoom: 1, direction: 'all', riskOnly: false, order: 'time' } });
+  assert.equal(saved.status, 200);
+  const second = (await saved.json()).document;
+  assert.deepEqual(second.groups, [{ id: deskUuid(1), name: 'Exchange pair', color: 'plum', members: [`a:${tron}`, `a:${party}`] }]);
+  assert.deepEqual(second.nodeColors, { [`a:${party}`]: 'amber' });
+  assert.equal(second.graphView.order, 'time');
+  const reopened = (await (await send(app.detail.GET, { version: 2 })).json()).document;
+  assert.deepEqual([reopened.groups, reopened.nodeColors, reopened.graphView.order], [second.groups, second.nodeColors, 'time']);
+  const first = (await (await send(app.detail.GET, { version: 1 })).json()).document;
+  assert.equal('groups' in first || 'nodeColors' in first, false, 'the first version stays as it was');
+  assert.deepEqual(second.snapshots, first.snapshots);
+
+  const kept = (await (await change(2, { notes: 'kept' })).json()).document;
+  assert.deepEqual([kept.groups, kept.nodeColors], [second.groups, second.nodeColors], 'fields left out keep their value');
+  const collapsed = { ...second.groups[0], collapsed: true };
+  const local = { ...kept, groups: [collapsed], nodeColors: { [`a:${party}`]: 'brown', [`a:${tron}`]: 'teal' } };
+  const merged = app.draftMerge.mergeCaseDraft(kept, local, { ...kept, notes: 'remote' }, {});
+  assert.deepEqual([merged.conflicts, merged.document.groups, merged.document.nodeColors[`a:${tron}`], merged.document.notes],
+    [[], [collapsed], 'teal', 'remote']);
+  const clash = app.draftMerge.mergeCaseDraft(kept, local, { ...kept, groups: [{ ...second.groups[0], color: 'olive' }],
+    nodeColors: { [`a:${party}`]: 'blue' } }, {});
+  assert.deepEqual(clash.conflicts.map(item => item.field).sort(), ['group', 'nodeColor']);
+  assert.deepEqual(clash.document.groups, [{ ...second.groups[0], color: 'olive' }], 'the saved value wins unless chosen');
+  const chosen = app.draftMerge.mergeCaseDraft(kept, local, { ...kept, groups: [{ ...second.groups[0], color: 'olive' }] },
+    { [`group:${deskUuid(1)}`]: 'local' });
+  assert.deepEqual(chosen.document.groups, [collapsed]);
+  const twice = app.draftMerge.mergeCaseDraft(kept, { ...kept, groups: [...kept.groups, { id: deskUuid(2), name: 'B', color: 'teal', members: [`a:${party}`] }] },
+    { ...kept, groups: [] }, {});
+  assert.deepEqual(twice.document.groups.map(item => item.members), [[`a:${party}`]], 'a node stays in one group after a merge');
+  const many = Array.from({ length: 12 }, (_, i) => ({ id: deskUuid(i + 10), name: 'M' + i, color: 'blue', members: [`a:T${i}`] }));
+  assert.equal(app.draftMerge.mergeCaseDraft(kept, { ...kept, groups: [...kept.groups, ...many.slice(0, 6)] },
+    { ...kept, groups: [...kept.groups, ...many.slice(6)] }, {}).exceedsLimit, true);
+
+  const changes = app.versionChanges.compareCaseVersions(first, second, 'ru');
+  assert.ok(changes.some(item => item.group === 'nodeMark' && item.after?.title === 'Exchange pair'));
+  assert.ok(changes.some(item => item.group === 'nodeMark' && item.after?.detail.includes('Янтарный')));
+  const cleared = (await (await change(3, { groups: [], nodeColors: {}, graphView: null })).json()).document;
+  assert.deepEqual([cleared.groups, cleared.nodeColors, cleared.graphView], [undefined, undefined, undefined]);
+  assert.deepEqual((await (await send(app.detail.GET, { version: 2 })).json()).document.groups, second.groups);
+});
+
+test('desk: browser drafts and graph files carry groups, colours and the order; hostile groups are cleaned or refused', async () => {
+  const { app, change } = await deskCase();
+  const pair = { id: deskUuid(1), name: '<img src=x onerror=alert(1)>' + RLO, color: 'teal', members: [`a:${tron}`, `a:${party}`] };
+  const document = (await (await change(1, { groups: [pair], nodeColors: { [`a:${tron}`]: 'olive' },
+    graphView: { center: { x: 0, y: 0 }, zoom: 1, direction: 'all', riskOnly: false, order: 'time' } })).json()).document;
+  assert.equal(document.groups[0].name, '<img src=x onerror=alert(1)>');
+  const { captureCaseDraft, restoreCaseDraft, caseEditRequest, submittedCaseEdit, openBrowserCaseDraft } = app.browserDraft;
+  const fields = { addressText: tron, nextAddress: '', snapshotInput: '', naming: false };
+  const local = { ...document, groups: [{ ...document.groups[0], collapsed: true }], nodeColors: { [`a:${party}`]: 'brown' } };
+  const draft = captureCaseDraft(local, document, 2, fields);
+  const request = caseEditRequest(submittedCaseEdit(draft, deskUuid(9)));
+  assert.deepEqual([request.groups, request.nodeColors, request.graphView.order], [local.groups, local.nodeColors, 'time']);
+  assert.deepEqual(restoreCaseDraft(document, draft).groups, local.groups);
+  const slot = raw => ({ tab: { getItem: () => raw, setItem() {}, removeItem() {} } });
+  assert.deepEqual(openBrowserCaseDraft('k', slot(JSON.stringify(draft))).data.editable.groups, local.groups);
+  for (const groups of [[{ ...pair, color: 'magenta' }], [{ ...pair, name: 'y'.repeat(61) }],
+    Array.from({ length: 13 }, (_, i) => ({ id: deskUuid(i + 1), name: 'G', color: 'blue', members: [`a:T${i}`] }))]) {
+    assert.equal(openBrowserCaseDraft('k', slot(JSON.stringify({ ...draft, editable: { ...draft.editable, groups } }))).data, undefined);
+  }
+
+  const file = (patch = {}) => JSON.stringify({ schema: 1, editable: { title: 'Imported', notes: '', addresses: [{ chain: 'tron', address: tron }],
+    positions: {}, groups: [pair], nodeColors: { [`a:${tron}`]: 'olive', [`a:${party}`]: 'amber' }, futureField: { anything: true }, ...patch } });
+  const imported = (await app.graphImport.parseGraphImport(file())).document;
+  assert.deepEqual(imported.groups, [{ ...pair, name: '<img src=x onerror=alert(1)>', members: [`a:${tron}`] }],
+    'a file keeps members that are addresses of the file, like node labels');
+  assert.deepEqual(imported.nodeColors, { [`a:${tron}`]: 'olive' });
+  assert.equal('futureField' in imported, false);
+  for (const groups of [[{ ...pair, color: 'magenta' }], [{ ...pair, name: 'y'.repeat(61) }],
+    Array.from({ length: 13 }, (_, i) => ({ id: deskUuid(i + 1), name: 'G', color: 'blue', members: [`a:${tron}`] }))]) {
+    await assert.rejects(app.graphImport.parseGraphImport(file({ groups })), /import_format/);
+  }
+  const copy = app.graphImport.copyCaseGraph(document, { caseId: id, version: 2 });
+  assert.deepEqual([copy.groups, copy.nodeColors], [document.groups, document.nodeColors]);
+});
+
+test('desk: an old saved graph opens unchanged; the new fields are optional and unknown fields are ignored (rollback)', async () => {
+  const { app, db, change } = await deskCase();
+  const old = (await (await send(app.detail.GET, { version: 1 })).json()).document;
+  const stored = db.versions.find(row => row.version === 1).document;
+  assert.deepEqual(old, JSON.parse(JSON.stringify(stored)), 'reading adds nothing');
+  const edited = (await (await change(1, { notes: 'old client', futureField: { color: 'chartreuse' } })).json()).document;
+  assert.equal(edited.notes, 'old client');
+  assert.equal('futureField' in edited || 'groups' in edited || 'nodeColors' in edited, false);
+  const later = { ...old, groups: [{ id: deskUuid(1), name: 'Later', color: 'blue', members: [`a:${tron}`] }], futureBlock: [1, 2, 3] };
+  const { caseGraphViewsEqual, caseGraphView } = app.graphView;
+  const view = { center: { x: 0, y: 0 }, zoom: 1, direction: 'all', riskOnly: false };
+  assert.equal(caseGraphView.safeParse({ ...view, order: 'time', futureFlag: true }).success, true);
+  assert.equal('futureFlag' in caseGraphView.parse({ ...view, futureFlag: true }), false);
+  assert.equal(caseGraphView.safeParse({ ...view, order: 'random' }).success, false);
+  assert.equal(caseGraphViewsEqual(view, { ...view, order: 'time' }), false);
+  const older = caseGraphView.parse({ ...view, labels: { names: 'short', scores: true, amounts: 'auto', balances: false, categories: false } });
+  assert.deepEqual(older.labels, { names: 'short', scores: true, amounts: 'auto' }, 'a view saved with the removed canvas captions still opens');
+  const draft = app.browserDraft.restoreCaseDraft(later, { editable: {}, snapshots: [] });
+  assert.deepEqual(draft.futureBlock, [1, 2, 3], 'a draft keeps blocks it does not know');
+});
+
+test('desk: a document at the size limit saves; one byte more is refused with case_size (409)', async () => {
+  const { app } = await deskCase();
+  const { caseTooLarge, createGraphDocument } = app.caseServer;
+  const document = (await (await send(app.detail.GET, { version: 1 })).json()).document;
+  const groups = Array.from({ length: 12 }, (_, i) => ({ id: deskUuid(i + 1), name: 'Я'.repeat(60), color: 'amber', members: [i % 2 ? `a:${tron}` : `a:${party}`] }))
+    .slice(0, 2);
+  const graph = { positions: {}, snapshotIds: [], groups, nodeColors: { [`a:${tron}`]: 'blue', [`a:${party}`]: 'teal' } };
+  const LIMIT = 3 * 1024 * 1024;
+  const probe = await createGraphDocument('alice', { ...document, notes: '' }, graph);
+  const size = Buffer.byteLength(JSON.stringify(probe.document));
+  const atLimit = await createGraphDocument('alice', { ...document, notes: 'x'.repeat(LIMIT - size) }, graph);
+  assert.equal(Buffer.byteLength(JSON.stringify(atLimit.document)), LIMIT);
+  assert.equal(caseTooLarge(atLimit.document), false);
+  assert.deepEqual(atLimit.document.groups.map(item => item.members), groups.map(item => item.members));
+  const over = await createGraphDocument('alice', { ...document, notes: 'x'.repeat(LIMIT - size + 1) }, graph);
+  assert.deepEqual(over, { error: 'case_size', status: 409 });
+});
+
+test('CA-5: with the source limit at zero, expanding stops at the first read; the saved case and a saved report still open', async () => {
+  const reads = [];
+  // The daily pool at 0 is the emergency stop: every check is refused with 429 until the next UTC day.
+  const { app } = await deskCase({ budget: { reserveGuest: async () => 'pool', reserveOwner: async () => 'pool',
+    limitReply: () => Response.json({ error: 'rate_limit' }, { status: 429, headers: { 'Retry-After': '60' } }) } });
+  const route = app.checkRoute();
+  const post = address => { reads.push(address); return route.POST(new Request('https://wallet.example/api/check', {
+    method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://wallet.example', 'sec-fetch-site': 'same-origin' },
+    body: JSON.stringify({ address }) })); };
+  const peers = [party, 'TJvy8hFC2BBRLutKd4mYasLJezUFV4vPW3'];
+  const outcomes = [];
+  for (const address of peers) {
+    const result = await app.loadGraphHistory({ address, chain: 'tron' }, () => post(address), () => assert.fail('no retry'));
+    outcomes.push(result.ok ? 'ok' : result.response.status);
+    if (!result.ok && result.response.status === 429) break;
+  }
+  assert.deepEqual(outcomes, [429], 'the first refused read stops the expansion');
+  assert.deepEqual(reads, [party]);
+  const saved = await app.loadGraphHistory({ address: tron, chain: 'tron' }, () => post(tron), () => assert.fail('no retry'), undefined,
+    async () => Response.json({ id: checkId, report: { address: tron, chain: 'tron', facts: {} } }));
+  assert.deepEqual([saved.ok, saved.snapshot?.fromSaved], [true, true], 'a saved report of the address opens instead');
+  const opened = await send(app.detail.GET, {});
+  assert.equal(opened.status, 200);
+  assert.equal((await opened.json()).document.addresses[0].address, tron);
+});
+
+/* The report inside the graph (wave G2, 05-app.md §д, ADR-046): the composition block `graphReport` is saved with the version. */
+test('graph report: the composition saves with a version, keeps only nodes of the graph, and is refused past its limits', async () => {
+  const { app, change } = await deskCase();
+  const missing = 'a:TMissingNodeOfTheGraphxxxxxxxxxxx';
+  const report = { title: '  Report ' + RLO, conclusion: 'Line one\nLine two', nodes: [`a:${party}`, missing], notes: true, transfers: false };
+  const nodes = count => Array.from({ length: count }, (_, i) => `a:T${String(i).padStart(33, 'x')}`);
+  for (const refused of [{ ...report, nodes: nodes(151) }, { ...report, nodes: [`a:${tron}`, `a:${tron}`] }, { ...report, nodes: [] },
+    { ...report, title: 'x'.repeat(101) }, { ...report, conclusion: 'x'.repeat(2001) }, { ...report, nodes: ['javascript:alert(1)'] },
+    { ...report, notes: 'yes' }]) {
+    assert.equal((await change(1, { graphReport: refused })).status, 400);
+  }
+  assert.equal((await change(1, { graphReport: { ...report, nodes: nodes(150) } }, 'bob')).status, 404);
+  const saved = await change(1, { graphReport: report });
+  assert.equal(saved.status, 200);
+  const second = (await saved.json()).document;
+  assert.deepEqual(second.graphReport, { title: 'Report', conclusion: 'Line one\nLine two', nodes: [`a:${party}`], notes: true, transfers: false },
+    'the title is cleaned; a node the graph does not hold is dropped');
+  const first = (await (await send(app.detail.GET, { version: 1 })).json()).document;
+  assert.equal('graphReport' in first, false, 'the first version stays as it was');
+  const kept = (await (await change(2, { notes: 'kept' })).json()).document;
+  assert.deepEqual(kept.graphReport, second.graphReport, 'a save without the block keeps it');
+  const onlyMissing = (await (await change(3, { graphReport: { ...report, nodes: [missing] } })).json()).document;
+  assert.equal(onlyMissing.graphReport.nodes, 'visible', 'a list left empty becomes every visible node');
+
+  const changes = app.versionChanges.compareCaseVersions(first, second, 'ru');
+  const row = changes.find(item => item.group === 'graphReport');
+  assert.equal(row.after.title, 'Report');
+  assert.match(row.after.detail, /Выбранные узлы\n/);
+
+  const local = { ...kept, graphReport: { ...kept.graphReport, conclusion: 'Mine' } };
+  assert.deepEqual(app.draftMerge.mergeCaseDraft(kept, local, { ...kept, notes: 'remote' }, {}).document.graphReport, local.graphReport);
+  const remote = { ...kept, graphReport: { ...kept.graphReport, conclusion: 'Theirs' } };
+  const clash = app.draftMerge.mergeCaseDraft(kept, local, remote, {});
+  assert.deepEqual(clash.conflicts.map(item => item.field), ['graphReport']);
+  assert.equal(clash.document.graphReport.conclusion, 'Theirs', 'the saved value wins unless chosen');
+  assert.equal(app.draftMerge.mergeCaseDraft(kept, local, remote, { graphReport: 'local' }).document.graphReport.conclusion, 'Mine');
+
+  const created = (await send(app.collection.POST, { method: 'POST', body: { title: 'Fresh', notes: '', addresses: [tron], id: deskUuid(30),
+    graph: { positions: {}, snapshotIds: [checkId], graphReport: report } } }));
+  assert.equal(created.status, 201);
+  const fresh = (await (await send(app.detail.GET, { caseId: deskUuid(30) })).json()).document;
+  assert.equal('graphReport' in fresh, false, 'a new case starts with the default composition');
+  assert.equal('graphReport' in app.graphImport.copyCaseGraph(kept, { caseId: id, version: 3 }), false, 'a copied case does not take the conclusion');
+});
+
+test('graph report: a browser draft carries the composition; the draft history marks it unsaved and does not undo it', async () => {
+  const { app, change } = await deskCase();
+  const document = (await (await change(1, { notes: 'base' })).json()).document;
+  const report = { title: 'Draft report', conclusion: '', nodes: [`a:${tron}`], notes: false, transfers: true };
+  const { captureCaseDraft, restoreCaseDraft, caseEditRequest, submittedCaseEdit, openBrowserCaseDraft } = app.browserDraft;
+  const fields = { addressText: tron, nextAddress: '', snapshotInput: '', naming: false };
+  const draft = captureCaseDraft({ ...document, graphReport: report }, document, 2, fields);
+  assert.deepEqual(caseEditRequest(submittedCaseEdit(draft, deskUuid(9))).graphReport, report);
+  assert.deepEqual(restoreCaseDraft(document, draft).graphReport, report);
+  const slot = raw => ({ tab: { getItem: () => raw, setItem() {}, removeItem() {} } });
+  assert.deepEqual(openBrowserCaseDraft('k', slot(JSON.stringify(draft))).data.editable.graphReport, report);
+  const tooMany = Array.from({ length: 151 }, (_, i) => `a:T${i}`);
+  assert.equal(openBrowserCaseDraft('k', slot(JSON.stringify({ ...draft, editable: { ...draft.editable,
+    graphReport: { ...report, nodes: tooMany } } }))).data, undefined, 'a stored draft past the limit is not restored');
+
+  const { caseGraphHistory, hasCaseDraftEdits } = app.graphHistory;
+  const opened = caseGraphHistory({ past: [], future: [] }, { type: 'reset', document });
+  assert.equal(hasCaseDraftEdits(opened.draft, document), false);
+  const edited = caseGraphHistory(opened, { type: 'report', report });
+  assert.equal(hasCaseDraftEdits(edited.draft, document), true);
+  assert.equal(caseGraphHistory(edited, { type: 'report', report: { ...report } }), edited, 'the same composition changes nothing');
+  assert.deepEqual([edited.past.length, caseGraphHistory(edited, { type: 'undo' }).draft.document.graphReport], [0, report]);
+});
+
+test('graph report: the dossier route gives the PDF of one saved version at the owner level and logs its sum after the build; a failed build or a changed version gives nothing out (TA-3, TA-5, TA-7, review F5)', async () => {
+  const renderer = await import('@react-pdf/renderer');
+  const documents = [];
+  let failing = false;
+  const { app, db, change } = await deskCase({ renderer, onDossierDocument: value => {
+    if (failing) throw Error('fixture: the PDF build fails');
+    documents.push(value);
+  } });
+  const sha = bytes => hashOf('sha256').update(bytes).digest('hex');
+  const get = (version, { lang = 'ru', owner = 'alice', method = 'GET', format = 'graph-pdf' } = {}) => app.dossier[method](new Request(
+    `https://wallet.example/api/cases/${id}/dossier?version=${version}&lang=${lang}&format=${format}`,
+    { method, headers: owner ? { authorization: owner } : {} }), { params: Promise.resolve({ id }) });
+  const text = () => pdfText(documents.at(-1)).replace(/\s+/g, ' ');
+  // The owner's personal list entries for both addresses: nothing of them may reach the PDF (TA-3, C-33).
+  for (const address of [tron, party]) {
+    db.personalLabels.push({ id: checkId, owner_id: 'alice', chain: 'tron', address, active: true, category: 'TRAP-CATEGORY', label: 'TRAP-LABEL',
+      reason: 'TRAP-NOTE', source: 'https://trap.example/TRAP-SOURCE', list_name: 'TRAP-LIST', updated_at: stamp });
+  }
+  const composition = { title: 'Отчёт по цепочке', conclusion: 'Средства прошли через сервис.', nodes: 'visible', notes: true, transfers: true };
+  assert.equal((await change(1, { graphReport: composition })).status, 200);
+  const rows = db.journal.length;
+  assert.deepEqual(db.journal.map(row => row.action), ['case.version', 'case.version'], 'each saved version has its journal row');
+  // Refusals write no row: another owner, a POST, an unknown format, no session.
+  assert.equal((await get(2, { owner: 'bob' })).status, 404);
+  assert.equal((await get(2, { method: 'POST' })).status, 405);
+  assert.equal((await get(2, { format: 'graph-svg' })).status, 400);
+  assert.equal((await get(2, { owner: null })).status, 401);
+  assert.equal(db.journal.length, rows, 'a refused export writes no row');
+
+  const response = await get(2);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'application/pdf');
+  assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  assert.equal(response.headers.get('content-disposition'), `attachment; filename="nexus-graph-report-${id}-v2.pdf"`);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  assert.equal(bytes.subarray(0, 5).toString(), '%PDF-');
+  const stored = db.versions.find(row => row.case_id === id && row.version === 2);
+  // The journal row comes after the build and holds the SHA-256 of the file given out (review F5).
+  assert.equal(db.journal.length, rows + 1);
+  assert.equal(db.journal.at(-1).action, 'case.export');
+  assert.deepEqual(JSON.parse(db.journal.at(-1).detail), { version: 2, format: 'graph-pdf', lang: 'ru', sha256: stored.sha256, fileSha256: sha(bytes) });
+  for (const value of ['Рабочий документ автора. Это не публичный отчёт Nexus и не юридическое заключение.', 'Nexus. Отчёт по графу', 'Отчёт по цепочке',
+    'Версия 2', stored.sha256, 'Средства прошли через сервис.', 'Решение по кейсу', 'Состояние · В работе']) assert.ok(text().includes(value), value);
+  assert.doesNotMatch(text(), /TRAP/);
+
+  // A version saved before C1 with personal matches inside: they are cut before anything is drawn.
+  stored.document.deepChecks = [{ id: deskUuid(40), chain: 'tron', address: tron, generatedAt: stamp, complete: true, score: 0, verdict: 'clean', flags: [],
+    counterparties: [], evidence: [], personalMatches: [{ listId: 'TRAP-LIST', address: party, label: 'TRAP-LABEL', category: 'TRAP-CATEGORY', reason: 'TRAP-NOTE' }] }];
+  stored.sha256 = sha256(jsonbText(stored.document));
+  assert.equal((await get(2)).status, 200);
+  assert.doesNotMatch(text(), /TRAP/);
+
+  // A failed build writes no row and gives no file.
+  const before = db.journal.length;
+  failing = true;
+  assert.equal((await get(2)).status, 503);
+  failing = false;
+  assert.equal(db.journal.length, before, 'a failed build writes no row');
+
+  // A version whose text no longer gives its stored sum: an evidence.mismatch row and no file (TA-7, C-23).
+  const original = structuredClone(stored.document);
+  stored.document.graphReport.conclusion = 'Changed under the sum';
+  const refused = await get(2);
+  assert.equal(refused.status, 409);
+  assert.deepEqual(await refused.json(), { error: 'evidence_mismatch' });
+  assert.equal(db.journal.at(-1).action, 'evidence.mismatch');
+  assert.equal(JSON.parse(db.journal.at(-1).detail).format, 'graph-pdf');
+  stored.document = original;
+
+  // The first version, in English: the PDF names its own version and has the default composition.
+  assert.equal((await get(1, { lang: 'en' })).status, 200);
+  for (const value of ["Author's working document. This is not a public Nexus report and not a legal opinion.", 'Version 1', 'Desk',
+    'No conclusion recorded.']) assert.ok(text().includes(value), value);
 });

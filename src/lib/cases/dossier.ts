@@ -11,6 +11,7 @@ import { collectionAmount } from "./deep-check-jobs";
 import { caseEvidenceItems } from "./evidence";
 import { conclusionEvidenceUrl } from "./conclusion";
 import type { Lang } from "@/lib/i18n";
+import { decisionRows, type CaseDecision } from "@/core/cases/decision";
 
 export const DOSSIER_FORMATS = ["pdf", "csv", "json", "xlsx", "zip"] as const;
 export type DossierFormat = typeof DOSSIER_FORMATS[number];
@@ -30,7 +31,8 @@ type Event = {
   evidenceRef?: string;
 };
 
-export function buildDossier({ item, version, versionCreatedAt, document }: CaseView, collections: DossierCollection[] = []) {
+/** `decision`: the state of the case at export time, which every format prints (core test 7). */
+export function buildDossier({ item, version, versionCreatedAt, document }: CaseView, collections: DossierCollection[], decision: CaseDecision) {
   const { title, notes, addresses, snapshots, deepChecks = [], paths = [] } = document;
   const evidence = caseEvidenceItems(document);
   const refs = new Map(evidence.map(item => [`${item.type}:${item.id}`, item.reference]));
@@ -71,6 +73,7 @@ export function buildDossier({ item, version, versionCreatedAt, document }: Case
   chronology.sort((a, b) => time(a) - time(b));
   return {
     schemaVersion: 1,
+    decision,
     ...(document.travelRuleDemo && { travelRuleDemo: document.travelRuleDemo }),
     ...(document.importedFrom && { importedFrom: document.importedFrom }),
     ...(document.receiptReviews?.length && { receiptReviews: document.receiptReviews }),
@@ -79,9 +82,11 @@ export function buildDossier({ item, version, versionCreatedAt, document }: Case
     ...(collections.length > 0 && { collections }),
     caseId: item.id, version, versionCreatedAt, title, notes, addresses, checks, chronology, paths, evidence,
     ...(document.conclusion && { conclusion: document.conclusion }),
-    graph: layoutCaseGraph(buildCaseGraph(document), document.positions),
+    graph: caseDossierGraph(document),
     ...(document.connectionColors && { connectionColors: document.connectionColors }),
     ...(document.nodeViews && { nodeViews: document.nodeViews }),
+    ...(document.groups?.length && { groups: document.groups }),
+    ...(document.nodeColors && { nodeColors: document.nodeColors }),
     ...(document.transferDecisions?.length && { transferDecisions: document.transferDecisions }),
     ...(document.annotations?.length && { annotations: document.annotations }),
     ...(document.riskProfile && { riskProfile: document.riskProfile }),
@@ -90,6 +95,15 @@ export function buildDossier({ item, version, versionCreatedAt, document }: Case
 }
 
 export type CaseDossier = ReturnType<typeof buildDossier>;
+
+/** The graph of a version as the dossier and the graph report draw it: saved coordinates, and the step layout for the rest. */
+export function caseDossierGraph(document: CaseView["document"]) {
+  return layoutCaseGraph(buildCaseGraph(document), document.positions);
+}
+
+/** The colour the owner gave a transfer connection on the canvas, as the dossier rows and the graph report show it. */
+export const caseConnectionColor = (document: Pick<CaseView["document"], "connectionColors">, edge: Parameters<typeof connectionColorKey>[0]) =>
+  document.connectionColors?.[connectionColorKey(edge) ?? ""];
 
 export const dossierFilename = (id: string, version: number, format: DossierFormat) => `wallet-case-${id}-v${version}.${format}`;
 
@@ -108,6 +122,8 @@ export function dossierCsv(dossier: CaseDossier, lang: Lang = "en") {
   };
   const networkAsset = (chain: Chain) => chain === "bitcoin" ? "BTC" : "USDT";
   add("case", dossier.versionCreatedAt, undefined, caseId, undefined, undefined, undefined, undefined, undefined, undefined, dossier.title, dossier.notes);
+  add("case_decision", dossier.decision.decidedAt, undefined, caseId, undefined, undefined, undefined, undefined, undefined, undefined,
+    decisionRows(dossier.decision, lang).map(([label, value]) => `${label}: ${value}`).join("; "), JSON.stringify(dossier.decision));
   if (dossier.travelRuleDemo) add("travel_rule_demo", dossier.versionCreatedAt, undefined, dossier.travelRuleDemo.transferId);
   if (dossier.conclusion) {
     const { text, savedAt, savedInVersion, evidenceVersion, citations, id } = dossier.conclusion;
@@ -146,7 +162,7 @@ export function dossierCsv(dossier: CaseDossier, lang: Lang = "en") {
   for (const edge of graph.edges) {
     const chain = edge.asset === "BTC" ? "bitcoin" : edge.asset ? "tron" : undefined;
     add("graph_edge", edge.checkedAt, chain, edge.id, undefined, nodes.get(edge.source), nodes.get(edge.target),
-      undefined, exportAmount(graphVolumeUnits(edge), edge.asset, edge.volume), edge.asset, edge.kind, dossier.connectionColors?.[connectionColorKey(edge) ?? ""]);
+      undefined, exportAmount(graphVolumeUnits(edge), edge.asset, edge.volume), edge.asset, edge.kind, caseConnectionColor(dossier, edge));
     for (const tx of edge.transactions ?? []) add("graph_transaction", tx.timestamp ? new Date(tx.timestamp).toISOString() : undefined, chain,
       edge.id, undefined, nodes.get(edge.source), nodes.get(edge.target), tx.txId, exportAmount(graphTxUnits(tx, edge.asset), edge.asset, tx.amount), edge.asset,
       edge.asset ? transactionUrl({ txId: tx.txId, asset: edge.asset }) : undefined);

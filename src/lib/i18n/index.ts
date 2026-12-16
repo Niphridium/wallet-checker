@@ -39,11 +39,8 @@ export function fmtUsdt(n: number, lang: Lang): string {
 }
 
 /** Display the precision of the asset held in a saved address snapshot. */
-export function fmtBalance(amount: number | undefined, asset: "BTC" | "TRX" | "USDT", lang: Lang, compact = false) {
+export function fmtBalance(amount: number | undefined, asset: "BTC" | "TRX" | "USDT", lang: Lang) {
   if (amount === undefined || !Number.isFinite(amount) || amount < 0) return "—";
-  if (compact && amount >= 10_000) {
-    return "≈" + amount.toLocaleString(DICTS[lang].locale, { notation: "compact", maximumSignificantDigits: 3 });
-  }
   return amount.toLocaleString(DICTS[lang].locale, { maximumFractionDigits: asset === "BTC" ? 8 : 6 });
 }
 

@@ -13,6 +13,8 @@ const names = {
   annotation: { en: "Graph annotations", ru: "Аннотации графа" },
   caseText: { en: "Case title and notes", ru: "Название и заметки кейса" },
   connectionColor: { en: "Connection colors", ru: "Цвета связей" },
+  nodeMark: { en: "Node groups and colours", ru: "Группы и цвета узлов" },
+  graphReport: { en: "Graph report composition", ru: "Состав отчёта графа" },
   riskProfile: { en: "Risk profile", ru: "Профиль риска" },
   address: { en: "Addresses", ru: "Адреса" }, transfer: { en: "Transfers", ru: "Переводы" },
   path: { en: "Paths", ru: "Пути" }, evidence: { en: "Attached checks", ru: "Приложенные проверки" },

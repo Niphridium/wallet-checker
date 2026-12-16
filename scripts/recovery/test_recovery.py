@@ -25,8 +25,14 @@ OLD_TABLES = (
     "wallet_personal_addresses", "wallet_monitors", "wallet_monitor_events",
     "wallet_monitor_alert_history", "wallet_monitor_seen_transactions", "wallet_demo_transfer_workspaces",
 )
-# cases.py as the previous release ran it: the same code with the old table list.
-OLD_RELEASE = "import sys; sys.path.insert(0, %r); import cases; cases.TABLES = %r; cases.main()" % (str(HERE), OLD_TABLES)
+# cases.py as the previous release ran it: the same code with the old table list, before the journal existed.
+OLD_RELEASE = ("import sys; sys.path.insert(0, %r); import cases; cases.TABLES = %r; cases.check_journal = lambda db: []; cases.main()"
+               % (str(HERE), OLD_TABLES))
+C1 = "20261217020000_core_audit.sql"
+# cases.py of the release before C1. A backup made before C1 restores with it into a database at that migration level;
+# the C1 migrations then add the sums and the journal (README.ru.md).
+PRE_C1_RELEASE = ("import sys; sys.path.insert(0, %r); import cases; cases.TABLES = tuple(t for t in cases.TABLES if t != 'core_audit_log'); "
+                  "cases.main()" % (str(HERE),))
 
 
 def drill(root, env):
@@ -46,9 +52,10 @@ def drill(root, env):
             db.execute("""create schema auth; create table auth.users(id uuid primary key);
                        create function auth.uid() returns uuid language sql stable as $$
                        select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$""")
-            # The source stops before DROP until a backup with the old table list is taken from it.
+            # The source stops before DROP until a backup with the old table list is taken from it; the older target
+            # stops before C1, where that backup restores.
             for migration in migrations:
-                if name != source or migration.name < DROP:
+                if (name != source or migration.name < DROP) and (name != older or migration.name < C1):
                     db.execute(migration.read_text())
             if name == source:
                 db.execute("insert into auth.users values (%s)", (owner,))
@@ -107,10 +114,20 @@ def drill(root, env):
         # The backup keeps a pool row of core_budget; a guest network row is deleted after two days and stays out.
         db.execute("insert into core_budget(pool, day, cap) values ('guest', current_date, 0)")
         db.execute("insert into core_budget(pool, day, subject, used) values ('guest', current_date, %s, 1)", ("a" * 64,))
+        # C1: the migration filled the sums and wrote one backfill row; a close adds a decision row to the chain.
+        assert db.execute("select public.transition_case(%s, 'owner', %s, 0, 'close', %s)",
+                          (owner, case, Jsonb({"disposition": "insufficient_data", "reason": "Not enough data to decide the case"}))).fetchone()[0] == "saved"
     backup = ["backup",backup_file,"--recipient",recipient]
     checksum = command(source,backup).split()[-1]
     assert sha(backup_file.read_bytes()) == checksum
     assert "already exists" in command(source,backup,False)
+    # A head recorded outside the site: the backup goes on while that row keeps its hash and stops when not (review F4).
+    with connect(source) as db:
+        seq, head = db.execute("select seq, hash from core_audit_log where owner_id=%s order by seq desc limit 1",(owner,)).fetchone()
+    assert "Journal head" in command(source,["backup",root/"with-head.age","--recipient",recipient,"--expect-head",f"{seq}:{head}"])
+    assert "no longer has the recorded hash" in command(source,["backup",root/"wrong-head.age","--recipient",recipient,
+                                                               "--expect-head",f"{seq}:{'0'*64}"],False)
+    assert not (root/"wrong-head.age").exists()
     restore = ["restore",backup_file,"--identity",key,"--sha256",checksum,"--target-db",target]
     corrupted = root / "corrupt.age"
     damaged = bytearray(backup_file.read_bytes())
@@ -139,6 +156,21 @@ def drill(root, env):
     assert "Restored rows differ" in command(target, wrong_content, False)
     with connect(target) as db:
         assert db.execute("select count(*) from wallet_cases").fetchone()[0] == 0
+    # A changed journal row: the trigger computes its chain again during the restore and refuses it (WC409).
+    altered = io.BytesIO()
+    with ZipFile(io.BytesIO(original)) as archive, ZipFile(altered, "w") as forged:
+        for entry in archive.namelist():
+            data = archive.read(entry)
+            if entry == "core_audit_log.jsonl":
+                rows = [json.loads(line) for line in data.decode().splitlines()]
+                rows[-1]["detail"] = rows[-1]["detail"].replace("insufficient_data", "false_positive_data")
+                data = "".join(json.dumps(row) + "\n" for row in rows).encode()
+            forged.writestr(entry, data)
+    subprocess.run(["age", "-r", recipient, "-o", str(changed)], input=altered.getvalue(), check=True)
+    wrong_journal = ["restore", changed, "--identity", key, "--sha256", sha(changed.read_bytes()), "--target-db", target]
+    assert "WC409" in command(target, wrong_journal, False)
+    with connect(target) as db:
+        assert db.execute("select count(*) from core_audit_log").fetchone()[0] == 0
     print(command(target,restore).strip())
     assert "already contains" in command(target,restore,False)
     with connect(target) as db:
@@ -149,6 +181,11 @@ def drill(root, env):
                        (case,uuid4(),thread)).fetchone()[0]
         assert seq == 2
         assert db.execute("select pool, subject, cap from core_budget").fetchall() == [("guest", "", 0)]
+        assert db.execute("select status, disposition, rev from wallet_cases").fetchall() == [("closed", "insufficient_data", 1)]
+        assert db.execute("select array_agg(sha256_basis order by version) from wallet_case_versions").fetchone()[0] == ["as_found", "as_found"]
+        assert db.execute("select array_agg(action order by seq) from core_audit_log").fetchone()[0] == ["evidence.backfill", "case.close"]
+        check = db.execute("select public.verify_core_audit(%s, 1)", (owner,)).fetchone()[0]
+        assert check["ok"] and check["checked"] == 2, check
     print("Corrupt file, wrong target, missing owner and nonempty destination refused; verified rollback, both versions and next identity value.")
 
     # The backup taken before DROP restores into a database without the removed tables. Any other unknown table is refused.
@@ -162,11 +199,13 @@ def drill(root, env):
         forged.writestr("wallet_unknown.jsonl", archive.read("wallet_case_reviews.jsonl"))
     unknown = root / "unknown.age"
     subprocess.run(["age", "-r", recipient, "-o", str(unknown)], input=extra.getvalue(), check=True)
-    refused = command(older, ["restore", unknown, "--identity", key, "--sha256", sha(unknown.read_bytes()), "--target-db", older], False)
+    pre_c1 = ("-P", "-c", PRE_C1_RELEASE)
+    refused = command(older, ["restore", unknown, "--identity", key, "--sha256", sha(unknown.read_bytes()), "--target-db", older], False,
+                      program=pre_c1)
     assert "Unsupported backup schema" in refused
     with connect(older) as db:
         db.execute("insert into auth.users values (%s)",(owner,))
-    restored = command(older, ["restore", old_file, "--identity", key, "--sha256", old_checksum, "--target-db", older])
+    restored = command(older, ["restore", old_file, "--identity", key, "--sha256", old_checksum, "--target-db", older], program=pre_c1)
     for table in ("wallet_case_reviews", "wallet_demo_transfer_workspaces"):
         assert f"Warning: skipped table {table} (removed by {DROP}), rows not restored: 1" in restored, restored
     assert "Warning: table core_budget is not in this backup" in restored, restored
@@ -176,6 +215,13 @@ def drill(root, env):
         assert db.execute("select count(*) from core_budget").fetchone()[0] == 0
         assert db.execute("select document->>'notes' from wallet_case_versions where case_id=%s order by version",(case,)).fetchall()==[("first",),("second",)]
         assert base64.b64decode(db.execute("select archive_base64 from wallet_case_packages where case_id=%s",(case,)).fetchone()[0]) == issued
+        # Then the C1 migrations: the sums 'as_found', one backfill row, and a chain that holds.
+        for migration in migrations:
+            if migration.name >= C1:
+                db.execute(migration.read_text())
+        assert db.execute("select count(*) from wallet_case_versions where sha256_basis = 'as_found'").fetchone()[0] == 2
+        assert db.execute("select array_agg(action) from core_audit_log").fetchone()[0] == ["evidence.backfill"]
+        assert db.execute("select public.verify_core_audit(%s, 1)", (owner,)).fetchone()[0]["ok"]
     print("A backup with the removed tables restored without them; one with an unknown table refused.")
 
 
