@@ -87,8 +87,25 @@ export type GraphDeskEdit = {
   expand: (addresses: string[]) => void;
 };
 export type GraphDeskExpansion = { placed: ReadonlySet<string>; addresses: number; slots: number; pending: boolean };
+/**
+ * The report assembly next to the canvas (wave G2): the composition of the version and its actions. The desk program draws it;
+ * the PDF is built on the server from a saved version.
+ */
+export type GraphDeskReport = {
+  open: boolean;
+  value: { title: string; conclusion: string; nodes: "visible" | string[]; notes: boolean; transfers: boolean };
+  /** Nodes of the graph that are not hidden: what «все видимые» takes. */
+  visible: number;
+  /** Undefined when the composition cannot change (an older version, a blocked graph). */
+  edit?: (value: GraphDeskReport["value"]) => void;
+  toggle: (open: boolean) => void;
+  /** Saves a version first when the draft has edits, then downloads the PDF of the saved version. */
+  download: () => void;
+  save?: () => void;
+  state: { busy: boolean; downloading: boolean; dirty: boolean; message: string };
+};
 /** What the case screen gives the desk: plain data and its edit handlers. */
-export type GraphDeskInput = { marks: GraphDeskMarks; order?: "time"; edit?: GraphDeskEdit; expansion: GraphDeskExpansion };
+export type GraphDeskInput = { marks: GraphDeskMarks; order?: "time"; edit?: GraphDeskEdit; expansion: GraphDeskExpansion; report?: GraphDeskReport };
 export type GraphDeskLayout = {
   /** Open groups: a box around their nodes. */
   parents: { id: string; group: string; label: string; color: string }[];
@@ -112,6 +129,8 @@ export type GraphDesk = {
   group: (id: string, label: (id: string) => string, close: () => void) => ReactNode;
   node: (node: GraphNode) => ReactNode;
   expand: (node: GraphNode, edges: readonly GraphEdge[], nodes: ReadonlyMap<string, GraphNode>, label: (node: GraphNode) => string) => ReactNode;
+  /** The open report assembly: it heads the side panel until closed. */
+  report?: { panel: ReactNode; close: () => void };
 };
 export type RelationGraphProps = Parameters<typeof RelationGraph>[0];
 export type GraphCanvasProps = RelationGraphProps & { deskInput: GraphDeskInput };
@@ -685,9 +704,11 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
   // или переходом внутри панели и закрывается без снятия выбора.
   const activeGroup = desk && selected.startsWith("group:") ? selected.slice("group:".length) : undefined;
   const pickedNodes = desk ? picked.flatMap(id => visibleNodes.get(id) ?? []) : [];
-  const hasDetails = Boolean(activeNode || activeEdge || activeAnnotation || addingAnnotation || pathPicks.length || activeGroup || pickedNodes.length);
+  const assembly = desk?.report;
+  const hasDetails = Boolean(assembly || activeNode || activeEdge || activeAnnotation || addingAnnotation || pathPicks.length || activeGroup || pickedNodes.length);
   const sheet = workspace && !desktop;
-  const sheetWanted = sheet && hasDetails && (sheetOpen || Boolean(selection.scrollDetails));
+  // On a phone the report assembly is its sheet: closing the sheet closes the assembly.
+  const sheetWanted = sheet && hasDetails && (sheetOpen || Boolean(selection.scrollDetails) || Boolean(assembly));
   useEffect(() => {
     const dialog = sheetDialog.current;
     if (!dialog) return;
@@ -1443,15 +1464,17 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
   }) : [];
 
   const filterCount = highlightedPath ? 0 : [direction !== "all", riskOnly, Boolean(transferFilter)].filter(Boolean).length;
-  const inspectorTitle = activeGroup ? (ru ? "Группа узлов" : "Node group") : pickedNodes.length ? (ru ? "Выбранные узлы" : "Selected nodes")
+  const inspectorTitle = assembly ? (ru ? "Сборка отчёта" : "Report assembly")
+    : activeGroup ? (ru ? "Группа узлов" : "Node group") : pickedNodes.length ? (ru ? "Выбранные узлы" : "Selected nodes")
     : activeEdge ? (ru ? "Связь" : "Connection") : activeNode ? (ru ? "Узел" : "Node")
     : activeAnnotation || addingAnnotation ? (ru ? "Аннотация" : "Annotation") : pathPicks.length ? (ru ? "Выбранный путь" : "Selected path") : (ru ? "Детали графа" : "Graph details");
-  const sheetLabel = activeEdge ? (ru ? "Детали связи" : "Connection details") : activeNode ? (ru ? "Детали узла" : "Node details") : inspectorTitle;
+  const sheetLabel = assembly ? inspectorTitle : activeEdge ? (ru ? "Детали связи" : "Connection details") : activeNode ? (ru ? "Детали узла" : "Node details") : inspectorTitle;
   function closeInspector() {
     if (sheet) {
       sheetDialog.current?.close();
       return;
     }
+    assembly?.close();
     setSelection({ id: "" });
     setAddingAnnotation(false);
     setPathPicks([]);
@@ -1761,6 +1784,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
         <X size={18} aria-hidden />
       </Button>
     </div>}
+    {assembly?.panel}
     {desk && pickedNodes.length > 0 && desk.picked(pickedNodes, node => displayNodeLabel(node, nodeViews), () => setPicked([]))}
     {desk && activeGroup && desk.group(activeGroup, id => {
       const node = networkNodes.get(id);
@@ -2008,6 +2032,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
     : sheet ? <dialog ref={sheetDialog} aria-label={inspectorTitle}
       onClose={() => {
         setSheetOpen(false);
+        assembly?.close();
         if (selection.scrollDetails) setSelection(current => ({ ...current, scrollDetails: false }));
       }}
       onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close(); }}

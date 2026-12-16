@@ -94,7 +94,7 @@ export function buildDossier({ item, version, versionCreatedAt, document }: Case
     ...(tasks.length > 0 && { tasks }),
     ...(signals.length > 0 && { signals }),
     ...(document.conclusion && { conclusion: document.conclusion }),
-    graph: layoutCaseGraph(buildCaseGraph(document), document.positions),
+    graph: caseDossierGraph(document),
     ...(document.connectionColors && { connectionColors: document.connectionColors }),
     ...(document.nodeViews && { nodeViews: document.nodeViews }),
     ...(document.groups?.length && { groups: document.groups }),
@@ -107,6 +107,15 @@ export function buildDossier({ item, version, versionCreatedAt, document }: Case
 }
 
 export type CaseDossier = ReturnType<typeof buildDossier>;
+
+/** The graph of a version as the dossier and the graph report draw it: saved coordinates, and the step layout for the rest. */
+export function caseDossierGraph(document: CaseView["document"]) {
+  return layoutCaseGraph(buildCaseGraph(document), document.positions);
+}
+
+/** The colour the owner gave a transfer connection on the canvas, as the dossier rows and the graph report show it. */
+export const caseConnectionColor = (document: Pick<CaseView["document"], "connectionColors">, edge: Parameters<typeof connectionColorKey>[0]) =>
+  document.connectionColors?.[connectionColorKey(edge) ?? ""];
 
 export const dossierFilename = (id: string, version: number, format: DossierFormat) => `wallet-case-${id}-v${version}.${format}`;
 
@@ -172,7 +181,7 @@ export function dossierCsv(dossier: CaseDossier, lang: Lang = "en") {
   for (const edge of graph.edges) {
     const chain = edge.asset === "BTC" ? "bitcoin" : edge.asset ? "tron" : undefined;
     add("graph_edge", edge.checkedAt, chain, edge.id, undefined, nodes.get(edge.source), nodes.get(edge.target),
-      undefined, exportAmount(graphVolumeUnits(edge), edge.asset, edge.volume), edge.asset, edge.kind, dossier.connectionColors?.[connectionColorKey(edge) ?? ""]);
+      undefined, exportAmount(graphVolumeUnits(edge), edge.asset, edge.volume), edge.asset, edge.kind, caseConnectionColor(dossier, edge));
     for (const tx of edge.transactions ?? []) add("graph_transaction", tx.timestamp ? new Date(tx.timestamp).toISOString() : undefined, chain,
       edge.id, undefined, nodes.get(edge.source), nodes.get(edge.target), tx.txId, exportAmount(graphTxUnits(tx, edge.asset), edge.asset, tx.amount), edge.asset,
       edge.asset ? transactionUrl({ txId: tx.txId, asset: edge.asset }) : undefined);

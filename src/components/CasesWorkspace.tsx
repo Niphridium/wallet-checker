@@ -7,7 +7,7 @@ import { edgeAmount } from "@/lib/risk/graph-transfer-filter";
 import { loadGraphHistory } from "@/lib/cases/load-graph-history";
 
 import { use, useCallback, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { CasePaths } from "@/components/CasePaths";
 import { ownerFetch, ownerJson, retryAfterDelay } from "@/lib/api/client";
 import { CaseAssistant } from "@/components/CaseAssistant";
@@ -42,6 +42,7 @@ import { buildCaseReportGraph, shortAddr, type GraphNode, type ReportGraph } fro
 import type { RiskReport } from "@/lib/risk/types";
 import { validateAddress } from "@/lib/chains/address";
 import { dossierFilename, DOSSIER_FORMATS, type DossierFormat } from "@/lib/cases/dossier";
+import { defaultGraphReport, GRAPH_REPORT_FORMAT, graphReportFilename, graphReportNodes } from "@/core/cases/graph-report";
 import { caseVersionPath } from "@/lib/cases/assistant-location";
 import { caseFocusHash, caseSectionFromHash, caseSections, type CaseSection } from "@/lib/cases/evidence";
 import type { CaseConclusionInput } from "@/lib/cases/conclusion";
@@ -153,7 +154,11 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
   const [snapshot, setSnapshot] = useState(id && source?.kind === "check" ? source.id : "");
   const [busy, setBusy] = useState(false);
   const [receipt, setReceipt] = useState<{ scope: string; manifest: string; archive: string }>();
-  const [exporting, setExporting] = useState<DossierFormat>();
+  const [exporting, setExporting] = useState<DossierFormat | typeof GRAPH_REPORT_FORMAT>();
+  // The report assembly (wave G2) is open while the address says `?report=graph`; any other value counts as absent (CA-2).
+  const searchParams = useSearchParams();
+  const reportOpen = Boolean(id) && searchParams.get("report") === "graph";
+  const [reportStatus, setReportStatus] = useState("");
   const [message, setMessage] = useState("");
   const [conflict, setConflict] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -362,6 +367,9 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
   }
 
   const document = preview?.document ?? draft;
+  // «Все узлы, кроме скрытых» in the report assembly counts as the PDF does: nodes of the version's graph that are not hidden.
+  const reportVisible = useMemo(() => reportOpen && document
+    ? graphReportNodes(buildCaseGraph(document), document.nodeViews, { nodes: "visible" }).total : 0, [reportOpen, document]);
   const graphAddresses = document?.addresses;
   const versionForBalances = preview?.version ?? current?.version;
   const balanceScope = id && versionForBalances ? `${id}/${versionForBalances}` : undefined;
@@ -993,7 +1001,8 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
     graphSection.current?.focus();
   }
 
-  async function save(asSeparateGraph = false) {
+  /** Saves a version; gives the number of the version the server accepted. */
+  async function save(asSeparateGraph = false): Promise<number | undefined> {
     if (!draft || busy || graphRequestRunning.current || conflict || (createdElsewhere && !asSeparateGraph) || (id && !current)) return;
     if (!id && !draft.addresses.length) return;
     setBusy(true);
@@ -1036,6 +1045,7 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
       const target = latest.confirmedVersion ?? latest.version;
       const accepted = latest.version === target ? latest : await ownerJson<CaseView>(`${endpoint}?version=${target}`, token);
       confirmEdit(checkpoint, accepted, latest);
+      return accepted.version;
     } catch (error) {
       const code = error instanceof Error ? error.message : undefined;
       const uncertain = error instanceof TypeError || error instanceof SyntaxError || code === "unavailable";
@@ -1221,6 +1231,43 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
     }
   }
 
+  function showReport(open: boolean) {
+    const url = new URL(window.location.href);
+    if (open) url.searchParams.set("report", "graph");
+    else url.searchParams.delete("report");
+    window.history.replaceState(null, "", url);
+    setReportStatus("");
+  }
+
+  /**
+   * The graph report PDF of a saved version (ADR-046). The assembly saves unsaved edits as a version first; the menu of the case,
+   * like «Досье PDF», takes the version on screen.
+   */
+  async function downloadGraphReport(saveFirst: boolean) {
+    if (!id || exporting || busy) return;
+    const say = reportOpen ? setReportStatus : setMessage;
+    let version = displayed;
+    if (saveFirst && !preview && dirty) {
+      say(ru ? "Сначала сохраняем версию…" : "Saving a version first…");
+      const saved = await save();
+      if (!saved) { say(ru ? "Версия не сохранена, PDF не собран." : "The version was not saved; no PDF was built."); return; }
+      version = saved;
+    }
+    setExporting(GRAPH_REPORT_FORMAT);
+    say("");
+    try {
+      const params = new URLSearchParams({ version: String(version), format: GRAPH_REPORT_FORMAT, lang });
+      const response = await ownerFetch(`${endpoint}/dossier?${params}`, token);
+      if (!response.ok) throw new Error((await response.json()).error ?? "unavailable");
+      downloadBlob(await response.blob(), graphReportFilename(id, version));
+      say(ru ? `PDF отчёта по графу скачан: версия ${version}.` : `Graph report PDF downloaded: version ${version}.`);
+    } catch (error) {
+      say(statusText(error, ru));
+    } finally {
+      setExporting(undefined);
+    }
+  }
+
   return (
     <div className="space-y-3 sm:[&_[id]]:scroll-mt-32">
       <PageHeader back={back} title={document.title || fallbackTitle}
@@ -1233,11 +1280,17 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
           {id ? (needsRetry ? (ru ? "Повторить сохранение" : "Retry save") : (ru ? "Сохранить версию" : "Save version")) : (ru ? "Сохранить граф" : "Save graph")}
         </Button> : undefined}
         secondary={id && current ? <>
-          <Button disabled={Boolean(exporting) || busy} loading={exporting === "pdf"} loadingLabel={ru ? "Готовим PDF…" : "Preparing PDF…"}
-            onClick={() => void downloadDossier("pdf")}>{ru ? "Досье PDF" : "Dossier PDF"}</Button>
+          {/* The desk (from Investigations) builds the graph report; the case view of Relay keeps the dossier (05-app.md §в). */}
+          {librarySearch ? <Button aria-expanded={reportOpen} onClick={() => showReport(!reportOpen)}>{ru ? "Собрать отчёт" : "Build report"}</Button>
+            : <Button disabled={Boolean(exporting) || busy} loading={exporting === "pdf"} loadingLabel={ru ? "Готовим PDF…" : "Preparing PDF…"}
+              onClick={() => void downloadDossier("pdf")}>{ru ? "Досье PDF" : "Dossier PDF"}</Button>}
           <MoreMenu label={ru ? "Ещё" : "More"}>
+            {librarySearch && <Button variant="quiet" size="sm" disabled={Boolean(exporting) || busy} onClick={() => void downloadDossier("pdf")}>
+              {exporting === "pdf" ? (ru ? "Готовим PDF…" : "Preparing PDF…") : (ru ? "Досье PDF" : "Dossier PDF")}</Button>}
             <Button variant="quiet" size="sm" disabled={Boolean(exporting) || busy} onClick={() => void downloadDossier("zip")}>
               {exporting === "zip" ? (ru ? "Готовим ZIP…" : "Preparing ZIP…") : (ru ? "Пакет ZIP" : "ZIP package")}</Button>
+            {!librarySearch && <Button variant="quiet" size="sm" disabled={Boolean(exporting) || busy} onClick={() => void downloadGraphReport(false)}>
+              {exporting === GRAPH_REPORT_FORMAT ? (ru ? "Готовим PDF…" : "Preparing PDF…") : (ru ? "Отчёт графа PDF" : "Graph report PDF")}</Button>}
             {!requestedPreview && <Button variant="quiet" size="sm" className={current.item.archived ? undefined : "text-danger-text"}
               disabled={busy || Boolean(checkingAddress) || (!locked && (meaningfulDraft || conflict))}
               onClick={() => { setLifecycleError(""); if (current.item.archived) void transition({ action: "restore" }); else setLifecycleDialog("archive"); }}>
@@ -1343,7 +1396,13 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
               edit: graphEditingBlocked ? undefined : { marks: changeMarks, arrange: arrangeGraph, hide: hideNodes,
                 expand: addresses => void buildAtAddress(addresses.join("\n"), "paste") },
               expansion: { placed: placedAddresses, addresses: document.addresses.length, slots: directLinks?.capacity ?? 0,
-                pending: Boolean(checkingAddress || findingLinks) } } satisfies GraphDeskInput}
+                pending: Boolean(checkingAddress || findingLinks) },
+              report: id ? { open: reportOpen, value: document.graphReport ?? defaultGraphReport(document.title), visible: reportVisible,
+                edit: graphEditingBlocked ? undefined : report => updateGraphHistory({ type: "report", report }),
+                toggle: showReport, download: () => void downloadGraphReport(true),
+                save: preview ? undefined : () => void save().then(version => setReportStatus(version
+                  ? (ru ? `Состав сохранён в версии ${version}.` : `Composition saved in version ${version}.`) : (ru ? "Версия не сохранена." : "The version was not saved."))),
+                state: { busy, downloading: exporting === GRAPH_REPORT_FORMAT, dirty, message: reportStatus } } : undefined } satisfies GraphDeskInput}
             pngSource={{
               title: document.title || (ru ? "Граф расследования" : "Investigation graph"),
               details: id ? `${pngDetails} · ${id}` : pngDetails,

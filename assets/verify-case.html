@@ -47,9 +47,10 @@ async function sha(file){
   const bytes=await file.arrayBuffer();
   return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),n=>n.toString(16).padStart(2,"0")).join("");
 }
-// A ZIP is read twice: as unzip, ditto, bsdtar and fflate.unzipSync open it (by the central directory) and as a streaming
-// reader walks it (by the local headers). It is refused unless every local header sits where the directory points, one
-// entry after another, and both readings give the same names and bytes. The bytes checked are those people open.
+// A ZIP is read twice: by the central directory, as unzip, bsdtar, Python's zipfile and fflate.unzipSync open it, and by
+// the local headers, as ditto (Archive Utility) and other streaming readers walk it. It is refused unless every local
+// header sits where the directory points, one entry after another, with no other local header signature before the
+// directory, and both readings give the same names and bytes. The bytes checked are those people open.
 function unpack(input) {
   const invalid=t("Некорректный ZIP или превышен размер пакета.","Invalid ZIP or package size limit exceeded.");
   const directory=new Map();
@@ -78,24 +79,31 @@ function same(a,b){
   return true;
 }
 // From the first byte: each local header where its directory entry points, with the same method, compressed size and
-// name, and the next one right after its data; then the directory and its end record, without a comment.
+// name, and the next one right after its data; then the directory and its end record. No entry has flags, an extra
+// field, a comment, a disk number or attributes, and the archive has no comment: Nexus writes none, and they are where
+// readers find a ZIP64 record or another name (review F1). A local header signature anywhere else before the directory,
+// as in bytes after the end of a deflate stream, is refused: ditto would open it as an entry.
 function layout(input,count,invalid){
-  const view=new DataView(input.buffer,input.byteOffset,input.byteLength), end=input.length-22;
+  const view=new DataView(input.buffer,input.byteOffset,input.byteLength), end=input.length-22, headers=new Set();
   expect(end>=0 && view.getUint32(end,true)===0x06054b50 && view.getUint32(end+4,true)===0 && view.getUint16(end+8,true)===count &&
     view.getUint16(end+10,true)===count && view.getUint16(end+20,true)===0,invalid);
   const start=view.getUint32(end+16,true);
   expect(start+view.getUint32(end+12,true)===end,invalid);
   let at=start, local=0;
   for(let i=0;i<count;i++){
-    expect(at+46<=end && view.getUint32(at,true)===0x02014b50,invalid);
+    expect(at+46<=end && view.getUint32(at,true)===0x02014b50 && view.getUint16(at+8,true)===0 && view.getUint32(at+30,true)===0 &&
+      view.getUint32(at+34,true)===0 && view.getUint32(at+38,true)===0,invalid);
     const size=view.getUint32(at+20,true), length=view.getUint16(at+28,true);
     expect(view.getUint32(at+42,true)===local && local+30+length<=start && view.getUint32(local,true)===0x04034b50 &&
-      view.getUint16(local+8,true)===view.getUint16(at+10,true) && view.getUint32(local+18,true)===size &&
-      view.getUint16(local+26,true)===length && same(input.subarray(local+30,local+30+length),input.subarray(at+46,at+46+length)),invalid);
-    local+=30+length+view.getUint16(local+28,true)+size;
-    at+=46+length+view.getUint16(at+30,true)+view.getUint16(at+32,true);
+      view.getUint16(local+6,true)===0 && view.getUint16(local+8,true)===view.getUint16(at+10,true) && view.getUint32(local+18,true)===size &&
+      view.getUint16(local+26,true)===length && view.getUint16(local+28,true)===0 &&
+      same(input.subarray(local+30,local+30+length),input.subarray(at+46,at+46+length)),invalid);
+    headers.add(local);
+    local+=30+length+size;
+    at+=46+length;
   }
   expect(at===end && local===start,invalid);
+  for(let i=0;i+4<=start;i++)expect(input[i]!==0x50 || view.getUint32(i,true)!==0x04034b50 || headers.has(i),invalid);
 }
 function stream(input,directory,invalid){
   const files=new Map(), started=new Set();

@@ -444,12 +444,16 @@ test('the actions of each handler are listed: action literals of its schema and 
   const formats = [...fs.readFileSync(path.join(root, 'src/lib/cases/dossier.ts'), 'utf8')
     .match(/DOSSIER_FORMATS = \[([^\]]*)\]/)[1].matchAll(/"([a-z]+)"/g)].map(match => match[1]);
   assert.ok(formats.length >= 5);
+  // The report inside the graph (wave G2): one more format of the dossier route, named in core/cases/graph-report.ts.
+  const graphFormat = fs.readFileSync(path.join(root, 'src/core/cases/graph-report.ts'), 'utf8').match(/GRAPH_REPORT_FORMAT = "([a-z-]+)"/)[1];
+  assert.equal(graphFormat, 'graph-pdf');
   for (const { file, path: route, text } of routes) {
     const actions = new Set();
     for (const match of text.matchAll(/\baction: z\.(?:literal\(("[^"]+")\)|enum\(\[([^\]]+)\]\))/g)) {
       for (const name of (match[1] ?? match[2]).matchAll(/"([^"]+)"/g)) actions.add(name[1]);
     }
     if (/z\.enum\(DOSSIER_FORMATS\)/.test(text)) formats.forEach(format => actions.add(format));
+    if (/z\.literal\(GRAPH_REPORT_FORMAT\)/.test(text)) actions.add(graphFormat);
     const listed = new Set(rowsOf(route).map(row => row.action).filter(Boolean));
     for (const action of actions) assert.ok(listed.has(action), `${file}: action ${action} is missing from the list`);
     for (const action of listed) assert.ok(actions.has(action) || text.includes(`"${action}"`), `${route}: listed action ${action} is not in the handler`);
@@ -466,6 +470,9 @@ test('file downloads and imports need a fresh code; the PDF needs the owner leve
   for (const format of ['csv', 'json', 'xlsx']) assert.equal(level('/api/cases/[id]/dossier', 'GET', format), 'fresh');
   assert.equal(level('/api/cases/[id]/dossier', 'POST', 'zip'), 'fresh');
   assert.equal(level('/api/cases/[id]/dossier', 'GET', 'pdf'), 'owner');
+  // TA-5 of 05-app.md: the graph report is a PDF at the owner level, on GET only, like the dossier PDF.
+  assert.deepEqual(ROUTES.filter(row => row.action === 'graph-pdf').map(row => `${row.method} ${row.path} ${row.access} ${row.file}`),
+    ['GET /api/cases/[id]/dossier owner pdf']);
   assert.equal(level('/api/saved-reports/[id]/pdf', 'GET'), 'owner');
   assert.equal(level('/api/batch-checks', 'GET', 'csv'), 'fresh');
   assert.equal(level('/api/batch-checks', 'POST', 'start'), 'fresh');
@@ -596,7 +603,8 @@ test('the count of signed-in actions', () => {
   const pairs = new Set(ROUTES.filter(signed).map(row => `${row.method} ${row.path}`)).size;
   console.log(`routes.manifest: ${routes.length} route files; ${owner + fresh} signed-in actions (${owner} owner, ${fresh} fresh) in ${pairs} file-method pairs; `
     + `${ROUTES.filter(row => row.access === 'public').length} public, ${ROUTES.filter(row => row.access === 'cron').length} cron`);
-  assert.equal(owner + fresh, 91);
+  // 81 before C2 and G2; G2 adds the graph-pdf format (+1), C2 the task actions (+13) and removes the alert ones (−3).
+  assert.equal(owner + fresh, 92);
   assert.equal(fresh, 8);
 });
 

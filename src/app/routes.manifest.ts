@@ -68,6 +68,7 @@ export const ROUTES = [
   { path: "/api/cases/[id]/dossier", layer: "core", method: "GET", action: "json", access: "fresh", file: "export" },
   { path: "/api/cases/[id]/dossier", layer: "core", method: "GET", action: "xlsx", access: "fresh", file: "export" },
   { path: "/api/cases/[id]/dossier", layer: "core", method: "POST", action: "zip", access: "fresh", file: "export" },
+  { path: "/api/cases/[id]/dossier", layer: "core", method: "GET", action: "graph-pdf", access: "owner", file: "pdf" },
   { path: "/api/cases/[id]/lifecycle", layer: "core", method: "POST", action: "close", access: "owner" },
   { path: "/api/cases/[id]/lifecycle", layer: "core", method: "POST", action: "reopen", access: "owner" },
   { path: "/api/cases/[id]/lifecycle", layer: "core", method: "POST", action: "archive", access: "owner" },

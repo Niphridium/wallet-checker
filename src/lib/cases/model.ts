@@ -84,6 +84,8 @@ export type CaseDocument = {
   annotations?: CaseAnnotation[];
   riskProfile?: import("./risk-preview").SavedRiskProfile;
   graphView?: CaseGraphView | null;
+  /** The composition of the graph report (wave G2), saved with the version. */
+  graphReport?: import("@/core/cases/graph-report").CaseGraphReport;
   creationDigest?: string;
   editReceipt?: { attemptId: string; version: number; digest: string };
   importedFrom?: { caseId: string; version: number };
