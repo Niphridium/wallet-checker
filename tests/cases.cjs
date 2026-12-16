@@ -2187,13 +2187,13 @@ test('remembered views are validated and versioned while dossier evidence and le
   assert.equal((await create({...firstView, hiddenConnections:['invalid']})).status,400);
   assert.equal((await create(firstView)).status, 201);
   const secondView = captureCaseGraphView({ center: { x: 245, y: -15 }, zoom: camera.zoom },
-    'out', false, filter, new Set([`a:${btc}`]), undefined, true, { names:'full', scores:false, networks:false, activity:false, monitoring:false, balances:false, categories:false, categoryIcons:false, amounts:'show' }, new Set([key]));
+    'out', false, filter, new Set([`a:${btc}`]), undefined, true, { names:'full', scores:false, networks:false, activity:false, monitoring:false, categoryIcons:false, amounts:'show' }, new Set([key]));
   // An explicit full graph is distinct from the ranked view in older versions.
   secondView.flowPreview = false;
   assert.equal(caseGraphViewsEqual(firstView, { ...firstView, flowPreview: false }), false);
   assert.equal(caseGraphViewsEqual({ ...firstView, flowPreview: true }, { ...firstView, flowPreview: false }), false);
   assert.deepEqual(secondView.hiddenConnections, [key]);
-  assert.deepEqual(secondView.labels, {names:'full', scores:false, networks:false, activity:false, monitoring:false, balances:false, categories:false, categoryIcons:false, amounts:'show'});
+  assert.deepEqual(secondView.labels, {names:'full', scores:false, networks:false, activity:false, monitoring:false, categoryIcons:false, amounts:'show'});
   assert.equal(secondView.individualTransfers, true);
   assert.equal(firstView.individualTransfers, undefined);
   const edit = (version, view, owner) => send(app.detail.PUT, { method: 'PUT', owner, body: { ...base, baseVersion: version, graphView: view } });

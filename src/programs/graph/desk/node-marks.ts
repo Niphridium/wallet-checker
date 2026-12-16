@@ -63,8 +63,9 @@ export const removeGroup = (marks: NodeMarks, id: string): NodeMarks => ({ ...ma
 export function setGroupCollapsed(marks: NodeMarks, id: string, collapsed: boolean): NodeMarks {
   return { ...marks, groups: marks.groups.map(group => {
     if (group.id !== id) return group;
-    const { collapsed: _was, ...open } = group;
-    return collapsed ? { ...open, collapsed: true } : open;
+    // An open group has no `collapsed` field at all, as in the saved schema.
+    const { id: key, name, color, members } = group;
+    return collapsed ? { id: key, name, color, members, collapsed: true } : { id: key, name, color, members };
   }) };
 }
 

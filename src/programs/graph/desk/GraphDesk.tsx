@@ -1,12 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
-import type { GraphDesk } from "@/components/RelationGraph";
+import { RelationGraph, type GraphCanvasProps, type GraphDesk, type GraphDeskEdit, type GraphDeskExpansion, type GraphDeskInput } from "@/components/RelationGraph";
 import { GraphMoreMenu } from "@/components/GraphMoreMenu";
 import { Button } from "@/components/ui/Button";
 import { Disclosure } from "@/components/ui/Disclosure";
 import { Field, Input, Select } from "@/components/ui/Field";
-import type { CaseGraphView } from "@/lib/cases/graph-view";
 import { CASE_LIMITS, type CaseNodeGroup } from "@/lib/cases/model";
 import { getDict, type Lang } from "@/lib/i18n";
 import { shortAddr, type GraphEdge, type GraphNode } from "@/lib/risk/graph";
@@ -14,32 +13,27 @@ import { graphCounterpartyRows } from "@/lib/risk/graph-counterparties";
 import { formatGraphUnits } from "@/lib/risk/graph-transfer-filter";
 import { NODE_MARK_KEYS, NODE_MARKS, type NodeMark } from "@/lib/ui/palette";
 import { EXPAND_LIMIT, expansionBatch, pickPeer } from "./expand-choice";
-import { addGroup, colorNodes, joinGroup, leaveGroup, markCanvas, markName, removeGroup, renameGroup, setGroupCollapsed, setGroupColor,
+import { addGroup, colorNodes, joinGroup, leaveGroup, markCanvas, markName, removeGroup, renameGroup, rewire, setGroupCollapsed, setGroupColor,
   type MarkRefusal, type NodeMarks } from "./node-marks";
 import { timeColumnLabel, timeColumns } from "./time-columns";
 
 /*
- * The investigation desk on the case canvas (wave G1): node groups, node colours, «Расставить по времени», several nodes
- * picked at once, and counterparties added with a choice. The case screen builds it; the report graph never receives it.
+ * The investigation desk on the case canvas (wave G1): node groups, node colours, «Расставить: по времени», several nodes
+ * picked at once, and counterparties added with a choice. The case screen gets it from the workspace frame; the report graph
+ * never receives it.
  */
-export type DeskEdit = {
-  marks: (next: NodeMarks) => void;
-  arrange: (view: CaseGraphView) => void;
-  /** Hides nodes in one step of the graph history; false when the graph cannot take it. */
-  hide: (ids: string[]) => boolean;
-  /** Adds addresses to the case; their checks load one by one through the source limit. */
-  expand: (addresses: string[]) => void;
-};
-export type DeskExpansion = { placed: ReadonlySet<string>; addresses: number; slots: number; pending: boolean };
+/** The case canvas with the desk. The workspace frame (app layer) hands it to the case screen through GraphDeskCanvas. */
+export function DeskCanvas({ deskInput, ...props }: GraphCanvasProps) {
+  const desk = useGraphDesk({ lang: props.lang, ...deskInput });
+  return <RelationGraph {...props} desk={desk} />;
+}
 
-export function useGraphDesk({ lang, marks, order, edit, expansion }: {
-  lang: Lang; marks: NodeMarks; order?: "time"; edit?: DeskEdit; expansion: DeskExpansion;
-}): GraphDesk {
+export function useGraphDesk({ lang, marks, order, edit, expansion }: GraphDeskInput & { lang: Lang }): GraphDesk {
   const layout = useCallback<GraphDesk["layout"]>(({ nodes, edges, rootId, origin, place }) => {
     const time = order === "time" ? timeColumns(nodes, edges, rootId, origin) : undefined;
     const canvas = markCanvas(marks, new Set(nodes.map(node => node.id)), id => place(id, time?.positions.get(id)), lang);
-    return { ...canvas, positions: time?.positions, headers: time?.headers.map((header, index) => ({ id: "time:" + header.key,
-      x: header.x, y: header.y, label: timeColumnLabel(time.columns[index], lang) })) };
+    return { ...canvas, rewire: edge => rewire(edge, canvas), positions: time?.positions,
+      headers: time?.headers.map((header, index) => ({ id: "time:" + header.key, x: header.x, y: header.y, label: timeColumnLabel(time.columns[index], lang) })) };
   }, [marks, order, lang]);
   return useMemo(() => ({
     order, layout, arrange: edit?.arrange,
@@ -115,7 +109,7 @@ function GroupDialog({ lang, title, submitLabel, groups, name: initialName = "",
 }
 
 function PickedNodes({ lang, marks, nodes, label, edit, clear }: {
-  lang: Lang; marks: NodeMarks; nodes: GraphNode[]; label: (node: GraphNode) => string; edit?: DeskEdit; clear: () => void;
+  lang: Lang; marks: NodeMarks; nodes: GraphNode[]; label: (node: GraphNode) => string; edit?: GraphDeskEdit; clear: () => void;
 }) {
   const ru = lang === "ru";
   const [grouping, setGrouping] = useState(false);
@@ -149,7 +143,7 @@ function PickedNodes({ lang, marks, nodes, label, edit, clear }: {
           else setMessage(ru ? `Скрыть можно не больше ${CASE_LIMITS.nodeViews} настроенных узлов.` : `At most ${CASE_LIMITS.nodeViews} nodes can be customized.`);
         } },
       ]} />
-    </div> : <p className="text-xs text-ink-soft">{ru ? "Сохранённая версия только для просмотра." : "A saved version is read-only."}</p>}
+    </div> : <p className="text-xs text-ink-soft">{ru ? "Сейчас граф только для просмотра." : "The graph is read-only right now."}</p>}
     <p aria-live="polite" className="text-xs text-ink-soft">{message}</p>
     <p className="text-xs text-ink-soft">{ru ? "Shift+щелчок добавляет или убирает узел. Рамка: протяните с Shift по пустому месту холста."
       : "Shift+click adds or removes a node. Frame: drag across an empty part of the canvas with Shift held."}</p>
@@ -165,7 +159,7 @@ function PickedNodes({ lang, marks, nodes, label, edit, clear }: {
 }
 
 function GroupPanel({ lang, marks, id, label, edit, close }: {
-  lang: Lang; marks: NodeMarks; id: string; label: (id: string) => string; edit?: DeskEdit; close: () => void;
+  lang: Lang; marks: NodeMarks; id: string; label: (id: string) => string; edit?: GraphDeskEdit; close: () => void;
 }) {
   const ru = lang === "ru";
   const [renaming, setRenaming] = useState(false);
@@ -208,14 +202,14 @@ function GroupPanel({ lang, marks, id, label, edit, close }: {
 
 const NEW_GROUP = "new";
 
-function NodeMarksFields({ lang, marks, node, edit }: { lang: Lang; marks: NodeMarks; node: GraphNode; edit?: DeskEdit }) {
+function NodeMarksFields({ lang, marks, node, edit }: { lang: Lang; marks: NodeMarks; node: GraphNode; edit?: GraphDeskEdit }) {
   const ru = lang === "ru";
   const [grouping, setGrouping] = useState(false);
   const [message, setMessage] = useState("");
   const group = marks.groups.find(item => item.members.includes(node.id));
   const color = marks.nodeColors[node.id];
   if (!edit && !group && !color) return null;
-  return <div className="space-y-2 border-t border-rule pt-3">
+  return <div className="space-y-2">
     <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] items-end gap-2">
       <Field label={ru ? "Цвет узла" : "Node colour"}>
         <Select className="w-full min-w-0" value={color ?? ""} disabled={!edit} onChange={event => {
@@ -258,7 +252,7 @@ type PeerLine = { id: string; address: string; name: string; flows: PeerFlow[]; 
 
 function ExpandPeers({ lang, node, edges, nodes, label, expansion, edit }: {
   lang: Lang; node: GraphNode; edges: readonly GraphEdge[]; nodes: ReadonlyMap<string, GraphNode>; label: (node: GraphNode) => string;
-  expansion: DeskExpansion; edit?: DeskEdit;
+  expansion: GraphDeskExpansion; edit?: GraphDeskEdit;
 }) {
   const ru = lang === "ru";
   const locale = getDict(lang).locale;
@@ -330,7 +324,7 @@ function ExpandPeers({ lang, node, edges, nodes, label, expansion, edit }: {
     </ul>
     {peers.length > limit && <Button variant="quiet" size="sm" onClick={() => setLimit(limit + 20)}>
       {ru ? "Ещё контрагенты" : "More counterparties"} · {Math.min(20, peers.length - limit)}</Button>}
-    {edit && <div className="mt-2"><Button variant="primary" size="sm" disabled={!picked.length} loading={expansion.pending}
+    {(edit || expansion.pending) && <div className="mt-2"><Button variant="primary" size="sm" disabled={!edit || !picked.length} loading={expansion.pending}
       loadingLabel={ru ? "Добавляем…" : "Adding…"} onClick={add}>{ru ? "Добавить выбранные" : "Add selected"} · {picked.length}</Button></div>}
     <p aria-live="polite" className="mt-1 text-xs text-ink-soft">{message}</p>
   </Disclosure>;
