@@ -57,6 +57,9 @@ export function statusText(error: unknown, ru: boolean): string {
         : "The package was not built: this version holds personal list matches, and a package carries its exact text. PDF, CSV, JSON and XLSX leave them out.";
     case "invalid_audit":
       return ru ? "Журнал не открылся: проверьте адрес страницы." : "The journal did not open: check the page address.";
+    case "package_layout":
+      return ru ? "Пакет не собран: в байтах одного из файлов случайно встретилась служебная метка ZIP, и проверка пакета его бы отклонила. Скачайте PDF, CSV, JSON или XLSX по отдельности."
+        : "The package was not built: the bytes of one of its files happen to hold a ZIP marker, and the package check would refuse it. Download the PDF, CSV, JSON or XLSX separately.";
     case "collection_active":
       return ru ? "Идёт сбор данных. Изменить статус можно после окончания проверки." : "Collection is active. Change the status once the check finishes.";
     case "invalid_transition":

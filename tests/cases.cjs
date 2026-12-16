@@ -1500,6 +1500,52 @@ test('the package of an old version carries the row that saved it, even behind 5
   assert.equal(createHash('sha256').update(bytes).digest('hex'), JSON.parse(db.journal.at(-1).detail).archiveSha256);
 });
 
+test('an entry whose packed bytes hold a ZIP local header signature is packed again until none is left, or the package is refused (review F1)', async () => {
+  const { deflateSync, unzipSync } = require('fflate');
+  // 1 MiB of letters (mulberry32, seed 2436): deflated at any level they hold PK\x03\x04 at byte 880,158, stored never.
+  const generated = (seed, mask, base) => {
+    const bytes = Buffer.alloc(1 << 20);
+    for (let i = 0, s = seed; i < bytes.length; i++) {
+      s = (s + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(s ^ (s >>> 15), s | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      bytes[i] = base + (((t ^ (t >>> 14)) >>> 0) & mask);
+    }
+    return bytes;
+  };
+  const signature = Buffer.from([0x50, 0x4b, 3, 4]);
+  const letters = generated(2436, 0x7f, 0x20);
+  assert.deepEqual([6, 9].map(level => Buffer.from(deflateSync(letters, { level })).indexOf(signature)), [880158, 880158]);
+  assert.equal(letters.indexOf(signature), -1);
+  let pdf = letters;
+  const renderer = { ...await import('@react-pdf/renderer'), renderToBuffer: async () => pdf };
+  // The verifier expects the owner's ID as the database keeps it.
+  const owner = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  const db = mockDatabase();
+  const app = loadApp(db, { renderer });
+  assert.equal((await send(app.collection.POST, { method: 'POST', owner, body: { id, title: 'Stray signature' } })).status, 201);
+  const download = () => app.dossier.POST(new Request('https://wallet.example/api/cases/' + id + '/dossier?version=1&format=zip&lang=en',
+    { method: 'POST', headers: { authorization: owner } }), { params: Promise.resolve({ id }) });
+  const response = await download();
+  assert.equal(response.status, 200);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  const methods = {};
+  for (let at = bytes.readUInt32LE(bytes.length - 6), end = bytes.length - 22; at < end; at += 46 + bytes.readUInt16LE(at + 28)) {
+    methods[bytes.toString('latin1', at + 46, at + 46 + bytes.readUInt16LE(at + 28))] = bytes.readUInt16LE(at + 10);
+  }
+  assert.deepEqual([methods['dossier.pdf'], methods['dossier.json']], [0, 8], 'the PDF is stored, the rest still deflated');
+  assert.ok(unzipSync(bytes)['dossier.pdf'].every((byte, i) => byte === letters[i]));
+  const lines = await offlineVerifier()(bytes, response.headers.get('x-manifest-sha256'));
+  assert.match(lines[0], /Integrity matches/);
+  // Bytes that hold the signature themselves keep it at every level: no package, and no export row.
+  pdf = Buffer.concat([generated(7, 0xff, 0).subarray(0, 40000), signature, generated(8, 0xff, 0).subarray(0, 40000)]);
+  const rows = db.journal.length;
+  const refused = await download();
+  assert.equal(refused.status, 409);
+  assert.deepEqual(await refused.json(), { error: 'package_layout' });
+  assert.equal(db.journal.length, rows);
+});
+
 test('an old version still opens; its schema 4 ZIP verifies offline with the decision, says which rows are tied to the head, and a crafted one is refused (core 15, review F2)', async () => {
   const { createHash } = require('node:crypto');
   const { unzipSync, zipSync } = require('fflate');
