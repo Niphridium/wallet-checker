@@ -128,6 +128,7 @@ function site(db) {
   }
   return {
     called,
+    load: file => resolve(path.join(src, file)),
     get: (route, token, query) => send(route, 'GET', token, query),
     post: (route, token, body) => send(route, 'POST', token, undefined, body),
   };
@@ -198,6 +199,16 @@ test('engine 19: request and approve by one person give approval self; the run v
     { run: started.json.run, state: null, repeated: true }, 'the same key returns the first run');
   const view = (await app.get('runs', FRESH(), { id: started.json.run })).json.run;
   assert.deepEqual([view.intact, view.flow.approval, view.flow.n, view.flow.sha256], [true, 'self', 1, sha(A1)]);
+  // The page of the scheme and the page of the run, from these very answers, name the approval in both languages.
+  const { renderToStaticMarkup } = require('react-dom/server');
+  const { jsx } = require('react/jsx-runtime');
+  const { VersionTable, RunSummary } = app.load('programs/relay/flows/views.tsx');
+  for (const [lang, state, word, label] of [['ru', 'Работает', 'версия', 'одобрено автором'], ['en', 'Live', 'version', 'approved by the author']]) {
+    const table = renderToStaticMarkup(jsx(VersionTable, { versions, lang }));
+    assert.ok(table.includes(`${state} · ${label}`), table);
+    const summary = renderToStaticMarkup(jsx(RunSummary, { view, lang }));
+    assert.ok(summary.includes(`${A1_NAME} · ${word} 1 · ${label}`), summary);
+  }
   // The file: the stored text exactly, then the release with the approval in the language asked for.
   for (const [lang, label] of [['ru', 'одобрено автором'], ['en', 'approved by the author']]) {
     const before = (await journal(db)).length;

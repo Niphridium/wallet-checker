@@ -65,7 +65,7 @@ function detailLines(row: AuditRow, lang: Lang): string[] {
   if (row.action === "list.change") lines.push(LIST_CHANGES[text(detail.op)]?.[lang] ?? text(detail.op));
   if (row.action === "list.change" && text(detail.entries)) lines.push(`${ru ? "Записей" : "Entries"}: ${text(detail.entries)}`);
   // The sums of what an export gave out (security review of C1, F5): the owner compares them with the downloaded file.
-  if (row.action === "case.export") for (const [key, label] of [["manifestSha256", ru ? "описи" : "of the manifest"],
+  if (row.action === "case.export" || row.action === "flow.export") for (const [key, label] of [["manifestSha256", ru ? "описи" : "of the manifest"],
     ["archiveSha256", ru ? "архива" : "of the archive"], ["fileSha256", ru ? "файла" : "of the file"]]) {
     if (text(detail[key])) lines.push(`SHA-256 ${label}: ${text(detail[key])}`);
   }
