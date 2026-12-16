@@ -81,9 +81,3 @@ export async function caseTasks(owner: string, caseId: string): Promise<CaseTask
   if (error) throw error;
   return (data ?? []) as CaseTask[];
 }
-
-/** A notice of the site in «Входящие» (C-36, C-39); one a day of each kind. */
-export async function raiseNotice(owner: string, what: "factor_changed" | "space") {
-  const { error } = await storageClient().rpc("core_notice", { p_owner: owner, p_what: what });
-  if (error) throw error;
-}
