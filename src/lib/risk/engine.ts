@@ -2,7 +2,6 @@ import "server-only";
 import type { CollectionCheckpoint, HistoryScope } from "@/lib/cases/deep-check-jobs";
 import { SERVICE_META, serviceLookup } from "@/lib/sources/services";
 import { currentOfac } from "@/lib/ofac/runtime";
-import { screenWallet, type WalletScreening } from "@/lib/sources/opensanctions";
 import {
   getAccount,
   getNativeTrxHistory,
@@ -22,7 +21,7 @@ import {
 } from "@/lib/risk/heuristics";
 import type { AddressFacts, RiskEvidence, RiskFlag, RiskLevel, RiskReport, SourceErrorReason, SourceStatus, VerdictCode } from "@/lib/risk/types";
 import { counterpartyTransactions } from "./evidence";
-import { isTransient, screeningFailure, sourceErrorReason, transientFailure } from "./source-errors";
+import { isTransient, sourceErrorReason, transientFailure } from "./source-errors";
 import { levelFromScore, scoreFromFlags, WEIGHT } from "./scoring";
 import { sumUsdt } from "./usdt";
 import { readTronTransferIndex } from "@/lib/tron/transfer-index";
@@ -101,11 +100,7 @@ async function buildReportUncached(address: string, maxTransfers = MAX_TRANSFERS
     note: { kind: "ofac", publishDate: sourceOfac.publishDate, count: sourceOfac.count },
   });
 
-  /* 2. Санкционные списки разных стран (OpenSanctions) — параллельно с блокчейном */
-  const screening = monitoring ? null : screenWallet(address);
-  const screeningP = screening ? settle(screening) : Promise.resolve(null);
-
-  /* 3. On-chain: блэклист, балансы, история */
+  /* 2. On-chain: блэклист, балансы, история */
   // Reserve the first TronGrid request for the history used to draw the graph.
   const transfers = await settle(getUsdtTransfers(address, maxTransfers, undefined, checkpoint && ((step, rows, cursor) =>
       checkpoint(step, rows.map(t => ({
@@ -113,8 +108,7 @@ async function buildReportUncached(address: string, maxTransfers = MAX_TRANSFERS
         from: t.from, to: t.to, direction: t.to === address && t.from === address ? "self" : t.to === address ? "incoming" : "outgoing",
       })), cursor)), scope));
   const nativeTrxHistory = !monitoring && !onAnalyze ? await getNativeTrxHistory(address) : undefined;
-  const [screened, frozen, account, balance] = await Promise.all([
-    screeningP,
+  const [frozen, account, balance] = await Promise.all([
     settle(isUsdtBlacklisted(address).then(value => value ? blacklistEvidence(address) : null)),
     settle(getAccount(address)),
     settle(getUsdtBalance(address)),
@@ -126,32 +120,6 @@ async function buildReportUncached(address: string, maxTransfers = MAX_TRANSFERS
     console.warn("TRON transfer history unavailable", status ?? "response_or_network_error");
   }
   onAnalyze?.();
-
-  let entity: RiskReport["entity"];
-  let watchlist: RiskReport["watchlist"];
-  if (screened) {
-    if (screened.ok) {
-      const w: WalletScreening = screened.value;
-      if (w.matched) {
-        entity = w.entity;
-        watchlist = { topics: w.topics, datasets: w.datasets };
-        const sanctioned = w.topics.some((t) => t.startsWith("sanction"));
-        // если OFAC уже дал находку — не дублируем её, только добавляем в отчёт владельца и связи
-        if (!ofac) {
-          flags.push({
-            code: "WATCHLIST_MATCH",
-            source: "opensanctions",
-            severity: sanctioned ? "high" : "medium",
-            params: { name: w.entity?.name, count: w.entity?.sanctions.length ?? 0, sanctioned },
-          evidence: [{ kind: "watchlist", address, walletId: w.walletId, datasets: w.datasets }],
-          });
-        }
-      }
-      sources.push({ id: "opensanctions", status: "checked", note: { kind: "opensanctions", matched: w.matched } });
-    } else {
-      sources.push(screeningFailure(screened.reason));
-    }
-  }
 
   if (frozen.ok) {
     if (frozen.value) {
@@ -208,7 +176,7 @@ async function buildReportUncached(address: string, maxTransfers = MAX_TRANSFERS
     usdtOut,
   };
 
-  /* 4. Контрагенты 1 хоп: OFAC для всех, блэклист — для крупнейших */
+  /* 3. Контрагенты 1 хоп: OFAC для всех, блэклист — для крупнейших */
   const ofacPartyEvidence: RiskEvidence[] = [];
   for (const c of counterparties) {
     c.serviceLabels = monitoring ? [] : serviceLookup(c.address);
@@ -276,7 +244,7 @@ async function buildReportUncached(address: string, maxTransfers = MAX_TRANSFERS
     });
   }
 
-  /* 5. Эвристики */
+  /* 4. Эвристики */
   const age = ageFlag(facts.activatedAt ?? (!truncated && scope?.from === undefined ? facts.firstSeen : undefined));
   if (age) flags.push({ ...age, evidence: [facts.activatedAt
     ? { kind: "activation", timestamp: facts.activatedAt }
@@ -329,8 +297,6 @@ async function buildReportUncached(address: string, maxTransfers = MAX_TRANSFERS
       ...(t.amountUnits !== undefined && { amountUnits: t.amountUnits }),
       ...(t.eventIndex !== undefined && { eventIndex: t.eventIndex }),
     })),
-    entity,
-    watchlist,
     flags: flags.sort((a, b) => WEIGHT[b.severity] - WEIGHT[a.severity]),
     facts,
     counterparties: counterparties.slice(0, COUNTERPARTIES_TO_SHOW),
@@ -342,7 +308,6 @@ async function buildReportUncached(address: string, maxTransfers = MAX_TRANSFERS
 function verdictFor(level: RiskLevel, flags: RiskFlag[], facts: AddressFacts, complete: boolean): VerdictCode {
   const has = (code: string) => flags.some((f) => f.code === code);
   if (has("OFAC_SDN_MATCH")) return "sanctioned";
-  if (flags.some((f) => f.code === "WATCHLIST_MATCH" && f.params.sanctioned)) return "sanctioned_intl";
   if (has("USDT_FROZEN")) return "frozen";
   if (level === "high") return "high";
   if (level === "medium") return "medium";

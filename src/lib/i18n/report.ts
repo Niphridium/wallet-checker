@@ -45,11 +45,6 @@ export function reportPresentation(report: RiskReport, lang: Lang, savedSnapshot
   if (!monitoring && !sources.some(source => source.id === "services")) {
     sources.push({ id: "services", label: d.sourceName.services, status: "unknown", text: ru ? "Сведения о метках не записаны" : "No service label coverage recorded" });
   }
-  if (!sources.some(source => source.id === "opensanctions")) {
-    sources.push({ id: "opensanctions", label: d.sourceName.opensanctions, status: "unknown", text: monitoring
-      ? (ru ? "Вне охвата мониторинга" : "Outside monitoring coverage")
-      : (ru ? "В снимке нет результата" : "No result recorded in this snapshot") });
-  }
   const failed = sources.filter(source => source.status === "error");
   const partial = report.complete ? undefined : failed.length
     ? (ru ? `Неполная проверка. Ошибки источников: ${failed.map(source => source.label).join(", ")}.`
@@ -101,7 +96,7 @@ export function riskEvidenceItems(flag: RiskFlag, report: RiskReport, lang: Lang
         items.push({ label: `OFAC SDN #${ref.uid} · ${ref.address}${ref.publishDate ? ` · ${ref.publishDate}` : ""}`,
           href: "https://sanctionssearch.ofac.treas.gov/" });
         break;
-      case "watchlist":
+      case "watchlist": // saved reports only (OpenSanctions)
         items.push({ label: ["OpenSanctions", ref.walletId, ref.address, ...ref.datasets].filter(Boolean).join(" · "),
           href: ref.walletId ? `https://www.opensanctions.org/entities/${encodeURIComponent(ref.walletId)}/` : undefined });
         break;
@@ -232,7 +227,7 @@ function baseSourceNoteText(s: SourceStatus, lang: Lang): string {
   switch (n.kind) {
     case "services":
       return d.sourceNote.services(n.count, n.importedAt);
-    case "opensanctions":
+    case "opensanctions": // saved reports only
       return d.sourceNote.opensanctions(n.matched);
     case "ofac": {
       const text = d.sourceNote.ofac(n.publishDate ? fmtDate(Date.parse(n.publishDate), lang) : "—", n.count);
@@ -269,8 +264,7 @@ function baseSourceNoteText(s: SourceStatus, lang: Lang): string {
           ...n.parts.flatMap(p => p.part === "history" ? [] : [label(d.sourceNote.partMissing[p.part], p.reason)])].join(", ");
         return shared ? `${parts} (${d.sourceNote.reason[n.parts[0].reason]})` : parts;
       }
-      const text = reason ?? d.sourceNote.error;
-      return s.status === "unavailable" && s.id === "opensanctions" ? `${text}; ${d.sourceNote.screeningNotCovered}` : text;
+      return reason ?? d.sourceNote.error;
     }
   }
 }

@@ -16,10 +16,21 @@ from psycopg.types.json import Jsonb
 
 HERE = Path(__file__).resolve().parent
 MIGRATIONS = HERE.parents[1] / "supabase" / "migrations"
+DROP = "20261216140000_drop_unused_tables.sql"
+# The table list before DROP removed case reviews and demo transfer workspaces. Backups made with it must still restore.
+OLD_TABLES = (
+    "wallet_check_snapshots", "wallet_reports", "wallet_transaction_analyses",
+    "wallet_cases", "wallet_case_versions", "wallet_deep_check_jobs", "wallet_case_reviews",
+    "wallet_assistant_threads", "wallet_assistant_questions", "wallet_case_packages",
+    "wallet_personal_addresses", "wallet_monitors", "wallet_monitor_events",
+    "wallet_monitor_alert_history", "wallet_monitor_seen_transactions", "wallet_demo_transfer_workspaces",
+)
+# cases.py as the previous release ran it: the same code with the old table list.
+OLD_RELEASE = "import sys; sys.path.insert(0, %r); import cases; cases.TABLES = %r; cases.main()" % (str(HERE), OLD_TABLES)
 
 
 def drill(root, env):
-    source, target = "case_source", "case_restored"
+    source, target, older = "case_source", "case_restored", "case_restored_old"
     owner, case, report, thread = [str(uuid4()) for _ in range(4)]
     def connect(name, **options):
         return psycopg.connect(host=env["PGHOST"], port=env["PGPORT"], user="postgres", dbname=name, **options)
@@ -28,13 +39,17 @@ def drill(root, env):
         db.execute("create role anon; create role authenticated; create role service_role bypassrls")
         db.execute("create database case_source")
         db.execute("create database case_restored")
-    for name in [source, target]:
+        db.execute("create database case_restored_old")
+    migrations = sorted(MIGRATIONS.glob("*.sql"))
+    for name in [source, target, older]:
         with connect(name) as db:
             db.execute("""create schema auth; create table auth.users(id uuid primary key);
                        create function auth.uid() returns uuid language sql stable as $$
                        select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$""")
-            for migration in sorted(MIGRATIONS.glob("*.sql")):
-                db.execute(migration.read_text())
+            # The source stops before DROP until a backup with the old table list is taken from it.
+            for migration in migrations:
+                if name != source or migration.name < DROP:
+                    db.execute(migration.read_text())
             if name == source:
                 db.execute("insert into auth.users values (%s)", (owner,))
 
@@ -67,19 +82,28 @@ def drill(root, env):
         db.execute("insert into wallet_assistant_threads(case_id,version,id,title) values (%s,2,%s,'Saved thread')",(case,thread))
         db.execute("insert into wallet_assistant_questions(case_id,version,request_id,thread_id,question) values (%s,2,%s,%s,'{}')",
                    (case,uuid4(),thread))
+        db.execute("insert into wallet_case_reviews(id,case_id,case_version,owner_id,reviewer_email) values (%s,%s,1,%s,'reviewer@example.com')",
+                   (uuid4(),case,owner))
+        db.execute("insert into wallet_demo_transfer_workspaces values (%s,1,'{}')",(owner,))
 
     key = root / "identity"
     subprocess.run(["age-keygen","-o",str(key)],check=True,stderr=subprocess.DEVNULL)
     recipient = subprocess.check_output(["age-keygen","-y",str(key)],text=True).strip()
     backup_file = root / "recovery.age"
-    def command(name, args, ok=True):
-        p=subprocess.run([sys.executable,str(HERE/"cases.py"),*map(str,args)],capture_output=True,text=True,env={**env,"PGDATABASE":name})
+    def command(name, args, ok=True, program=(str(HERE/"cases.py"),)):
+        p=subprocess.run([sys.executable,*program,*map(str,args)],capture_output=True,text=True,env={**env,"PGDATABASE":name})
         if ok and p.returncode:
             raise RuntimeError(p.stderr)
         if not ok and not p.returncode:
             raise AssertionError("Expected refusal")
-        return p.stdout if ok else p.stderr
+        return p.stderr + p.stdout if ok else p.stderr
 
+    old_file = root / "before-drop.age"
+    old_checksum = command(source,["backup",old_file,"--recipient",recipient],program=("-P","-c",OLD_RELEASE)).split()[-1]
+    with connect(source) as db:
+        for migration in migrations:
+            if migration.name >= DROP:
+                db.execute(migration.read_text())
     backup = ["backup",backup_file,"--recipient",recipient]
     checksum = command(source,backup).split()[-1]
     assert sha(backup_file.read_bytes()) == checksum
@@ -122,6 +146,31 @@ def drill(root, env):
                        (case,uuid4(),thread)).fetchone()[0]
         assert seq == 2
     print("Corrupt file, wrong target, missing owner and nonempty destination refused; verified rollback, both versions and next identity value.")
+
+    # The backup taken before DROP restores into a database without the removed tables. Any other unknown table is refused.
+    plain = subprocess.check_output(["age", "-d", "-i", str(key), str(old_file)])
+    extra = io.BytesIO()
+    with ZipFile(io.BytesIO(plain)) as archive, ZipFile(extra, "w") as forged:
+        manifest = json.loads(archive.read("manifest.json"))
+        manifest["tables"]["wallet_unknown"] = manifest["tables"]["wallet_case_reviews"]
+        for entry in archive.namelist():
+            forged.writestr(entry, json.dumps(manifest) if entry == "manifest.json" else archive.read(entry))
+        forged.writestr("wallet_unknown.jsonl", archive.read("wallet_case_reviews.jsonl"))
+    unknown = root / "unknown.age"
+    subprocess.run(["age", "-r", recipient, "-o", str(unknown)], input=extra.getvalue(), check=True)
+    refused = command(older, ["restore", unknown, "--identity", key, "--sha256", sha(unknown.read_bytes()), "--target-db", older], False)
+    assert "Unsupported backup schema" in refused
+    with connect(older) as db:
+        db.execute("insert into auth.users values (%s)",(owner,))
+    restored = command(older, ["restore", old_file, "--identity", key, "--sha256", old_checksum, "--target-db", older])
+    for table in ("wallet_case_reviews", "wallet_demo_transfer_workspaces"):
+        assert f"Warning: skipped table {table} (removed by {DROP}), rows not restored: 1" in restored, restored
+    print(restored.strip())
+    with connect(older) as db:
+        assert db.execute("select to_regclass('public.wallet_case_reviews'), to_regclass('public.wallet_demo_transfer_workspaces')").fetchone() == (None, None)
+        assert db.execute("select document->>'notes' from wallet_case_versions where case_id=%s order by version",(case,)).fetchall()==[("first",),("second",)]
+        assert base64.b64decode(db.execute("select archive_base64 from wallet_case_packages where case_id=%s",(case,)).fetchone()[0]) == issued
+    print("A backup with the removed tables restored without them; one with an unknown table refused.")
 
 
 def main():

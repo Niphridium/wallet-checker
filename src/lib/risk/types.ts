@@ -13,12 +13,14 @@ export type RiskLevel = "low" | "medium" | "high";
 /** info — наблюдение, которое не повышает риск (напр. попытки address poisoning). */
 export type Severity = RiskLevel | "info";
 
+/** "opensanctions" and everything marked "saved reports only" below: the source is no longer queried, but reports saved while it was used must still open. */
 export type SourceId = "ofac_sdn" | "opensanctions" | "tether_blacklist" | "onchain" | "heuristics" | "services";
 
 export type FlagCode =
   | "SERVICE_MATCH"
   | "SERVICE_COUNTERPARTY"
   | "OFAC_SDN_MATCH"
+  /** Saved reports only (OpenSanctions). */
   | "WATCHLIST_MATCH"
   | "USDT_FROZEN"
   | "OFAC_COUNTERPARTY"
@@ -51,6 +53,7 @@ export type FlagParams = Partial<{
 export type RiskEvidence =
   | { kind: "transactions"; indexes: number[] }
   | { kind: "ofac"; address: string; uid: number; publishDate: string | null }
+  /** Saved reports only (OpenSanctions). */
   | { kind: "watchlist"; address: string; walletId?: string; datasets: string[] }
   | { kind: "service"; address: string; labels: string[]; importedAt: string }
   | { kind: "tether"; address: string; contract: string; checkedAt: string }
@@ -103,6 +106,7 @@ export type OnchainPart = "history" | "account" | "balance";
 export type SourceNote =
   | { kind: "services"; count: number; importedAt: string }
   | { kind: "ofac"; publishDate: string | null; count: number }
+  /** Saved reports only (OpenSanctions). */
   | { kind: "opensanctions"; matched: boolean }
   | { kind: "checked_now" }
   | { kind: "blacklist_coverage"; addressChecked: boolean; checked: number; attempted: number; total: number; reason?: SourceErrorReason }
@@ -143,7 +147,7 @@ export interface AddressFacts {
   confirmedTransactions?: number;
 }
 
-/* ---------- Entity: кто стоит за адресом (из официальных списков через OpenSanctions) ---------- */
+/* ---------- Entity: кто стоит за адресом (из официальных списков через OpenSanctions; saved reports only) ---------- */
 
 export type LinkKind =
   | "ownership"
@@ -196,6 +200,7 @@ export interface EntityProfile extends EntityRef {
   url: string;
 }
 
+/** "sanctioned_intl": saved reports only (OpenSanctions). */
 export type VerdictCode = "sanctioned" | "sanctioned_intl" | "frozen" | "high" | "medium" | "unused" | "clean" | "insufficient" | "service";
 
 export interface TransactionEvidence {
@@ -246,9 +251,9 @@ export interface RiskReport {
   flags: RiskFlag[];
   facts: AddressFacts;
   counterparties: Counterparty[];
-  /** Владелец адреса, если он назван в официальных списках */
+  /** Владелец адреса, если он назван в официальных списках. Saved reports only (OpenSanctions). */
   entity?: EntityProfile;
-  /** Адрес найден в списках OpenSanctions (даже если владелец не указан) */
+  /** Адрес найден в списках OpenSanctions (даже если владелец не указан). Saved reports only. */
   watchlist?: { topics: string[]; datasets: string[] };
   sources: SourceStatus[];
   complete: boolean;

@@ -22,7 +22,6 @@ function mockDatabase({ lifecycleRpc, graphVersionMatches = [], graphNameMatches
   const transactionAnalyses = [];
   const personalLabels = [];
   const reports = [];
-  const reviews = [];
   const searches = [];
   let raced = false;
   let storageFull = false;
@@ -124,11 +123,11 @@ function mockDatabase({ lifecycleRpc, graphVersionMatches = [], graphNameMatches
   }
   return {
     fillStorage: () => { storageFull = true; },
-    packages, jobs, jobStates, cases, versions, mentions, transactionAnalyses, personalLabels, reports, reviews, searches, race: () => { raced = true; },
+    packages, jobs, jobStates, cases, versions, mentions, transactionAnalyses, personalLabels, reports, searches, race: () => { raced = true; },
     storageClient: () => ({
       from(table) {
         const rows = { wallet_case_packages: packages, wallet_deep_check_jobs: jobs, wallet_cases: cases, wallet_case_versions: versions, wallet_address_mentions: mentions, wallet_transaction_analyses: transactionAnalyses,
-          wallet_personal_addresses: personalLabels, wallet_reports: reports, wallet_case_reviews: reviews }[table];
+          wallet_personal_addresses: personalLabels, wallet_reports: reports }[table];
         let filtered = rows.slice();
         let columns;
         const ordering = [];
@@ -273,7 +272,6 @@ function loadApp(db, { fetchSolidReceipt, waitForTron, bitcoinOutage, tronHistor
       const entries = ofacByChain[chain] ?? {};
       return { available: true, publishDate: '2026-11-29', lookup: address => entries[address], entries };
     } },
-    '@/lib/sources/opensanctions': { screenWallet: () => null },
     '@/lib/sources/services': {
       SERVICE_META: { count: 1, importedAt: stamp },
       serviceMeta: () => ({ count: 1, importedAt: stamp }),
@@ -1218,7 +1216,7 @@ test('a full case storage budget still serves the dossier ZIP without storing it
   assert.equal(db.packages.length, 0);
 });
 
-test('an old case version with legacy review data still opens and its pinned ZIP verifies offline with unchanged hashes', async () => {
+test('an old case version still opens and its pinned ZIP verifies offline with unchanged hashes', async () => {
   const vm = require('node:vm');
   const { webcrypto, createHash } = require('node:crypto');
   const sha = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -1242,16 +1240,12 @@ test('an old case version with legacy review data still opens and its pinned ZIP
   const manifestHash = before.headers.get('x-manifest-sha256');
   assert.equal((await send(app.detail.PUT, { method: 'PUT', body: { baseVersion: 2, title: 'Later', notes: '', addresses: [tron], positions: {} } })).status, 200);
   const stored = structuredClone(db.versions.find(row => row.case_id === id && row.version === 2).document);
-  // Rows written by the removed case review feature stay in the database; reading a version must not depend on them.
-  db.reviews.push({ id: checkId, case_id: id, owner_id: 'alice', case_version: 2, status: 'approved', reviewer_email: 'reviewer@example.test',
-    reviewer_id: 'bob', decision_note: 'Approved', created_at: stamp, decided_at: stamp, revoked_at: null });
   const opened = await send(app.detail.GET, { version: 2 });
   assert.equal(opened.status, 200);
   const view = await opened.json();
   assert.equal(view.version, 2);
   assert.equal(view.document.addresses.length, 2);
   assert.deepEqual(view.document, stored);
-  assert.ok(!JSON.stringify(view).includes('reviewer@example.test'));
   const again = await download();
   assert.equal(again.status, 200);
   assert.equal(again.headers.get('x-manifest-sha256'), manifestHash);
@@ -2914,21 +2908,18 @@ test('lost graph save acknowledgement and concurrent retries confirm the same ow
   }
 });
 
-test('graph library joins the displayed revision to its own timestamp and ignores legacy review rows', async () => {
+test('graph library joins the displayed revision to its own timestamp', async () => {
   const earlier = '2026-11-25T01:00:00Z';
   const document = { title: 'Name at review', addresses: [{ address: btc, chain: 'bitcoin' }], positions: {}, snapshots: [], notes: '' };
   const db = mockDatabase({ graphVersionMatches: [{ id, title: document.title, current_version: 4, updated_at: earlier,
     matched_version: 2, matched_chains: ['bitcoin'], document }] });
   const app = loadApp(db);
-  db.reviews.push({ id: checkId, case_id: id, owner_id: 'alice', case_version: 2, revoked_at: null, status: 'approved',
-    reviewer_email: 'private@example.test', decision_note: 'Private review' });
   const response = await app.graphLibrary.GET(new Request('https://wallet.example/api/graphs?q=' + btc, { headers: { authorization: 'alice' } }));
   const [found] = (await response.json()).graphs;
   assert.equal(found.updated_at, earlier);
   assert.equal(found.title, document.title);
   assert.equal(found.match.version, 2);
   assert.equal('review' in found, false);
-  assert.ok(!JSON.stringify(found).includes('private@example.test'));
 });
 
 test('graph overview counts all owned nonarchived graphs, independently of the list page and search', async () => {

@@ -139,6 +139,7 @@ export function NodeClassification({ node, categories, lang }: { node: GraphNode
     {chain && <p>{chainLabel(chain)}</p>}
     {observations.map(item => <p key={item.category}>{categoryNames[item.category][lang]} · {ru ? "сохранено" : "recorded"}
       {item.observedAt && <> · {fmtDateTime(item.observedAt, lang)} UTC</>}</p>)}
+    {/* Entity nodes come only from reports saved while OpenSanctions was used. */}
     {node.type === "entity" && <p>OpenSanctions · {ru ? "Имя из сохранённого профиля" : "Name from saved entity profile"}{node.entityObservedAt && <> · {fmtDateTime(node.entityObservedAt, lang)} UTC</>}</p>}
     {(observations.length > 0 || node.type === "entity") && <p>{ru ? "Для установления владельца нужны отдельные доказательства." : "Ownership requires separate evidence."}</p>}
   </div>;

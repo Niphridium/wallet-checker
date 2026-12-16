@@ -12,7 +12,7 @@ export function MonitoringCoverage({ lang }: { lang: Lang }) {
       <li>{ru ? "BTC — баланс и история транзакций Bitcoin." : "BTC — balance and Bitcoin transaction history."}</li>
     </ul>
     <p className="mt-2 text-sm text-ink-soft">{ru
-      ? "OpenSanctions вне охвата мониторинга. Глубина истории ограничена."
-      : "OpenSanctions is outside monitoring coverage. Transaction history is sampled."}</p>
+      ? "Глубина истории ограничена."
+      : "Transaction history is sampled."}</p>
   </>;
 }

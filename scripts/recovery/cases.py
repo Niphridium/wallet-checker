@@ -18,11 +18,13 @@ from psycopg import sql
 # Dependency order. Derived search indexes are populated by the target database triggers.
 TABLES = (
     "wallet_check_snapshots", "wallet_reports", "wallet_transaction_analyses",
-    "wallet_cases", "wallet_case_versions", "wallet_deep_check_jobs", "wallet_case_reviews",
+    "wallet_cases", "wallet_case_versions", "wallet_deep_check_jobs",
     "wallet_assistant_threads", "wallet_assistant_questions", "wallet_case_packages",
     "wallet_personal_addresses", "wallet_monitors", "wallet_monitor_events",
-    "wallet_monitor_alert_history", "wallet_monitor_seen_transactions", "wallet_demo_transfer_workspaces",
+    "wallet_monitor_alert_history", "wallet_monitor_seen_transactions",
 )
+# Removed by 20261216140000_drop_unused_tables.sql. Older backups still list them; restore skips their rows with a warning.
+RETIRED = ("wallet_case_reviews", "wallet_demo_transfer_workspaces")
 FORMAT = "wallet-checker-investigations-v1"
 DRAFT_SCOPE = "Server-committed versions only. Unsynced browser drafts and local storage are excluded."
 
@@ -136,8 +138,13 @@ def restore(args):
         plain.seek(0)
         with ZipFile(plain) as archive, psycopg.connect("") as db:
             manifest = json.loads(archive.read("manifest.json"))
-            require(manifest.get("format") == FORMAT and set(manifest["tables"]) == set(TABLES), "Unsupported backup schema")
-            require(sorted(archive.namelist()) == sorted(["manifest.json"] + [t + ".jsonl" for t in TABLES]), "Invalid backup contents")
+            listed = set(manifest.get("tables", ()))
+            skipped = sorted(listed - set(TABLES))
+            require(manifest.get("format") == FORMAT and set(TABLES) <= listed and set(skipped) <= set(RETIRED), "Unsupported backup schema")
+            require(sorted(archive.namelist()) == sorted(["manifest.json"] + [t + ".jsonl" for t in listed]), "Invalid backup contents")
+            for table in skipped:
+                print("Warning: skipped table %s (removed by 20261216140000_drop_unused_tables.sql), rows not restored: %d"
+                      % (table, manifest["tables"][table]["count"]), file=sys.stderr)
             settings(db)
             require(db.execute("select current_database()").fetchone()[0] == args.target_db, "Target database name mismatch")
             db.execute("set local lock_timeout='5s'")

@@ -8,7 +8,8 @@ const MAX_SANCTIONS = 6;
 const MAX_LINKS = 10;
 const MAX_WALLETS = 8;
 
-/** «Кто стоит за адресом»: владелец по официальным спискам, санкции, связи, другие кошельки. */
+/** «Кто стоит за адресом»: владелец по официальным спискам, санкции, связи, другие кошельки.
+ * Профиль есть только в отчётах, сохранённых, пока сайт запрашивал OpenSanctions; они должны открываться. */
 export function EntityCard({ entity, address, lang }: { entity: EntityProfile; address: string; lang: Lang }) {
   const d = getDict(lang);
   const t = d.entity;

@@ -49,8 +49,7 @@ function engine(opts = {}) {
   if (name === './bitcoin-engine') return {buildBitcoinReport:opts.bitcoin ?? (async()=>{throw Error('Unexpected Bitcoin fixture');})};
   if (name === '@/lib/sources/services') return { SERVICE_META: {count: 1, importedAt:'2026-10-11'}, serviceLookup: a => (opts.service && a === 'target') || (opts.serviceParty && a === 'party0') ? ['Fixture service'] : [] };
   if (name === '@/lib/risk/heuristics') return heuristics;
-  if (name === '@/lib/sources/opensanctions') return { screenWallet: () => opts.screeningError ? failure(opts.screeningError)() : opts.watchlist ? Promise.resolve(opts.watchlist) : null };
-  if (name === '@/lib/ofac/runtime') return { currentOfac: async () => ({ available:!opts.ofacStale, publishDate:'2026-10-09', count:341, lookup:a => (opts.sanctioned && a === 'target') || (opts.sanctionParty && a === 'party0') ? {name:'Fixture',uid:1,programs:[]} : undefined }) };
+   if (name === '@/lib/ofac/runtime') return { currentOfac: async () => ({ available:!opts.ofacStale, publishDate:'2026-10-09', count:341, lookup:a => (opts.sanctioned && a === 'target') || (opts.sanctionParty && a === 'party0') ? {name:'Fixture',uid:1,programs:[]} : undefined }) };
   if (name === '@/lib/sources/ofac') return { OFAC_META: { publishDate: '2026-10-09', tronAddressCount: 341 }, ofacLookup: a => opts.sanctioned && a === 'target' ? { name: 'Fixture', uid: 1, programs: [] } : undefined };
   if (name === '@/lib/tron/client') return {getNativeTrxHistory: async () => ({status:'checked',scanned:0,hasMore:false,transfers:[]}), ...(opts.tronClient ?? {
    USDT_CONTRACT: 'contract',
@@ -168,17 +167,15 @@ test('counterparty errors are visible and invalidate clean verdict', async () =>
  assert.equal(r.verdict, 'insufficient'); assert.equal(r.counterparties[0].blacklistStatus, 'error');
  assert.equal(r.sources.find(s => s.id === 'tether_blacklist').status, 'error');
 });
-test('balance failure and optional enabled screening failure are incomplete', async () => {
- for (const opts of [{balanceError: true}, {screeningError: true}]) {
-  const r = await engine(opts).buildReport('target'); assert.equal(r.verdict, 'insufficient');
- }
+test('balance failure is incomplete', async () => {
+ const r = await engine({balanceError: true}).buildReport('target'); assert.equal(r.verdict, 'insufficient');
 });
 test('TRON monitoring uses OFAC, on-chain history and Tether without sharing the regular report cache', async () => {
- const {buildReport} = engine({screeningError:true, service:true});
+ const {buildReport} = engine({service:true});
  const full = await buildReport('target');
  const monitor = await buildReport('target', {monitoring:true});
- assert.equal(full.complete, false);
- assert.equal(full.sources.find(s=>s.id==='opensanctions').status,'error');
+ assert.deepEqual(full.sources.map(s=>s.id).sort(), ['ofac_sdn','onchain','services','tether_blacklist']);
+ assert.equal(full.flags.some(f=>f.code==='SERVICE_MATCH'), true);
  assert.equal(monitor.complete, true);
  assert.equal(monitor.coverage, 'monitoring_ofac_onchain');
  assert.deepEqual(monitor.sources.map(s=>s.id).sort(), ['ofac_sdn','onchain','tether_blacklist']);
@@ -476,12 +473,12 @@ test('TRON service label cannot mask sanctions, contract freeze or incomplete co
  assert.deepEqual(frozen.flags.find(f => f.code === 'FROZEN_COUNTERPARTY').evidence[0], {kind: 'transactions', indexes: [0]});
  const incomplete = await engine({service: true, outage: true}).buildReport('target');
  assert.equal(incomplete.verdict, 'insufficient');
- const watchlist = { matched: true, walletId: 'fixture-wallet', topics: ['sanction'], datasets: ['fixture-dataset'] };
- const listed = await engine({service: true, watchlist}).buildReport('target');
- assert.equal(listed.verdict, 'sanctioned_intl');
- assert.deepEqual(listed.flags.find(f => f.code === 'WATCHLIST_MATCH').evidence, [
-  { kind: 'watchlist', address: 'target', walletId: 'fixture-wallet', datasets: ['fixture-dataset'] },
- ]);
+ // An OFAC address gets the same report as before OpenSanctions was removed: OFAC finding, no owner profile from another list.
+ const listed = await engine({service: true, sanctioned: true}).buildReport('target');
+ assert.equal(listed.verdict, 'sanctioned');
+ assert.deepEqual(listed.flags.map(f => f.code).sort(), ['OFAC_SDN_MATCH', 'SERVICE_MATCH']);
+ assert.deepEqual(listed.sources.map(s => s.id).sort(), ['ofac_sdn', 'onchain', 'services', 'tether_blacklist']);
+ assert.equal('entity' in listed || 'watchlist' in listed, false);
 });
 test('service search uses only the approved TRON and BTC catalogs', () => {
  const tron = require('../data/service-catalog-tron.json');
@@ -771,8 +768,8 @@ test('source failures are classified by cause', () => {
   [Object.assign(Error('fixture outage'), { cause: { code: 'ERR_FIXTURE' } }), 'unknown'],
   [Error('TronGrid 429 /wallet/triggerconstantcontract'), 'rate_limited'],
   [Error('Provider HTTP 429'), 'rate_limited'],
-  [Error('OpenSanctions 402'), 'quota_exhausted'],
-  [Error('OpenSanctions 401'), 'auth_or_blocked'],
+  [Error('Provider HTTP 402'), 'quota_exhausted'],
+  [Error('Provider HTTP 401'), 'auth_or_blocked'],
   [Error('TronGrid 403 /v1/accounts/fixture'), 'auth_or_blocked'],
   [Error('Bitcoin API HTTP 503'), 'upstream_error'],
   [Error('TronGrid 500 /v1/accounts/fixture'), 'upstream_error'],
@@ -786,34 +783,29 @@ test('source failures are classified by cause', () => {
  ]) assert.equal(sourceErrorReason(error), reason, error?.message ?? String(error));
 });
 
-test('OpenSanctions without credits or access is not checked and leaves a clean TRON report complete', async () => {
+test('a report saved while OpenSanctions was used keeps its source line under a neutral name', async () => {
  const text = srcModule('lib/i18n/report');
- for (const [message, reason] of [['OpenSanctions 402', 'quota_exhausted'], ['OpenSanctions 401', 'auth_or_blocked']]) {
-  const r = await engine({ screeningError: message }).buildReport('target');
-  assert.deepEqual(r.sources.find(s => s.id === 'opensanctions'), { id: 'opensanctions', status: 'unavailable', note: { kind: 'error', reason } });
-  assert.equal(r.complete, true);
-  assert.equal(r.verdict, 'clean');
-  for (const lang of ['ru', 'en']) {
-   const view = text.reportPresentation(r, lang);
-   assert.equal(view.partial, undefined);
-   assert.equal(view.score, r.score);
-   assert.equal(text.adviceFor(r, lang).title, lang === 'ru' ? 'можно продолжать, соблюдая обычные меры' : 'you can proceed with the usual care');
+ const fresh = await engine().buildReport('target');
+ assert.equal(fresh.complete, true);
+ for (const [source, complete, ru, en] of [
+  [{ id: 'opensanctions', status: 'unavailable', note: { kind: 'error', reason: 'quota_exhausted' } }, true,
+   'не проверено · у источника закончился лимит запросов', 'not checked · the source has run out of request credits'],
+  [{ id: 'opensanctions', status: 'checked', note: { kind: 'opensanctions', matched: false } }, true,
+   'проверено · совпадений нет, в этом снимке отчёта', 'checked · no matches, in this report snapshot'],
+  [{ id: 'opensanctions', status: 'error', note: { kind: 'error', reason: 'rate_limited' } }, false,
+   'ошибка · источник временно ограничил частоту запросов', 'error · the source temporarily limited the request rate'],
+ ]) {
+  const stored = JSON.parse(JSON.stringify({ ...fresh, complete, verdict: complete ? fresh.verdict : 'insufficient', sources: [...fresh.sources, source] }));
+  for (const [lang, expected, name] of [['ru', ru, 'OpenSanctions (больше не используется)'], ['en', en, 'OpenSanctions (no longer used)']]) {
+   const view = text.reportPresentation(stored, lang);
+   assert.deepEqual(view.sources.filter(s => s.id === 'opensanctions').map(s => [s.label, s.status, s.text]), [[name, source.status, expected]]);
+   if (source.status === 'unavailable') {
+    assert.equal(view.partial, undefined);
+    assert.equal(view.coverageStatus, lang === 'ru' ? `Проверка выполнена в рамках указанного охвата. Не проверено: ${name}.`
+     : `Check completed within the stated scope. Not checked: ${name}.`);
+   }
+   if (source.status === 'error') assert.ok(view.partial.includes(name));
   }
- }
- const quota = await engine({ screeningError: 'OpenSanctions 402' }).buildReport('target');
- const ru = text.reportPresentation(quota, 'ru');
- assert.equal(ru.sources.find(s => s.id === 'opensanctions').text,
-  'не проверено · у источника закончился лимит запросов; санкционные списки других стран в этой проверке не учтены');
- assert.equal(ru.coverageStatus, 'Проверка выполнена в рамках указанного охвата. Не проверено: Санкционные и официальные списки разных стран (OpenSanctions).');
- const en = text.reportPresentation(quota, 'en');
- assert.equal(en.sources.find(s => s.id === 'opensanctions').text,
-  'not checked · the source has run out of request credits; sanctions lists of other countries are not covered by this check');
- assert.equal(en.coverageStatus, 'Check completed within the stated scope. Not checked: Sanctions and official lists of many countries (OpenSanctions).');
- for (const [message, reason] of [['OpenSanctions 429', 'rate_limited'], ['OpenSanctions 503', 'upstream_error']]) {
-  const r = await engine({ screeningError: message }).buildReport('target');
-  assert.deepEqual(r.sources.find(s => s.id === 'opensanctions'), { id: 'opensanctions', status: 'error', note: { kind: 'error', reason } });
-  assert.equal(r.complete, false);
-  assert.equal(r.verdict, 'insufficient');
  }
 });
 
@@ -1038,34 +1030,6 @@ test('a suspension that is not waited out still holds the queue, for at most fiv
  assert.deepEqual(sent.map(([path]) => path), ['/day', '/later']);
 });
 
-test('OpenSanctions skips requests for 15 minutes after a quota or access failure, but not after a transient one', async t => {
- t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
- const savedKey = process.env.OPENSANCTIONS_API_KEY;
- process.env.OPENSANCTIONS_API_KEY = 'fixture-key';
- t.after(() => { if (savedKey === undefined) delete process.env.OPENSANCTIONS_API_KEY; else process.env.OPENSANCTIONS_API_KEY = savedKey; });
- const sanctions = load('src/lib/sources/opensanctions.ts', name => name === 'server-only' ? {} : require(name));
- let status = 402, calls = 0;
- t.mock.method(global, 'fetch', async () => {
-  calls++;
-  return status === 200 ? Response.json({ results: [] }) : Response.json({ detail: 'Your organization has run out of API credits.' }, { status });
- });
- await assert.rejects(sanctions.screenWallet('wallet-1'), /OpenSanctions 402/);
- await assert.rejects(sanctions.screenWallet('wallet-2'), /OpenSanctions 402/);
- assert.equal(calls, 1);
- status = 200;
- t.mock.timers.tick(15 * 60_000 - 1);
- await assert.rejects(sanctions.screenWallet('wallet-1'), /OpenSanctions 402/);
- assert.equal(calls, 1);
- t.mock.timers.tick(1);
- assert.equal((await sanctions.screenWallet('wallet-1')).matched, false);
- assert.equal(calls, 2);
- status = 503;
- await assert.rejects(sanctions.screenWallet('wallet-3'), /OpenSanctions 503/);
- status = 200;
- assert.equal((await sanctions.screenWallet('wallet-3')).matched, false);
- assert.equal(calls, 4);
-});
-
 // https://developers.tron.network/reference/rate-limits: without a key 300 credits a second; a TRC-20 history page costs 200.
 test('without a TronGrid key, TRC-20 history pages start at least 667 ms apart; other requests keep the short gap', { timeout: 10_000 }, async t => {
  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
@@ -1079,7 +1043,7 @@ test('without a TronGrid key, TRC-20 history pages start at least 667 ms apart; 
  assert.deepEqual(sent.map(([, at]) => at), [0, 667, 1334, 1674]);
 });
 
-test('public texts promise sanctions from the official OFAC list; OpenSanctions only when connected, its licence only beside its data', () => {
+test('public texts name the official OFAC list as the sanctions source; OpenSanctions appears only beside data saved while it was used', () => {
   // A sources table row is read as one line: its name and its note.
   const strings = (value, at = []) => typeof value === 'string' ? [[at.join('.'), value]]
     : value?.src && value.srcNote ? [[at.join('.'), value.src + value.srcNote]]
@@ -1088,10 +1052,37 @@ test('public texts promise sanctions from the official OFAC list; OpenSanctions 
   const guides = load('src/lib/guides/index.ts', require);
   const texts = [['ru', load('src/lib/i18n/ru.ts', require).ru], ['en', load('src/lib/i18n/en.ts', require).en],
     ['guides', { ru: guides.getGuides('ru'), en: guides.getGuides('en') }]].flatMap(([name, dict]) => strings(dict, [name]));
-  // Shown only next to OpenSanctions results: the entity section and the per-source status of a report that queried it.
-  const beside = at => /^(ru|en)\.(entity\.|source(Label|Name|Status|Note)\.opensanctions)/.test(at);
-  const promises = texts.filter(([at, text]) => /OpenSanctions/.test(text) && !beside(at) && !/подключ|connected/i.test(text));
-  assert.deepEqual(promises, []);
+  // Read only for reports saved while OpenSanctions was used: the owner profile and the source line of such a report.
+  const beside = at => /^(ru|en)\.(entity\.|source(Label|Name|Note)\.opensanctions)/.test(at);
+  assert.deepEqual(texts.filter(([at, text]) => /OpenSanctions/.test(text) && !beside(at)), []);
+  assert.deepEqual(texts.filter(([, text]) => /OpenSanctions/.test(text) && /подключ|connected/i.test(text)), []);
+  for (const lang of ['ru', 'en']) assert.ok(texts.some(([at, text]) => at === `${lang}.pdf.method` && /OFAC SDN/.test(text)), lang);
   assert.deepEqual(texts.filter(([at, text]) => /CC BY-NC/.test(text) && !/^(ru|en)\.entity\./.test(at)), []);
   for (const lang of ['ru', 'en']) assert.ok(texts.some(([at, text]) => at.startsWith(lang + '.entity.') && /CC BY-NC 4\.0/.test(text)), lang);
+});
+
+test('OpenSanctions is gone: no client, key or host, and a new report has no OpenSanctions line (BTC: bitcoin-storage.cjs)', async () => {
+ const root = path.join(__dirname, '..');
+ assert.equal(fs.existsSync(path.join(root, 'src/lib/sources/opensanctions.ts')), false);
+ const files = ['next.config.ts', '.env.example', 'README.md'];
+ const walk = dir => {
+  for (const entry of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
+   const file = path.join(dir, entry.name);
+   if (entry.isDirectory()) walk(file);
+   else if (/\.(ts|tsx|js|cjs|mjs|json|css|md)$/.test(entry.name)) files.push(file);
+  }
+ };
+ walk('src'); walk('docs');
+ const read = file => fs.readFileSync(path.join(root, file), 'utf8');
+ assert.deepEqual(files.filter(file => /OPENSANCTIONS_API_KEY|api\.opensanctions\.org/i.test(read(file))), []);
+ // Only the code that shows reports saved while OpenSanctions was used still names it.
+ assert.deepEqual(files.filter(file => file.startsWith('src') && /opensanctions/i.test(read(file))).sort(), [
+  'src/components/EntitySection.tsx', 'src/components/GraphNodeDetails.tsx', 'src/components/RelationGraph.tsx',
+  'src/lib/i18n/en.ts', 'src/lib/i18n/report.ts', 'src/lib/i18n/ru.ts', 'src/lib/risk/types.ts',
+ ]);
+ const text = srcModule('lib/i18n/report');
+ for (const report of [await engine().buildReport('target'), await engine().buildReport('target', { monitoring: true })]) {
+  assert.equal(report.sources.some(s => s.id === 'opensanctions'), false);
+  for (const lang of ['ru', 'en']) assert.equal(text.reportPresentation(report, lang).sources.some(s => s.id === 'opensanctions'), false);
+ }
 });

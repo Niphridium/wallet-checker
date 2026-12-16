@@ -12,7 +12,7 @@
 
 ## What it does
 
-- **Sanctions screening** — the official OFAC SDN list plus the [OpenSanctions](https://www.opensanctions.org/) API (EU, UK, UN and other national lists). When an address matches, the report shows *who is behind it*: the listed owner, every sanction against them and their known connections.
+- **Sanctions screening** — the official OFAC SDN list. When an address matches, the report shows the listed name, the sanctions programme and the SDN entry number.
 - **USDT freeze check** — `isBlackListed()` is read directly from the USDT-TRC20 contract at the moment of the check.
 - **Counterparty analysis** — the latest 400 USDT transfers are aggregated into counterparties; the largest are checked for sanctions and freezes.
 - **Behavioural heuristics** — new addresses, pass-through ("transit") patterns, service-scale turnover, address-poisoning attempts.
@@ -28,7 +28,6 @@ flowchart LR
   U[User pastes address] --> V[Validate base58check]
   V --> E[Risk engine]
   E --> O[OFAC SDN<br/>local snapshot]
-  E --> S[OpenSanctions API<br/>lists, owners, links]
   E --> T[USDT-TRC20 contract<br/>isBlackListed]
   E --> G[TronGrid API<br/>balances, transfers]
   G --> C[Counterparties<br/>+ heuristics]
@@ -53,7 +52,7 @@ Score = weight of the most serious finding + 15 % of the rest, capped at 100. Le
 
 Checks created under `tron-v2` and `btc-v2` retain service labels for the checked address and its counterparties as context. The labels do not contribute to the score. Findings reference matching source records, relevant transactions or the data used by a heuristic. The PDF shows up to four evidence items per finding. Saved checks retain the score and methodology version they were created with.
 
-**Incomplete checks are explicit.** If a data source fails, the report is marked `complete: false` and says "incomplete check" instead of showing a misleading low score. Confirmed findings are kept. Each source error records its cause (timeout, rate limit, provider error and so on). OpenSanctions is optional: when its request credits run out or access is refused, the report lists it as not checked with the reason and stays complete within the remaining sources.
+**Incomplete checks are explicit.** If a data source fails, the report is marked `complete: false` and says "incomplete check" instead of showing a misleading low score. Confirmed findings are kept. Each source error records its cause (timeout, rate limit, provider error and so on).
 
 ## Tech stack
 
@@ -66,7 +65,7 @@ src/app/[lang]/              pages: home, report, about, project, terms, privacy
 src/app/[lang]/report/[id]/  report page and /pdf route
 src/app/api/                 check API, account, saved reports, monitoring cron
 src/lib/risk/                engine, heuristics, types, connection-map layout
-src/lib/sources/             OFAC, OpenSanctions and other data sources
+src/lib/sources/             OFAC and other data sources
 src/lib/tron/                TronGrid client (rate limiting, retries)
 src/lib/i18n/                EN / RU dictionaries and report text builders
 src/lib/pdf/                 PDF layout
@@ -89,6 +88,8 @@ Use Node.js 22 or later, in line with the CI configuration and the Supabase clie
 The app reads `data/service-catalog-tron.json` and `data/service-catalog-bitcoin.json`. Both catalogues are empty by default. The old local service exports are excluded from Git and Vercel uploads. OFAC screening and owner-only personal lists use their own sources.
 
 See the [release checklist](docs/RELEASE.ru.md) for the migration order and deployment verification.
+
+`supabase/migrations/20261216140000_drop_unused_tables.sql` drops the 13 tables of removed features (community reports, alert webhooks, demo reviews, report API keys, demo transfer workspaces, case reviews, demo list hits) and the functions that used them. Apply it after `20261216130000` and a full backup.
 
 ### Check snapshots and PDF
 
@@ -130,7 +131,6 @@ Use **Case dossier** to download PDF, CSV or JSON for the saved version shown on
 |---|---|
 | `TRONGRID_API_KEY` | Higher TronGrid rate limits (optional; without it TRC-20 history pages start at most 1.5 a second) |
 | `TRON_INDEX_ADDRESSES` | Comma-separated list of up to five selected public TRON addresses for the daily USDT index (optional) |
-| `OPENSANCTIONS_API_KEY` | Multi-country sanctions, owners and connections (optional) |
 | `NEXT_PUBLIC_SITE_URL` | Canonical URL in production |
 | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY` | Accounts, saved reports, monitoring |
 | `CRON_SECRET` | Protects the cron endpoints; at least 32 characters, otherwise every cron call is refused |
@@ -147,7 +147,7 @@ Each refresh has a budget of 2,000 records per address. A failed or incomplete f
 | Source | Used for | Licence / terms |
 |---|---|---|
 | [OFAC SDN list](https://sanctionssearch.ofac.treas.gov/) | Sanctioned TRON addresses | US government public data |
-| [OpenSanctions](https://www.opensanctions.org/) | Multi-country lists, owners, connections | CC BY-NC 4.0 — used non-commercially |
+| [OpenSanctions](https://www.opensanctions.org/) | No longer queried. Owner profiles in reports saved while it was used | CC BY-NC 4.0 — used non-commercially |
 | USDT-TRC20 contract | Freeze status | Public blockchain data |
 | [TronGrid](https://www.trongrid.io/) | Balances, transfers | TronGrid terms of service |
 

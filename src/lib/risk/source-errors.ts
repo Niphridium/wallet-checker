@@ -1,7 +1,7 @@
 import type { SourceErrorReason, SourceStatus } from "./types";
 
-/** Status code in the messages the provider clients throw: "TronGrid 429 /path", "OpenSanctions 402", "Bitcoin API HTTP 503". */
-const HTTP_STATUS = /\b(?:TronGrid|OpenSanctions|HTTP) (\d{3})\b/;
+/** Status code in the messages the provider clients throw: "TronGrid 429 /path", "Bitcoin API HTTP 503". */
+const HTTP_STATUS = /\b(?:TronGrid|HTTP) (\d{3})\b/;
 
 /** Socket-level codes in error.cause.code: the connection failed or dropped, also while the body was read. */
 const NETWORK_CODE = /^(?:UND_ERR_SOCKET|UND_ERR_CLOSED|ECONNRESET|ECONNREFUSED|ECONNABORTED|EPIPE|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|ENETUNREACH|ENETDOWN)$/;
@@ -28,16 +28,6 @@ function httpReason(status: number): SourceErrorReason {
   if (status === 402) return "quota_exhausted";
   if (status === 401 || status === 403) return "auth_or_blocked";
   return status >= 500 ? "upstream_error" : "unknown";
-}
-
-/**
- * OpenSanctions is optional. A used-up quota or a refused key lasts longer than one report,
- * so the source is recorded as not checked and the report stays complete without it.
- * Other failures stay errors and leave the report incomplete.
- */
-export function screeningFailure(reason: SourceErrorReason): SourceStatus {
-  const lasting = reason === "quota_exhausted" || reason === "auth_or_blocked";
-  return { id: "opensanctions", status: lasting ? "unavailable" : "error", note: { kind: "error", reason } };
 }
 
 /** True when a retry within a minute may fix a failure for this reason. */

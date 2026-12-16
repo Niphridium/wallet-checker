@@ -29,7 +29,7 @@ const RU: Guide[] = [
       { h: "Что такое адрес USDT в TRON", p: ["USDT в сети TRON (стандарт TRC-20) — самый распространённый способ переводить «доллары в крипте». Адрес TRON начинается с буквы T и состоит из 34 символов. Один и тот же адрес может принадлежать бирже, обменнику, частному лицу или мошеннику — по внешнему виду этого не понять."] },
       { h: "Шаг 1. Вставьте адрес на главной", p: ["Проверка не требует регистрации. Сервис сверяет адрес с несколькими источниками и строит снимок: что известно об адресе, с кем он обменивался USDT и есть ли среди находок что-то серьёзное."] },
       { h: "Шаг 2. Посмотрите на четыре вещи", ol: [
-        "Санкции. Есть ли адрес в официальном списке OFAC SDN (Минфин США); если подключён OpenSanctions — и в списках ЕС, Великобритании, ООН и других. Совпадение — самый серьёзный флаг.",
+        "Санкции. Есть ли адрес в официальном списке OFAC SDN (Минфин США). Совпадение — самый серьёзный флаг.",
         "Заморозка. Не заблокировал ли Tether USDT на этом адресе. Замороженные средства нельзя вывести.",
         "Связи. Нет ли среди контрагентов адреса санкционных или замороженных кошельков и адресов с импортированными метками сервисов повышенного риска.",
         "Поведение. Возраст адреса, «транзитный» характер движения средств (пришло — сразу ушло), попытки подмены адреса в истории.",
@@ -82,10 +82,9 @@ const RU: Guide[] = [
     updated: UPDATED,
     sections: [
       { h: "Что такое OFAC SDN", p: ["OFAC — управление Минфина США по контролю за иностранными активами. Список SDN (Specially Designated Nationals) содержит людей, компании и с 2018 года — криптовалютные адреса, с которыми запрещены операции лицам под юрисдикцией США. На практике большинство бирж и платёжных сервисов по всему миру блокируют такие адреса, чтобы не потерять доступ к долларовой инфраструктуре."] },
-      { h: "Другие списки", p: ["Если подключён OpenSanctions — агрегатор официальных санкционных списков ЕС, Великобритании, ООН, Израиля, Японии и других стран, — сервис сверяет адрес и с ним. Там есть атрибуция, санкционные записи и связи между сущностями."] },
+      { h: "Другие списки", p: ["Свои санкционные списки ведут ЕС, Великобритания, ООН и другие страны. Сервис сверяет адрес только со списком OFAC SDN: совпадения с другими списками в отчёте не показываются."] },
       { h: "Как сервис использует списки", ul: [
         "OFAC SDN загружается из официальной выгрузки; число TRON-адресов в базе и дата публикации указаны на странице «Как это работает».",
-        "OpenSanctions, если подключён, запрашивается при сборке снимка.",
         "Совпадение адреса — серьёзный флаг весом 90. Санкционный кошелёк среди контрагентов — предупреждение весом 45 (при объёме от 1 USDT в окне наблюдения).",
       ] },
       { h: "Чем санкции отличаются от меток сервисов", p: ["Кроме санкций, сервис использует импортированные метки сервисов (биржи, миксеры, площадки повышенного риска). Метки — это атрибуция из файлов, без независимой проверки. Они влияют на балл, но не являются официальными санкциями и не подтверждают владение или нарушение. В отчёте эти два типа находок разделены."] },
@@ -140,7 +139,7 @@ const EN: Guide[] = [
       { h: "What a USDT address on TRON is", p: ["USDT on the TRON network (the TRC-20 standard) is the most common way to move \"dollars in crypto\". A TRON address starts with T and is 34 characters long. The same-looking address can belong to an exchange, an OTC desk, a private person or a scammer; you cannot tell by looking at it."] },
       { h: "Step 1. Paste the address on the home page", p: ["No sign-up is needed. The service checks the address against several sources and builds a snapshot: what is known about the address, who it has exchanged USDT with, and whether anything serious was found."] },
       { h: "Step 2. Look at four things", ol: [
-        "Sanctions. Is the address on the official OFAC SDN list (US Treasury)? When OpenSanctions is connected, also on the EU, UK, UN and other lists. A match is the most serious flag.",
+        "Sanctions. Is the address on the official OFAC SDN list (US Treasury)? A match is the most serious flag.",
         "Freeze. Has Tether blacklisted USDT on this address? Frozen funds cannot be moved.",
         "Links. Are there sanctioned or frozen wallets, or addresses with imported high-risk service labels, among the address's counterparties?",
         "Behaviour. Address age, pass-through movement (funds arrive and leave at once), address-substitution attempts in the history.",
@@ -193,10 +192,9 @@ const EN: Guide[] = [
     updated: UPDATED,
     sections: [
       { h: "What OFAC SDN is", p: ["OFAC is the US Treasury's Office of Foreign Assets Control. Its SDN (Specially Designated Nationals) list contains people, companies and, since 2018, cryptocurrency addresses that US persons are prohibited from dealing with. In practice most exchanges and payment services worldwide block such addresses to keep access to dollar infrastructure."] },
-      { h: "Other lists", p: ["When OpenSanctions is connected, the service also checks the address against it: an aggregator of official sanctions lists from the EU, the UK, the UN, Israel, Japan and other countries, with attribution, sanctions records and links between entities."] },
+      { h: "Other lists", p: ["The EU, the UK, the UN and other countries keep their own sanctions lists. The service checks the address against the OFAC SDN list only: matches on other lists are not shown in the report."] },
       { h: "How the service uses the lists", ul: [
         "OFAC SDN is loaded from the official export; the number of TRON addresses in the database and the publication date are shown on the \"How it works\" page.",
-        "OpenSanctions, when connected, is queried when a snapshot is built.",
         "An address match is a serious flag weighing 90. A sanctioned wallet among counterparties is a warning weighing 45 (with volume of 1 USDT or more in the observation window).",
       ] },
       { h: "How sanctions differ from service labels", p: ["Besides sanctions, the service uses imported service labels (exchanges, mixers, high-risk venues). Labels are attribution from files without independent verification. They affect the score but are not official sanctions and do not prove ownership or wrongdoing. The report keeps the two kinds of findings apart."] },

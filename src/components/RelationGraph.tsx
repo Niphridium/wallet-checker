@@ -1979,6 +1979,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
               {ru ? "Метки адреса в каталоге ↗" : "Address labels in catalog ↗"}
             </a></p>}
             {inspectorNode.address && (!checkId || inspectorNode.type !== "address") && <a className="mt-1 inline-block text-brand underline" href={href(`/report/${inspectorNode.address}`, lang)}>{ru ? "Открыть отдельную проверку" : "Open a separate check"}</a>}
+            {/* Entity nodes come only from reports saved while OpenSanctions was used. */}
             {inspectorNode.type === "entity" && <a className="mt-1 inline-block text-brand underline" target="_blank" rel="noreferrer" href={`https://www.opensanctions.org/entities/${encodeURIComponent(inspectorNode.id.slice(2))}/`}>OpenSanctions</a>}
             {activeView?.pinned && <p className="mt-2 text-xs text-ink-soft">{ru ? "Положение закреплено" : "Position pinned"}</p>}
             {walletStatus && <p className="mt-1 text-ink-soft" role="status">{

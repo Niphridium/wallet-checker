@@ -367,6 +367,78 @@ test('TRON and BTC HTML and downloaded PDFs show matching snapshot data, coverag
   }
 });
 
+// Reports saved between October and December 2026 may hold an OpenSanctions finding and owner profile. They are evidence
+// and must keep opening, on the page and in the PDF, although the site no longer queries OpenSanctions.
+test('a snapshot saved while OpenSanctions was used still shows its finding, owner profile and source on the page and in the PDF', async () => {
+  const renderer = await import('@react-pdf/renderer');
+  const { renderToStaticMarkup } = require('react-dom/server');
+  const react = require('react');
+  const modules = reportModules(renderer);
+  const appI18n = modules('lib/i18n');
+  const reportI18n = modules('lib/i18n/report');
+  const { ReportDocument } = modules('lib/pdf/ReportDocument.tsx');
+  const { EntityCard } = load('src/components/EntitySection.tsx', {
+    'react/jsx-runtime': require('react/jsx-runtime'),
+    'next/link': ({ href, children, ...props }) => react.createElement('a', { href, ...props }, children),
+    '@/lib/i18n': appI18n,
+    '@/lib/i18n/report': reportI18n,
+  });
+  const overrides = {
+    '@/lib/i18n': appI18n,
+    '@/lib/i18n/report': reportI18n,
+    '@/lib/storage/server': { storageConfigured: () => false },
+    '@/components/ReportActions': { ReportActions: () => null },
+    '@/components/AddressGroups': { AddressGroups: () => null },
+    '@/components/Disclaimer': { Disclaimer: () => null },
+    '@/components/Hint': { Hint: ({ children }) => children ?? null },
+    '@/components/RiskScale': modules('components/RiskScale.tsx'),
+    '@/components/Evidence': modules('components/Evidence.tsx'),
+    '@/components/EntitySection': { EntityCard },
+    // The owner profile also becomes a node of the connection map.
+    '@/lib/risk/graph': { buildGraph: report => { graphs.push(modules('lib/risk/graph').buildGraph(report)); return graphs.at(-1); } },
+    '@/components/RelationGraph': { RelationGraph: () => null },
+  };
+  const graphs = [];
+  const db = fixtureStore();
+  const rendered = [];
+  const download = pdfRoute(db.storage(), rendered, { renderer, ReportDocument, i18n: appI18n });
+  const htmlText = html => html.replace(/<[^>]*>/g, ' ').replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
+  const normalized = text => text.replace(/\s+/g, ' ').trim();
+  for (const [chain, lang] of [['tron', 'ru'], ['bitcoin', 'en']]) {
+    const base = parityResult(chain, 'complete');
+    const stored = {
+      ...base, score: 90, level: 'high', verdict: 'sanctioned_intl',
+      flags: [{ code: 'WATCHLIST_MATCH', source: 'opensanctions', severity: 'high', params: { name: 'Fixture Holder', count: 1, sanctioned: true },
+        evidence: [{ kind: 'watchlist', address: base.address, walletId: 'fixture-wallet', datasets: ['fixture_list'] }] }],
+      sources: [...base.sources.filter(source => source.id !== 'opensanctions'),
+        { id: 'opensanctions', status: 'checked', note: { kind: 'opensanctions', matched: true } }],
+      entity: { id: 'fixture-holder', name: 'Fixture Holder', schema: 'Person', aliases: [], countries: [], topics: ['sanction'],
+        sanctions: [{ authority: 'Fixture authority', program: 'Fixture programme' }], wallets: [], links: [],
+        url: 'https://www.opensanctions.org/entities/fixture-holder/' },
+      watchlist: { topics: ['sanction'], datasets: ['fixture_list'] },
+    };
+    const { report } = await db.storage().storeCheckSnapshot(stored);
+    const page = await reportPage(db.storage(), () => { throw new Error('Unexpected provider check'); }, overrides, lang)(report.id);
+    assert.deepEqual(page.props.report.entity, stored.entity);
+    const html = renderToStaticMarkup(react.createElement(page.type, page.props));
+    const response = await pdfRequest(download, report.id, lang);
+    assert.equal(response.status, 200);
+    const printed = normalized(pdfText(rendered.at(-1)));
+    const webpage = htmlText(html);
+    const dict = appI18n.getDict(lang);
+    const summary = reportI18n.reportPresentation(report, lang);
+    const source = summary.sources.find(item => item.id === 'opensanctions');
+    assert.equal(source.label, lang === 'ru' ? 'OpenSanctions (больше не используется)' : 'OpenSanctions (no longer used)');
+    const flag = reportI18n.flagText(report.flags[0], lang, chain);
+    for (const value of [source.label, source.text, flag.title, reportI18n.verdictText(report, lang), 'Fixture Holder', 'Fixture authority', dict.entity.note]) {
+      assert.ok(webpage.includes(normalized(value)), `HTML (${chain}/${lang}): ${value}`);
+      assert.ok(printed.includes(normalized(value)), `PDF (${chain}/${lang}): ${value}`);
+    }
+    assert.ok(html.includes('href="https://www.opensanctions.org/entities/fixture-holder/"'));
+    assert.ok(graphs.at(-1).nodes.some(node => node.type === 'entity' && node.fullLabel === 'Fixture Holder'));
+  }
+});
+
 function workbookRows(buffer) {
   const { unzipSync } = require(require.resolve('fflate', { paths: [require.resolve('write-excel-file/node')] }));
   const { XMLParser } = require('fast-xml-parser');
