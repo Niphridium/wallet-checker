@@ -25,11 +25,10 @@ export function applyGraphLabels(cy: Core, views: CaseNodeViews | undefined, opt
       const label = (view?.label?.trim() || node.data("sourceLabel")) as string;
       const scoreLabel = node.data("scoreLabel") as string | undefined;
       const address: string | undefined = node.data("address");
-      // Two lines at most: the name (or the full address), then the role on the report graph and the score.
+      // The desk: two lines at most, the name (or the full address), then the score. The report keeps its role line between them.
       const name = options.names === "hidden" ? "" : options.names === "full" && address ? address : label;
-      const facts = [node.data("flowRole"), options.scores && scoreLabel].filter(Boolean).join(" · ");
       const icon = options.categoryIcons !== false && node.data(options.networks === false ? "categoryIcon" : "categoryNetworkIcon");
-      const canvasLabel = [name, facts].filter(Boolean).join("\n");
+      const canvasLabel = [name, node.data("flowRole"), options.scores && scoreLabel].filter(Boolean).join("\n");
       node.data({ label, canvasLabel, icon: icon || "", labelWidth: Math.max(40, name.length * 7) });
       node.toggleClass("graph-category-icon", Boolean(icon));
       node.toggleClass("graph-network-badge", Boolean(node.data("network")) && options.networks !== false);

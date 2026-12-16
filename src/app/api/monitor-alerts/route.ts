@@ -101,7 +101,7 @@ export async function POST(request: Request) {
     if (!saved) return privateJson({ error: "not_found" }, 404);
     const report = saved.report as RiskReport;
     const { address, chain, generatedAt } = report;
-    const title = `${input.lang === "ru" ? "Алерт" : "Alert"} ${chainLabel(chain)} · ${address}`.slice(0, 100);
+    const title = `${input.lang === "ru" ? "Сигнал" : "Signal"} ${chainLabel(chain)} · ${address}`.slice(0, 100);
     const document: CaseDocument = {
       title, notes: "", addresses: [{ address, chain }], positions: {},
       snapshots: [{ id: alert.report_id, address, chain, checkedAt: generatedAt, graph: buildCaseReportGraph(report) }],

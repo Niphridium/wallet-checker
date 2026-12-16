@@ -984,9 +984,9 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
               "min-zoomed-font-size": 11,
               "text-valign": "bottom",
               "text-margin-y": 6,
-              // Two lines at most: the name, then the role and the score. The padding keeps the first line inside its label box.
-              "line-height": 1.25,
-              "text-background-padding": "3px",
+              // The desk: two lines at most (the name, then the score), spaced so the first line stays inside its label box.
+              // The public report keeps its own label spacing.
+              ...(workspace ? { "line-height": 1.25, "text-background-padding": "3px" } : {}),
               "text-outline-color": GRAPH.labelBg,
               "text-outline-width": 3,
               width: workspace ? 32 : 24,
@@ -1057,7 +1057,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
           { selector: 'edge[kind = "transfer"][direction = "in"]', style: { "target-arrow-color": GRAPH.edge, "line-color": GRAPH.edge } },
           { selector: 'edge[kind][kind != "transfer"][kind != "owner"][kind != "wallet"]', style: { "line-color": GRAPH.nodeFill, "target-arrow-shape": "triangle", "target-arrow-color": GRAPH.nodeBorder, "arrow-scale": 0.8 } },
           ...(simpleFlow ? [
-            { selector: "node[address]", style: { "font-size": 14 } },
+            { selector: "node[address]", style: { "font-size": 14, "line-height": workspace ? 1.25 : 1.15 } },
             { selector: "node[address].narrow-graph", style: { "font-size": 13, "text-valign": "center", "text-halign": "right", "text-margin-x": 7, "text-margin-y": 0 } },
             { selector: 'edge[kind = "transfer"]', style: { "control-point-step-size": 85, "text-rotation": "none", "font-weight": 500 } },
             { selector: 'edge.narrow-graph[kind = "transfer"]', style: { "font-size": 12 } },
@@ -1080,8 +1080,8 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
           ...(columnView && !simpleFlow ? [
             // Вид «колонки»: серые круглые узлы с кольцом цвета риска, подпись под узлом, плавные стрелки с суммой.
             { selector: "node[address]", style: { "background-color": GRAPH.nodeFill, "border-width": 3, "border-color": GRAPH.nodeBorder, width: workspace ? 44 : 38, height: workspace ? 44 : 38,
-              color: GRAPH.label, "text-outline-width": 0, "text-background-color": GRAPH.labelBg, "text-background-opacity": 0.92, "text-background-padding": "3px",
-              "font-size": workspace ? 13 : 12, "font-weight": 500, "text-margin-y": 7 } },
+              color: GRAPH.label, "text-outline-width": 0, "text-background-color": GRAPH.labelBg, "text-background-opacity": 0.92, "text-background-padding": workspace ? "3px" : "2px",
+              "font-size": workspace ? 13 : 12, "font-weight": 500, "text-margin-y": 7, "line-height": workspace ? 1.25 : 1.2 } },
             { selector: 'node[type = "address"]', style: { width: workspace ? 62 : 56, height: workspace ? 62 : 56, "border-width": 6, "border-color": PALETTE.ink, "font-weight": 600, "font-size": workspace ? 15 : 13 } },
             { selector: 'node[risk = "high"]', style: { "border-color": GRAPH.riskHigh, "border-width": 4 } },
             { selector: 'node[risk = "medium"]', style: { "border-color": GRAPH.riskMedium, "border-width": 4 } },
@@ -2215,7 +2215,6 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
           <Button size="sm" className="size-11 shadow-pop" onClick={() => fitGraph()}
             aria-label={ru ? "Весь граф" : "Fit graph"} title={ru ? "Весь граф" : "Fit graph"}><Scan size={16} aria-hidden /></Button>
         </div>}
-        {workspace && hasCanvasContent && legend("pointer-events-none absolute bottom-2 left-2 z-[1] hidden max-w-[calc(100%-11rem)] rounded-md border border-rule bg-surface p-2 lg:block")}
         {emptyHint && <div className="pointer-events-none absolute inset-x-4 top-1/2 mx-auto max-w-md -translate-y-1/2 rounded-md border border-rule bg-surface p-3 text-center text-sm text-ink-soft">{emptyHint}</div>}
         {(!ready || mapError) && <p className="pointer-events-none absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-ink-soft">
           {mapError ? (ru ? "Граф недоступен. Выберите узел или связь в списке над графом." : "Map unavailable. Select a node or connection from the list above the graph.") : d.graph.loading}
@@ -2239,7 +2238,8 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
       </div>}
       {!highlightedPath && (!activeFilter?.asset || activeFilter.asset === "USDT") && <GraphPeerLinks
         graph={visible} snapshot={network} cy={ready ? rendered?.core : undefined} ru={ru} filter={activeFilter} />}
-      {legend(workspace ? "mt-3 lg:hidden" : "mt-3")}
+      {/* On the desk the legend folds under the canvas (05-app.md: «легенда» goes in a Disclosure), so it never covers nodes. */}
+      {workspace ? <div className="mt-3"><Disclosure summary={ru ? "Легенда" : "Legend"}>{legend("")}</Disclosure></div> : legend("mt-3")}
       </div>
       {workspace && inspector}
       </div>
