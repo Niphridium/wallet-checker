@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { createHmac } = require("node:crypto");
 const { readFileSync } = require("node:fs");
 const path = require("node:path");
 const ts = require("typescript");
@@ -190,7 +191,7 @@ test("signed transaction snapshots reject edits and can only be reopened by the 
   const fixture = modules({
     "@/lib/storage/server": { storageConfigured: () => true, storageClient: () => db },
     "@/lib/api/owner-route": {
-      ownerRoute: (request, action) => owners[request.headers.get("authorization")]
+      ownerRoute: (request, _route, action) => owners[request.headers.get("authorization")]
         ? action(owners[request.headers.get("authorization")]) : Response.json({}, { status: 401 }),
       privateJson: (data, status = 200) => Response.json(data, { status }),
     },
@@ -216,6 +217,22 @@ test("signed transaction snapshots reject edits and can only be reopened by the 
       assert.deepEqual(snapshot, { id: key.id, observedAt: key.observedAt, result });
     }
     assert.equal(saved.size, 2);
+
+    // S1-8: the signing key is derived from the database key (RFC 5869 HKDF-SHA256, empty salt, fixed label) and differs from it.
+    const derived = keys.saveKeySecret("fixture-secret");
+    assert.equal(derived.toString("hex"), "9b8fb37de99ec54fbe9a584e045e033c818317a7982637f8f4d872a546d81a9b");
+    assert.notEqual(derived.toString("hex"), Buffer.from("fixture-secret").toString("hex"));
+    const result = { transaction: { chain: "tron", txId: hash, status: "confirmed", transfers: [] }, screening: { matches: [] } };
+    const fresh = keys.issueTransactionSaveKey(result);
+    const withDatabaseKey = createHmac("sha256", "fixture-secret")
+      .update(JSON.stringify(["wallet-transaction-analysis/v1", fresh.id, fresh.observedAt, result])).digest("hex");
+    assert.equal(keys.verifyTransactionSaveKey({ ...fresh, signature: withDatabaseKey }, result), false);
+    assert.equal(keys.verifyTransactionSaveKey(fresh, result), true);
+    // Rows are found by their ID and owner, never by the key: a snapshot saved before the change still opens.
+    const before = "6f0c6f3e-0d0a-4c39-9a51-5f6c2c1c7a11";
+    saved.set(`owner-1:${before}`, { id: before, observed_at: "2026-12-01T00:00:00.000Z", result });
+    const reopened = await api.GET(new Request(`http://app.test/?id=${before}`, { headers: { authorization: "Alice" } }));
+    assert.deepEqual((await reopened.json()).snapshot, { id: before, observedAt: "2026-12-01T00:00:00.000Z", result });
   } finally {
     if (previous === undefined) delete process.env.SUPABASE_SECRET_KEY;
     else process.env.SUPABASE_SECRET_KEY = previous;
@@ -302,7 +319,7 @@ test("assistant history scopes requests to the authenticated owner and validates
       calls.push(params);
       return { data: name.startsWith("list_") ? Array.from({length: 21}, (_, i) => ({seq: String(25-i)})) : "saved" };
     }})},
-    "@/lib/api/owner-route": {ownerRoute: (_req, work) => work("signed-in-owner"), readJsonBody: req => req.json(),
+    "@/lib/api/owner-route": {ownerRoute: (_req, _route, work) => work("signed-in-owner"), readJsonBody: req => req.json(),
       privateJson: (body, status) => Response.json(body, {status})},
   }).resolve("app/api/cases/[id]/assistant/route");
   const context = {params: Promise.resolve({id})};
@@ -337,7 +354,7 @@ test("thread edits use authenticated owner, validate titles and handle concurren
       calls.push({name, params});
       return {data: "conflict"};
     } }) },
-    "@/lib/api/owner-route": {ownerRoute: (_req, work) => work("owner"), readJsonBody: req => req.json(),
+    "@/lib/api/owner-route": {ownerRoute: (_req, _route, work) => work("owner"), readJsonBody: req => req.json(),
       privateJson: (body, status) => Response.json(body, {status})},
   }).resolve("app/api/cases/[id]/assistant/threads/route");
   const post = body => api.POST(new Request("http://fixture/?version=4", {method:"POST",body:JSON.stringify(body)}), {params:Promise.resolve({id})});

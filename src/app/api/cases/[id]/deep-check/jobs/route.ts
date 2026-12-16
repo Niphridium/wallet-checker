@@ -12,7 +12,7 @@ const body = z.object({ runs: z.array(deepCheckRunInput).min(1).max(2) });
 const isId = (id: string) => z.uuid().safeParse(id).success;
 
 export async function GET(request: Request, { params }: Context) {
-  return ownerRoute(request, async owner => {
+  return ownerRoute(request, "/api/cases/[id]/deep-check/jobs", async owner => {
     const { id } = await params;
     if (!isId(id)) return privateJson({ error: "not_found" }, 404);
     const db = storageClient();
@@ -27,7 +27,7 @@ export async function GET(request: Request, { params }: Context) {
 }
 
 export async function POST(request: Request, { params }: Context) {
-  return ownerRoute(request, async owner => {
+  return ownerRoute(request, "/api/cases/[id]/deep-check/jobs", async owner => {
     const { id } = await params;
     if (!isId(id)) return privateJson({ error: "not_found" }, 404);
     const checked = body.safeParse(await readJsonBody(request));

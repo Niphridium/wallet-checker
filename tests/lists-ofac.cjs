@@ -26,9 +26,10 @@ test('Manual list mutations authenticate, normalize TRON and BTC, and preserve c
   if(name==='@/lib/lists/model')return listModel;
   if(name==='@/lib/rate-limit')return {LIMITS:{},clientIp:()=> 'fixture',rateLimit:()=>({ok:true})};
   if(name==='@/lib/api/owner-route')return load('src/app/../lib/api/owner-route.ts',n=>n==='server-only'?{}:resolveFixture(n));
+  if(name==='@/app/routes.manifest')return load('src/app/routes.manifest.ts',require);
   if(name==='@/lib/storage/server')return {
    storageConfigured:()=>true,
-   requestOwner:async request=>request.headers.get('authorization') ? {id:request.headers.get('authorization')} : null,
+   requestOwner:async request=>request.headers.get('authorization') ? {id:request.headers.get('authorization')} : {refusal:'sign_in'},
    storageClient:()=>({rpc(name,args){
     calls.push({name,...args});
     return {single:async()=>({data:{outcome: args.p_owner==='foreign'?'not_found':args.p_action==='edit'?'conflict':args.p_row?.label==='Duplicate'?'already_exists':'saved',entry_id:entry}})};
@@ -65,6 +66,7 @@ test('Manual list mutations authenticate, normalize TRON and BTC, and preserve c
  assert.equal(calls.at(-1).p_updated_at,timestamp);
 });
 const parse=load('src/lib/ofac/parse.ts',n=>n==='@/lib/chains/address'?address:require(n));
+const outbound=load('src/lib/outbound.ts',n=>n==='server-only'?{}:require(n));
 const xml=`<?xml version="1.0"?><sdnList><publshInformation><Publish_Date>10/09/2026</Publish_Date></publshInformation><sdnEntry><uid>42</uid><lastName>Fixture entity</lastName><programList><program>TEST</program></programList><idList><id><idType>Digital Currency Address - XBT</idType><idNumber>${valid}</idNumber></id><id><idType>Digital Currency Address - TRX</idType><idNumber>TJvy8hFC2BBRLutKd4mYasLJezUFV4vPW3</idNumber></id></idList></sdnEntry></sdnList>`;
 test('OFAC extracts official crypto entries for both chains and rejects truncated/empty data',async()=>{
  const result=await parse.parseOfacXml(xml);assert.equal(result.publishDate,'2026-10-09');assert.equal(result.bitcoin[valid].uid,42);assert.equal(Object.keys(result.tron).length,1);
@@ -88,7 +90,7 @@ test('Personal monitoring changes detect labels but ignore bookkeeping dates',()
 test('Failed OFAC refresh retains the previous stored snapshot',async()=>{
  const previous=await parse.parseOfacXml(xml);let replaced=false,recorded=false;
  const db={from:()=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:{payload:previous,fetched_at:previous.fetchedAt},error:null})})}),upsert:async()=>{replaced=true;return {error:null};},update:()=>({eq:async()=>{recorded=true;return {error:null};}})})};
- const runtime=load('src/lib/ofac/runtime.ts',n=>n==='server-only'?{}:n==='@/lib/storage/server'?{storageClient:()=>db,storageConfigured:()=>true}:n==='@/lib/sources/ofac'?{OFAC_META:{},ofacLookup:()=>undefined}:n==='@/lib/sources/ofac-bitcoin'?{BITCOIN_OFAC_META:{},bitcoinOfacLookup:()=>undefined}:n==='./parse'?parse:require(n));
+ const runtime=load('src/lib/ofac/runtime.ts',n=>n==='server-only'?{}:n==='@/lib/storage/server'?{storageClient:()=>db,storageConfigured:()=>true}:n==='@/lib/sources/ofac'?{OFAC_META:{},ofacLookup:()=>undefined}:n==='@/lib/sources/ofac-bitcoin'?{BITCOIN_OFAC_META:{},bitcoinOfacLookup:()=>undefined}:n==='./parse'?parse:n==='@/lib/outbound'?outbound:require(n));
  const real=global.fetch;global.fetch=async()=>new Response(xml.slice(0,-20));
  try{await assert.rejects(runtime.refreshOfac(true));assert.equal(replaced,false);assert.equal(recorded,true);assert.equal((await runtime.currentOfac('bitcoin')).lookup(valid).uid,42);}finally{global.fetch=real;}
 });
@@ -101,7 +103,7 @@ test('OFAC refresh checks the official ZIP and falls back to XML when the archiv
   const db={from:()=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:{payload:prior},error:null})})}),
     upsert:async row=>{saved=row.payload;return {error:null};}})};
   const runtime=load('src/lib/ofac/runtime.ts',n=>n==='server-only'?{}:n==='@/lib/storage/server'?{storageClient:()=>db}:
-    n==='./parse'?parse:n.startsWith('@/lib/sources/')?{}:require(n));
+    n==='./parse'?parse:n==='@/lib/outbound'?outbound:n.startsWith('@/lib/sources/')?{}:require(n));
   const requested=[],real=global.fetch;
   try{
    global.fetch=async url=>{requested.push(url);return new Response(url.endsWith('ZIP')?zipped:xml)};
@@ -171,7 +173,7 @@ test('stored named list rows of removed kinds are ignored in search and exact wa
   if(name==='@/lib/lists/named')return namedModel;
   if(name==='@/lib/lists/named-input')return named;
   if(name==='@/lib/storage/server')return {storageClient:()=>db};
-  if(name==='@/lib/api/owner-route')return {ownerRoute:(_,fn)=>fn('owner'),privateJson:(data,status=200)=>({data,status})};
+  if(name==='@/lib/api/owner-route')return {ownerRoute:(_,__,fn)=>fn('owner'),privateJson:(data,status=200)=>({data,status})};
   return require(name);
  });
  const post=body=>route.POST(new Request('https://example.org',{method:'POST',body:JSON.stringify(body)}));
@@ -207,7 +209,7 @@ test('Graph list status limits both sources to the owner and selected wallet, an
   if(name==='@/lib/lists/named')return named;
   if(name==='@/lib/lists/named-input')return {namedInput:require('zod').z.object({})};
   if(name==='@/lib/storage/server')return {storageClient:()=>db};
-  if(name==='@/lib/api/owner-route')return {ownerRoute:(_,fn)=>fn('owner'),privateJson:(data,status=200)=>({data,status})};
+  if(name==='@/lib/api/owner-route')return {ownerRoute:(_,__,fn)=>fn('owner'),privateJson:(data,status=200)=>({data,status})};
   return require(name);
  });
  const read=value=>route.POST(new Request('https://example.org',{method:'POST',body:JSON.stringify({action:'walletStatus',address:value})}));

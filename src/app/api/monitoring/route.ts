@@ -21,7 +21,7 @@ const mutation = z.discriminatedUnion("action", [
 ]);
 
 export async function GET(request: Request) {
-  return ownerRoute(request, async owner => {
+  return ownerRoute(request, "/api/monitoring", async owner => {
     const address = new URL(request.url).searchParams.get("address");
     if (address !== null) {
       const wallet = address.length <= 100 ? await validateAddress(address) : undefined;
@@ -40,7 +40,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  return ownerRoute(request, async owner => {
+  return ownerRoute(request, "/api/monitoring", async owner => {
     const parsed = mutation.safeParse(await readJsonBody(request));
     if (!parsed.success) return privateJson({ error: "invalid_input" }, 400);
     const input = parsed.data;

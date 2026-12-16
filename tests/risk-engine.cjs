@@ -17,7 +17,8 @@ const heuristics = load('src/lib/risk/heuristics.ts', withUsdt);
 const graphDeps = { './heuristics': heuristics, './graph-transfer-filter': load('src/lib/risk/graph-transfer-filter.ts', withUsdt) };
 const graphLib = load('src/lib/risk/graph.ts', name => graphDeps[name] ?? withUsdt(name));
 const tronFormat = load('src/lib/chains/tron.ts', require);
-const tronClient = () => load('src/lib/tron/client.ts', name => name === 'server-only' ? {} : name === '@/lib/chains/tron' ? tronFormat : withUsdt(name));
+const outbound = load('src/lib/outbound.ts', name => name === 'server-only' ? {} : require(name));
+const tronClient = () => load('src/lib/tron/client.ts', name => name === 'server-only' ? {} : name === '@/lib/chains/tron' ? tronFormat : name === '@/lib/outbound' ? outbound : withUsdt(name));
 /** Loads a source module with its real dependencies (one module graph per call). */
 function srcModule(file) {
  const root = path.join(__dirname, '..');

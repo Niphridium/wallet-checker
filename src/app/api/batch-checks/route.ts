@@ -37,8 +37,9 @@ async function readBatch(owner: string, id: string): Promise<Batch | null> {
 }
 
 export async function GET(request: Request) {
-  return ownerRoute(request, async owner => {
-    const url = new URL(request.url);
+  const url = new URL(request.url);
+  const format = url.searchParams.get("format") === "csv" ? "csv" : "json";
+  return ownerRoute(request, { path: "/api/batch-checks", action: format }, async owner => {
     const batchId = url.searchParams.get("batch");
     if (batchId === null) {
       const { data: batches, error } = await storageClient().from("wallet_check_batches").select(batchFields)
@@ -49,7 +50,7 @@ export async function GET(request: Request) {
     if (!z.uuid().safeParse(batchId).success) return privateJson({ error: "invalid_batch" }, 400);
     const batch = await readBatch(owner, batchId);
     if (!batch) return privateJson({ error: "not_found" }, 404);
-    if (url.searchParams.get("format") !== "csv") return privateJson({ batch });
+    if (format === "json") return privateJson({ batch });
     const language = url.searchParams.get("lang") ?? undefined;
     const lang = isLang(language) ? language : "en";
     // Next.js can build Request.url from the listening address instead of the browser's host.
@@ -64,8 +65,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  return ownerRoute(request, async owner => {
-    const parsed = mutation.safeParse(await readJsonBody(request));
+  const parsed = mutation.safeParse(await readJsonBody(request));
+  return ownerRoute(request, { path: "/api/batch-checks", action: parsed.data?.action }, async owner => {
     if (!parsed.success) return privateJson({ error: "invalid_batch" }, 400);
     const { action, id } = parsed.data;
     const db = storageClient();

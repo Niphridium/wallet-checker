@@ -17,7 +17,7 @@ const record = z.object({
 });
 
 export async function GET(request: Request, { params }: Context) {
-  return ownerRoute(request, async owner => {
+  return ownerRoute(request, "/api/cases/[id]/assistant", async owner => {
     const query = new URL(request.url).searchParams;
     const location = parseAssistantLocation((await params).id, query.get("version"), query.get("thread"));
     const before = query.get("before");
@@ -32,7 +32,7 @@ export async function GET(request: Request, { params }: Context) {
 }
 
 export async function POST(request: Request, { params }: Context) {
-  return ownerRoute(request, async owner => {
+  return ownerRoute(request, "/api/cases/[id]/assistant", async owner => {
     const query = new URL(request.url).searchParams;
     const location = parseAssistantLocation((await params).id, query.get("version"), query.get("thread"));
     const input = record.safeParse(await readJsonBody(request));

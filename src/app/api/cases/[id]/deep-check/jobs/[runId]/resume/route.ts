@@ -9,7 +9,7 @@ export const maxDuration = 300;
 type Context = { params: Promise<{ id: string; runId: string }> };
 
 export async function POST(request: Request, { params }: Context) {
-  return ownerRoute(request, async owner => {
+  return ownerRoute(request, "/api/cases/[id]/deep-check/jobs/[runId]/resume", async owner => {
     const { id, runId } = await params;
     if (![id, runId].every(value => z.uuid().safeParse(value).success)) return privateJson({ error: "not_found" }, 404);
     const limit = rateLimit(`deep-check:${owner}`, LIMITS.deepCheckPerOwner);

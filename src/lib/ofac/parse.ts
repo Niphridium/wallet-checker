@@ -2,8 +2,6 @@ import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { validateAddress } from "@/lib/chains/address";
 import type { OfacEntry } from "@/lib/sources/ofac";
 
-export const OFAC_URL = "https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/SDN.XML";
-
 export type OfacSnapshot = {
   publishDate: string;
   fetchedAt: string;
@@ -23,7 +21,7 @@ type Entry = Name & {
 const fullName = (person: Name) => [person.firstName, person.lastName].filter(Boolean).join(" ").trim();
 const array = <T>(value: T | T[] | undefined): T[] => value === undefined ? [] : Array.isArray(value) ? value : [value];
 
-export async function parseOfacXml(xml: string): Promise<OfacSnapshot> {
+export async function parseOfacXml(xml: string, sourceUrl: string): Promise<OfacSnapshot> {
   if (xml.length > 50_000_000 || XMLValidator.validate(xml) !== true) throw new Error("Invalid or incomplete OFAC XML");
   const doc = new XMLParser({ ignoreAttributes: true, parseTagValue: false, trimValues: true }).parse(xml) as {
     sdnList?: { publshInformation?: { Publish_Date?: string }; sdnEntry?: Entry | Entry[] };
@@ -35,7 +33,7 @@ export async function parseOfacXml(xml: string): Promise<OfacSnapshot> {
   const publishDate = `${y}-${m}-${d}`;
   if (!Number.isFinite(Date.parse(publishDate)) || Date.parse(publishDate) > Date.now() + 86400000) throw new Error("Invalid OFAC publication date");
 
-  const out: OfacSnapshot = { publishDate, fetchedAt: new Date().toISOString(), sourceUrl: OFAC_URL, tron: {}, bitcoin: {} };
+  const out: OfacSnapshot = { publishDate, fetchedAt: new Date().toISOString(), sourceUrl, tron: {}, bitcoin: {} };
   for (const e of array(list.sdnEntry)) {
     for (const id of array(e.idList?.id)) {
       if (!id.idType.startsWith("Digital Currency Address - ")) continue;

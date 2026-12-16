@@ -1,6 +1,7 @@
 import "server-only";
 import { createClient } from "@supabase/supabase-js";
 import { createHash } from "node:crypto";
+import { ownerRefusal, type Identity, type OwnerAccess, type Refusal } from "@/lib/auth/second-factor";
 import type { RiskReport } from "@/lib/risk/types";
 
 export function storageConfigured() { return !!(process.env.SUPABASE_URL && process.env.SUPABASE_SECRET_KEY && process.env.SUPABASE_PUBLISHABLE_KEY); }
@@ -8,11 +9,20 @@ export function storageClient() {
   if (!storageConfigured()) throw new Error("Storage is not configured");
   return createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });
 }
-export async function requestOwner(request: Request) {
-  const token = request.headers.get("authorization")?.match(/^Bearer (.+)$/)?.[1];
-  if (!token) return null;
-  const { data, error } = await storageClient().auth.getUser(token);
-  return error ? null : data.user;
+/** The signed-in owner of this request at this access level, or why not (00-security.md, C-05 and C-36). */
+export async function requestOwner(request: Request, access: OwnerAccess): Promise<{ id: string } | { refusal: Refusal }> {
+  const token = request.headers.get("authorization")?.match(/^Bearer ([\w-]+\.([\w-]+)\.[\w-]+)$/);
+  if (!token) return { refusal: "sign_in" };
+  // Supabase Auth checks the signature and that the session still exists, and returns the user record as it is now.
+  const { data, error } = await storageClient().auth.getUser(token[1]);
+  if (error || !data.user) return { refusal: "sign_in" };
+  let claims: Identity["claims"] | null = null;
+  try {
+    claims = JSON.parse(Buffer.from(token[2], "base64url").toString("utf8"));
+  } catch { /* Refused below. */ }
+  if (!claims || typeof claims !== "object") return { refusal: "sign_in" };
+  const refusal = ownerRefusal({ user: data.user, claims }, access, Math.floor(Date.now() / 1000));
+  return refusal ? { refusal } : { id: data.user.id };
 }
 export function reportDigest(report: RiskReport) {
   return createHash("sha256").update(JSON.stringify(report)).digest("hex");

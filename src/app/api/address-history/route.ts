@@ -5,7 +5,7 @@ import { storageClient } from "@/lib/storage/server";
 const PAGE_SIZE = 30;
 
 export async function GET(request: Request) {
-  return ownerRoute(request, async owner => {
+  return ownerRoute(request, "/api/address-history", async owner => {
     const params = new URL(request.url).searchParams;
     const raw = params.get("address") ?? "";
     const page = Number(params.get("page") ?? 0);

@@ -1,4 +1,5 @@
 import "server-only";
+import { outboundFetch } from "@/lib/outbound";
 import type { BitcoinHistoryCursor } from "../cases/deep-check-jobs";
 export interface BitcoinStats { tx_count: number; funded_txo_sum: number; spent_txo_sum: number }
 export interface BitcoinAccount { address: string; chain_stats: BitcoinStats; mempool_stats: BitcoinStats }
@@ -8,9 +9,8 @@ export interface BitcoinTransaction {
   vout: { scriptpubkey_address?: string; value: number }[];
   status: { confirmed: boolean; block_time?: number; block_hash?: string };
 }
-const BASE = process.env.BITCOIN_API_URL || "https://blockstream.info/api";
 function bitcoinRequest(path: string) {
-  return fetch(`${BASE}${path}`, { cache: "no-store", signal: AbortSignal.timeout(15_000) });
+  return outboundFetch("blockstream", path, { cache: "no-store", signal: AbortSignal.timeout(15_000) });
 }
 async function get<T>(path: string): Promise<T> {
   const res = await bitcoinRequest(path);

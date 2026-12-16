@@ -3,7 +3,7 @@ import { ownerRoute, privateJson, readJsonBody } from "@/lib/api/owner-route";
 import { caseReportSource, commitCase, createGraphDocument, readCase } from "@/lib/cases/server";
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  return ownerRoute(request, async owner => {
+  return ownerRoute(request, "/api/cases/[id]/report", async owner => {
     const { id } = await params;
     if (!z.uuid().safeParse(id).success) return privateJson({ error: "not_found" }, 404);
     const source = caseReportSource.safeParse(await readJsonBody(request));

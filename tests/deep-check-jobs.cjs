@@ -36,7 +36,7 @@ test('deep-check start persists both jobs before acknowledging and starts work a
     'next/server': { after: fn => scheduled.push(fn) },
     '@/lib/api/owner-route': {
       readJsonBody: request => request.json(), privateJson: (body, status = 200) => Response.json(body, { status }),
-      ownerRoute: (request, action) => request.headers.has('Authorization')
+      ownerRoute: (request, _route, action) => request.headers.has('Authorization')
         ? action(request.headers.get('Authorization')) : Response.json({ error: errors.outsider }, { status: 401 }),
     },
     '@/lib/cases/deep-check-worker': { deepCheckJobFields: '*', processDeepChecks: ids => calls.push(['worker', ids]) },
@@ -116,7 +116,7 @@ test('stopped history is read through the job and case of the signed-in owner', 
   const routes = load('app/api/cases/[id]/deep-check/jobs/[runId]/route.ts', {
     '@/lib/api/owner-route': {
       privateJson: (body, status = 200) => Response.json(body, { status }),
-      ownerRoute: (request, action) => request.headers.has('Authorization')
+      ownerRoute: (request, _route, action) => request.headers.has('Authorization')
         ? action(request.headers.get('Authorization')) : Response.json({}, { status: 401 }),
     },
     '@/lib/storage/server': { storageClient: () => ({

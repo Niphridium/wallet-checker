@@ -1,16 +1,33 @@
+import type { Refusal } from "@/lib/auth/second-factor";
+
 type OwnerRequest = Omit<RequestInit, "cache"> & { json?: unknown };
+type CodeRefusal = Exclude<Refusal, "sign_in">;
+type CodePrompt = (refusal: CodeRefusal) => Promise<string | null>;
+
+let askForCode: CodePrompt | undefined;
+/** The workspace registers its code window here (src/components/SecondFactor.tsx); undefined removes it. */
+export function setCodePrompt(prompt: CodePrompt | undefined) {
+  askForCode = prompt;
+}
 
 /**
  * Request from the browser to our own API with the session of the signed-in user.
  * `json` becomes the body. The token never leaves the site: any path outside /api/ is refused.
+ * When the server asks for the app code, the code window opens and the request is sent once more with the new session.
  */
-export function ownerFetch(path: string, token: string, { json, ...options }: OwnerRequest = {}): Promise<Response> {
+export async function ownerFetch(path: string, token: string, { json, ...options }: OwnerRequest = {}): Promise<Response> {
   if (!path.startsWith("/api/")) throw new Error("ownerFetch is for our own API only");
   const body = json === undefined ? options.body : JSON.stringify(json);
-  return fetch(path, {
+  const send = (token: string) => fetch(path, {
     ...options, body, cache: "no-store",
     headers: { ...options.headers, Authorization: `Bearer ${token}`, ...(body ? { "Content-Type": "application/json" } : {}) },
   });
+  const response = await send(token);
+  if (response.status !== 401 || !askForCode) return response;
+  const refusal: unknown = (await response.clone().json().catch(() => null))?.error;
+  if (refusal !== "second_factor" && refusal !== "fresh_second_factor" && refusal !== "factor_changed") return response;
+  const renewed = await askForCode(refusal);
+  return renewed ? send(renewed) : response;
 }
 
 /** The same request when the caller needs only the JSON answer; a refusal becomes an Error with the server's code. */

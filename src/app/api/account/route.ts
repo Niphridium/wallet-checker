@@ -13,7 +13,7 @@ const Action = z.discriminatedUnion("action", [
 ]);
 
 export async function GET(request: Request) {
-  return ownerRoute(request, async owner => {
+  return ownerRoute(request, "/api/account", async owner => {
     const db = storageClient();
     const selected = z.uuid().safeParse(new URL(request.url).searchParams.get("report"));
     const [reports, monitors, events, ofac, requested, cases, newAlerts] = await Promise.all([
@@ -39,7 +39,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   if (!rateLimit(`account:${clientIp(request.headers)}`, LIMITS.accountWrite).ok) return privateJson({ error: "rate_limit" }, 429);
-  return ownerRoute(request, async owner => {
+  return ownerRoute(request, "/api/account", async owner => {
     const text = await request.text();
     if (text.length > 10_000) return privateJson({ error: "too_large" }, 413);
     let body: unknown;

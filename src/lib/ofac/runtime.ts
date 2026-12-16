@@ -4,7 +4,8 @@ import type { Chain } from "@/lib/risk/types";
 import { OFAC_META, ofacLookup, tronOfacEntries, type OfacEntry } from "@/lib/sources/ofac";
 import { BITCOIN_OFAC_META, bitcoinOfacEntries, bitcoinOfacLookup } from "@/lib/sources/ofac-bitcoin";
 import { storageClient, storageConfigured } from "@/lib/storage/server";
-import { OFAC_URL, parseOfacXml, type OfacSnapshot } from "./parse";
+import { OUTBOUND, outboundFetch } from "@/lib/outbound";
+import { parseOfacXml, type OfacSnapshot } from "./parse";
 
 let cache: { at: number; data: OfacSnapshot | null } | undefined;
 
@@ -54,9 +55,8 @@ function checkCoverage(snapshot: OfacSnapshot, previous?: OfacSnapshot) {
 }
 
 async function officialSnapshot(previous?: OfacSnapshot) {
-  const archiveUrl = new URL("SDN_XML.ZIP", OFAC_URL).href;
   try {
-    const response = await fetch(archiveUrl, { cache: "no-store", signal: AbortSignal.timeout(30000) });
+    const response = await outboundFetch("ofacZip", "", { cache: "no-store", signal: AbortSignal.timeout(30000) });
     if (!response.ok) throw new Error(`OFAC archive HTTP ${response.status}`);
     const maxArchiveBytes = 10_000_000;
     if (Number(response.headers.get("content-length")) > maxArchiveBytes) throw new Error("OFAC archive too large");
@@ -64,13 +64,12 @@ async function officialSnapshot(previous?: OfacSnapshot) {
     if (zip.length > maxArchiveBytes) throw new Error("OFAC archive too large");
     const files = unzipSync(zip, { filter: file => file.name === "SDN.XML" && file.originalSize > 0 && file.originalSize <= 50_000_000 });
     if (!files["SDN.XML"]) throw new Error("OFAC archive missing SDN.XML");
-    const snapshot = await parseOfacXml(new TextDecoder("utf-8", { fatal: true }).decode(files["SDN.XML"]));
-    return checkCoverage({ ...snapshot, sourceUrl: archiveUrl }, previous);
+    return checkCoverage(await parseOfacXml(new TextDecoder("utf-8", { fatal: true }).decode(files["SDN.XML"]), OUTBOUND.ofacZip), previous);
   } catch {
-    const response = await fetch(OFAC_URL, { cache: "no-store", signal: AbortSignal.timeout(150000) });
+    const response = await outboundFetch("ofacXml", "", { cache: "no-store", signal: AbortSignal.timeout(150000) });
     if (!response.ok) throw new Error(`OFAC HTTP ${response.status}`);
     if (Number(response.headers.get("content-length")) > 50000000) throw new Error("OFAC file too large");
-    return checkCoverage(await parseOfacXml(await response.text()), previous);
+    return checkCoverage(await parseOfacXml(await response.text(), OUTBOUND.ofacXml), previous);
   }
 }
 

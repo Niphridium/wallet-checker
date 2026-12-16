@@ -52,7 +52,7 @@ async function replay(owner: string, id: string, baseVersion: number, runId: str
 }
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  return ownerRoute(request, async owner => {
+  return ownerRoute(request, "/api/cases/[id]/receipts", async owner => {
     const { id } = await params;
     const parsed = input.safeParse(await readJsonBody(request));
     if (!z.uuid().safeParse(id).success || !parsed.success) return privateJson({ error: "invalid_receipt" }, 400);

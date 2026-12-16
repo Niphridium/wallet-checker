@@ -12,7 +12,7 @@ const command = z.discriminatedUnion("action", [
 ]);
 
 export async function GET(request: Request, { params }: Context) {
-  return ownerRoute(request, async owner => {
+  return ownerRoute(request, "/api/cases/[id]/assistant/threads", async owner => {
     const location = parseAssistantLocation((await params).id, new URL(request.url).searchParams.get("version"));
     if (!location) return privateJson({ error: "invalid_case" }, 400);
     const { data, error } = await storageClient().rpc("list_wallet_assistant_threads", {
@@ -24,7 +24,7 @@ export async function GET(request: Request, { params }: Context) {
 }
 
 export async function POST(request: Request, { params }: Context) {
-  return ownerRoute(request, async owner => {
+  return ownerRoute(request, "/api/cases/[id]/assistant/threads", async owner => {
     const location = parseAssistantLocation((await params).id, new URL(request.url).searchParams.get("version"));
     const parsed = command.safeParse(await readJsonBody(request));
     if (!location || !parsed.success) return privateJson({ error: "invalid_thread" }, 400);

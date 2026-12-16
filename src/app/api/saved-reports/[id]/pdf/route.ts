@@ -10,7 +10,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   // Rendering is the costly part: the same budget per IP as the public PDF.
   const limit = rateLimit(`pdf:${clientIp(request.headers)}`, LIMITS.file);
   if (!limit.ok) return privateJson({ error: "rate_limit" }, 429, { "Retry-After": String(limit.retryAfter) });
-  return ownerRoute(request, async owner => {
+  return ownerRoute(request, "/api/saved-reports/[id]/pdf", async owner => {
     const id = z.uuid().safeParse((await params).id);
     if (!id.success) return privateJson({ error: "not_found" }, 404);
     const { data, error } = await storageClient().from("wallet_reports").select("report,digest").eq("id", id.data).eq("owner_id", owner).maybeSingle();

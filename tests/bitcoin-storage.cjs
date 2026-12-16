@@ -2,6 +2,8 @@
 const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');const ts=require('typescript');
 function load(file,resolve=require){const fixtureModule={exports:{}};const source=ts.transpileModule(fs.readFileSync(path.join(__dirname,'..',file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;new Function('require','module','exports',source)(resolve,fixtureModule,fixtureModule.exports);return fixtureModule.exports;}
 const {isValidBitcoinAddress}=load('src/lib/chains/bitcoin.ts');
+const outbound=()=>load('src/lib/outbound.ts',n=>n==='server-only'?{}:require(n));
+const bitcoinClient=()=>load('src/lib/bitcoin/client.ts',n=>n==='server-only'?{}:n==='@/lib/outbound'?outbound():require(n));
 test('Bitcoin Base58, Bech32 and Bech32m mainnet checksums',async()=>{
  for(const address of ['1BoatSLRHtKNngkdXEeobR76b53LETtpyT','3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy','BC1QW508D6QEJXTDG4Y5R3ZARVARY0C5XW7KV8F3T4','BC1SW50QGDZ25J','bc1pw508d6qejxtdg4y5r3zarvary0c5xw7kw508d6qejxtdg4y5r3zarvary0c5xw7kt5nd6y'])assert.equal(await isValidBitcoinAddress(address),true,address);
  for(const address of ['1BoatSLRHtKNngkdXEeobR76b53LETtpyU','bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3tq','bc1QW508D6QEJXTDG4Y5R3ZARVARY0C5XW7KV8F3T4','tb1qrp33g0q5c5txsp9arysrx4k6zdkfs4nce4xj0gdcccefvpysxf3q0sl5k7','bc1sw50qa3jx3s'])assert.equal(await isValidBitcoinAddress(address),false,address);
@@ -18,11 +20,11 @@ test('Bitcoin multi-input co-occurrence and missing prevout are not attributed',
  const facts=bitcoinFacts('self',[multi,missing]);assert.equal(facts.counterparties.length,0);assert.equal(facts.evidence.length,2);
 });
 test('Bitcoin malformed responses are errors rather than empty successful checks',async()=>{
- const client=load('src/lib/bitcoin/client.ts',n=>n==='server-only'?{}:require(n));const real=global.fetch;
+ const client=bitcoinClient();const real=global.fetch;
  global.fetch=async()=>new Response(JSON.stringify({}));try{await assert.rejects(client.getBitcoinTransactions('fixture'));await assert.rejects(client.getBitcoinAccount('fixture'));}finally{global.fetch=real;}
 });
 test('Bitcoin history stops after a short page and is bounded to two pages', async t => {
- const client = load('src/lib/bitcoin/client.ts', name => name === 'server-only' ? {} : require(name));
+ const client = bitcoinClient();
  const requestedPaths = [];
  let responses = [];
  t.mock.method(global, 'fetch', async url => {
@@ -47,7 +49,7 @@ test('Bitcoin history stops after a short page and is bounded to two pages', asy
  assert.ok(requestedPaths[1].endsWith(`/txs/chain/${transactions[24].txid}`));
 });
 test('Bitcoin history rejects a failed or unconfirmed second page', async t => {
- const client = load('src/lib/bitcoin/client.ts', name => name === 'server-only' ? {} : require(name));
+ const client = bitcoinClient();
  const transaction = tx([['party', 5]], [['fixture', 4]]);
  const firstPage = Array.from({ length: 25 }, (_, index) => ({
   ...transaction, txid: index.toString(16).padStart(64, '0'),
@@ -117,7 +119,7 @@ test('Monitoring remains quiet for unchanged data and detects risk and new trans
 });
 
 test('deep Bitcoin history reads four pages and rejects a repeated cursor page', async t => {
- const client = load('src/lib/bitcoin/client.ts', name => name === 'server-only' ? {} : require(name));
+ const client = bitcoinClient();
  const transactions = Array.from({ length: 100 }, (_, index) => ({
   ...tx([['party', 5]], [['fixture', 4]]),
   txid: (index + 1).toString(16).padStart(64, '0'),
@@ -159,7 +161,7 @@ test('BTC records why sources failed', async () => {
 });
 
 test('Bitcoin checkpoints a validated page before requesting another cursor', async t => {
- const client = load('src/lib/bitcoin/client.ts', name => name === 'server-only' ? {} : require(name));
+ const client = bitcoinClient();
  const page = Array.from({ length: 25 }, (_, i) => ({
   ...tx([['party', 100001]], [['self', 100000]]), txid: i.toString(16).padStart(64, '0'),
  }));
@@ -174,7 +176,7 @@ test('Bitcoin checkpoints a validated page before requesting another cursor', as
 });
 
 test('resumed Bitcoin history checks block identity and continues after the retained last transaction', async t => {
- const client = load('src/lib/bitcoin/client.ts', name => name === 'server-only' ? {} : require(name));
+ const client = bitcoinClient();
  const page = Array.from({ length: 25 }, (_, id) => ({ ...tx([['peer', 2]], [['wallet', 1]]),
   txid: id.toString(16).padStart(64, '0'), status: { confirmed: true, block_time: 123, block_hash: 'a'.repeat(64) } }));
  const last = page.at(-1).txid;
@@ -204,7 +206,7 @@ test('resumed Bitcoin history checks block identity and continues after the reta
 });
 
 test('resuming before the first BTC page excludes activity newer than the original cutoff', async t => {
- const client = load('src/lib/bitcoin/client.ts', name => name === 'server-only' ? {} : require(name));
+ const client = bitcoinClient();
  const rows = [200, 100].map((time, i) => ({ ...tx([['peer', 3]], [['wallet', 1]]),
   txid: String(i).repeat(64), status: { confirmed: true, block_time: time } }));
  t.mock.method(global, 'fetch', async () => Response.json(rows));
@@ -216,7 +218,7 @@ test('resuming before the first BTC page excludes activity newer than the origin
 });
 
 test('BTC period includes both endpoints and resumes using the full page cursor', async t => {
- const client = load('src/lib/bitcoin/client.ts', name => name === 'server-only' ? {} : require(name));
+ const client = bitcoinClient();
  const page = [2001, 2000, 1000, 999].map((time, index) => ({
   ...tx([['peer', 5]], [['wallet', 4]]),
   txid: String(index + 1).repeat(64), status: { confirmed: true, block_time: time },

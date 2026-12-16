@@ -1,12 +1,20 @@
 import "server-only";
-import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHmac, hkdfSync, randomUUID, timingSafeEqual } from "node:crypto";
 import { storageClient, storageConfigured } from "@/lib/storage/server";
 import type { TransactionAnalysis, TransactionSaveKey, TransactionSnapshot } from "./model";
 
 const lifetime = 30 * 60_000;
 
+/**
+ * The key that signs save keys, derived from the database key with a fixed label (S1-8): the database key itself
+ * never signs anything a browser holds, and this key opens nothing in the database.
+ */
+export function saveKeySecret(databaseKey: string) {
+  return Buffer.from(hkdfSync("sha256", databaseKey, "", "wallet-transaction-analysis/save-key/v1", 32));
+}
+
 function sign(id: string, observedAt: string, result: unknown) {
-  return createHmac("sha256", process.env.SUPABASE_SECRET_KEY!)
+  return createHmac("sha256", saveKeySecret(process.env.SUPABASE_SECRET_KEY!))
     .update(JSON.stringify(["wallet-transaction-analysis/v1", id, observedAt, result])).digest();
 }
 
