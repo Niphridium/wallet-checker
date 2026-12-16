@@ -68,7 +68,7 @@ function MonitorMarkers({ core, wallets, lang }: { core: Core; wallets: Monitore
     {wallets.map(wallet => {
       const count = wallet.new_alerts;
       const state = wallet.active ? (ru ? "Под наблюдением" : "Monitoring active") : (ru ? "Мониторинг на паузе" : "Monitoring paused");
-      const status = count ? state + " · " + (ru ? "Новых алертов" : "New alerts") + " · " + count : state;
+      const status = count ? state + " · " + (ru ? "Новых сигналов" : "New signals") + " · " + count : state;
       const label = wallet.address + " · " + status;
       const path = count ? alertQueuePath(undefined, wallet.id, "new") : "/radar?wallet=" + wallet.id;
       const Icon = count ? BellRing : wallet.active ? Bell : Pause;
@@ -103,16 +103,16 @@ export function GraphMonitorAlerts({ graph, core, token, lang, onTransfer, revis
   return <div className="contents">
     {core && !core.destroyed() && wallets && wallets.length > 0 && <MonitorMarkers core={core} wallets={wallets} lang={lang} />}
     <Button size="sm" aria-expanded={open} onClick={() => setOpen(!open)}
-      title={ru ? "Алерты на графе" : "Graph alerts"}
-      aria-label={(ru ? "Алерты на графе" : "Graph alerts") + (count ? ` · ${ru ? "Новых" : "New"} · ${count}` : "")}
+      title={ru ? "Сигналы на графе" : "Graph signals"}
+      aria-label={(ru ? "Сигналы на графе" : "Graph signals") + (count ? ` · ${ru ? "Новых" : "New"} · ${count}` : "")}
       className="max-[400px]:min-w-11">
-      <Bell size={16} aria-hidden="true" /><span className="max-[400px]:sr-only">{ru ? "Алерты" : "Alerts"}</span>
+      <Bell size={16} aria-hidden="true" /><span className="max-[400px]:sr-only">{ru ? "Сигналы" : "Signals"}</span>
       {count !== undefined && count > 0 && <span className="rounded bg-warn-tint px-2 font-medium text-warn-text">{ru ? "Новых" : "New"} · {count}</span>}
     </Button>
     {open && <section aria-label={ru ? "Мониторинг видимых адресов" : "Visible wallet monitoring"} className="mt-2 max-h-72 basis-full overflow-auto rounded-md border border-rule bg-paper p-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-ink-soft" role="status">{!result ? (ru ? "Загружаем алерты…" : "Loading alerts…") : !wallets
-          ? (ru ? "Не удалось загрузить алерты." : "Could not load alerts.")
+        <p className="text-ink-soft" role="status">{!result ? (ru ? "Загружаем сигналы…" : "Loading signals…") : !wallets
+          ? (ru ? "Не удалось загрузить сигналы." : "Could not load signals.")
           : wallets.length ? (ru ? "Отслеживаемых адресов на графе" : "Monitored wallets on graph") + " · " + wallets.length
           : (ru ? "Среди видимых адресов нет отслеживаемых. Мониторинг можно включить в карточке адреса." : "No visible wallets are monitored. Open a wallet on the graph to enable monitoring.")}</p>
         <Button variant="quiet" size="sm" disabled={!result} onClick={() => setRefresh(value => value + 1)}>{ru ? "Обновить" : "Refresh"}</Button>
@@ -124,16 +124,16 @@ export function GraphMonitorAlerts({ graph, core, token, lang, onTransfer, revis
             {!wallet.active && <span className="ml-2 text-ink-soft">{ru ? "На паузе" : "Paused"}</span>}</p>
           <div className="flex flex-wrap items-center gap-x-4">
             {wallet.new_alerts > 0 && <a className="inline-flex min-h-11 items-center text-brand underline" target="_blank" rel="noopener noreferrer" href={href(alertQueuePath(undefined, wallet.id, "new"), lang)}>
-              {ru ? "Новые алерты" : "New alerts"} · {wallet.new_alerts} ↗</a>}
-            {latest && <Button variant="quiet" size="sm" aria-expanded={selected === wallet.id + "/history"}
+              {ru ? "Новые сигналы" : "New signals"} · {wallet.new_alerts} ↗</a>}
+            <Button variant="quiet" size="sm" aria-expanded={selected === wallet.id + "/history"}
               onClick={() => setSelected(selected === wallet.id + "/history" ? undefined : wallet.id + "/history")}>
-              {ru ? "История алертов" : "Alert history"}</Button>}
+              {ru ? "История сигналов" : "Signal history"}</Button>
             {latest ? <Button variant="quiet" size="sm" aria-expanded={selected === latest.id}
               onClick={() => setSelected(selected === latest.id ? undefined : latest.id)}>
-              <span className="text-left">{ru ? "Последний алерт" : "Latest alert"} · {ALERT_LABELS[latest.status][lang]} · {fmtDateTime(latest.created_at, lang)} UTC</span>
-            </Button> : <span className="text-ink-soft">{ru ? "Алертов пока нет" : "No alerts yet"}</span>}
+              <span className="text-left">{ru ? "Последний сигнал" : "Latest signal"} · {ALERT_LABELS[latest.status][lang]} · {fmtDateTime(latest.created_at, lang)} UTC</span>
+            </Button> : <span className="text-ink-soft">{ru ? "Сигналов пока нет" : "No signals yet"}</span>}
           </div>
-          {latest && selected === wallet.id + "/history" && <WalletAlertHistory wallet={wallet} revision={revision} graph={graph} token={token} lang={lang} onTransfer={onTransfer} />}
+          {selected === wallet.id + "/history" && <WalletAlertHistory wallet={wallet} revision={revision} graph={graph} token={token} lang={lang} onTransfer={onTransfer} />}
           {latest && selected === latest.id && <LatestAlert key={latest.id} wallet={wallet} id={latest.id} revision={revision} graph={graph} token={token} lang={lang} onTransfer={onTransfer} />}
         </li>;
       })}</ul>
@@ -154,7 +154,7 @@ function WalletAlertHistory({ wallet, revision, graph, token, lang, onTransfer }
   const result = useMonitorRead<{ alerts: MonitorAlert[]; more: boolean }>("/api/monitor-alerts?" + query, token, revision + retry);
   const alerts = result?.data?.alerts.filter(alert => alert.monitor.address === wallet.address && alert.monitor.chain === wallet.chain);
   const last = alerts?.at(-1);
-  return <section aria-label={ru ? "История алертов адреса" : "Wallet alert history"} className="space-y-2 border-l border-rule pl-3 text-sm">
+  return <section aria-label={ru ? "История сигналов адреса" : "Wallet signal history"} className="space-y-2 border-l border-rule pl-3 text-sm">
     <Field label={ru ? "Статус" : "Status"}>
       <Select value={status} className="max-w-full self-start" onChange={event => {
         setStatus(event.target.value as typeof status); setCursors([]); setExpanded(undefined);
@@ -166,7 +166,7 @@ function WalletAlertHistory({ wallet, revision, graph, token, lang, onTransfer }
     {!result ? <p role="status">{ru ? "Загружаем историю…" : "Loading history…"}</p>
       : !alerts ? <p role="status">{ru ? "Не удалось загрузить историю." : "Could not load history."}{" "}
         <Button variant="quiet" size="sm" onClick={() => setRetry(value => value + 1)}>{ru ? "Повторить" : "Retry"}</Button></p>
-      : !alerts.length ? <p role="status">{ru ? "На этой странице алертов нет." : "No alerts on this page."}</p>
+      : !alerts.length ? <p role="status">{ru ? "На этой странице сигналов нет." : "No signals on this page."}</p>
       : <ol className="divide-y divide-rule">{alerts.map(alert => <li key={alert.id} className="py-1">
         <Button variant="quiet" size="sm" aria-expanded={expanded === alert.id} onClick={() => setExpanded(expanded === alert.id ? undefined : alert.id)}>
           <span className="text-left">{fmtDateTime(alert.created_at, lang)} UTC · {ALERT_LABELS[alert.status][lang]}</span>
@@ -187,7 +187,7 @@ function LatestAlert({ wallet, id, revision, graph, token, lang, onTransfer }: A
   const ru = lang === "ru";
   const result = useMonitorRead<{ alerts: MonitorAlert[] }>("/api/monitor-alerts?" + new URLSearchParams({ monitor: wallet.id, alert: id }), token, revision);
   const alert = result?.data?.alerts?.find(item => item.id === id && item.monitor.chain === wallet.chain && item.monitor.address === wallet.address);
-  if (!alert) return <p role="status">{!result ? (ru ? "Загрузка…" : "Loading…") : (ru ? "Алерт недоступен." : "Alert unavailable.")}</p>;
+  if (!alert) return <p role="status">{!result ? (ru ? "Загрузка…" : "Loading…") : (ru ? "Сигнал недоступен." : "Signal unavailable.")}</p>;
   return <AlertDetail alert={alert} wallet={wallet} graph={graph} lang={lang} onTransfer={onTransfer} />;
 }
 
@@ -199,7 +199,7 @@ function AlertDetail({ wallet, graph, lang, onTransfer, alert }: Omit<AlertPanel
     {alert.changes.risk && <p>{ru ? "Изменение риска" : "Risk change"} · {alert.changes.risk.before} → {alert.changes.risk.after}{alert.changes.risk.previousScore != null && alert.changes.risk.score != null && <> · {alert.changes.risk.previousScore} → {alert.changes.risk.score}</>}</p>}
     {alert.changes.personalLists && <p>{ru ? "Совпадения с личными списками" : "Personal list matches"} · {alert.changes.personalLists.before} → {alert.changes.personalLists.after}</p>}
     <p role="status">{hashes.length ? (ru ? "Новые транзакции" : "New transactions") + " · " + hashes.length
-      : (ru ? "В этом алерте нет новых транзакций." : "This alert contains no new transactions.")}</p>
+      : (ru ? "В этом сигнале нет новых транзакций." : "This signal contains no new transactions.")}</p>
     <ul>{hashes.map(hash => {
       const matches = connections.get(hash.toLowerCase());
       return <li key={hash} className="space-y-1 py-1"><span translate="no" className="block break-all font-mono">{hash}</span>
@@ -211,6 +211,6 @@ function AlertDetail({ wallet, graph, lang, onTransfer, alert }: Omit<AlertPanel
     {alert.case_id && <a className="mr-4 inline-flex min-h-11 items-center text-brand underline" href={href("/cases/" + alert.case_id, lang)} target="_blank" rel="noopener noreferrer">
       {ru ? "Открыть кейс ↗" : "Open case ↗"}</a>}
     <a className="inline-flex min-h-11 items-center text-brand underline" href={href(alertQueuePath(alert.id, wallet.id), lang)} target="_blank" rel="noopener noreferrer">
-      {ru ? "Открыть алерт ↗" : "Open alert ↗"}</a>
+      {ru ? "Открыть сигнал ↗" : "Open signal ↗"}</a>
   </div>;
 }

@@ -247,7 +247,6 @@ export const en: Dict = {
     owner: "attributed entity",
     wallet: "source-attributed wallet",
     hint: "Drag nodes around; scroll or pinch to zoom.",
-    reset: "Reset view",
     loading: "Building the map…",
   },
 

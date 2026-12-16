@@ -1390,7 +1390,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
       box.current?.focus({ preventScroll: true });
       box.current?.scrollIntoView({ block: "center" });
     }, toolsOpen)}
-    {/* «Ещё» и алерты видны всегда, прокручиваются только кнопки правки и вида; список алертов встаёт отдельной строкой (basis-full). */}
+    {/* «Ещё» и сигналы видны всегда, прокручиваются только кнопки правки и вида; список сигналов встаёт отдельной строкой (basis-full). */}
     <div role="group" aria-label={ru ? "Инструменты графа" : "Graph tools"} className="flex flex-wrap items-center gap-2">
       <div className="relative -mx-1 flex min-w-0 flex-1 items-center gap-2 overflow-x-auto px-1 py-0.5 sm:flex-wrap sm:overflow-visible [&>*]:shrink-0">
         {editControls}
