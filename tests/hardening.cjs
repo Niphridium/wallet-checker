@@ -242,13 +242,14 @@ function ownerFixtures(db, extra = {}) {
 test('the account overview lists saved reports without their full content; the requested one stays complete', async () => {
   const selects = [];
   const query = table => {
-    const chain = { select(columns) { selects.push([table, columns]); return chain; }, eq: () => chain, neq: () => chain, order: () => chain,
+    const chain = { select(columns) { selects.push([table, columns]); return chain; }, eq: () => chain, neq: () => chain, not: () => chain, order: () => chain,
       limit: () => chain, maybeSingle: () => chain, then: resolve => resolve({ data: table === 'wallet_reports' ? [{ id: 'r', verdict: 'clean', level: 'low', score: 5 }] : [], error: null }) };
     return chain;
   };
   const owner = load('src/lib/api/owner-route.ts', using(ownerFixtures({ from: query })));
   const route = load('src/app/api/account/route.ts', using({ ...ownerFixtures({ from: query }), '@/lib/api/owner-route': owner,
-    '@/lib/risk/engine': {}, '@/lib/monitor/server': {}, '@/lib/lists/server': {}, '@/lib/storage/check-snapshots': {} }));
+    '@/lib/risk/engine': {}, '@/lib/monitor/server': {}, '@/lib/lists/server': {}, '@/lib/storage/check-snapshots': {},
+    '@/programs/graph/radar/signals': real('src/programs/graph/radar/signals.ts') }));
   const reply = await route.GET(new Request('https://wallet.example/api/account?report=3c76cc06-7921-47cf-a502-4c423f5d9782', { headers: { authorization: 'Bearer owner' } }));
   assert.equal(reply.status, 200);
   const [list, requested] = selects.filter(([table]) => table === 'wallet_reports').map(([, columns]) => columns.split(','));
@@ -260,7 +261,7 @@ test('the account overview lists saved reports without their full content; the r
 test('account actions accept only a check ID: a submitted report with a signature or a malformed body is refused', async () => {
   let resolved = 0;
   const route = load('src/app/api/account/route.ts', using({ ...ownerFixtures({}), '@/lib/api/owner-route': load('src/lib/api/owner-route.ts', using(ownerFixtures({}))),
-    '@/lib/risk/engine': {}, '@/lib/monitor/server': {}, '@/lib/lists/server': {},
+    '@/lib/risk/engine': {}, '@/lib/monitor/server': {}, '@/lib/lists/server': {}, '@/programs/graph/radar/signals': {},
     '@/lib/storage/check-snapshots': { resolveSubmittedReport: async () => { resolved++; return null; } } }));
   const post = body => route.POST(new Request('https://wallet.example/api/account', { method: 'POST', headers: { authorization: 'Bearer owner' }, body: JSON.stringify(body) }));
   for (const body of [{ action: 'save', report: { id: 'x' }, signature: 'a'.repeat(64) }, { action: 'stop', monitorId: { $ne: null } }, { action: 'save', checkId: 7 }, { action: 'other' }]) {

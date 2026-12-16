@@ -6,6 +6,7 @@ import { withPersonalMatches } from "@/lib/lists/server";
 import { saveReport, storageClient } from "@/lib/storage/server";
 import { resolveSubmittedReport } from "@/lib/storage/check-snapshots";
 import { clientIp, rateLimit, LIMITS } from "@/lib/rate-limit";
+import { riseSignals } from "@/programs/graph/radar/signals";
 
 const Action = z.discriminatedUnion("action", [
   z.object({ action: z.literal("stop"), monitorId: z.uuid() }),
@@ -26,7 +27,7 @@ export async function GET(request: Request) {
       selected.success ? db.from("wallet_reports").select("id,address,chain,generated_at,digest,report")
         .eq("owner_id", owner).eq("id", selected.data).maybeSingle() : { data: null, error: null },
       db.from("wallet_cases").select("id,title,current_version,updated_at").eq("owner_id", owner).order("updated_at", { ascending: false }).limit(4),
-      db.from("wallet_monitor_events").select("id", { count: "exact", head: true }).eq("owner_id", owner).eq("status", "new"),
+      riseSignals(db.from("wallet_monitor_events").select("id", { count: "exact", head: true }).eq("owner_id", owner).eq("status", "new")),
     ]);
     if ([reports, monitors, events, requested].some(r => r.error)) return privateJson({ error: "unavailable" }, 503);
     return privateJson({

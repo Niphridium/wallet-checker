@@ -1416,7 +1416,7 @@ test('monitor queue records private TRON and BTC status history and opens one ca
   const events = reports.map((row, index) => ({
     id: row.id, owner_id: row.owner_id, monitor_id: row.id, report_id: row.id, status: 'new', created_at: stamp, case_id: null,
     status_revision: 0, close_reason: null,
-    changes: { transactions: [(index ? 'c' : 'd').repeat(64)] },
+    changes: { transactions: [(index ? 'c' : 'd').repeat(64)], rise: [{ kind: 'list', code: 'OFAC_COUNTERPARTY' }] },
     monitor: { owner_id: row.owner_id, address: row.report.address, chain: row.report.chain },
   }));
   const cases = mockDatabase();
@@ -1441,6 +1441,11 @@ test('monitor queue records private TRON and BTC status history and opens one ca
             return this;
           },
           select() { return this; },
+          not(key, operator, value) {
+            assert.deepEqual([key, operator, value], ['changes->rise', 'is', null]);
+            rows = rows.filter(row => row.changes.rise);
+            return this;
+          },
           order(key, { ascending }) { ordering.push({ key, ascending }); return this; },
           or(expression) {
             const match = /^created_at\.lt\.(.+),and\(created_at\.eq\.(.+),id\.lt\.([\da-f-]+)\)$/.exec(expression);
@@ -1570,6 +1575,9 @@ test('wallet monitoring enforces limit, ownership, validation and archives witho
   const limitError = { message: 'Maximum 5 active monitors per user' };
   const db = { storageClient: () => ({
     from(table) {
+      // Signal counts of the radar list (ADR-047): this fixture has no events.
+      if (table === 'wallet_monitor_events') return { select() { return this; }, eq() { return this; }, in() { return this; },
+        not() { return this; }, order() { return this; }, async range() { return { data: [] }; } };
       assert.equal(table, 'wallet_monitors');
       let rows = tracked.slice();
       let patch;
