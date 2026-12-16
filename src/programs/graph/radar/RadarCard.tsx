@@ -370,7 +370,7 @@ function WalletMenu({ wallet, token, lang, done }: { wallet: MonitoredWallet; to
       onConfirm={() => void act({ action: "rename", label }, () => ru ? "Подпись сохранена." : "Label saved.")}>
       <form className="text-ink" onSubmit={event => { event.preventDefault(); void act({ action: "rename", label }, () => ru ? "Подпись сохранена." : "Label saved."); }}>
         <Field label={ru ? "Подпись" : "Label"} hint={ru ? "До 60 знаков. Пустая подпись — адрес вместо имени." : "Up to 60 characters. Empty shows the address instead."}>
-          <Input maxLength={60} value={label} onChange={event => setLabel(event.target.value)} />
+          <Input name="label" maxLength={60} autoComplete="off" value={label} onChange={event => setLabel(event.target.value)} />
         </Field>
       </form>
     </ConfirmDialog>}

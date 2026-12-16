@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { RiskBadge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { DataTable } from "@/components/ui/DataTable";
@@ -46,7 +46,9 @@ function Addresses({ token, lang, day, focusAddress }: { token: string; lang: La
   const [address, setAddress] = useState(focusAddress ?? "");
   const [label, setLabel] = useState("");
   const [adding, setAdding] = useState(false);
+  const [refused, setRefused] = useState("");
   const [said, setSaid] = useState<{ kind: "info" | "error"; text: string }>();
+  const field = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -67,7 +69,9 @@ function Addresses({ token, lang, day, focusAddress }: { token: string; lang: La
   async function add(event: FormEvent) {
     event.preventDefault();
     setAdding(true);
+    setRefused("");
     setSaid(undefined);
+    let error = "";
     try {
       const response = await ownerFetch("/api/monitoring", token, { method: "POST", json: { action: "add", address, label } });
       const answer = await response.json().catch(() => ({}));
@@ -76,12 +80,14 @@ function Addresses({ token, lang, day, focusAddress }: { token: string; lang: La
         setLabel("");
         setSaid({ kind: "info", text: ru ? "Адрес на радаре: первый отчёт сохранён, дальше проверяем раз в сутки." : "The address is on the radar: its first report is saved, and it is checked once a day." });
         setRevision(value => value + 1);
-      } else setSaid({ kind: "error", text: answer.error === "provider_error" && answer.reason ? failureText(answer.reason, ru, true) : monitorActionError(answer.error ?? "", ru) });
+      } else error = answer.error === "provider_error" && answer.reason ? failureText(answer.reason, ru, true) : monitorActionError(answer.error ?? "", ru);
     } catch {
-      setSaid({ kind: "error", text: monitorActionError("", ru) });
+      error = monitorActionError("", ru);
     } finally {
       setAdding(false);
     }
+    // The answer stands next to the address field, and the field takes the focus.
+    if (error) { setRefused(error); field.current?.focus(); }
   }
 
   if (!loaded) return <div aria-live="polite">{failed
@@ -108,11 +114,12 @@ function Addresses({ token, lang, day, focusAddress }: { token: string; lang: La
       <p className="text-sm text-ink-soft">{ru ? "Сразу проверим адрес и сохраним первый отчёт; дальше — раз в сутки. Сигнал придёт во «Входящие», только если риск вырастет."
         : "We check the address now and save its first report, then once a day. A signal reaches the inbox only if the risk rises."}</p>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={ru ? "Адрес TRON или Bitcoin" : "TRON or Bitcoin address"}>
-          <Input mono required maxLength={100} autoComplete="off" spellCheck={false} value={address} onChange={event => setAddress(event.target.value)} />
+        <Field label={ru ? "Адрес TRON или Bitcoin" : "TRON or Bitcoin address"} error={refused || undefined}>
+          <Input ref={field} mono required name="address" maxLength={100} autoComplete="off" spellCheck={false} value={address}
+            onChange={event => { setAddress(event.target.value); setRefused(""); }} />
         </Field>
         <Field label={ru ? "Подпись" : "Label"} optionalLabel={ru ? "необязательно" : "optional"}>
-          <Input maxLength={60} autoComplete="off" value={label} onChange={event => setLabel(event.target.value)} />
+          <Input name="label" maxLength={60} autoComplete="off" value={label} onChange={event => setLabel(event.target.value)} />
         </Field>
       </div>
       <Button type="submit" loading={adding} loadingLabel={ru ? "Проверяем и добавляем…" : "Checking and adding…"}>{ru ? "Добавить в радар" : "Add to the radar"}</Button>
@@ -138,8 +145,8 @@ function Addresses({ token, lang, day, focusAddress }: { token: string; lang: La
               : "Add a TRON or Bitcoin address below: we check it once a day and send a signal to the inbox if its risk rises."} />}
         columns={[
           { key: "address", header: ru ? "Адрес" : "Address", primary: true, render: ({ wallet }) => <span className="flex min-w-0 flex-col items-start">
-            <Link className="link inline-flex min-h-11 items-center break-all font-medium" href={href(`/radar?wallet=${wallet.id}`, lang)}>
-              <span translate={wallet.label ? undefined : "no"} className={wallet.label ? undefined : "font-mono"}>{walletName(wallet)}</span></Link>
+            <Link className="link inline-flex min-h-11 min-w-0 items-center font-medium" href={href(`/radar?wallet=${wallet.id}`, lang)}>
+              <span translate={wallet.label ? undefined : "no"} className={wallet.label ? "break-words" : "break-all font-mono"}>{walletName(wallet)}</span></Link>
             <span className="text-sm text-ink-soft">{[chainLabel(wallet.chain), !wallet.active && (ru ? "на паузе" : "paused"),
               wallet.last_error && (ru ? "проверка не завершилась" : "check incomplete")].filter(Boolean).join(" · ")}</span>
           </span> },
