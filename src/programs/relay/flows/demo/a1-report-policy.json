@@ -1,0 +1,646 @@
+{
+  "v": 1,
+  "name": "А1. Политика по сохранённому отчёту",
+  "description": "Демо-схема Nexus с ручным стартом: собственные правила по публичным типологиям ПОД/ФТ. Ответы запросов в тестах выдуманы, адрес синтетический.",
+  "trigger": {
+    "type": "manual",
+    "subject": "report"
+  },
+  "params": {
+    "highScore": {
+      "type": "number",
+      "value": "70",
+      "description": "Балл отчёта, с которого решение принимает человек",
+      "source": "own",
+      "basis": {
+        "title": "FATF. Updated Guidance for a Risk-Based Approach to Virtual Assets and Virtual Asset Service Providers (October 2021)",
+        "url": "https://www.fatf-gafi.org/en/publications/Fatfrecommendations/Guidance-rba-virtual-assets-2021.html"
+      }
+    },
+    "lowScore": {
+      "type": "number",
+      "value": "30",
+      "description": "Балл, ниже которого адрес из списка «доверенные» не требует действий",
+      "source": "own",
+      "basis": {
+        "title": "FATF. Updated Guidance for a Risk-Based Approach to Virtual Assets and Virtual Asset Service Providers (October 2021)",
+        "url": "https://www.fatf-gafi.org/en/publications/Fatfrecommendations/Guidance-rba-virtual-assets-2021.html"
+      }
+    }
+  },
+  "steps": [
+    {
+      "id": "a1",
+      "type": "start",
+      "name": "Старт"
+    },
+    {
+      "id": "a2",
+      "type": "lookup",
+      "name": "Прочитать отчёт, список и историю",
+      "config": {
+        "calls": [
+          {
+            "as": "report",
+            "lookup": "report.summary",
+            "args": {
+              "id": {
+                "ref": "input.report.id"
+              }
+            },
+            "onError": "unknown"
+          },
+          {
+            "as": "trusted",
+            "lookup": "list.contains",
+            "args": {
+              "list": {
+                "lit": "доверенные"
+              },
+              "value": {
+                "ref": "input.report.address"
+              }
+            },
+            "onError": "unknown"
+          },
+          {
+            "as": "past",
+            "lookup": "subject.history",
+            "args": {
+              "subject": {
+                "ref": "input.subject"
+              }
+            },
+            "onError": "unknown"
+          }
+        ]
+      }
+    },
+    {
+      "id": "a3",
+      "type": "rules",
+      "name": "Политика",
+      "config": {
+        "hit": "first",
+        "rows": [
+          {
+            "id": "r1",
+            "when": {
+              "op": "in",
+              "a": {
+                "ref": "report.verdict"
+              },
+              "b": {
+                "lit": [
+                  "sanctioned",
+                  "sanctioned_intl",
+                  "frozen"
+                ]
+              }
+            },
+            "set": {
+              "level": {
+                "lit": "sanctions"
+              },
+              "rule": {
+                "lit": "r1"
+              }
+            },
+            "source": "own",
+            "basis": {
+              "title": "OFAC. Sanctions Compliance Guidance for the Virtual Currency Industry (October 2021)",
+              "url": "https://ofac.treasury.gov/media/913571/download?inline"
+            }
+          },
+          {
+            "id": "r2",
+            "when": {
+              "op": "or",
+              "args": [
+                {
+                  "op": "!=",
+                  "a": {
+                    "ref": "report.coverage"
+                  },
+                  "b": {
+                    "lit": "complete"
+                  }
+                },
+                {
+                  "op": "=",
+                  "a": {
+                    "ref": "report.verdict"
+                  },
+                  "b": {
+                    "lit": "insufficient"
+                  }
+                }
+              ]
+            },
+            "set": {
+              "level": {
+                "lit": "unclear"
+              },
+              "rule": {
+                "lit": "r2"
+              }
+            },
+            "source": "own",
+            "basis": {
+              "title": "FATF. Updated Guidance for a Risk-Based Approach to Virtual Assets and Virtual Asset Service Providers (October 2021)",
+              "url": "https://www.fatf-gafi.org/en/publications/Fatfrecommendations/Guidance-rba-virtual-assets-2021.html"
+            }
+          },
+          {
+            "id": "r3",
+            "when": {
+              "op": "or",
+              "args": [
+                {
+                  "op": ">=",
+                  "a": {
+                    "ref": "report.score"
+                  },
+                  "b": {
+                    "param": "highScore"
+                  }
+                },
+                {
+                  "op": ">=",
+                  "a": {
+                    "ref": "report.highFlags"
+                  },
+                  "b": {
+                    "lit": 1
+                  }
+                }
+              ]
+            },
+            "set": {
+              "level": {
+                "lit": "review"
+              },
+              "rule": {
+                "lit": "r3"
+              }
+            },
+            "source": "own",
+            "basis": {
+              "title": "FATF. Virtual Assets Red Flag Indicators of Money Laundering and Terrorist Financing (September 2020)",
+              "url": "https://www.fatf-gafi.org/en/publications/Methodsandtrends/Virtual-assets-red-flag-indicators.html"
+            }
+          },
+          {
+            "id": "r4",
+            "when": {
+              "op": "and",
+              "args": [
+                {
+                  "ref": "trusted.hit"
+                },
+                {
+                  "op": "<",
+                  "a": {
+                    "ref": "report.score"
+                  },
+                  "b": {
+                    "param": "lowScore"
+                  }
+                }
+              ]
+            },
+            "set": {
+              "level": {
+                "lit": "none"
+              },
+              "rule": {
+                "lit": "r4"
+              }
+            },
+            "source": "own",
+            "basis": {
+              "title": "FATF. Updated Guidance for a Risk-Based Approach to Virtual Assets and Virtual Asset Service Providers (October 2021)",
+              "url": "https://www.fatf-gafi.org/en/publications/Fatfrecommendations/Guidance-rba-virtual-assets-2021.html"
+            }
+          }
+        ],
+        "otherwise": {
+          "set": {
+            "level": {
+              "lit": "watch"
+            },
+            "rule": {
+              "lit": "otherwise"
+            }
+          },
+          "source": "own",
+          "basis": {
+            "title": "FATF. Updated Guidance for a Risk-Based Approach to Virtual Assets and Virtual Asset Service Providers (October 2021)",
+            "url": "https://www.fatf-gafi.org/en/publications/Fatfrecommendations/Guidance-rba-virtual-assets-2021.html"
+          }
+        }
+      }
+    },
+    {
+      "id": "a4",
+      "type": "branch",
+      "name": "Куда дальше",
+      "config": {
+        "branches": [
+          {
+            "name": "sanctions",
+            "when": {
+              "op": "=",
+              "a": {
+                "ref": "level"
+              },
+              "b": {
+                "lit": "sanctions"
+              }
+            }
+          },
+          {
+            "name": "review",
+            "when": {
+              "op": "=",
+              "a": {
+                "ref": "level"
+              },
+              "b": {
+                "lit": "review"
+              }
+            }
+          },
+          {
+            "name": "unclear",
+            "when": {
+              "op": "=",
+              "a": {
+                "ref": "level"
+              },
+              "b": {
+                "lit": "unclear"
+              }
+            }
+          },
+          {
+            "name": "none",
+            "when": {
+              "op": "=",
+              "a": {
+                "ref": "level"
+              },
+              "b": {
+                "lit": "none"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "a5",
+      "type": "result",
+      "name": "Нужен человек",
+      "config": {
+        "outcome": "needs_person",
+        "fields": [
+          "level",
+          "rule",
+          "past.openCaseId"
+        ]
+      }
+    },
+    {
+      "id": "a6",
+      "type": "result",
+      "name": "Действий не нужно",
+      "config": {
+        "outcome": "no_action",
+        "fields": [
+          "level",
+          "rule"
+        ]
+      }
+    },
+    {
+      "id": "a7",
+      "type": "result",
+      "name": "Наблюдать",
+      "config": {
+        "outcome": "watch",
+        "fields": [
+          "level",
+          "rule"
+        ]
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "a1",
+      "port": "next",
+      "to": "a2"
+    },
+    {
+      "from": "a2",
+      "port": "next",
+      "to": "a3"
+    },
+    {
+      "from": "a3",
+      "port": "next",
+      "to": "a4"
+    },
+    {
+      "from": "a4",
+      "port": "sanctions",
+      "to": "a5"
+    },
+    {
+      "from": "a4",
+      "port": "review",
+      "to": "a5"
+    },
+    {
+      "from": "a4",
+      "port": "unclear",
+      "to": "a5"
+    },
+    {
+      "from": "a4",
+      "port": "unknown",
+      "to": "a5"
+    },
+    {
+      "from": "a4",
+      "port": "none",
+      "to": "a6"
+    },
+    {
+      "from": "a4",
+      "port": "default",
+      "to": "a7"
+    }
+  ],
+  "tests": [
+    {
+      "name": "A-1 санкционный вердикт, данные полные",
+      "input": {
+        "report": {
+          "id": "00000000-0000-4000-8000-0000000000a1",
+          "chain": "tron",
+          "address": "TDemoSyntheticAddressForTestsXXXXX"
+        },
+        "subject": "wallet:tron:TDemoSyntheticAddressForTestsXXXXX"
+      },
+      "lookups": {
+        "report": {
+          "score": "95",
+          "verdict": "sanctioned",
+          "highFlags": "3",
+          "coverage": "complete",
+          "flagCodes": [],
+          "generatedAt": "2026-12-01T03:00:00.000Z"
+        },
+        "trusted": {
+          "hit": false,
+          "listId": "00000000-0000-4000-8000-00000000c001"
+        },
+        "past": {
+          "openCaseId": "00000000-0000-4000-8000-00000000ca01",
+          "closedCases": "0"
+        }
+      },
+      "expect": {
+        "outcome": "needs_person",
+        "quality": "complete",
+        "fields": {
+          "level": "sanctions",
+          "rule": "r1",
+          "past.openCaseId": "00000000-0000-4000-8000-00000000ca01"
+        }
+      }
+    },
+    {
+      "name": "A-2 балл 82",
+      "input": {
+        "report": {
+          "id": "00000000-0000-4000-8000-0000000000a2",
+          "chain": "tron",
+          "address": "TDemoSyntheticAddressForTestsXXXXX"
+        },
+        "subject": "wallet:tron:TDemoSyntheticAddressForTestsXXXXX"
+      },
+      "lookups": {
+        "report": {
+          "score": "82",
+          "verdict": "high",
+          "highFlags": "0",
+          "coverage": "complete",
+          "flagCodes": [],
+          "generatedAt": "2026-12-01T03:00:00.000Z"
+        },
+        "trusted": {
+          "hit": false,
+          "listId": "00000000-0000-4000-8000-00000000c001"
+        },
+        "past": {
+          "closedCases": "0"
+        }
+      },
+      "expect": {
+        "outcome": "needs_person",
+        "quality": "complete",
+        "fields": {
+          "level": "review",
+          "rule": "r3"
+        }
+      }
+    },
+    {
+      "name": "A-3 балл 12, адрес в «доверенных», данные полные",
+      "input": {
+        "report": {
+          "id": "00000000-0000-4000-8000-0000000000a3",
+          "chain": "tron",
+          "address": "TDemoSyntheticAddressForTestsXXXXX"
+        },
+        "subject": "wallet:tron:TDemoSyntheticAddressForTestsXXXXX"
+      },
+      "lookups": {
+        "report": {
+          "score": "12",
+          "verdict": "clean",
+          "highFlags": "0",
+          "coverage": "complete",
+          "flagCodes": [],
+          "generatedAt": "2026-12-01T03:00:00.000Z"
+        },
+        "trusted": {
+          "hit": true,
+          "listId": "00000000-0000-4000-8000-00000000c001",
+          "entryId": "00000000-0000-4000-8000-00000000e001"
+        },
+        "past": {
+          "closedCases": "0"
+        }
+      },
+      "expect": {
+        "outcome": "no_action",
+        "quality": "complete",
+        "fields": {
+          "level": "none",
+          "rule": "r4"
+        }
+      }
+    },
+    {
+      "name": "A-4 как A-3, но данные неполные",
+      "input": {
+        "report": {
+          "id": "00000000-0000-4000-8000-0000000000a4",
+          "chain": "tron",
+          "address": "TDemoSyntheticAddressForTestsXXXXX"
+        },
+        "subject": "wallet:tron:TDemoSyntheticAddressForTestsXXXXX"
+      },
+      "lookups": {
+        "report": {
+          "score": "12",
+          "verdict": "clean",
+          "highFlags": "0",
+          "coverage": "partial",
+          "flagCodes": [],
+          "generatedAt": "2026-12-01T03:00:00.000Z"
+        },
+        "trusted": {
+          "hit": true,
+          "listId": "00000000-0000-4000-8000-00000000c001",
+          "entryId": "00000000-0000-4000-8000-00000000e001"
+        },
+        "past": {
+          "closedCases": "0"
+        }
+      },
+      "expect": {
+        "outcome": "needs_person",
+        "quality": "complete",
+        "fields": {
+          "level": "unclear",
+          "rule": "r2"
+        }
+      }
+    },
+    {
+      "name": "A-5 отчёт не прочитался",
+      "input": {
+        "report": {
+          "id": "00000000-0000-4000-8000-0000000000a5",
+          "chain": "tron",
+          "address": "TDemoSyntheticAddressForTestsXXXXX"
+        },
+        "subject": "wallet:tron:TDemoSyntheticAddressForTestsXXXXX"
+      },
+      "lookups": {
+        "trusted": {
+          "hit": false,
+          "listId": "00000000-0000-4000-8000-00000000c001"
+        },
+        "past": {
+          "closedCases": "0"
+        }
+      },
+      "failing": [
+        "report"
+      ],
+      "expect": {
+        "outcome": "needs_person",
+        "quality": "partial",
+        "path": [
+          "a1",
+          "a2",
+          "a3",
+          "a4",
+          "a5"
+        ],
+        "fields": {
+          "level": null,
+          "rule": null
+        }
+      }
+    },
+    {
+      "name": "A-6 балл 45, не в списке",
+      "input": {
+        "report": {
+          "id": "00000000-0000-4000-8000-0000000000a6",
+          "chain": "tron",
+          "address": "TDemoSyntheticAddressForTestsXXXXX"
+        },
+        "subject": "wallet:tron:TDemoSyntheticAddressForTestsXXXXX"
+      },
+      "lookups": {
+        "report": {
+          "score": "45",
+          "verdict": "medium",
+          "highFlags": "0",
+          "coverage": "complete",
+          "flagCodes": [],
+          "generatedAt": "2026-12-01T03:00:00.000Z"
+        },
+        "trusted": {
+          "hit": false,
+          "listId": "00000000-0000-4000-8000-00000000c001"
+        },
+        "past": {
+          "closedCases": "0"
+        }
+      },
+      "expect": {
+        "outcome": "watch",
+        "quality": "complete",
+        "fields": {
+          "level": "watch",
+          "rule": "otherwise"
+        }
+      }
+    },
+    {
+      "name": "A-7 балл 69.999999999999999999 при пороге 70",
+      "input": {
+        "report": {
+          "id": "00000000-0000-4000-8000-0000000000a7",
+          "chain": "tron",
+          "address": "TDemoSyntheticAddressForTestsXXXXX"
+        },
+        "subject": "wallet:tron:TDemoSyntheticAddressForTestsXXXXX"
+      },
+      "lookups": {
+        "report": {
+          "score": "69.999999999999999999",
+          "verdict": "medium",
+          "highFlags": "0",
+          "coverage": "complete",
+          "flagCodes": [],
+          "generatedAt": "2026-12-01T03:00:00.000Z"
+        },
+        "trusted": {
+          "hit": false,
+          "listId": "00000000-0000-4000-8000-00000000c001"
+        },
+        "past": {
+          "closedCases": "0"
+        }
+      },
+      "expect": {
+        "outcome": "watch",
+        "quality": "complete",
+        "fields": {
+          "level": "watch",
+          "rule": "otherwise"
+        }
+      }
+    }
+  ]
+}
