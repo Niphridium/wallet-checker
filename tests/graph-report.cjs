@@ -177,7 +177,7 @@ test.before(async () => {
   modules = { report: load('src/core/cases/graph-report.ts'), document: load('src/core/cases/GraphReportDocument.tsx'), renderer: await import('@react-pdf/renderer') };
 });
 async function render(view, lang = 'ru') {
-  const content = modules.report.graphReportContent(view, lang);
+  const content = modules.document.graphReportContent(view, lang);
   const bytes = await modules.renderer.renderToBuffer(modules.document.GraphReportDocument({ content }));
   return { content, bytes, pages: pdfPages(bytes) };
 }
@@ -209,14 +209,14 @@ test('TA-3: personal list matches never reach the PDF; one function cuts them fr
   const document = caseDocument({ deepChecks: [{ id: 'c4bd34cd-cd40-4507-973c-4f21adaf8905', chain: 'tron', address: rootAddress, score: 82, level: 'high',
     verdict: 'risky', flags: [], generatedAt: stamp, counterparties: [], evidence: [], complete: true, personalMatches: personal }] });
   document.snapshots[0].graph.personalMatches = personal;
-  const cut = modules.report.withoutPersonalMatches(document);
+  const cut = modules.document.withoutPersonalMatches(document);
   assert.doesNotMatch(JSON.stringify(cut), /personalMatches|Ворон|Филин|Сокол/);
   assert.ok(JSON.stringify(document).includes('Ворон'), 'the version itself is not changed');
   const { content, pages } = await render(caseView(document));
   assert.doesNotMatch(JSON.stringify(content), /Ворон|Филин|Сокол|personalMatches/);
   assert.doesNotMatch(pages.join('\n'), /Ворон|Филин|Сокол|Личная метка|Мой список/);
   // The source of the builder calls the cutting function first, on the whole document.
-  const builder = fs.readFileSync(path.join(root, 'src/core/cases/graph-report.ts'), 'utf8');
+  const builder = fs.readFileSync(path.join(root, 'src/core/cases/GraphReportDocument.tsx'), 'utf8');
   assert.match(builder, /const document: CaseDocument = withoutPersonalMatches\(view\.document\);/);
 });
 
@@ -295,7 +295,7 @@ test('TA-7: the PDF names the version and carries its SHA-256; a changed documen
   assert.ok(squeeze(b.pages[0]).includes(squeeze(`SHA-256 версии · ${sha256(jsonbText(changed))}`)));
   assert.ok(!squeeze(b.pages.join('')).includes(a.content.sha256));
   // The same version always gives the same content: nothing in it depends on the moment of the download.
-  assert.deepEqual(modules.report.graphReportContent(view, 'ru'), a.content);
+  assert.deepEqual(modules.document.graphReportContent(view, 'ru'), a.content);
 });
 
 test('the composition block: one schema, untrusted text cleaned, at most 150 known nodes, unknown ones dropped', () => {
