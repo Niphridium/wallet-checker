@@ -121,6 +121,13 @@ def drill(root, env):
     checksum = command(source,backup).split()[-1]
     assert sha(backup_file.read_bytes()) == checksum
     assert "already exists" in command(source,backup,False)
+    # A head recorded outside the site: the backup goes on while that row keeps its hash and stops when not (review F4).
+    with connect(source) as db:
+        seq, head = db.execute("select seq, hash from core_audit_log where owner_id=%s order by seq desc limit 1",(owner,)).fetchone()
+    assert "Journal head" in command(source,["backup",root/"with-head.age","--recipient",recipient,"--expect-head",f"{seq}:{head}"])
+    assert "no longer has the recorded hash" in command(source,["backup",root/"wrong-head.age","--recipient",recipient,
+                                                               "--expect-head",f"{seq}:{'0'*64}"],False)
+    assert not (root/"wrong-head.age").exists()
     restore = ["restore",backup_file,"--identity",key,"--sha256",checksum,"--target-db",target]
     corrupted = root / "corrupt.age"
     damaged = bytearray(backup_file.read_bytes())

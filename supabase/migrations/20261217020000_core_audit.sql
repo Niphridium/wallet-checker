@@ -6,7 +6,9 @@
 -- 1. core_sha256: one SHA-256 of a text for the whole database (ADR-005).
 -- 2. core_audit_log: one append-only journal, one hash chain per owner (C-23). A row is written by the SQL function
 --    that makes the change, in the same transaction. Its before-insert trigger takes a lock per owner and sets
---    `seq`, `at`, `prev_hash`, `detail_sha256` and `hash`; other triggers refuse update, delete and truncate.
+--    `seq`, `at`, `prev_hash`, `detail_sha256`, `hash` and `xact`; other triggers refuse update, delete and truncate.
+--    `xact` (the transaction that wrote the row, outside the hash) lets migration 2 require a row about a case from
+--    the same transaction as any change of its header or a new version (security review of C1, F3).
 -- 3. Sums of evidence: wallet_case_versions.sha256 and wallet_reports.stored_sha256 over the exact `::text` of the
 --    jsonb (ADR-005, variant Б). New rows get them on insert ('insert'); existing rows once here ('as_found').
 -- 4. The case header (ADR-003): status, disposition, priority, due_at, rev. transition_case changes only the header
@@ -25,7 +27,7 @@ create table public.core_audit_log (
   seq bigint not null check (seq > 0),
   -- Whole milliseconds, so the text form in the hash is the same in SQL and in a browser (Date.toISOString).
   at timestamptz not null,
-  -- 'owner': the signed-in owner (actor_id is his id); 'system': a job of the site (actor_id is null).
+  -- 'owner': the signed-in owner (actor_id is his id, review F3); 'system': a job of the site (actor_id is null).
   actor_kind text not null check (actor_kind in ('owner', 'system')),
   -- No foreign key on purpose: the row outlives the account it names (design-core.md, 6.3).
   actor_id uuid,
@@ -35,6 +37,8 @@ create table public.core_audit_log (
     'evidence.backfill', 'evidence.mismatch', 'legacy.close', 'legacy.reopen')),
   object_kind text not null constraint core_audit_log_object_check check (object_kind in ('case', 'evidence')),
   object_id text not null check (char_length(object_id) between 1 and 100),
+  -- The transaction that wrote the row. Set by the trigger below, never given; not covered by the hash, not in backups.
+  xact xid8 not null default pg_catalog.pg_current_xact_id(),
   -- The JSON text of the decision: codes, reason, approval, version and sum. A reason of 2,000 Cyrillic characters
   -- takes 4,000 bytes, so the cap is 8 KiB.
   detail text not null check (octet_length(detail) <= 8192),
@@ -42,7 +46,10 @@ create table public.core_audit_log (
   prev_hash text not null check (prev_hash ~ '^[0-9a-f]{64}$'),
   hash text not null check (hash ~ '^[0-9a-f]{64}$'),
   primary key (owner_id, seq),
-  check ((actor_kind = 'system') = (actor_id is null))
+  check ((actor_kind = 'system') = (actor_id is null)),
+  check (actor_kind <> 'owner' or actor_id = owner_id),
+  -- A case row names the case by its number, in the form uuid::text prints it.
+  check (object_kind <> 'case' or object_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
 );
 create index core_audit_log_object on public.core_audit_log (owner_id, object_kind, object_id, seq);
 create index core_audit_log_day on public.core_audit_log (owner_id, at);
@@ -60,7 +67,7 @@ return public.core_sha256(pg_catalog.concat_ws(E'\n', r.prev_hash, r.seq::text, 
 
 -- Before insert. The table owner (a migration, or cases.py restoring a backup) may give `at`; the site's server role
 -- may not, and only it is held to the limits. Given chain fields that differ from the computed ones are refused, so a
--- restore re-checks every row it writes.
+-- restore re-checks every row it writes. `xact` is always this transaction.
 create function public.core_audit_chain() returns trigger
 language plpgsql security invoker set search_path = '' as $$
 declare
@@ -73,6 +80,7 @@ declare
   given_hash text := new.hash;
 begin
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('core_audit:' || new.owner_id::text, 0));
+  new.xact := pg_catalog.pg_current_xact_id();
   select pg_catalog.pg_get_userbyid(c.relowner) = current_user into table_owner
     from pg_catalog.pg_class c where c.oid = 'public.core_audit_log'::regclass;
   if not table_owner or new.at is null then
@@ -81,10 +89,11 @@ begin
     new.at := pg_catalog.date_trunc('milliseconds', new.at);
   end if;
   if not table_owner then
-    -- At most 2,000 rows a UTC day per author; closing a case still works (C-12; core test 25).
-    if new.actor_kind = 'owner' and new.action <> 'case.close' and (select count(*) from public.core_audit_log l
-        where l.owner_id = new.owner_id and l.actor_kind = 'owner'
-          and l.at >= (pg_catalog.date_trunc('day', new.at at time zone 'UTC') at time zone 'UTC')) >= 2000 then
+    -- At most 2,000 rows of the owner's chain a UTC day, the site's rows included; closing a case has its own cap of
+    -- 2,500, so a case can still be closed on a full day (C-12; core test 25; review F7).
+    if (select count(*) from public.core_audit_log l where l.owner_id = new.owner_id
+        and l.at >= (pg_catalog.date_trunc('day', new.at at time zone 'UTC') at time zone 'UTC'))
+        >= (case when new.action = 'case.close' then 2500 else 2000 end) then
       raise exception using errcode = 'WC429', message = 'audit_daily_limit';
     end if;
     -- Journal rows are written from the reserve up to 450 MiB of the whole database (C-39).
@@ -150,6 +159,7 @@ create function public.core_evidence_digest() returns trigger
 language plpgsql security invoker set search_path = '' as $$
 declare
   computed text;
+  table_owner boolean;
 begin
   if tg_table_name = 'wallet_reports' then
     computed := public.core_sha256(new.report::text);
@@ -164,7 +174,9 @@ begin
     end if;
     new.sha256 := computed;
   end if;
-  new.sha256_basis := case when new.sha256_basis = 'as_found' then 'as_found' else 'insert' end;
+  -- 'as_found' only from the table owner (cases.py restoring a backup); a row the site adds is 'insert' (review F6).
+  select pg_catalog.pg_get_userbyid(c.relowner) = current_user into table_owner from pg_catalog.pg_class c where c.oid = tg_relid;
+  new.sha256_basis := case when table_owner and new.sha256_basis = 'as_found' then 'as_found' else 'insert' end;
   return new;
 end;
 $$;
@@ -357,7 +369,8 @@ $$;
 -- close: a code of list version 2 and a reason; a suspicion code needs the conclusion saved in the current version
 --   and is signed "approval: self" («одобрено автором»), an explained or accepted case needs evidence in it; refused
 --   while a collection runs. reopen: a reason; the code leaves the header and stays in the journal; priority and the
---   deadline (1, 7 or 20 days by priority unless given). archive, restore: the storage mark, as before.
+--   deadline (1, 7 or 20 days by priority unless given). archive, restore: the storage mark, as before. A reason holds
+--   no control character but the line feed (review F8), so its JSON stays within the 8 KiB of a row.
 create function public.transition_case(p_owner uuid, p_actor text, p_case uuid, p_rev integer, p_action text, p_detail jsonb)
 returns text language plpgsql security invoker set search_path = '' as $$
 declare
@@ -380,7 +393,8 @@ begin
     or (p_action = 'archive' and prior.archived) or (p_action = 'restore' and not prior.archived) then
     return 'invalid_transition';
   end if;
-  if p_action in ('close', 'reopen') and (pg_catalog.char_length(reason) not between 20 and 2000 or pg_catalog.octet_length(reason) > 6000) then
+  if p_action in ('close', 'reopen') and (pg_catalog.char_length(reason) not between 20 and 2000 or pg_catalog.octet_length(reason) > 6000
+      or reason ~ '[\u0001-\u0009\u000b-\u001f\u007f-\u009f]') then
     return 'invalid_reason';
   end if;
   if p_action = 'close' then
@@ -445,30 +459,38 @@ begin
 end;
 $$;
 
--- One row per export of a case version (C-23): 'case.export' when the stored sum of the version matches its text now,
--- otherwise 'evidence.mismatch'. Answers the state, the sum and the head of the owner's chain after this row, which a
--- package of schema 4 carries as its outside anchor.
-create function public.log_case_export(p_owner uuid, p_case uuid, p_version integer, p_format text, p_lang text)
+-- One row per export of a case version (C-23), written after the file is built, so a failed build writes none (review
+-- F5): 'case.export' with the sums of what was given out (the manifest and the archive of a ZIP, the file otherwise)
+-- when the stored sum of the version matches its text now; otherwise 'evidence.mismatch' and the file is not given out.
+-- 'graph-pdf' is the report inside the graph (wave G2). Answers the state and the stored sum.
+create function public.log_case_export(p_owner uuid, p_case uuid, p_version integer, p_format text, p_lang text, p_files jsonb)
 returns jsonb language plpgsql security invoker set search_path = '' as $$
 declare
   stored text;
   computed text;
   matches boolean;
-  written public.core_audit_log%rowtype;
 begin
-  if p_format is null or p_format not in ('pdf', 'csv', 'json', 'xlsx', 'zip') or p_lang is null or p_lang not in ('ru', 'en') then
+  if p_format is null or p_format not in ('pdf', 'csv', 'json', 'xlsx', 'zip', 'graph-pdf') or p_lang is null or p_lang not in ('ru', 'en') then
     raise exception using errcode = '22023', message = 'log_case_export: invalid format';
+  end if;
+  if pg_catalog.jsonb_typeof(p_files) is distinct from 'object'
+      or (select pg_catalog.array_agg(k order by k) from pg_catalog.jsonb_object_keys(p_files) k)
+        is distinct from (case when p_format = 'zip' then array['archiveSha256', 'manifestSha256'] else array['fileSha256'] end)
+      or exists (select 1 from pg_catalog.jsonb_each(p_files) e
+        where pg_catalog.jsonb_typeof(e.value) <> 'string' or (e.value #>> '{}') !~ '^[0-9a-f]{64}$') then
+    raise exception using errcode = '22023', message = 'log_case_export: invalid file sums';
   end if;
   select v.sha256, public.core_sha256(v.document::text) into stored, computed
     from public.wallet_case_versions v join public.wallet_cases c on c.id = v.case_id
     where v.case_id = p_case and v.version = p_version and c.owner_id = p_owner;
   if not found then return pg_catalog.jsonb_build_object('state', 'not_found'); end if;
   matches := stored is not null and stored = computed;
-  written := public.core_audit(p_owner, 'owner', case when matches then 'case.export' else 'evidence.mismatch' end, 'case', p_case::text,
-    pg_catalog.jsonb_strip_nulls(pg_catalog.jsonb_build_object('version', p_version, 'format', p_format, 'lang', p_lang,
-      'sha256', stored, 'computed', case when not matches then computed end)));
-  return pg_catalog.jsonb_build_object('state', case when matches then 'ok' else 'mismatch' end, 'sha256', stored,
-    'head', pg_catalog.jsonb_build_object('seq', written.seq, 'hash', written.hash));
+  perform public.core_audit(p_owner, 'owner', case when matches then 'case.export' else 'evidence.mismatch' end, 'case', p_case::text,
+    case when matches
+      then pg_catalog.jsonb_build_object('version', p_version, 'format', p_format, 'lang', p_lang, 'sha256', stored) || p_files
+      else pg_catalog.jsonb_strip_nulls(pg_catalog.jsonb_build_object('version', p_version, 'format', p_format, 'lang', p_lang,
+        'sha256', stored, 'computed', computed)) end);
+  return pg_catalog.jsonb_build_object('state', case when matches then 'ok' else 'mismatch' end, 'sha256', stored);
 end;
 $$;
 
@@ -598,12 +620,12 @@ $$;
 revoke all on function public.core_sha256(text), public.core_audit_hash(public.core_audit_log), public.core_audit_chain(),
   public.core_audit_append_only(), public.core_audit(uuid, text, text, text, text, jsonb), public.core_evidence_digest(),
   public.commit_wallet_case(uuid, text, uuid, integer, jsonb), public.transition_case(uuid, text, uuid, integer, text, jsonb),
-  public.log_case_export(uuid, uuid, integer, text, text), public.read_core_audit(uuid, text, text, text, bigint, integer),
+  public.log_case_export(uuid, uuid, integer, text, text, jsonb), public.read_core_audit(uuid, text, text, text, bigint, integer),
   public.verify_core_audit(uuid, bigint), public.verify_evidence_digests(uuid) from public, anon, authenticated;
 revoke all on function public.verify_evidence_digests(uuid) from service_role;
 grant execute on function public.core_sha256(text), public.core_audit_hash(public.core_audit_log),
   public.core_audit(uuid, text, text, text, text, jsonb), public.commit_wallet_case(uuid, text, uuid, integer, jsonb),
-  public.transition_case(uuid, text, uuid, integer, text, jsonb), public.log_case_export(uuid, uuid, integer, text, text),
+  public.transition_case(uuid, text, uuid, integer, text, jsonb), public.log_case_export(uuid, uuid, integer, text, text, jsonb),
   public.read_core_audit(uuid, text, text, text, bigint, integer), public.verify_core_audit(uuid, bigint) to service_role;
 
 commit;
