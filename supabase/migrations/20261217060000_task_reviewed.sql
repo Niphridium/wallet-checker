@@ -2,7 +2,8 @@
 -- У2 of plan.md: one list of tasks, one button, one code). It closes a task of radar signals through the same task_transition
 -- and the same journal row `task.close`, with the code `reviewed` and no reason: the owner has looked at the signals and gives
 -- no verdict. Any other close still needs a decision code and a reason of 20 to 2,000 characters, and a suspicion a case.
--- Applied after 20261217030200_drop_alerts.sql; it changes no table but core_tasks and no function but task_transition.
+-- Applied after 20261217040100_named_lists_marks.sql (name order: after the C2 and D1a migrations); it changes no table but
+-- core_tasks and no function but task_transition. The code list below is the full list of 20261217030000 plus `reviewed`.
 begin;
 
 alter table public.core_tasks drop constraint core_tasks_disposition_check;

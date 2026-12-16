@@ -37,6 +37,8 @@ function mockDatabase({ lifecycleRpc, graphVersionMatches = [], graphNameMatches
   const reports = [];
   const searches = [];
   const journal = [];
+  // Answers of flow_run_read by `owner/run` (D1a): the run's segments and version as the database keeps them.
+  const flowRuns = new Map();
   // Rows of core_tasks (20261217030000_core_signals_tasks.sql) with the reason of their last close or reopen, and the signals
   // each task holds by its id.
   const tasks = [];
@@ -247,7 +249,7 @@ function mockDatabase({ lifecycleRpc, graphVersionMatches = [], graphNameMatches
   return {
     fillStorage: () => { storageFull = true; },
     packages, jobs, jobStates, cases, versions, mentions, transactionAnalyses, personalLabels, reports, searches, journal, tasks, taskSignals, transitions,
-    race: () => { raced = true; },
+    flowRuns, race: () => { raced = true; },
     storageClient: () => ({
       from(table) {
         const rows = { wallet_case_packages: packages, wallet_deep_check_jobs: jobs, wallet_cases: cases, wallet_case_versions: versions, wallet_address_mentions: mentions, wallet_transaction_analyses: transactionAnalyses,
@@ -333,6 +335,7 @@ function mockDatabase({ lifecycleRpc, graphVersionMatches = [], graphNameMatches
         if (name === 'log_case_export') return { data: logCaseExport(args) };
         if (name === 'read_core_audit') return { data: readCoreAudit(args) };
         if (name === 'verify_core_audit') return { data: verifyCoreAudit(args) };
+        if (name === 'flow_run_read') return { data: structuredClone(flowRuns.get(args.p_owner + '/' + args.p_run) ?? null) };
         // read_case_tasks: the tasks of the owner's case, oldest first, at most 100, in the fields the dossier prints.
         if (name === 'read_case_tasks') return { data: tasks.filter(row => row.owner_id === p_owner && row.case_id === p_case)
           .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id)).slice(0, 100)
@@ -2000,7 +2003,8 @@ test('core 16 (C2): a case opened from a radar task whose report and personal li
   for (const [chain, address] of [['tron', tron], ['tron', party]]) db.personalLabels.push({ id: checkId, owner_id: 'alice', chain, address, active: true,
     category: 'TRAP-CATEGORY', label: 'TRAP-LABEL', reason: 'TRAP-NOTE', source: 'https://trap.example/TRAP-SOURCE', list_name: 'TRAP-LIST', updated_at: stamp });
   // The radar's own signal for the rise: the personal match is dropped (C-33), the public list entry stays.
-  const draft = app.load('programs/graph/radar/signal').radarSignal(report, [{ kind: 'personal_list', scope: 'address' }, { kind: 'list', code: 'OFAC_SDN_MATCH' }], 'a'.repeat(64));
+  const draft = app.load('programs/graph/radar/signal').radarSignal(report, [{ kind: 'personal_list', scope: 'address' }, { kind: 'list', code: 'OFAC_SDN_MATCH' }],
+    '5b0e2a64-1c3d-4e5f-8a9b-0c1d2e3f4a5b');
   const body = JSON.stringify({ ...draft, sourceRef: { kind: 'report', id: reportId, sha256: 'e'.repeat(64) } });
   assert.doesNotMatch(body, /TRAP/);
   const task = taskFixture({ kind: 'triage', source: 'monitor', origin_ref: 'wallet:tron:' + tron, title: 'wallet.listed · tron TA4Wt1…PQxm', priority: 'high',
@@ -2464,6 +2468,64 @@ test('address history validates TRON and BTC, returns owned matches and does not
 });
 
 
+test('core 19 (review H1): the address history lists the radar signals from before the move, and a case that cites one opens it read-only', async () => {
+  const alert = '3f6c1d2e-8a9b-4c5d-9e0f-1a2b3c4d5e6f', monitor = '6a7b8c9d-0e1f-4a2b-8c3d-4e5f6a7b8c9d', report = '9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a';
+  // A row as read_legacy_alerts gives it (20261217030000): the detail of the journal row `legacy.alert` and of its status rows.
+  const row = { monitor, alert: { alert, wallet: 'wallet:tron:' + tron, createdAt: '2026-11-20T03:00:00.000Z', status: 'new', revision: 0, case: id, report,
+    changes: { risk: { before: 'low', after: 'high', score: 80, previousScore: 20 }, transactions: ['d'.repeat(64)] } },
+  history: [{ alert, revision: 1, from: 'new', to: 'closed', reason: 'Checked by hand', changedAt: '2026-11-21T03:00:00.000Z', person: 'not_recorded' }] };
+  const calls = [];
+  const db = { storageClient: () => ({
+    from(table) {
+      assert.equal(table, 'core_signals');
+      return { select() { return this; }, eq() { return this; }, async maybeSingle() { return { data: null, error: null }; } };
+    },
+    async rpc(name, args) {
+      assert.equal(name, 'read_legacy_alerts');
+      calls.push(args);
+      const mine = args.p_owner === 'alice' ? [row] : [];
+      return { data: mine.filter(item => (args.p_wallet === null || item.alert.wallet === args.p_wallet) && (args.p_alert === null || item.alert.alert === args.p_alert))
+        .slice(args.p_offset, args.p_offset + 31), error: null };
+    },
+  }) };
+  const app = loadApp(db);
+  const tasks = app.load('app/api/tasks/route');
+  const signal = (value, owner = 'alice') => tasks.GET(new Request(`https://wallet.example/api/tasks?signal=${value}`, { headers: { authorization: owner } }));
+  const found = await signal(alert);
+  assert.equal(found.status, 200);
+  assert.equal(found.headers.get('Cache-Control'), 'private, no-store');
+  const { legacy } = await found.json();
+  assert.deepEqual(legacy, { id: alert, wallet: { chain: 'tron', address: tron }, createdAt: '2026-11-20T03:00:00.000Z', status: 'closed',
+    closeReason: 'Checked by hand', caseId: id, reportId: report, risk: { before: 'low', after: 'high', score: 80, previousScore: 20 }, methodology: null,
+    transactions: ['d'.repeat(64)], transactionCount: 1, shortenedSha256: null,
+    history: [{ revision: 1, from: 'new', to: 'closed', reason: 'Checked by hand', changedAt: '2026-11-21T03:00:00.000Z' }] });
+  assert.deepEqual(calls.at(-1), { p_owner: 'alice', p_wallet: null, p_alert: alert, p_offset: 0 });
+  assert.equal((await signal(alert, 'bob')).status, 404, 'another owner finds nothing');
+  assert.equal((await signal('3f6c1d2e-8a9b-4c5d-9e0f-1a2b3c4d5e60')).status, 404);
+  assert.equal((await signal('not-an-id')).status, 400);
+  const { legacyLines } = app.load('core/tasks/legacy');
+  assert.deepEqual(legacyLines(legacy, 'ru'), ['Изменение риска · низкий → высокий · балл 20 → 80', 'Новых транзакций: 1']);
+  // The journal page prints the row the copy wrote and its status rows as text.
+  const { detailLines } = app.load('programs/relay/audit/AuditJournal');
+  assert.deepEqual(detailLines({ action: 'legacy.alert', detail: JSON.stringify(row.alert) }, 'ru'), ['TRON · ' + tron, 'Состояние при переносе: Новый',
+    'Кейс ' + id.slice(0, 8), 'Изменение риска · низкий → высокий · балл 20 → 80', 'Новых транзакций: 1']);
+  assert.deepEqual(detailLines({ action: 'legacy.alert_status', detail: JSON.stringify(row.history[0]) }, 'en'), ['State: New → Closed', 'Reason: Checked by hand']);
+
+  const history = (address, owner = 'alice', page = 0) => app.addressHistory.GET(new Request(
+    `https://wallet.example/api/address-history?${new URLSearchParams({ source: 'legacy', address, page })}`, { headers: { authorization: owner } }));
+  const listed = await history(tron);
+  assert.equal(listed.status, 200);
+  assert.deepEqual(Object.keys(await listed.clone().json()), ['alerts', 'more']);
+  assert.deepEqual((await listed.json()).alerts.map(item => [item.id, item.status]), [[alert, 'closed']]);
+  assert.deepEqual(calls.at(-1), { p_owner: 'alice', p_wallet: 'wallet:tron:' + tron, p_alert: null, p_offset: 0 });
+  await history(tron, 'alice', 2);
+  assert.equal(calls.at(-1).p_offset, 60, 'thirty a page');
+  assert.deepEqual((await (await history(tron, 'bob')).json()).alerts, []);
+  assert.deepEqual((await (await history(btc)).json()).alerts, []);
+  assert.equal(calls.at(-1).p_wallet, 'wallet:btc:' + btc);
+  assert.equal((await history('bad_address')).status, 400);
+});
+
 test('Entities shows OFAC and owned personal evidence for both chains, including when the same address has both labels', async () => {
   const db = mockDatabase();
   const cases = [['tron', tron, 321], ['bitcoin', btc, 654]];
@@ -2533,46 +2595,6 @@ test('service disclosures retain network, provenance and historical role in both
     assert.deepEqual((await (await get({chain,source:'services',name:'binance'})).json()).rows,[]);
   }
 });
-
-test('case risk preview uses saved OFAC evidence on TRON and BTC without changing the report', () => {
-  const { caseRiskExposure, previewCaseRisk, DEFAULT_RISK_PROFILE } = loadApp(mockDatabase());
-  for (const chain of ['tron', 'bitcoin']) {
-    const asset = chain === 'tron' ? 'USDT' : 'BTC';
-    const flag = (code, address, uid) => ({ code, severity: 'high', evidence: [{kind: 'ofac', address, uid}] });
-    const makeReport = (address, flags) => ({ chain, address, score: 90, flags, facts: { historyStatus: 'checked' } });
-    const direct = makeReport('root', [flag('OFAC_COUNTERPARTY', 'listed', 10), {code:'SERVICE_MATCH',severity:'info'}]);
-    direct.evidence = [{txId:'direct-hash', asset, amount:2, from:['listed'], to:['root'],
-      attribution:chain === 'tron' ? 'direct' : 'utxo',
-      transfers:chain === 'bitcoin' ? [{from:'listed',to:'root',amount:2}] : undefined}];
-    const indirect = makeReport('root', [{code:'SERVICE_MATCH',severity:'info'}]);
-    indirect.score = 0;
-    const listed = makeReport('listed', [flag('OFAC_SDN_MATCH', 'listed', 20)]);
-    const document = {
-      addresses: ['root','listed'].map(address => ({address, chain})),
-      deepChecks: [direct, indirect, listed],
-      paths: [{chain, hops:[{from:'root',to:'middle',timestamp:100,txId:'first'},
-        {from:'middle',to:'listed',timestamp:200,txId:'second'}]}],
-    };
-    const initial = JSON.stringify(document);
-    const directExposure = caseRiskExposure(document, direct);
-    assert.deepEqual(directExposure.map(({kind,txIds}) => [kind, txIds]), [['direct', ['direct-hash']]]);
-    const custom = {...DEFAULT_RISK_PROFILE, ofacWeight: 80, direct: 0.75, intermediary: 0.25};
-    assert.equal(previewCaseRisk(direct, directExposure, custom).score, 60);
-    const exposure = caseRiskExposure(document, indirect);
-    assert.deepEqual(exposure.map(({kind,txIds}) => [kind, txIds]), [['intermediary', ['first','second']]]);
-    const result = previewCaseRisk(indirect, exposure, custom);
-    assert.equal(result.score, 20);
-    assert.equal(result.level, 'low');
-    assert.equal(previewCaseRisk(indirect, exposure, {...custom, medium: 20, high: 50}).level, 'medium');
-    assert.equal(previewCaseRisk(indirect, exposure, {...custom, direct: 0.1}), null);
-    assert.equal(previewCaseRisk(indirect, exposure, {...custom, high: NaN}), null);
-    assert.equal(previewCaseRisk(direct, [], custom).score, 90);
-    assert.deepEqual(caseRiskExposure({...document,paths:[{...document.paths[0],chain:chain === 'tron' ? 'bitcoin' : 'tron'}]}, indirect), []);
-    assert.deepEqual(caseRiskExposure({...document,deepChecks:[...document.deepChecks, makeReport('listed', [])]}, indirect), []);
-    assert.equal(JSON.stringify(document), initial);
-  }
-});
-
 
 test('saved risk reports find both networks, match direction on the same hash and return the unchanged owner snapshot', async () => {
   const db = mockDatabase();
@@ -3638,71 +3660,31 @@ test('case connection search uses distinct placed addresses on the same chain an
   assert.deepEqual(caseAddressConnections({addresses:[rows[0],rows[2]],snapshots:[]},graph).missing,[]);
 });
 
-test('risk parameters persist in the owner’s case version on TRON and BTC with immutable reports and retry protection', async () => {
+test('engine 27: an old case version with a risk profile (case-risk-v2) still opens and keeps it; the browser can no longer set one', async () => {
   for (const address of [tron, btc]) {
     const db = mockDatabase();
     const app = loadApp(db);
     const chain = address === tron ? 'tron' : 'bitcoin';
-    const initial = { title: 'Risk profile', notes: '', addresses: [{ address, chain }], snapshots: [], positions: {},
+    const riskProfile = { version: 'case-risk-v2', parameters: { ofacWeight: 90, direct: 1, intermediary: 0.25, medium: 22, high: 70, critical: 90 } };
+    const initial = { title: 'Risk profile', notes: '', addresses: [{ address, chain }], snapshots: [], positions: {}, riskProfile,
       deepChecks: [{ id: checkId, address, chain, score: 64, level: 'medium', verdict: 'review', flags: [], counterparties: [] }] };
     await db.storageClient().rpc('commit_wallet_case', { p_owner: 'alice', p_case: id, p_base: 0, p_document: initial });
-    const riskProfile = { version: app.RISK_PREVIEW_VERSION, parameters: { ...app.DEFAULT_RISK_PROFILE, intermediary: 0.25, medium: 22 } };
-    const input = { baseVersion: 1, attemptId: checkId, title: initial.title, notes: '', addresses: [address], positions: {}, riskProfile };
-    const put = (body, owner = 'alice') => send(app.detail.PUT, { method: 'PUT', owner, body });
-    assert.equal((await put(input, 'bob')).status, 404);
-    for (const invalid of [{ ...riskProfile, version: 'unknown' }, { ...riskProfile, parameters: { ...riskProfile.parameters, high: 22 } }]) {
-      assert.equal((await put({ ...input, riskProfile: invalid })).status, 400);
-    }
-    for (let i = 0; i < 2; i++) assert.equal((await put(input)).status, 200);
-    const first = (await (await send(app.detail.GET, { version: 1 })).json()).document;
+    const put = body => send(app.detail.PUT, { method: 'PUT', owner: 'alice', body });
+    const opened = await (await send(app.detail.GET, { version: 1 })).json();
+    assert.deepEqual(opened.document.riskProfile, riskProfile);
+    assert.equal(app.savedRiskProfile.safeParse(opened.document.riskProfile).success, true);
+    assert.match(app.describeRiskParameters(riskProfile.parameters, true), /Критический от 90/);
+    // A profile sent by the browser is not taken: the new version keeps the old one unchanged.
+    const other = { version: 'case-risk-v1', parameters: { ofacWeight: 50, direct: 1, intermediary: 0.5, medium: 35, high: 70 } };
+    const input = { baseVersion: 1, attemptId: checkId, title: initial.title, notes: 'later edit', addresses: [address], positions: {}, riskProfile: other };
+    assert.equal((await put(input)).status, 200);
     const second = (await (await send(app.detail.GET, { version: 2 })).json()).document;
-    assert.equal(first.riskProfile, undefined);
     assert.deepEqual(second.riskProfile, riskProfile);
-    assert.deepEqual(first.deepChecks, second.deepChecks);
-    const mine = { ...first, riskProfile: { ...riskProfile, parameters: { ...riskProfile.parameters, high: 82 } } };
-    const conflicting = app.draftMerge.mergeCaseDraft(first, mine, second, {});
-    assert.deepEqual(conflicting.conflicts.map(item => item.field), ['riskProfile']);
-    assert.deepEqual(conflicting.document.riskProfile, second.riskProfile);
-    const resolved = app.draftMerge.mergeCaseDraft(first, mine, second, { riskProfile: 'local' });
-    assert.deepEqual(resolved.document.riskProfile, mine.riskProfile);
-    const [change] = app.versionChanges.compareCaseVersions(first, second, 'ru');
-    assert.equal(change.group, 'riskProfile');
-    assert.equal(change.after.link, '#case-risk-profile');
-    const legacy = { ...input };
-    delete legacy.riskProfile;
-    assert.equal((await put({ ...legacy, baseVersion: 2, notes: 'later edit' })).status, 200);
-    assert.deepEqual((await (await send(app.detail.GET)).json()).document.riskProfile, riskProfile);
-    assert.equal(db.versions.length, 3);
-  }
-});
-
-test('three and four level preview methods keep their own cutoffs, round trip and validate on TRON and BTC', () => {
-  const { DEFAULT_RISK_PROFILE, savedRiskProfile, previewCaseRisk, versionedRiskProfile, sameRiskParameters } = loadApp(mockDatabase());
-  for (const chain of ['tron', 'bitcoin']) {
-    const report = { chain, score: 90, level: 'high', flags: [] };
-    const exposure = [{ kind: 'direct', address: 'peer', txIds: ['hash'], path: [], uid: 10 }];
-    const levels = [[0, 'low'], [34, 'low'], [35, 'medium'], [69, 'medium'], [70, 'high'], [89, 'high'], [90, 'critical'], [100, 'critical']];
-    for (const [score, expected] of levels) {
-      const params = { ...DEFAULT_RISK_PROFILE, ofacWeight: score, critical: 90 };
-      const both = versionedRiskProfile(params);
-      assert.equal(both.version, 'case-risk-v2');
-      const roundTrip = savedRiskProfile.parse(JSON.parse(JSON.stringify(both)));
-      assert.deepEqual(roundTrip, both);
-      assert.equal(previewCaseRisk(report, exposure, roundTrip.parameters).level, expected);
-      const legacy = versionedRiskProfile({ ...params, critical: undefined });
-      assert.equal(legacy.version, 'case-risk-v1');
-      assert.equal(previewCaseRisk(report, exposure, legacy.parameters).level, expected === 'critical' ? 'high' : expected);
-      assert.ok(!sameRiskParameters(params, legacy.parameters));
+    const changes = app.versionChanges.compareCaseVersions({ ...second, riskProfile: undefined }, second, 'ru');
+    assert.deepEqual(changes.map(change => [change.group, change.after.link]), [['riskProfile', '#case-risk-profile']]);
+    for (const gone of ['versionedRiskProfile', 'previewCaseRisk', 'caseRiskExposure', 'sameRiskParameters', 'DEFAULT_RISK_PROFILE']) {
+      assert.equal(app[gone], undefined, gone);
     }
-    const body = { ...DEFAULT_RISK_PROFILE, critical: 90 };
-    for (const invalid of [70, 69, 90.1, 101, null]) {
-      const profile = { ...body, critical: invalid };
-      assert.equal(savedRiskProfile.safeParse({ version: 'case-risk-v2', parameters: profile }).success, false);
-      assert.equal(previewCaseRisk(report, exposure, profile), null);
-    }
-    assert.equal(savedRiskProfile.safeParse({ version: 'case-risk-v1', parameters: body }).success, false);
-    assert.equal(savedRiskProfile.safeParse({ version: 'case-risk-v2', parameters: DEFAULT_RISK_PROFILE }).success, false);
-    assert.equal(report.level, 'high');
   }
 });
 
@@ -3896,65 +3878,6 @@ test('transaction mentions preserve the exact snapshot, both roles and owner acr
     assert.equal(second.more,false);
   }
   assert.deepEqual(historyCalls,[]);
-});
-
-test('saved tier weights round-trip independently of the original snapshot and keep informational labels at zero', () => {
-  const { DEFAULT_RISK_PROFILE, savedRiskProfile, previewCaseRisk, versionedRiskProfile, sameRiskParameters, caseRiskExposure } = loadApp(mockDatabase());
-  const tiers = { high: 65, medium: 40, low: 10 };
-  const profile = { ...DEFAULT_RISK_PROFILE, ofacWeight: 85, tiers, critical: 90 };
-  const method = versionedRiskProfile(profile);
-  assert.equal(method.version, 'case-risk-v3');
-  assert.deepEqual(savedRiskProfile.parse(JSON.parse(JSON.stringify(method))).parameters, profile);
-  assert.equal(sameRiskParameters(profile, {...profile, tiers: {...tiers, low: 11}}), false);
-  for (const chain of ['tron', 'bitcoin']) {
-    const flag = (code, severity) => ({code,severity,params:{}});
-    const report = {chain, address:'root', facts:{}, flags:[flag('OFAC_SDN_MATCH','high'),flag('NEW_ADDRESS','medium'),flag('SERVICE_MATCH','info')],score:97};
-    const snapshot = structuredClone(report);
-    const result = previewCaseRisk(report, caseRiskExposure(undefined,report), profile);
-    assert.deepEqual(result.factors.map(row => row.points), [85,40,0]);
-    assert.equal(result.score,91);
-    assert.equal(result.level,'critical');
-    assert.equal(previewCaseRisk(report,[],DEFAULT_RISK_PROFILE).score,97);
-    assert.deepEqual(snapshot, report);
-    for (const invalid of [{high:86,medium:40,low:10},{high:65,medium:66,low:10},{high:65,medium:40,low:-1}]) {
-      assert.equal(previewCaseRisk(report,[],{...profile,tiers:invalid}),null);
-      assert.equal(savedRiskProfile.safeParse({...method,parameters:{...profile,tiers:invalid}}).success,false);
-    }
-    const retained={...report,flags:[flag('OFAC_COUNTERPARTY','high')]};
-    assert.equal(previewCaseRisk(retained,[],profile).retainedWeight,90);
-  }
-});
-
-test('multi-intermediary exposure uses chronological saved transfers in one asset on both networks', () => {
-  const { caseRiskExposure, previewCaseRisk, DEFAULT_RISK_PROFILE, savedRiskProfile, versionedRiskProfile } = loadApp(mockDatabase());
-  const profile = { ...DEFAULT_RISK_PROFILE, ofacWeight:80, tiers:{high:70,medium:40,low:15}, extended:0.15 };
-  assert.equal(savedRiskProfile.safeParse(versionedRiskProfile(profile)).success,true);
-  assert.equal(previewCaseRisk({flags:[]},[],{...profile,extended:1}),null);
-  for (const chain of ['tron','bitcoin']) {
-    const asset = chain === 'tron' ? 'USDT' : 'BTC';
-    const root = {chain,address:'root',facts:{historyStatus:'checked'},flags:[]};
-    const listed = {...root,address:'listed',flags:[{code:'OFAC_SDN_MATCH',evidence:[{kind:'ofac',address:'listed',uid:7}]}]};
-    for (const incoming of [false,true]) {
-      const sequence = incoming ? ['listed','b','a','root'] : ['root','a','b','listed'];
-      const paths = sequence.slice(1).map((to,i)=>({chain,criteria:{asset},hops:[{
-        from:sequence[i],to,amount:1,timestamp:(i+1)*100,txId:'hash'+i
-      }]}));
-      const doc = {addresses:[root,listed],deepChecks:[root,listed],paths:[...paths].reverse()};
-      const get = paths => caseRiskExposure({...doc,paths}, root, true);
-      const [result] = get(doc.paths);
-      assert.deepEqual(result,{kind:'extended',asset,address:'listed',uid:7,path:sequence,txIds:['hash0','hash1','hash2']});
-      assert.deepEqual(caseRiskExposure(doc,root),[]);
-      assert.equal(previewCaseRisk(root,[result],profile).score,12);
-      assert.equal(previewCaseRisk(root,[result],DEFAULT_RISK_PROFILE).score,0);
-      for (const change of [{timestamp:null},{timestamp:100},{timestamp:400},{amount:0},{txId:'hash0'}]) {
-        const edited=structuredClone(paths);Object.assign(edited[1].hops[0],change);
-        assert.deepEqual(get(edited),[]);
-      }
-      const mixed=structuredClone(paths);mixed[1].criteria.asset=chain==='tron'?'TRX':'USDT';
-      assert.deepEqual(get(mixed),[]);
-      assert.deepEqual(caseRiskExposure({...doc,deepChecks:[root]},root,true),[]);
-    }
-  }
 });
 
 test('case transfer USD quotes validate provenance, round in base units and survive version and import', async () => {
@@ -4153,6 +4076,190 @@ test('CA-5: with the source limit at zero, expanding stops at the first read; th
   const opened = await send(app.detail.GET, {});
   assert.equal(opened.status, 200);
   assert.equal((await opened.json()).document.addresses[0].address, tron);
+});
+
+// Wave D1a: a scheme run as evidence of a case (02-decisions.md «Доказательство run»; engine tests 19 and 22; C-22, C-33).
+const A1_TEXT = fs.readFileSync(path.join(__dirname, '../src/programs/relay/flows/demo/a1-report-policy.json'), 'utf8');
+const RUN = 'd1a00000-0000-4000-8000-000000000001', FLOW = 'd1a00000-0000-4000-8000-0000000000f1';
+/** A run of A1 as flow_run_read gives it. Its working document holds query values that no export may show. */
+function flowRun(db, { owner = 'alice', run = RUN, approval = 'self' } = {}) {
+  const versionSha = sha256(A1_TEXT);
+  const body = JSON.stringify({ v: 1, run, seg: 0, key: 'manual:d1a00000-0000-4000-8000-0000000000aa', prev: null,
+    flow: { id: FLOW, n: 1, sha256: versionSha },
+    input: { report: { id: checkId, chain: 'tron', address: tron }, subject: 'wallet:tron:' + tron, sha256: '0'.repeat(64) },
+    at: { started: '2026-12-17T10:00:00.000Z', finished: '2026-12-17T10:00:00.040Z' }, state: 'succeeded', outcome: 'review', quality: 'partial',
+    fault: null, path: ['a1', 'a2', 'a3', 'a6'],
+    trace: [{ s: 'a2', port: 'ok', ms: 3, read: [{ as: 'summary', lookup: 'report.summary', ok: true }, { as: 'trusted', lookup: 'list.contains', ok: true }] },
+      { s: 'a3', port: 'review', ms: 1, hit: ['2'] }],
+    rows: ['a3:2'],
+    doc: { summary: { verdict: 'MARK-QUERY-VALUE', flagCodes: ['MARK-QUERY-CODE'] }, trusted: { hit: false, listId: 'd1a00000-0000-4000-8000-0000000000c1' },
+      memo: 'MARK-WORKING-DOC' },
+    fields: null });
+  const read = { run, sha256: sha256(body), intact: true, journal: { seq: 9, sha256: sha256(body) },
+    flow: { id: FLOW, name: 'А1 · отчёт', n: 1, sha256: versionSha, state: 'live', approval, intact: true, body: A1_TEXT },
+    segments: [{ seg: 0, sha256: sha256(body), prev: null, body, createdAt: '2026-12-17T10:00:00.050Z', intact: true }] };
+  db.flowRuns.set(owner + '/' + run, read);
+  return read;
+}
+
+test('a scheme run joins a case once, with the fields of the export list only; a changed or foreign run is refused (C-22, C-33)', async () => {
+  const db = mockDatabase();
+  const app = loadApp(db);
+  await send(app.collection.POST, { method: 'POST', body: { id, title: 'Policy case' } });
+  const read = flowRun(db);
+  const attach = (body, owner = 'alice') => send(app.attachReport.POST, { method: 'POST', owner, body });
+  assert.equal((await attach({ kind: 'run', id: 'not-a-run' })).status, 400);
+  assert.equal((await attach({ kind: 'run', id: RUN }, 'bob')).status, 404, 'another owner\'s case');
+  assert.equal((await attach({ kind: 'run', id: 'd1a00000-0000-4000-8000-0000000000ff' })).status, 404, 'an unknown run');
+  // A segment text that no longer gives its sum, or a version text changed under its sum: no version names the run.
+  const original = structuredClone(read);
+  for (const change of [run => { run.segments[0].body = run.segments[0].body.replace('review', 'reviEw'); },
+    run => { run.flow.body = run.flow.body.replace('А1', 'A1'); }, run => { run.intact = false; }]) {
+    const changed = structuredClone(original);
+    change(changed);
+    db.flowRuns.set('alice/' + RUN, changed);
+    const refused = await attach({ kind: 'run', id: RUN });
+    assert.equal(refused.status, 409);
+    assert.deepEqual(await refused.json(), { error: 'evidence_mismatch' });
+  }
+  assert.equal(db.versions.length, 1, 'a refused run writes no version');
+  db.flowRuns.set('alice/' + RUN, original);
+  const attached = await attach({ kind: 'run', id: RUN });
+  assert.equal(attached.status, 200);
+  assert.deepEqual(await attached.json(), { id, version: 2 });
+  assert.deepEqual(await (await attach({ kind: 'run', id: RUN })).json(), { id, version: 2 }, 'the same run twice is one evidence');
+  const [item] = db.versions.at(-1).document.evidence;
+  assert.deepEqual(Object.keys(item).sort(), ['addedAt', 'address', 'chain', 'finishedAt', 'id', 'kind', 'outcome', 'quality', 'rows', 'scheme',
+    'sha256', 'startedAt', 'state']);
+  assert.deepEqual({ ...item, addedAt: undefined }, { kind: 'run', id: RUN, sha256: read.sha256, addedAt: undefined, chain: 'tron', address: tron,
+    scheme: { id: FLOW, name: 'А1 · отчёт', n: 1, sha256: read.flow.sha256, approval: 'self' }, state: 'succeeded', outcome: 'review',
+    quality: 'partial', rows: ['a3:2'], startedAt: '2026-12-17T10:00:00.000Z', finishedAt: '2026-12-17T10:00:00.040Z' });
+  assert.doesNotMatch(jsonbText(db.versions.at(-1).document), /MARK-/, 'no query value or working document in the case version');
+  // A version cites at most 20 runs.
+  const full = { ...db.versions.at(-1).document, evidence: Array.from({ length: 20 }, (_, index) => ({ ...item, id: `d1a00000-0000-4000-8000-1${String(index).padStart(11, '0')}` })) };
+  await db.storageClient().rpc('commit_wallet_case', { p_owner: 'alice', p_case: id, p_base: 2, p_document: full });
+  flowRun(db, { run: 'd1a00000-0000-4000-8000-000000000002' });
+  const limited = await attach({ kind: 'run', id: 'd1a00000-0000-4000-8000-000000000002' });
+  assert.equal(limited.status, 400);
+  assert.deepEqual(await limited.json(), { error: 'case_limit' });
+});
+
+test('a case with a run: every export shows «одобрено автором» and the export list, never query values or personal labels (engine 19, 22)', async () => {
+  const renderer = await import('@react-pdf/renderer');
+  const documents = [];
+  const db = mockDatabase();
+  const app = loadApp(db, { renderer, onDossierDocument: value => documents.push(value) });
+  const { unzipSync } = require('fflate');
+  // Personal labels of the run's wallet hold traps: name, category, reason and source of the entry.
+  db.personalLabels.push({ id: checkId, owner_id: 'alice', chain: 'tron', address: tron, active: true, category: 'TRAP-CATEGORY', label: 'TRAP-LABEL',
+    reason: 'TRAP-NOTE', source: 'https://trap.example/TRAP-SOURCE', list_name: 'TRAP-LIST', updated_at: stamp });
+  await send(app.collection.POST, { method: 'POST', body: { id, title: 'Policy case' } });
+  const read = flowRun(db);
+  assert.equal((await send(app.attachReport.POST, { method: 'POST', body: { kind: 'run', id: RUN } })).status, 200);
+  const get = (format, lang) => app.dossier[format === 'zip' ? 'POST' : 'GET'](new Request(
+    `https://wallet.example/api/cases/${id}/dossier?version=2&lang=${lang}&format=${format}`,
+    { method: format === 'zip' ? 'POST' : 'GET', headers: { authorization: 'alice' } }), { params: Promise.resolve({ id }) });
+  const approval = { ru: 'одобрено автором', en: 'approved by the author' };
+  for (const lang of ['ru', 'en']) {
+    const dossier = await (await get('json', lang)).json();
+    assert.deepEqual(dossier.runs, [{ id: RUN, sha256: read.sha256, addedAt: dossier.runs[0].addedAt, chain: 'tron', address: tron, scheme: 'А1 · отчёт',
+      version: 1, versionSha256: read.flow.sha256, approval: 'self', state: 'succeeded', outcome: 'review', quality: 'partial', rows: ['a3:2'],
+      startedAt: '2026-12-17T10:00:00.000Z', finishedAt: '2026-12-17T10:00:00.040Z' }]);
+    assert.deepEqual(dossier.evidence.map(item => [item.reference, item.type, item.id]), [['E1', 'run', RUN]]);
+    const [row] = app.csvCells(await (await get('csv', lang)).text()).filter(cells => cells[2] === 'scheme_run');
+    assert.ok(row[12].includes(approval[lang]) && row[12].includes('А1 · отчёт'), row[12]);
+    assert.deepEqual(JSON.parse(row[13]).rows, ['a3:2']);
+    assert.equal((await get('pdf', lang)).status, 200);
+    assert.ok(pdfText(documents.at(-1)).includes(approval[lang]), 'the PDF names the approval');
+    const { unzipSync: unzipExcel } = require(require.resolve('fflate', { paths: [require.resolve('write-excel-file/node')] }));
+    const sheets = Object.values(unzipExcel(new Uint8Array(await (await get('xlsx', lang)).arrayBuffer()))).map(xml => Buffer.from(xml).toString()).join('');
+    assert.ok(sheets.includes(approval[lang]) && sheets.includes(read.sha256), 'the XLSX sheet of runs');
+  }
+  // No format carries a query value, the working document or a personal label; the package carries the exact run texts as proof.
+  for (const lang of ['ru', 'en']) {
+    for (const format of ['json', 'csv', 'xlsx', 'pdf']) {
+      const response = await get(format, lang);
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      const texts = format === 'xlsx' ? Object.values(require(require.resolve('fflate', { paths: [require.resolve('write-excel-file/node')] }))
+        .unzipSync(bytes)).map(file => Buffer.from(file).toString()) : [Buffer.from(bytes).toString(format === 'pdf' ? 'latin1' : 'utf8')];
+      if (format === 'pdf') texts.push(pdfText(documents.at(-1)));
+      for (const text of texts) assert.doesNotMatch(text, /TRAP|MARK-/, `${format} ${lang}`);
+    }
+    const files = unzipSync(new Uint8Array(await (await get('zip', lang)).arrayBuffer()));
+    for (const [name, bytes] of Object.entries(files)) {
+      const text = Buffer.from(bytes).toString();
+      assert.doesNotMatch(text, /TRAP/, name);
+      if (name !== 'runs.json') assert.doesNotMatch(text, /MARK-/, name);
+    }
+    const proof = JSON.parse(Buffer.from(files['runs.json']));
+    assert.deepEqual(proof.runs, [{ id: RUN, segments: [{ seg: 0, sha256: read.sha256, prev: null, text: read.segments[0].body }] }]);
+    assert.deepEqual(proof.versions, [{ flow: FLOW, n: 1, sha256: read.flow.sha256, text: A1_TEXT }]);
+  }
+  // A run whose segment no longer gives the sum the version names stops the package, not the other formats.
+  db.flowRuns.get('alice/' + RUN).segments[0].body = read.segments[0].body.replace('review', 'reviEw');
+  const refused = await get('zip', 'en');
+  assert.equal(refused.status, 409);
+  assert.deepEqual(await refused.json(), { error: 'evidence_mismatch' });
+  assert.equal((await get('json', 'en')).status, 200);
+});
+
+test('a schema 4 package with a run verifies offline, and each change of the run, its version or its fields is refused', async () => {
+  const vm = require('node:vm');
+  const { webcrypto, createHash } = require('node:crypto');
+  const { unzipSync, zipSync } = require('fflate');
+  const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+  const html = fs.readFileSync(path.join(__dirname, '../assets/verify-case.html'), 'utf8');
+  const context = vm.createContext({
+    matchTronReceipt: require('../src/lib/tron/receipt-proof.cjs').matchTronReceipt, fflate: require('fflate'), Blob, Uint8Array,
+    crypto: webcrypto, URLSearchParams, location: { search: '?lang=en' }, navigator: { language: 'en' },
+    document: { documentElement: {}, getElementById: () => ({ textContent: '' }) },
+  });
+  const offline = vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1] + '\n({verify,unpack})', context);
+  const owner = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  const db = mockDatabase();
+  const app = loadApp(db, { renderer: await import('@react-pdf/renderer') });
+  assert.equal((await send(app.collection.POST, { method: 'POST', owner, body: { id, title: 'Policy case' } })).status, 201);
+  const read = flowRun(db, { owner });
+  assert.equal((await send(app.attachReport.POST, { method: 'POST', owner, body: { kind: 'run', id: RUN } })).status, 200);
+  const response = await app.dossier.POST(new Request(`https://wallet.example/api/cases/${id}/dossier?version=2&format=zip&lang=en`,
+    { method: 'POST', headers: { authorization: owner } }), { params: Promise.resolve({ id }) });
+  assert.equal(response.status, 200);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  const check = async (archive, hash) => {
+    const lines = [];
+    await offline.verify(offline.unpack(new Uint8Array(archive)), hash, line => lines.push(line));
+    return lines;
+  };
+  const lines = await check(bytes, response.headers.get('x-manifest-sha256'));
+  assert.ok(lines.includes('Scheme run А1 · отчёт · version 1 · approved by the author · review · the sums of its segments and of the scheme version match'),
+    lines.join('\n'));
+  const files = unzipSync(bytes);
+  const text = name => Buffer.from(files[name]).toString();
+  const repack = (changes, removed = []) => {
+    const next = { ...files, ...Object.fromEntries(Object.entries(changes).map(([name, value]) => [name, Buffer.from(value)])) };
+    for (const name of removed) delete next[name];
+    const manifest = JSON.parse(text('manifest.json'));
+    manifest.files = manifest.files.filter(entry => !removed.includes(entry.name))
+      .map(entry => ({ ...entry, size: next[entry.name].length, sha256: sha(next[entry.name]) }));
+    next['manifest.json'] = Buffer.from(JSON.stringify(manifest) + '\n');
+    return zipSync(next);
+  };
+  const refused = (archive, pattern = /does not match its sums|Unexpected package contents/) => assert.rejects(check(archive), pattern);
+  const proof = JSON.parse(text('runs.json'));
+  const segment = proof.runs[0].segments[0];
+  const changedText = segment.text.replace('"outcome":"review"', '"outcome":"no_action"');
+  // The text changed under its sum; then with a new sum, which the version no longer names.
+  await refused(repack({ 'runs.json': JSON.stringify({ ...proof, runs: [{ ...proof.runs[0], segments: [{ ...segment, text: changedText }] }] }) }));
+  await refused(repack({ 'runs.json': JSON.stringify({ ...proof, runs: [{ ...proof.runs[0],
+    segments: [{ ...segment, text: changedText, sha256: sha(changedText) }] }] }) }));
+  // The scheme version changed with its own sum; the outcome in dossier.json changed; the proof file left out.
+  const scheme = proof.versions[0].text.replace('Политика', 'Полиитика');
+  await refused(repack({ 'runs.json': JSON.stringify({ ...proof, versions: [{ ...proof.versions[0], text: scheme, sha256: sha(scheme) }] }) }));
+  const dossier = JSON.parse(text('dossier.json'));
+  await refused(repack({ 'dossier.json': JSON.stringify({ ...dossier, runs: [{ ...dossier.runs[0], outcome: 'no_action' }] }) }));
+  await refused(repack({ 'dossier.json': JSON.stringify({ ...dossier, runs: [{ ...dossier.runs[0], approval: null }] }) }));
+  await refused(repack({}, ['runs.json']));
+  assert.equal(read.sha256, segment.sha256);
 });
 
 /* The report inside the graph (wave G2, 05-app.md §д, ADR-046): the composition block `graphReport` is saved with the version. */

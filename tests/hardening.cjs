@@ -90,6 +90,39 @@ test('every page and route gets the protection headers; the content policy allow
   }
 });
 
+test('an old link to a radar signal leads to that signal only when its number is a UUID; anything else opens the signals tab (review of C2, L4)', async () => {
+  const { unstable_getResponseFromNextConfig: respond } = require('next/experimental/testing/server');
+  // The helper picks the rule as the server does but leaves the `has` capture out of the target; the server merges it in
+  // from matchHas, which is checked below.
+  const { matchHas, prepareDestination } = require('next/dist/shared/lib/router/utils/prepare-destination');
+  const before = { ...process.env };
+  process.env.SUPABASE_URL = 'https://fixture-project.supabase.co';
+  try {
+    const nextConfig = load('next.config.ts').default;
+    const go = async url => {
+      const response = await respond({ url: 'https://wallet.example' + url, nextConfig });
+      const target = new URL(response.headers.get('location'), 'https://wallet.example');
+      return { status: response.status, host: target.host, path: target.pathname, view: target.searchParams.get('view') };
+    };
+    const rule = (await nextConfig.redirects()).find(item => item.has?.[0]?.key === 'alert');
+    const id = '45196e6d-5633-4f84-842d-a64d5dd28608';
+    assert.deepEqual(await go(`/ru/monitoring/alerts?alert=${id}`), { status: 307, host: 'wallet.example', path: '/ru/inbox', view: null });
+    const params = matchHas({ headers: {}, cookies: {} }, { alert: id }, rule.has, []);
+    assert.deepEqual(params, { alert: id });
+    const { parsedDestination } = prepareDestination({ appendParamsToQuery: false, destination: rule.destination,
+      params: { lang: 'ru', ...params }, query: { alert: id } });
+    assert.equal(parsedDestination.pathname, '/ru/inbox');
+    assert.equal(parsedDestination.query.signal, id);
+    for (const alert of ['-'.repeat(36), `${id}x`, `x${id}`, '//evil.example/' + 'a'.repeat(21), id.replaceAll('-', '0') + '0000']) {
+      assert.equal(matchHas({ headers: {}, cookies: {} }, { alert }, rule.has, []), false, alert);
+      assert.deepEqual(await go(`/en/monitoring/alerts?alert=${encodeURIComponent(alert)}`),
+        { status: 307, host: 'wallet.example', path: '/en/radar', view: 'signals' }, alert);
+    }
+  } finally {
+    process.env = before;
+  }
+});
+
 test('a production deploy without the database address stops at config load; CI, tests and typegen still load the config', () => {
   const before = { ...process.env };
   try {

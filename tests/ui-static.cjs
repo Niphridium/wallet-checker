@@ -80,7 +80,7 @@ const pass3Components = ['WorkspaceShell', 'WorkspaceSearch', 'WorkspacePage', '
   'Account', 'AddressEntities', 'AddressHistory', 'AnalysisHistory', 'AssistantWorkspace', 'BatchChecks',
   'BitcoinOutputReview', 'CasesPage', 'CasesWorkspace', 'EntityLabelReview', 'FundSources', 'GraphLibraryOverview', 'GraphLibraryThumbnail',
   'MonitoringCoverage', 'NamedLists', 'NewAnalysisForm', 'PersonalLists',
-  'PersonalListsPanel', 'ReportInvestigationLinks', 'SavedRiskReports', 'SnapshotRiskProfile', 'SourceAnalysis', 'TransactionAnalysisForm',
+  'PersonalListsPanel', 'ReportInvestigationLinks', 'SavedRiskReports', 'SourceAnalysis', 'TransactionAnalysisForm',
   'TransferDecisionForm', 'WalletBlockAction'].map(name => `src/components/${name}.tsx`);
 // The screens of src/core and src/programs (waves C1, C2, G1: the journal, «Входящие», the desk) follow the same rules.
 const pass3 = sources.filter(({ file }) => pass3Components.includes(file) || /^src\/components\/Case[A-Z]\w*\.tsx$/.test(file)

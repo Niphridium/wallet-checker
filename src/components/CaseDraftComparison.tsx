@@ -1,7 +1,6 @@
 import type { CaseMergeChoices, CaseMergeConflict } from "@/lib/cases/merge-draft";
 import { caseGraphView, viewConflictValue } from "@/lib/cases/graph-view";
 
-import { describeRiskParameters } from "@/lib/cases/risk-preview";
 import type { CaseNodeGroup } from "@/lib/cases/model";
 import { NODE_MARK_NAMES, type NodeMark } from "@/lib/ui/palette";
 import type { CaseGraphReport } from "@/core/cases/graph-report";
@@ -14,7 +13,6 @@ const fieldNames = {
   pinned: ["Закрепление узла", "Pinned node"], hidden: ["Видимость узла", "Node visibility"],
   annotation: ["Аннотация", "Annotation"], annotationText: ["Текст аннотации", "Annotation text"],
   annotationPosition: ["Положение аннотации", "Annotation position"],
-  riskProfile: ["Профиль риска кейса", "Case risk profile"],
   missingConnection: ["Связь отсутствует в объединённом графе", "Connection is missing from the merged graph"],
   connectionColor: ["Цвет связи", "Connection color"],
   group: ["Группа узлов", "Node group"], nodeColor: ["Цвет узла", "Node colour"],
@@ -23,8 +21,6 @@ const fieldNames = {
 };
 
 function formatValue(conflict: CaseMergeConflict, value: CaseMergeConflict["local"], ru: boolean) {
-  if (conflict.field === "riskProfile") return typeof value === "string" ? describeRiskParameters(JSON.parse(value), ru)
-    : ru ? "По умолчанию" : "Default";
   if (conflict.field === "graphView" && typeof value === "string") return viewConflictValue(caseGraphView.nullable().parse(JSON.parse(value)), ru);
   if (typeof value === "boolean") {
     if (conflict.field === "hidden") return value ? (ru ? "Скрыт" : "Hidden") : (ru ? "Виден" : "Visible");

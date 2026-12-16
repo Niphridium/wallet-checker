@@ -1,6 +1,7 @@
 """Dry run of the archive (wave C1): which closed cases marked «в архиве» could move to an encrypted file on the Mac,
-and how much of each owner's journal would go with them. It reads archive.sql in one read-only transaction and prints
-the answer. It changes nothing: moving rows to a file and removing them is not built."""
+which runs of schemes older than 12 months no case cites (wave D1a), and how much of each owner's journal would go
+with them. It reads archive.sql in one read-only transaction and prints the answer. It changes nothing: moving rows to a
+file and removing them is not built."""
 import argparse
 from pathlib import Path
 import sys
@@ -26,12 +27,17 @@ def main():
         db.execute("set local time zone 'UTC'")
         cases = db.execute(queries["cases"]).fetchall()
         journal = db.execute(queries["journal"]).fetchall()
+        runs = db.execute(queries["runs"]).fetchall()
         db.rollback()
     print("Dry run: nothing was moved or deleted.")
     print("Cases that could go to the file: %d, %.1f MB" % (len(cases), sum(row[6] for row in cases) / MiB))
     for owner, case, disposition, updated, versions, packages, size in cases:
         print("  %s  case %s  %s  closed %s  versions %d  issued ZIP %d  %.2f MB"
               % (owner, case, disposition, updated.strftime("%Y-%m-%d"), versions, packages, size / MiB))
+    print("Scheme runs that could go to the file: %d, %.1f MB" % (len(runs), sum(row[6] for row in runs) / MiB))
+    for owner, run, flow, version, created, segments, size in runs:
+        print("  %s  run %s  scheme %s version %d  started %s  segments %d  %.2f MB"
+              % (owner, run, flow, version, created.strftime("%Y-%m-%d"), segments, size / MiB))
     for owner, rows, through, size in journal:
         print("  %s  journal rows 1-%s could follow them (%d rows, %.2f MB)" % (owner, through or 0, rows, size / MiB)
               if rows else "  %s  journal: no row can follow yet" % owner)

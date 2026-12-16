@@ -128,6 +128,21 @@ export const ROUTES = [
   { path: "/api/transaction-analysis/saved", layer: "graph", method: "GET", access: "owner" },
   { path: "/api/transaction-analysis/saved", layer: "graph", method: "POST", access: "owner" },
   { path: "/api/workspace-search", layer: "graph", method: "GET", access: "owner" },
+
+  { path: "/api/flows", layer: "relay", method: "GET", action: "list", access: "owner" },
+  { path: "/api/flows", layer: "relay", method: "GET", action: "read", access: "owner" },
+  { path: "/api/flows", layer: "relay", method: "GET", action: "export", access: "fresh", file: "export" },
+  { path: "/api/flows", layer: "relay", method: "POST", action: "create", access: "owner", why: "A draft from the owner's scheme file; nothing runs." },
+  { path: "/api/flows", layer: "relay", method: "POST", action: "save", access: "owner" },
+  { path: "/api/flows", layer: "relay", method: "POST", action: "test", access: "owner", why: "A dry run: the named queries read, nothing is written." },
+  { path: "/api/flows", layer: "relay", method: "POST", action: "archive", access: "owner" },
+  { path: "/api/flows", layer: "relay", method: "POST", action: "take_offline", access: "owner", why: "A stop must not wait for a code; it needs a reason." },
+  { path: "/api/flows", layer: "relay", method: "POST", action: "request", access: "fresh", why: "Release (ADR-013)." },
+  { path: "/api/flows", layer: "relay", method: "POST", action: "approve", access: "fresh", why: "Release (ADR-013)." },
+  { path: "/api/flows", layer: "relay", method: "POST", action: "reject", access: "fresh", why: "Release (ADR-013)." },
+  { path: "/api/runs", layer: "relay", method: "GET", action: "list", access: "owner" },
+  { path: "/api/runs", layer: "relay", method: "GET", action: "read", access: "owner" },
+  { path: "/api/runs", layer: "relay", method: "POST", action: "start", access: "owner" },
 ] as const satisfies readonly Row[];
 
 type Signed = Extract<(typeof ROUTES)[number], { access: "owner" | "fresh" }>;

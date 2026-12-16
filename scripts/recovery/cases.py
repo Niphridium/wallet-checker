@@ -26,16 +26,21 @@ TABLES = (
     # Signals and tasks of 20261217030000_core_signals_tasks.sql: a task before the signals it holds. They replace the two
     # alert tables that 20261217030200_drop_alerts.sql removed. A backup made before C2 still lists those tables, so this
     # release refuses it: restore it with the release of its time into a database before C2, then apply the C2
-    # migrations, which copy the alerts and reconcile their numbers (README.ru.md).
+    # migrations, which keep every alert as a signal or a journal row and reconcile their numbers (README.ru.md).
     "core_tasks", "core_signals",
+    # Schemes, their versions and runs (20261217040000_relay_flows.sql). A version and a segment keep their sums: the
+    # database checks each text against its sum, and derives the columns of a segment from its text again.
+    "flow_defs", "flow_versions", "flow_runs",
     # The journal of 20261217020000_core_audit.sql, after the rows it describes. A restore writes it as the owner of the
     # table: each row keeps its time and the trigger computes its chain again, so a changed row stops the restore.
     "core_audit_log",
 )
 # Removed by 20261216140000_drop_unused_tables.sql. Older backups still list them; restore skips their rows with a warning.
 RETIRED = ("wallet_case_reviews", "wallet_demo_transfer_workspaces")
-# Added by 20261217010000_core_budget.sql. Older backups do not list it; restore leaves it empty, so the default limits apply.
-ADDED = ("core_budget",)
+# Added by 20261217010000_core_budget.sql and 20261217040000_relay_flows.sql. Older backups do not list them; restore
+# leaves them empty, so the default limits apply and there are no schemes. The tables of C2 are not here: a backup
+# without them is older than C2 and still lists the alert tables, which this release refuses (above).
+ADDED = ("core_budget", "flow_defs", "flow_versions", "flow_runs")
 # Guest network rows are deleted after two days by the daily job. A backup keeps only the pool rows (caps and counters).
 ROWS = {"core_budget": sql.SQL(" where subject = ''")}
 # The transaction that wrote a journal row is not part of the record (outside its hash): a restore writes it again,
@@ -195,7 +200,7 @@ def restore(args):
                 print("Warning: skipped table %s (removed by 20261216140000_drop_unused_tables.sql), rows not restored: %d"
                       % (table, manifest["tables"][table]["count"]), file=sys.stderr)
             for table in missing:
-                print("Warning: table %s is not in this backup (made before 20261217010000_core_budget.sql), it stays empty"
+                print("Warning: table %s is not in this backup (made before the migration that added it), it stays empty"
                       % table, file=sys.stderr)
             settings(db)
             require(db.execute("select current_database()").fetchone()[0] == args.target_db, "Target database name mismatch")

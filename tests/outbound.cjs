@@ -12,7 +12,6 @@ const MODULE = 'src/lib/outbound.ts';
 const BROWSER = {
   'src/lib/api/client.ts': 'requests of the signed-in browser to this site\'s /api/',
   'src/components/GraphPeerLinks.tsx': 'browser request to /api/graph/peer-links',
-  'src/lib/risk/personal-profile.ts': 'browser request to Supabase Auth; the file goes in D1a',
 };
 const sources = [];
 const walk = dir => {

@@ -165,6 +165,9 @@ async function verify(entries,expectedHash,log) {
   const hasEventReceipts=m.schema===3 || (m.schema===4 && entries.has("event-receipts.json"));
   if(hasEventReceipts) names.push("event-receipts.json");
   if(m.schema===4) names.push("version.json","audit.json");
+  // Schema 4 names the file of scheme runs by its presence too; version.json says whether it must be there.
+  const hasRuns=m.schema===4 && entries.has("runs.json");
+  if(hasRuns) names.push("runs.json");
   const hasRunReceipts=m.schema===2 || (m.schema>=3 && entries.has("receipts.json"));
   if(hasRunReceipts)names.push("receipts.json",...m.files.map(f=>f.name).filter(n=>/^receipt-[a-f0-9]{64}\.json$/.test(n)));
   expect(names.length===m.files.length && names.every(n=>entries.has(n)),invalid);
@@ -172,6 +175,7 @@ async function verify(entries,expectedHash,log) {
   const [d,h,k]=await Promise.all(["dossier","history","metrics"].map(read));
   expect([d,h,k].every(x=>x.caseId===m.caseId && x.version===m.version) && h.lang===m.lang && k.lang===m.lang,invalid);
   if(m.schema===4) await proveVersion(m,entries,d,read,log);
+  if(m.schema===4) await proveRuns(m,entries,d,read,hasRuns,log);
   const nodes=new Set(d.graph.nodes.map(n=>n.id));
   expect(nodes.size===d.graph.nodes.length && d.graph.edges.every(e=>nodes.has(e.source)&&nodes.has(e.target)),invalid);
   const checksById=new Map(d.checks.filter(r=>r.type==="deep_check").map(r=>[r.id,r]));
@@ -350,6 +354,48 @@ async function proveVersion(m,entries,d,read,log){
     "The package has no journal rows: the case was saved before the journal and has not changed since."));
   log(t("Полная опора — SHA-256 описи из Nexus; его же хранит строка журнала о выгрузке. Голову владелец сверяет на странице «Журнал»: «Сверить с записанной головой».",
     "The full anchor is the manifest SHA-256 from Nexus; the journal row of the export holds it too. The owner checks the head on the Journal page: «Check a recorded head»."));
+}
+// Scheme runs (D1a): version.json names each run with the sum of its last segment and the sum of its scheme version;
+// runs.json holds the exact texts. Each sum and each link between segments is recomputed here, and dossier.json must
+// show the same fields as the version.
+async function proveRuns(m,entries,d,read,hasRuns,log){
+  const invalid=t("Запуск схемы не совпал со своими суммами.","A scheme run does not match its sums.");
+  const hex=/^[a-f0-9]{64}$/, text=s=>sha(new Blob([s])), same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  const version=JSON.parse(await entries.get("version.json").text());
+  const cited=Array.isArray(version.evidence)?version.evidence.filter(e=>e && e.kind==="run"):[];
+  const shown=d.runs===undefined?[]:d.runs;
+  expect(Array.isArray(shown),invalid);
+  if(!hasRuns){expect(!cited.length && !shown.length,invalid);return;}
+  const p=await read("runs");
+  expect(p.caseId===m.caseId && p.version===m.version && p.lang===m.lang && Array.isArray(p.runs) && Array.isArray(p.versions) &&
+    cited.length>0 && p.runs.length===cited.length && shown.length===cited.length && new Set(cited.map(e=>e.id)).size===cited.length,invalid);
+  const versions=new Map();
+  for(const v of p.versions){
+    const key=v.flow+"/"+v.n;
+    expect(typeof v.text==="string" && hex.test(v.sha256) && !versions.has(key) && await text(v.text)===v.sha256,invalid);
+    versions.set(key,v);
+  }
+  expect(versions.size===new Set(cited.map(e=>e.scheme?.id+"/"+e.scheme?.n)).size,invalid);
+  for(const e of cited){
+    const run=p.runs.find(r=>r.id===e.id), v=versions.get(e.scheme?.id+"/"+e.scheme?.n), row=shown.find(r=>r.id===e.id);
+    expect(run && v && row && Array.isArray(run.segments) && run.segments.length>0 && v.sha256===e.scheme.sha256,invalid);
+    let prev=null, first, body;
+    for(let i=0;i<run.segments.length;i++){
+      const s=run.segments[i];
+      expect(s.seg===i && s.prev===prev && typeof s.text==="string" && hex.test(s.sha256) && await text(s.text)===s.sha256,invalid);
+      body=JSON.parse(s.text);
+      first??=body;
+      expect(body.run===e.id && body.seg===i && body.flow?.id===e.scheme.id && body.flow.n===e.scheme.n && body.flow.sha256===v.sha256,invalid);
+      prev=s.sha256;
+    }
+    expect(prev===e.sha256 && body.state===e.state && body.outcome===e.outcome && body.quality===e.quality && same(body.rows,e.rows) &&
+      first.at?.started===e.startedAt && body.at?.finished===e.finishedAt,invalid);
+    expect(row.sha256===e.sha256 && row.scheme===e.scheme.name && row.version===e.scheme.n && row.versionSha256===v.sha256 &&
+      row.approval===e.scheme.approval && row.state===e.state && row.outcome===e.outcome && row.quality===e.quality && same(row.rows,e.rows),invalid);
+    log(t("Запуск схемы ","Scheme run ")+e.scheme.name+" · "+t("версия ","version ")+e.scheme.n+
+      (e.scheme.approval==="self"?t(" · одобрено автором"," · approved by the author"):"")+" · "+(e.outcome??e.state)+" · "+
+      t("суммы сегментов и версии схемы совпали","the sums of its segments and of the scheme version match"));
+  }
 }
 for(const id of ["archive","receipt","hash"])el(id).oninput=()=>{el("results").textContent="";};
 el("check").onclick=async()=>{

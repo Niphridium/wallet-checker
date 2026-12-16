@@ -283,6 +283,9 @@ test('drop of unused tables: every function the site calls with rpc() still runs
   assert.ok(await one('core_notice', { p_owner: owner, p_what: 'factor_changed' }));
   assert.equal(await one('core_inbox_badge', { p_owner: owner }), 1);
   assert.equal(await one('core_space_notices', {}), 0);
+  // Radar signals from before the move (journal rows `legacy.alert`): this owner has none.
+  assert.deepEqual(await one('read_legacy_alerts', { p_owner: owner, p_wallet: `wallet:tron:${watched}`, p_alert: null, p_offset: 0 }), []);
+  assert.deepEqual(await one('read_legacy_alerts', { p_owner: owner, p_wallet: null, p_alert: randomUUID(), p_offset: 0 }), []);
 
   // Batch checks.
   const batch = randomUUID();
@@ -310,8 +313,9 @@ test('drop of unused tables: every function the site calls with rpc() still runs
   assert.equal(await one('publish_tron_transfer_index', { p_address: tron, p_window_start_ms: 0, p_window_end_ms: 7_776_000_000, p_transfers: [] }), true);
 
   // Named lists, including the search that used to join wallet_demo_list_hits.
-  const list = (await db.query(`insert into public.wallet_named_lists(owner_id, name, category) values ($1, 'Fixture list', 'blacklist') returning id`, [owner])).rows[0].id;
-  assert.equal(await one('wallet_named_insert', { p_owner: owner, p_list: list, p_rows: [{ kind: 'wallet_address', value: tron, chain: 'tron', reason: 'Fixture' }] }), 1);
+  const list = (await one('wallet_named_create', { p_owner: owner, p_name: 'Fixture list', p_category: 'blacklist' })).id;
+  assert.equal(await one('wallet_named_insert', { p_owner: owner, p_list: list, p_fresh: false,
+    p_rows: [{ kind: 'wallet_address', value: tron, chain: 'tron', reason: 'Fixture' }] }), 1);
   assert.deepEqual((await call('wallet_named_list_summary', { p_owner: owner })).map(item => [item.name, Number(item.entries)]), [['Fixture list', 1]]);
   const found = await call('wallet_named_search_v2', { p_owner: owner, p_list: list, p_kind: 'wallet_address', p_search: null, p_hash: null, p_offset: 0 });
   assert.deepEqual(found.map(item => [item.value, Number(item.total)]), [[tron, 1]]);
@@ -324,6 +328,39 @@ test('drop of unused tables: every function the site calls with rpc() still runs
   assert.ok((await call('search_wallet_risk_reports', { p_owner: owner, p_chain: 'tron', p_address: watched, p_tx_id: null, p_direction: 'all', p_offset: 0 })).length >= 1);
   assert.ok((await call('list_wallet_analysis_history', { p_owner: owner, p_kind: 'wallet', p_chain: null, p_query: null, p_since: null,
     p_filter: null, p_offset: 0, p_limit: 20 })).length >= 1);
+
+  // Schemes, their versions and runs (wave D1a); then an entry's expiry mark and the archive of a list instead of a deletion.
+  const draft = fs.readFileSync(path.join(root, 'src/programs/relay/flows/demo/a1-report-policy.json'), 'utf8');
+  const trusted = (await one('wallet_named_create', { p_owner: owner, p_name: 'доверенные', p_category: 'trusted' })).id;
+  const flow = (await one('flow_create', { p_owner: owner, p_name: 'Fixture scheme', p_draft: draft })).id;
+  assert.equal((await one('flow_save_draft', { p_owner: owner, p_flow: flow, p_rev: 1, p_name: 'Fixture scheme', p_draft: draft })).state, 'saved');
+  const released = await one('flow_request_release', { p_owner: owner, p_flow: flow, p_rev: 2,
+    p_gates: { checkedAt: generatedAt, problems: 0, tests: ['A-1'] }, p_lists: ['доверенные'] });
+  assert.equal(released.state, 'requested');
+  assert.equal((await one('flow_decide', { p_owner: owner, p_flow: flow, p_n: 1, p_decision: 'approve', p_note: null })).state, 'live');
+  assert.equal((await one('flow_list', { p_owner: owner })).length, 1);
+  assert.equal((await one('flow_read', { p_owner: owner, p_flow: flow })).versions.length, 1);
+  assert.equal((await one('flow_version', { p_owner: owner, p_flow: flow, p_n: null })).body, draft);
+  assert.equal((await one('flow_log_export', { p_owner: owner, p_flow: flow, p_n: 1, p_files: { fileSha256: 'a'.repeat(64) } })).state, 'ok');
+  const saved = (await db.query('select id from public.wallet_reports where owner_id = $1 order by created_at limit 1', [owner])).rows[0].id;
+  assert.equal((await one('flow_report', { p_owner: owner, p_report: saved })).id, saved);
+  assert.deepEqual(await one('flow_list_contains', { p_owner: owner, p_lists: `{${trusted}}`, p_name: 'доверенные', p_chain: 'tron', p_address: tron }),
+    { hit: false, listId: trusted });
+  assert.equal(Number((await one('flow_subject_history', { p_owner: owner, p_chain: 'tron', p_address: tron })).closedCases), 0);
+  const run = randomUUID(), key = `manual:${randomUUID()}`;
+  const segment = JSON.stringify({ v: 1, run, seg: 0, key, prev: null, flow: { id: flow, n: 1, sha256: released.sha256 },
+    input: { report: { id: saved, chain: 'tron', address: tron }, subject: `wallet:tron:${tron}`, sha256: digest },
+    at: { started: generatedAt, finished: generatedAt }, state: 'succeeded', outcome: 'no_action', quality: 'complete', fault: null,
+    path: [], trace: [], rows: [], doc: {}, fields: null });
+  assert.equal((await one('flow_commit_segment', { p_owner: owner, p_run: run, p_seg: 0, p_flow: flow, p_n: 1, p_body: segment })).state, 'saved');
+  assert.equal((await one('flow_run_read', { p_owner: owner, p_run: run, p_with_version: true })).intact, true);
+  assert.equal((await one('flow_run_list', { p_owner: owner, p_flow: null, p_before: null, p_limit: 50 })).length, 1);
+  assert.deepEqual(await one('flow_named_entries', { p_owner: owner, p_entries: `{${randomUUID()}}` }), []);
+  assert.equal((await one('flow_take_offline', { p_owner: owner, p_flow: flow, p_reason: 'Fixture reason' })).state, 'retired');
+  assert.equal((await one('flow_archive', { p_owner: owner, p_flow: flow })).state, 'archived');
+  assert.equal(await one('wallet_named_expire', { p_owner: owner, p_list: list, p_entry: found[0].id, p_fresh: false }), 'saved');
+  assert.equal(await one('wallet_named_archive', { p_owner: owner, p_list: list, p_fresh: false }), 'saved');
+  assert.deepEqual((await call('wallet_named_list_summary', { p_owner: owner })).map(item => [item.name, Number(item.entries)]), [['доверенные', 0]]);
 
   // Daily limits, the shared TronGrid queue and database space (wave S2).
   assert.equal(await one('reserve_budget', { p_pool: 'guest', p_cost: 1, p_subject: 'd'.repeat(64) }), 'ok');

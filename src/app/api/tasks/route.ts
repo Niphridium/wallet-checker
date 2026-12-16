@@ -3,12 +3,13 @@ import { ownerActionRoute, ownerRoute, parseJsonText, privateJson } from "@/lib/
 import { storageClient } from "@/lib/storage/server";
 import { PRIORITIES } from "@/core/codes";
 import { TASK_KINDS, TASK_STATES } from "@/core/tasks/model";
-import { inboxBadge, listTasks, signalTask } from "@/core/tasks/server";
+import { inboxBadge, legacyAlerts, listTasks, signalTask } from "@/core/tasks/server";
 
 /**
  * «Входящие» (01-core-cases.md, «Маршруты ядра»). GET: a page of 30 tasks, newest first, by state, kind, priority, case or
  * source, continued below `cursor`; `count=badge` is the number of the top bar; `signal=<id>` finds the task of a signal a
- * case cites. POST: the owner's own task. The SQL functions check the owner, the limits and the space and write the journal row.
+ * case cites, or the radar signal from before the move with that id. POST: the owner's own task. The SQL functions check
+ * the owner, the limits and the space and write the journal row.
  */
 const STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
 const list = z.strictObject({
@@ -30,7 +31,10 @@ export async function GET(request: Request) {
       const signal = z.uuid().safeParse(query.get("signal"));
       if (!signal.success || query.size !== 1) return privateJson({ error: "invalid_task" }, 400);
       const task = await signalTask(owner, signal.data);
-      return task ? privateJson({ task }) : privateJson({ error: "not_found" }, 404);
+      if (task) return privateJson({ task });
+      // A radar signal from before the move that became no signal (ADR-047): its journal row, read-only.
+      const [legacy] = await legacyAlerts(owner, { alert: signal.data });
+      return legacy ? privateJson({ legacy }) : privateJson({ error: "not_found" }, 404);
     }
     const input = list.safeParse(Object.fromEntries(query));
     if (!input.success || [...query.keys()].length !== new Set(query.keys()).size) return privateJson({ error: "invalid_task" }, 400);

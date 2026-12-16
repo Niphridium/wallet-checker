@@ -13,7 +13,6 @@ import { colorsOnGraph, connectionColorsSchema } from "./connection-colors";
 import { caseNodeColors, caseNodeGroups, marksOnGraph } from "@/core/cases/desk-fields";
 import { caseGraphReport, reportOnGraph, type CaseGraphReport } from "@/core/cases/graph-report";
 import { caseAnnotations } from "./annotations";
-import { savedRiskProfile } from "./risk-preview";
 import { caseGraphView } from "./graph-view";
 import { layoutCaseGraph } from "./graph-layout";
 import { graphImportSource, retainCopiedEvidence } from "./graph-import";
@@ -73,7 +72,6 @@ export const createCaseInput = z.object({
     groups: caseNodeGroups.optional(),
     nodeColors: caseNodeColors.optional(),
     annotations: caseAnnotations.optional(),
-    riskProfile: savedRiskProfile.optional(),
     graphView: caseGraphView.nullable().optional(),
   }).optional(),
 });
@@ -92,7 +90,6 @@ export const updateCaseInput = z.object({
   groups: caseNodeGroups.optional(),
   nodeColors: caseNodeColors.optional(),
   annotations: caseAnnotations.optional(),
-  riskProfile: savedRiskProfile.optional(),
   graphView: caseGraphView.nullable().optional(),
   graphReport: caseGraphReport.optional(),
 });
@@ -209,7 +206,6 @@ export async function createGraphDocument(owner: string, document: CaseDocument,
     if (graph.annotations.length) draft.annotations = graph.annotations;
     else delete draft.annotations;
   }
-  if (graph.riskProfile) draft.riskProfile = graph.riskProfile;
   if (graph.graphView === null) delete draft.graphView;
   else if (graph.graphView) draft.graphView = graph.graphView;
   if (draft.graphView?.pathId && !draft.paths?.some(path => path.id === draft.graphView?.pathId)) {
@@ -266,5 +262,5 @@ export async function updateDocument(owner: string, previous: CaseDocument, inpu
     ...previous, title: input.title, notes: input.notes, addresses: [...addresses.values()],
   }, { positions: input.positions, snapshotIds: input.snapshotIds, attachId: input.snapshotId, routes: input.routes,
     connectionColors: input.connectionColors, groups: input.groups, nodeColors: input.nodeColors, nodeViews: input.nodeViews,
-    annotations: input.annotations, graphView: input.graphView, riskProfile: input.riskProfile, graphReport: input.graphReport });
+    annotations: input.annotations, graphView: input.graphView, graphReport: input.graphReport });
 }

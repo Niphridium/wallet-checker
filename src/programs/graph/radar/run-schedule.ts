@@ -84,7 +84,7 @@ async function finishCheck(monitor: MonitorClaim, lease: string) {
     reason = "save";
     const digest = reportDigest(current);
     // A rise of risk goes to the core as a signal (ADR-047); the SQL saves the report and names it in the signal.
-    const signal = radarSignal(current, changes.rise, digest);
+    const signal = radarSignal(current, changes.rise, monitor.current_report_id);
     const { data: outcome, error: finishError } = await db.rpc("finish_wallet_monitor_scheduled", {
       p_monitor: monitor.id, p_baseline: monitor.current_report_id, p_lease: lease,
       p_report: current, p_digest: digest, p_changes: changes,

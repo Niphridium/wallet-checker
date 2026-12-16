@@ -115,7 +115,6 @@ const TRANSITION = {
   'src/components/PersonalLists.tsx': 'graph',
   'src/components/PersonalListsPanel.tsx': 'graph',
   'src/components/SavedRiskReports.tsx': 'graph',
-  'src/components/SnapshotRiskProfile.tsx': 'graph',
   'src/components/SourceAnalysis.tsx': 'graph',
   'src/components/TransactionAnalysisForm.tsx': 'graph',
   'src/components/TransferUsdEstimate.tsx': 'graph',
@@ -156,7 +155,7 @@ const KNOWN = [
   'src/lib/chains/address.ts -> src/lib/risk/types.ts',
   'src/lib/i18n/index.ts -> src/lib/risk/types.ts',
   'src/lib/storage/server.ts -> src/lib/risk/types.ts',
-  // check may not import core (21): the public check reaches case code (deep-check jobs, transfer estimates, reviews).
+  // check may not import core (20): the public check reaches case code (deep-check jobs, transfer estimates, reviews).
   'src/components/RelationGraph.tsx -> src/lib/cases/model.ts',
   'src/components/RelationGraph.tsx -> src/lib/cases/paths.ts',
   'src/components/RelationGraph.tsx -> src/lib/cases/transfer-estimate.ts',
@@ -174,7 +173,6 @@ const KNOWN = [
   'src/lib/risk/graph-xlsx.ts -> src/lib/cases/model.ts',
   'src/lib/risk/graph-xlsx.ts -> src/lib/cases/paths.ts',
   'src/lib/risk/graph-xlsx.ts -> src/lib/cases/transfer-estimate.ts',
-  'src/lib/risk/personal-profile.ts -> src/lib/cases/risk-preview.ts',
   'src/lib/risk/types.ts -> src/lib/cases/deep-check-jobs.ts',
   'src/lib/tron/client.ts -> src/lib/cases/deep-check-jobs.ts',
   'src/lib/tron/receipt-proof.d.cts -> src/lib/cases/deep-check-jobs.ts',
@@ -247,8 +245,6 @@ const KNOWN = [
   'src/lib/cases/version-changes.ts -> src/lib/cases/connection-colors.ts',
   'src/lib/cases/version-changes.ts -> src/lib/cases/graph-library.ts',
   'src/lib/cases/workspace-text.ts -> src/lib/cases/graph-import.ts',
-  // graph may not import relay (1): Граф links into Relay screens.
-  'src/components/SnapshotRiskProfile.tsx -> src/components/CaseRiskPreview.tsx',
   // relay may not import graph (17): the case screens draw the graph canvas; rule 1: programs meet only in src/app.
   'src/components/CaseDraftComparison.tsx -> src/lib/cases/graph-view.ts',
   'src/components/CaseList.tsx -> src/components/GraphLibraryOverview.tsx',
@@ -486,6 +482,20 @@ test('core test 12: the code of src/core never reaches the module of outbound re
   assert.equal(reach(leaked, core).has('src/lib/outbound.ts'), true);
 });
 
+/** The tables, functions and routes of the decision engine (D1a): what a run writes and how it is read. */
+const ENGINE = /\bflow_(?:defs|versions|runs|list|read|version|create|save_draft|request_release|decide|take_offline|archive|log_export|commit_segment|run_read|run_list|report|list_contains|subject_history|named_entries)\b|\/api\/(?:flows|runs)\b|@\/programs\/relay\//;
+
+test('engine 21: everything the public check and the public report run, known violations included, names no table, function or route of the decision engine, so a live scheme cannot change a byte of them (C-25)', () => {
+  const closure = [...reach(today, today.entries)];
+  assert.ok(closure.length > 100, String(closure.length));
+  assert.ok(closure.some(file => file.startsWith('src/lib/cases/')), 'the closure goes through the known violations into the core');
+  // The list of routes names every path, the engine's too, and reads nothing.
+  assert.deepEqual(closure.filter(file => file !== 'src/app/routes.manifest.ts' && ENGINE.test(text(file))).sort(), []);
+  // Probe: one value import of the engine's store from a file of the closure is found, even behind a known violation.
+  const leaked = probe({ 'src/lib/cases/model.ts': `import { runList } from "@/programs/relay/flows/store";\nvoid runList;\n${text('src/lib/cases/model.ts')}` });
+  assert.ok(reach(leaked, leaked.entries).has('src/programs/relay/flows/store.ts'));
+});
+
 test('no new violation, and every known one is still there: the list only shrinks', () => {
   const { added, gone } = compare(today.pairs, KNOWN);
   assert.deepEqual(added, [], `New imports across a boundary. Import through a layer the table allows, or move the code (05-app.md §ж):\n${lines(today.pairs, added)}`);
@@ -581,12 +591,12 @@ test('probe: a computed module name, an unplaced file, an unresolved import and 
 });
 
 test('probe: a fixed violation must leave KNOWN, and a new one must not hide behind it', () => {
-  const file = 'src/components/SnapshotRiskProfile.tsx';
-  const fixed = text(file).replace('import { CaseRiskPreview } from "./CaseRiskPreview";\n', 'const CaseRiskPreview = () => null;\n');
+  const file = 'src/components/CaseList.tsx';
+  const fixed = text(file).replace('import { GraphLibraryOverview } from "@/components/GraphLibraryOverview";\n', 'const GraphLibraryOverview = () => null;\n');
   assert.notEqual(fixed, text(file));
   const result = probe({ [file]: fixed, 'src/programs/relay/probe.ts': 'import { graphNav } from "@/programs/graph/nav";\nexport const nav = graphNav;\n' });
   assert.deepEqual(compare(result.pairs, KNOWN), {
     added: ['src/programs/relay/probe.ts -> src/programs/graph/nav.ts'],
-    gone: ['src/components/SnapshotRiskProfile.tsx -> src/components/CaseRiskPreview.tsx'],
+    gone: ['src/components/CaseList.tsx -> src/components/GraphLibraryOverview.tsx'],
   });
 });
