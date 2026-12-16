@@ -9,6 +9,7 @@ import { ALERT_LABELS, ALERT_STATUSES, alertQueuePath, type AlertStatus, type Mo
 import { graphAlertTransfers, shortAddr, type GraphEdge, type ReportGraph } from "@/lib/risk/graph";
 import { chainLabel } from "@/lib/chains/chain";
 import { ownerFetch } from "@/lib/api/client";
+import { Button } from "@/components/ui/Button";
 
 function useMonitorRead<T>(path: string, token: string, revision: number, retainWhileLoading = false) {
   const [result, setResult] = useState<{ path: string; revision: number; data?: T }>();
@@ -100,12 +101,12 @@ export function GraphMonitorAlerts({ graph, core, token, lang, onTransfer, revis
   const count = wallets?.reduce((sum, wallet) => sum + wallet.new_alerts, 0);
   return <div className="contents">
     {core && !core.destroyed() && wallets && wallets.length > 0 && <MonitorMarkers core={core} wallets={wallets} lang={lang} />}
-    <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
+    <Button size="sm" aria-expanded={open} onClick={() => setOpen(!open)}
       title={ru ? "Алерты на графе" : "Graph alerts"}
-      className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-rule px-3 py-1 text-sm hover:border-brand max-[400px]:min-h-11 max-[400px]:min-w-11">
+      className="max-[400px]:min-w-11">
       <Bell size={16} aria-hidden="true" /><span className="max-[400px]:sr-only">{ru ? "Алерты на графе" : "Graph alerts"}</span>
-      {count !== undefined && count > 0 && <span className="rounded bg-warn/15 px-2 font-medium text-warn">{ru ? "Новых" : "New"} · {count}</span>}
-    </button>
+      {count !== undefined && count > 0 && <span className="rounded bg-warn/15 px-2 font-medium text-warn-text">{ru ? "Новых" : "New"} · {count}</span>}
+    </Button>
     {open && <section aria-label={ru ? "Мониторинг видимых адресов" : "Visible wallet monitoring"} className="mt-2 max-h-72 basis-full overflow-auto rounded-lg border border-rule bg-paper p-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-ink-soft" role="status">{!result ? (ru ? "Загружаем алерты…" : "Loading alerts…") : !wallets

@@ -54,7 +54,7 @@ export function AddressForm({ lang, autoFocus = false, showExamples = false }: {
         {d.form.label}
       </label>
       <div
-        className={`glass flex flex-col gap-2 rounded-2xl p-2 transition-colors sm:flex-row sm:items-center ${
+        className={`flex flex-col gap-2 rounded-md border bg-surface p-2 transition-colors sm:flex-row sm:items-center ${
           error ? "border-danger/60" : "focus-within:border-brand/60"
         }`}
       >
@@ -84,7 +84,7 @@ export function AddressForm({ lang, autoFocus = false, showExamples = false }: {
           autoFocus={autoFocus}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? "address-error" : "address-hint"}
-          className="h-12 min-w-0 flex-1 bg-transparent px-3 font-mono text-[15px] text-ink outline-none placeholder:text-ink-soft/50"
+          className="h-12 min-w-0 flex-1 bg-transparent px-3 font-mono text-base text-ink outline-none placeholder:text-ink-mute"
         />
         <div className="flex gap-2">
           <button
@@ -104,7 +104,7 @@ export function AddressForm({ lang, autoFocus = false, showExamples = false }: {
         </div>
       </div>
       {error ? (
-        <p id="address-error" role="alert" className="mt-2 text-sm text-danger">
+        <p id="address-error" role="alert" className="mt-2 text-sm text-danger-text">
           {error}
         </p>
       ) : (

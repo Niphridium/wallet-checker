@@ -7,6 +7,8 @@ import { personalCategoryLabel, type PersonalEntry } from "@/lib/lists/model";
 import { personalSourceUrl } from "@/lib/entities/model";
 import { namedWalletPath, type NamedList } from "@/lib/lists/named";
 import { useBrowserSession } from "@/lib/storage/use-session";
+import { Button } from "@/components/ui/Button";
+import { Input, Select } from "@/components/ui/Field";
 
 type Options = {
   personal: Pick<PersonalEntry, "id" | "category" | "label" | "valid_until"> | null;
@@ -14,8 +16,6 @@ type Options = {
   memberships: { list_id: string; valid_until: string | null }[];
 };
 type Props = { showStatus?: boolean; address: string; lang: Lang; token?: string; url?: string; publicKey?: string };
-const button = "inline-flex min-h-11 items-center justify-center rounded-lg border border-rule px-4 py-2 text-sm font-medium hover:border-brand disabled:opacity-50";
-const field = "mt-1 block w-full min-w-0 rounded-lg border border-rule bg-paper px-3 py-2";
 
 export function WalletBlockAction({ showStatus, token, url, publicKey, address, lang }: Props) {
   const session = useBrowserSession(url, publicKey);
@@ -63,22 +63,22 @@ function BlockDialog({ token, address, lang }: Required<Pick<Props, "token" | "a
   </a>;
 
   return <>
-    <button type="button" className={button} aria-haspopup="dialog" onClick={() => {
+    <Button size="sm" aria-haspopup="dialog" onClick={() => {
       setSaved(undefined); setOptions(undefined); setError(""); setOpen(true); dialog.current?.showModal();
-    }}>{ru ? "В блок-лист" : "Add to blocklist"}</button>
+    }}>{ru ? "В блок-лист" : "Add to blocklist"}</Button>
     <dialog ref={dialog} aria-labelledby={heading} onClose={() => setOpen(false)}
       onCancel={event => { if (busy) event.preventDefault(); }}
       onKeyDown={event => event.stopPropagation()}
       className="fixed inset-0 m-auto max-h-[90dvh] w-[min(28rem,94vw)] overflow-y-auto overscroll-contain rounded-xl border border-rule bg-paper p-5 text-left text-sm text-ink shadow-xl backdrop:bg-black/65">
       <div className="flex items-center justify-between gap-3">
         <h2 id={heading} className="text-lg font-semibold">{ru ? "Добавить в блок-лист" : "Add to blocklist"}</h2>
-        <button type="button" disabled={busy} aria-label={ru ? "Закрыть" : "Close"} className={button} onClick={() => dialog.current?.close()}>×</button>
+        <Button size="sm" disabled={busy} aria-label={ru ? "Закрыть" : "Close"} onClick={() => dialog.current?.close()}>×</Button>
       </div>
       <p className="my-3 break-all rounded-lg bg-surface-2 p-3 font-mono text-xs">{address}</p>
       {saved ? <div className="space-y-3">
         <p role="status" className="text-brand">{ru ? "Адрес добавлен в блок-лист." : "Address added to blocklist."}</p>
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" className={button} onClick={() => dialog.current?.close()}>{ru ? "Готово" : "Done"}</button>
+          <Button size="sm" onClick={() => dialog.current?.close()}>{ru ? "Готово" : "Done"}</Button>
           {openLink(saved)}
         </div>
       </div> : open && options ? <form className="space-y-3" onSubmit={async event => {
@@ -124,10 +124,10 @@ function BlockDialog({ token, address, lang }: Required<Pick<Props, "token" | "a
             </p>;
           })}
           <label className="block">{ru ? "Блок-лист" : "Blocklist"}
-            <select className={field} value={target} onChange={event => { setTarget(event.target.value); setError(""); }}>
+            <Select className="mt-1 block w-full min-w-0" value={target} onChange={event => { setTarget(event.target.value); setError(""); }}>
               <option value="">{ru ? "Основной чёрный список" : "Default blocklist"}</option>
               {blocklists.map(list => <option key={list.id} value={list.id}>{list.name}</option>)}
-            </select>
+            </Select>
           </label>
           {existing ? <div className="space-y-2">
             <p role="status">{existing.valid_until && existing.valid_until < today
@@ -138,18 +138,18 @@ function BlockDialog({ token, address, lang }: Required<Pick<Props, "token" | "a
             {openLink(target ? listPath(target) : defaultPath(options.personal!.id))}
           </div> : <>
             {!target && <label className="block">{ru ? "Метка" : "Label"}
-              <input className={field} name="label" maxLength={120} placeholder={personalCategoryLabel.blacklist[lang]} />
+              <Input className="mt-1 block w-full min-w-0" name="label" maxLength={120} placeholder={personalCategoryLabel.blacklist[lang]} />
             </label>}
-            <label className="block">{ru ? "Причина" : "Reason"}<input className={field} name="reason" maxLength={500} /></label>
+            <label className="block">{ru ? "Причина" : "Reason"}<Input className="mt-1 block w-full min-w-0" name="reason" maxLength={500} /></label>
             <label className="block">{ru ? "Действует по дату включительно (UTC)" : "Valid through (UTC, inclusive)"}
-              <input type="date" name="expiry" className={field} min={today} />
+              <Input type="date" name="expiry" className="mt-1 block w-full min-w-0" min={today} />
             </label>
-            <button className="min-h-11 rounded-lg bg-brand px-4 py-2 font-semibold text-brand-ink disabled:opacity-50">{ru ? "Добавить" : "Add"}</button>
+            <button type="submit" className="min-h-11 rounded-lg bg-brand px-4 py-2 font-semibold text-brand-ink disabled:opacity-50">{ru ? "Добавить" : "Add"}</button>
           </>}
         </fieldset>
       </form> : !error && <p role="status">{ru ? "Загружаем списки…" : "Loading lists…"}</p>}
-      {error && <p role="alert" className="mt-2 text-warn">{error} {!options && <button className={button}
-        onClick={() => { setRevision(value => value + 1); setError(""); }}>{ru ? "Повторить" : "Retry"}</button>}</p>}
+      {error && <p role="alert" className="mt-2 text-warn-text">{error} {!options && <Button size="sm"
+        onClick={() => { setRevision(value => value + 1); setError(""); }}>{ru ? "Повторить" : "Retry"}</Button>}</p>}
     </dialog>
   </>;
 }
@@ -213,14 +213,14 @@ function LiveWalletStatus({ address, lang, token }: Required<Pick<Props, "addres
   return <section aria-label={title} aria-live="polite" className="my-2 space-y-1.5 text-xs">
     <h4 className="font-medium text-ink-soft">{title}</h4>
     {matches === undefined ? <p>{ru ? "Сверяем адрес…" : "Checking address…"}</p>
-      : matches === null ? <p className="text-warn">{ru ? "Списки недоступны. " : "Lists unavailable. "}
+      : matches === null ? <p className="text-warn-text">{ru ? "Списки недоступны. " : "Lists unavailable. "}
         <button type="button" className="underline" onClick={() => setRetry(n => n + 1)}>{ru ? "Повторить" : "Retry"}</button></p>
       : !matches.length ? <p className="text-ink-soft">{ru ? "Нет действующих меток" : "No active labels"}</p>
       : <>
-        {conflict && <p className="font-semibold text-warn">{ru ? "Адрес одновременно в чёрном списке и в доверенных." : "Address is both blocked and trusted."}</p>}
+        {conflict && <p className="font-semibold text-warn-text">{ru ? "Адрес одновременно в чёрном списке и в доверенных." : "Address is both blocked and trusted."}</p>}
         <ul className="space-y-1.5">{matches.map(m => <li key={m.listId ?? m.id} className="break-words">
           <a target="_blank" rel="noopener noreferrer" href={href(m.listId ? namedWalletPath(m.listId, address) : "/lists?entry=" + m.id, lang)}
-            className={`underline underline-offset-2 ${m.category === "blacklist" ? "text-warn" : m.category === "trusted" ? "text-brand" : "text-ink"}`}>
+            className={`underline underline-offset-2 ${m.category === "blacklist" ? "text-warn-text" : m.category === "trusted" ? "text-brand" : "text-ink"}`}>
             {m.category === "custom" ? (ru ? "Список" : "Custom") : personalCategoryLabel[m.category][lang]} · {m.label} ↗
           </a>
           {m.valid_until && <span className="text-ink-soft"> · {ru ? "по" : "through"} {m.valid_until} UTC</span>}

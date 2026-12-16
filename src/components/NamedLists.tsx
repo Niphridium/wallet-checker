@@ -9,11 +9,10 @@ import { namedCategories, type NamedEntry, type NamedList } from "@/lib/lists/na
 import { personalCategoryLabel } from "@/lib/lists/model";
 import { requestNamedList as request, personalListErrorText } from "@/lib/lists/client";
 import { chainLabel } from "@/lib/chains/chain";
+import { Button } from "@/components/ui/Button";
+import { Input, Select } from "@/components/ui/Field";
 
-const secondary = "min-h-10 rounded-lg border border-rule px-3 py-2 text-sm hover:border-brand disabled:opacity-50";
-const primary = "min-h-10 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-brand-ink disabled:opacity-50";
-const field = "block w-full min-w-0 rounded-lg border border-rule bg-paper px-3 py-2 text-sm";
-const panel = "glass space-y-3 rounded-xl p-4";
+const panel = "rounded-md border border-rule bg-surface space-y-3 p-4";
 const categories = { ...personalCategoryLabel, custom: { ru: "Пользовательский", en: "Custom" } };
 type Props = { token: string; lang: Lang };
 type Page = { rows: NamedEntry[]; total: number };
@@ -55,15 +54,15 @@ export function NamedLists({ token, lang, children }: Props & { children: ReactN
     <div className="flex flex-wrap items-center gap-2">
       <label className="min-w-0 max-w-full text-sm">
         <span className="sr-only">{ru ? "Выбрать список" : "Choose a list"}</span>
-        <select className={field} disabled={busy} value={selected} onChange={event => {
+        <Select className="block w-full min-w-0" disabled={busy} value={selected} onChange={event => {
           select(event.target.value); setCreating(false); setError("");
         }}>
           <option value="">{ru ? "Основные списки адресов" : "Default address lists"}</option>
           {lists.map(list => <option value={list.id} key={list.id}>{list.name} · {categories[list.category][lang]} · {list.entries}</option>)}
-        </select>
+        </Select>
       </label>
-      <button type="button" className={secondary} disabled={busy} aria-expanded={creating}
-        onClick={() => { setCreating(!creating); setError(""); }}>{ru ? "+ Новый список" : "+ New list"}</button>
+      <Button size="sm" disabled={busy} aria-expanded={creating}
+        onClick={() => { setCreating(!creating); setError(""); }}>{ru ? "+ Новый список" : "+ New list"}</Button>
     </div>
     {creating && <form className={panel + " flex flex-wrap items-end gap-3 space-y-0"} onSubmit={async event => {
       event.preventDefault();
@@ -77,21 +76,21 @@ export function NamedLists({ token, lang, children }: Props & { children: ReactN
       } finally { setBusy(false); }
     }}>
       <label className="min-w-0 flex-1 basis-52 text-sm">{ru ? "Название списка" : "List name"}
-        <input className={field} name="name" required maxLength={80} disabled={busy} />
+        <Input className="block w-full min-w-0" name="name" required maxLength={80} disabled={busy} />
       </label>
       <label className="text-sm">{ru ? "Тип списка" : "List type"}
-        <select className={field} name="category" defaultValue="custom" disabled={busy}>
+        <Select className="block w-full min-w-0" name="category" defaultValue="custom" disabled={busy}>
           {namedCategories.map(type => <option value={type} key={type}>{categories[type][lang]}</option>)}
-        </select>
+        </Select>
       </label>
-      <button className={primary} disabled={busy}>{ru ? "Создать" : "Create"}</button>
-      <button type="button" className={secondary} disabled={busy} onClick={() => setCreating(false)}>{ru ? "Отмена" : "Cancel"}</button>
+      <Button type="submit" variant="primary" size="sm" disabled={busy}>{ru ? "Создать" : "Create"}</Button>
+      <Button size="sm" disabled={busy} onClick={() => setCreating(false)}>{ru ? "Отмена" : "Cancel"}</Button>
     </form>}
-    {error && <p role="alert" className="text-warn">{error} <button className={secondary} onClick={() => { setError(""); refresh(); }}>{ru ? "Обновить" : "Refresh"}</button></p>}
+    {error && <p role="alert" className="text-warn-text">{error} <Button size="sm" onClick={() => { setError(""); refresh(); }}>{ru ? "Обновить" : "Refresh"}</Button></p>}
     {!selected ? children : active ? <Entries key={JSON.stringify([selected, wallet, record])} wallet={wallet} record={record} showAll={() => select(selected)} list={active} token={token} lang={lang}
       refresh={refresh} deleted={() => { select(""); refresh(); }} /> : loaded ? <div className="space-y-2">
       <p role="status">{ru ? "Список недоступен." : "List unavailable."}</p>
-      <button className={secondary} onClick={() => select("")}>{ru ? "К основным спискам" : "Back to default lists"}</button>
+      <Button size="sm" onClick={() => select("")}>{ru ? "К основным спискам" : "Back to default lists"}</Button>
     </div> : <p role="status">{ru ? "Загружаем список…" : "Loading list…"}</p>}
   </div>;
 }
@@ -149,16 +148,16 @@ function Entries({ token, lang, list, refresh, deleted, wallet, record, showAll 
   return <section className="space-y-3" aria-label={list.name}>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="min-w-0 break-words text-xl font-semibold">{list.name} · {list.entries}</h2>
-      {wallet ? <button className={secondary} onClick={showAll} disabled={busy}>{ru ? "Весь список" : "Show full list"}</button>
-        : <button className="text-sm text-warn underline" disabled={busy} onClick={() => setConfirm("list")}>{ru ? "Удалить список" : "Delete list"}</button>}
+      {wallet ? <Button size="sm" onClick={showAll} disabled={busy}>{ru ? "Весь список" : "Show full list"}</Button>
+        : <button type="button" className="text-sm text-warn-text underline" disabled={busy} onClick={() => setConfirm("list")}>{ru ? "Удалить список" : "Delete list"}</button>}
     </div>
     {confirm === "list" && <div className={panel}>
       <p className="break-words">{ru ? `Удалить список «${list.name}» и все его записи?` : `Delete “${list.name}” and all its entries?`}</p>
-      <button disabled={busy} className={secondary + " mr-2 text-warn"} onClick={() => void change("delete")}>{ru ? "Удалить со всеми записями" : "Delete with all entries"}</button>
-      <button className={secondary} onClick={() => setConfirm(undefined)}>{ru ? "Отмена" : "Cancel"}</button>
+      <Button variant="danger" size="sm" className="mr-2" disabled={busy} onClick={() => void change("delete")}>{ru ? "Удалить со всеми записями" : "Delete with all entries"}</Button>
+      <Button size="sm" onClick={() => setConfirm(undefined)}>{ru ? "Отмена" : "Cancel"}</Button>
     </div>}
     {notice && <p role="status" className="text-brand">{notice}</p>}
-    {error && <p role="alert" className="text-warn">{error} <button className={secondary} onClick={() => filter({ ...search })}>{ru ? "Обновить" : "Refresh"}</button></p>}
+    {error && <p role="alert" className="text-warn-text">{error} <Button size="sm" onClick={() => filter({ ...search })}>{ru ? "Обновить" : "Refresh"}</Button></p>}
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,0.48fr)]">
       {!wallet && <aside className="min-w-0 space-y-3 lg:col-start-2 lg:row-start-1">
         <form className={panel} onSubmit={async event => {
@@ -171,11 +170,11 @@ function Entries({ token, lang, list, refresh, deleted, wallet, record, showAll 
           <h3 className="font-semibold">{ru ? "Добавить адрес" : "Add address"}</h3>
           <fieldset disabled={busy} className="space-y-3 text-sm">
             <label className="block">{ru ? "Адрес кошелька" : "Wallet address"}
-              <input className={field} autoComplete="off" required name="value" maxLength={100} placeholder="TRON / BTC" />
+              <Input className="block w-full min-w-0" autoComplete="off" required name="value" maxLength={100} placeholder="TRON / BTC" />
             </label>
-            <label className="block">{ru ? "Причина" : "Reason"}<input className={field} name="reason" maxLength={500} /></label>
-            <label className="block">{ru ? "Действует по дату включительно (UTC)" : "Valid through (UTC, inclusive)"}<input type="date" className={field} name="date" /></label>
-            <button className={primary}>{ru ? "Добавить" : "Add"}</button>
+            <label className="block">{ru ? "Причина" : "Reason"}<Input className="block w-full min-w-0" name="reason" maxLength={500} /></label>
+            <label className="block">{ru ? "Действует по дату включительно (UTC)" : "Valid through (UTC, inclusive)"}<Input type="date" className="block w-full min-w-0" name="date" /></label>
+            <Button type="submit" variant="primary" size="sm">{ru ? "Добавить" : "Add"}</Button>
           </fieldset>
         </form>
         <details className={panel}>
@@ -188,44 +187,44 @@ function Entries({ token, lang, list, refresh, deleted, wallet, record, showAll 
             if (file.size > 500000) { setError(ru ? "Максимум 500 КБ." : "Maximum 500 KB."); return; }
             try { setCsv(await file.text()); } catch { setError(ru ? "Не удалось прочитать файл." : "Could not read file."); }
           }} />
-          <button className={secondary} disabled={busy || !csv} onClick={() => void change("preview", { csv })}>{ru ? "Проверить CSV" : "Validate CSV"}</button>
+          <Button size="sm" disabled={busy || !csv} onClick={() => void change("preview", { csv })}>{ru ? "Проверить CSV" : "Validate CSV"}</Button>
           {preview && <div className="space-y-2 text-sm">
             <p>{ru ? "Готово" : "Ready"} · {preview.ready}</p>
-            {preview.invalid.length ? <p className="text-warn">{ru ? "Ошибки в строках" : "Invalid rows"} · {preview.invalid.slice(0,10).join(", ")}</p>
-              : <button className={primary} disabled={busy} onClick={() => void change("import", { csv })}>{ru ? "Импортировать" : "Import"}</button>}
+            {preview.invalid.length ? <p className="text-warn-text">{ru ? "Ошибки в строках" : "Invalid rows"} · {preview.invalid.slice(0,10).join(", ")}</p>
+              : <Button variant="primary" size="sm" disabled={busy} onClick={() => void change("import", { csv })}>{ru ? "Импортировать" : "Import"}</Button>}
           </div>}
         </details>
       </aside>}
       <div className="min-w-0 space-y-3 lg:col-start-1 lg:row-start-1">
         {wallet ? <p className="text-sm text-ink-soft">{ru ? "Запись кошелька" : "Wallet entry"} · {categories[list.category][lang]}</p>
           : <form className="flex flex-wrap gap-2" onSubmit={event => { event.preventDefault(); filter({ ...search, query: draft, page: 0 }); }}>
-          <input aria-label={ru ? "Поиск в списке" : "Search list"} className={field + " flex-1 basis-48"} maxLength={254}
+          <Input aria-label={ru ? "Поиск в списке" : "Search list"} className="block w-full min-w-0 flex-1 basis-48" maxLength={254}
             value={draft} placeholder={ru ? "Адрес или причина" : "Address or reason"} onChange={event => setDraft(event.target.value)} />
-          <button className={secondary}>{ru ? "Найти" : "Search"}</button>
+          <Button type="submit" size="sm">{ru ? "Найти" : "Search"}</Button>
         </form>}
         {wallet && page && !page.total && <p role="status">{ru ? "Запись удалена или недоступна." : "Entry removed or unavailable."}</p>}
         {!page && !error && <p role="status">{ru ? "Загрузка…" : "Loading…"}</p>}
         {page && !wallet && <p className="text-sm text-ink-soft">{ru ? "Найдено" : "Found"} · {page.total}</p>}
-        {!!page?.rows.length && <ul className="glass divide-y divide-rule rounded-xl px-4">{page.rows.map(row => <li key={row.id} className="space-y-2 py-3">
+        {!!page?.rows.length && <ul className="rounded-md border border-rule bg-surface divide-y divide-rule px-4">{page.rows.map(row => <li key={row.id} className="space-y-2 py-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0 flex-1 basis-44">
               <p className="break-all font-mono text-sm">{row.value}</p>
               <p className="text-xs text-ink-soft">{chainLabel(row.chain)} · {fmtDateTime(row.created_at, lang)} UTC</p>
             </div>
-            <button disabled={busy} className={secondary} onClick={() => setConfirm(row.id)}>{ru ? "Убрать" : "Remove"}</button>
+            <Button size="sm" disabled={busy} onClick={() => setConfirm(row.id)}>{ru ? "Убрать" : "Remove"}</Button>
           </div>
           <Link className="inline-block text-sm text-brand underline"
             href={href("/address-history?" + new URLSearchParams({ address: row.value }), lang)}>{ru ? "Где встречался адрес?" : "Find address mentions"}</Link>
           {row.reason && <p className="break-words text-sm">{row.reason}</p>}
           {row.valid_until && <p className="text-xs text-ink-soft">{row.valid_until < new Date().toISOString().slice(0,10) ? (ru ? "Срок истёк" : "Expired") : (ru ? "Действует по" : "Valid through")} · {row.valid_until} UTC</p>}
           {confirm === row.id && <div className="flex flex-wrap gap-2">
-            <button disabled={busy} className={secondary + " text-warn"} onClick={() => void change("remove", { id: row.id })}>{ru ? "Убрать запись" : "Remove entry"}</button>
-            <button className={secondary} onClick={() => setConfirm(undefined)}>{ru ? "Отмена" : "Cancel"}</button>
+            <Button variant="danger" size="sm" disabled={busy} onClick={() => void change("remove", { id: row.id })}>{ru ? "Убрать запись" : "Remove entry"}</Button>
+            <Button size="sm" onClick={() => setConfirm(undefined)}>{ru ? "Отмена" : "Cancel"}</Button>
           </div>}
         </li>)}</ul>}
         {page && page.total > 20 && <div className="flex gap-2">
-          <button className={secondary} disabled={!search.page} onClick={() => filter({ ...search, page: search.page - 1 })}>{ru ? "Назад" : "Previous"}</button>
-          <button className={secondary} disabled={(search.page + 1) * 20 >= page.total} onClick={() => filter({ ...search, page: search.page + 1 })}>{ru ? "Дальше" : "Next"}</button>
+          <Button size="sm" disabled={!search.page} onClick={() => filter({ ...search, page: search.page - 1 })}>{ru ? "Назад" : "Previous"}</Button>
+          <Button size="sm" disabled={(search.page + 1) * 20 >= page.total} onClick={() => filter({ ...search, page: search.page + 1 })}>{ru ? "Дальше" : "Next"}</Button>
         </div>}
       </div>
     </div>

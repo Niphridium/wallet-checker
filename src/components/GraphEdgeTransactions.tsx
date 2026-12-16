@@ -197,7 +197,7 @@ export function GraphEdgeTransactions({ edge, lang, hit, annotate, annotations =
           {ru ? "Сбросить период" : "Clear date range"}</button>}
       </details>
     </div>
-    {"error" in parsed && <p role="alert" className="mt-2 text-xs text-warn">{ru ? "Проверьте порядок дат." : "Check the date order."}</p>}
+    {"error" in parsed && <p role="alert" className="mt-2 text-xs text-warn-text">{ru ? "Проверьте порядок дат." : "Check the date order."}</p>}
     <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs">
       <label className="flex items-center gap-1.5">
         <input type="checkbox" checked={allChecked} disabled={!matches.length}

@@ -13,10 +13,9 @@ import type { Chain } from "@/lib/risk/types";
 import { useBrowserSession } from "@/lib/storage/use-session";
 import { formatTransactionAmount, parseTransactionLookup, transactionHistoryPath, transactionSearchQuery, type LiveTransactionAnalysis, type TransactionAnalysis, type TransactionLookup, type TransactionSnapshot } from "@/lib/transactions/model";
 import { ownerFetch } from "@/lib/api/client";
+import { Input, Select } from "@/components/ui/Field";
 
-const field = "mt-1 block w-full rounded-lg border border-rule bg-paper px-3 py-2.5 text-sm";
-const panel = "glass min-w-0 rounded-xl p-4 sm:p-5";
-const link = "text-brand underline underline-offset-2";
+const panel = "rounded-md border border-rule bg-surface min-w-0 p-4 sm:p-5";
 
 const copy = {
   ru: {
@@ -102,23 +101,23 @@ export function TransactionAnalysisForm({ lang, url, publicKey, initial }: {
   }
 
   return <div className="space-y-4">
-    <Link className={`${link} inline-block text-sm`} href={href(transactionHistoryPath(), lang)}>{t.history}</Link>
+    <Link className="link inline-block text-sm" href={href(transactionHistoryPath(), lang)}>{t.history}</Link>
     <form className={panel} onSubmit={event => void submit(event)}>
       <fieldset disabled={busy} className="grid min-w-0 items-end gap-3 sm:grid-cols-[8rem_minmax(0,1fr)_auto]">
-        <label className="text-sm">{t.network}<select className={field} value={network} onChange={event => setNetwork(event.target.value === "bitcoin" ? "bitcoin" : "tron")}>
+        <label className="text-sm">{t.network}<Select className="mt-1 block w-full" value={network} onChange={event => setNetwork(event.target.value === "bitcoin" ? "bitcoin" : "tron")}>
           <option value="tron">TRON</option><option value="bitcoin">BTC</option>
-        </select></label>
-        <label className="min-w-0 text-sm">{t.hash}<input className={`${field} font-mono`} value={hash} onChange={event => setHash(event.target.value)} required maxLength={80} spellCheck={false} autoComplete="off" /></label>
-        <button className="rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-brand-ink disabled:opacity-50">{t.submit}</button>
+        </Select></label>
+        <label className="min-w-0 text-sm">{t.hash}<Input mono className="mt-1 block w-full" value={hash} onChange={event => setHash(event.target.value)} required maxLength={80} spellCheck={false} autoComplete="off" /></label>
+        <button type="submit" className="rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-brand-ink disabled:opacity-50">{t.submit}</button>
       </fieldset>
-      {lookup && url && publicKey && <Link className={`${link} mt-3 inline-block text-sm`} prefetch={false}
+      {lookup && url && publicKey && <Link className="link mt-3 inline-block text-sm" prefetch={false}
         href={href(transactionHistoryPath(lookup), lang)}>{t.findInHistory}</Link>}
     </form>
     {busy && <p role="status" className="text-sm text-ink-soft">{t.loading}</p>}
-    {error && <p role="alert" className="text-sm text-warn">{t[error]}</p>}
+    {error && <p role="alert" className="text-sm text-warn-text">{t[error]}</p>}
     {result && <TransactionResult token={session?.access_token} key={`${result.transaction.chain}:${result.transaction.txId}`} result={result} lang={lang} action={
       result.saveKey && session ? <SaveAnalysis key={`${session.user.id}:${result.saveKey.id}`} analysis={result} token={session.access_token} lang={lang} />
-        : result.saveKey && session === null ? <a className={link} href={href("/account", lang)} target="_blank" rel="noreferrer">{t.signInToSave}</a> : undefined
+        : result.saveKey && session === null ? <a className="link" href={href("/account", lang)} target="_blank" rel="noreferrer">{t.signInToSave}</a> : undefined
     } />}
   </div>;
 }
@@ -151,10 +150,10 @@ function SaveAnalysis({ analysis, token, lang }: { analysis: LiveTransactionAnal
       running.current = false;
     }
   }
-  if (saved) return <Link className={link} href={href(`/analysis/transaction?saved=${saved}`, lang)}>{t.saved}</Link>;
+  if (saved) return <Link className="link" href={href(`/analysis/transaction?saved=${saved}`, lang)}>{t.saved}</Link>;
   return <div>
-    <button className={`${link} disabled:opacity-50`} type="button" disabled={saving} onClick={() => void save()}>{saving ? t.saving : t.save}</button>
-    {error && <p role="alert" className="mt-1 text-warn">{error}</p>}
+    <button className="link disabled:opacity-50" type="button" disabled={saving} onClick={() => void save()}>{saving ? t.saving : t.save}</button>
+    {error && <p role="alert" className="mt-1 text-warn-text">{error}</p>}
   </div>;
 }
 
@@ -164,7 +163,7 @@ export function SavedTransactionAnalysis({ id, lang, url, publicKey }: { id: str
   if (session === undefined) return <p role="status">{lang === "ru" ? "Проверяем вход…" : "Checking your session…"}</p>;
   if (!session) {
     const next = href(`/analysis/transaction?saved=${id}`, lang);
-    return <Link className={link} href={`${href("/account", lang)}?${new URLSearchParams({ next })}`}>{t.signInForSaved}</Link>;
+    return <Link className="link" href={`${href("/account", lang)}?${new URLSearchParams({ next })}`}>{t.signInForSaved}</Link>;
   }
   return <ReadTransactionSnapshot key={`${session.user.id}:${id}`} id={id} token={session.access_token} lang={lang} />;
 }
@@ -183,11 +182,11 @@ function ReadTransactionSnapshot({ id, token, lang }: { id: string; token: strin
   }, [id, token]);
   return <div className="space-y-4">
     <nav className="flex flex-wrap gap-4 text-sm">
-      <Link className={link} href={href(transactionHistoryPath(), lang)}>{t.history}</Link>
-      <Link className={link} href={href("/analysis/transaction", lang)}>{t.newSearch}</Link>
+      <Link className="link" href={href(transactionHistoryPath(), lang)}>{t.history}</Link>
+      <Link className="link" href={href("/analysis/transaction", lang)}>{t.newSearch}</Link>
     </nav>
     {snapshot === undefined ? <p role="status">{lang === "ru" ? "Открываем сохранённый результат…" : "Opening saved result…"}</p>
-      : snapshot === null ? <p role="alert" className="text-warn">{t.savedMissing}</p>
+      : snapshot === null ? <p role="alert" className="text-warn-text">{t.savedMissing}</p>
         : <>
           <p className="text-sm text-ink-soft">{t.savedResult} · {fmtDateTime(snapshot.observedAt, lang)} UTC</p>
           <TransactionResult token={token} result={snapshot.result} lang={lang} />
@@ -206,7 +205,7 @@ function TransactionResult({ result, lang, action, token }: { token?: string; re
     ...(tx.timestamp !== undefined ? [[t.date, `${fmtDateTime(new Date(tx.timestamp).toISOString(), lang)} UTC`]] : []),
     ...(tx.feeUnits !== undefined ? [[t.fee, formatTransactionAmount(tx.feeUnits, btc ? "BTC" : "TRX", lang)]] : []),
   ];
-  const statusColor = tx.status === "confirmed" ? "bg-brand-tint text-brand" : "border border-rule text-warn";
+  const statusColor = tx.status === "confirmed" ? "bg-brand-tint text-brand" : "border border-rule text-warn-text";
   return <div className="space-y-4">
     <section className={panel} aria-labelledby="transaction-details">
       <div className="flex flex-wrap items-center gap-2">
@@ -218,8 +217,8 @@ function TransactionResult({ result, lang, action, token }: { token?: string; re
         {details.map(([label, value]) => <div key={label}><dt className="text-xs text-ink-soft">{label}</dt><dd className="text-sm">{value}</dd></div>)}
       </dl>}
       <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm">
-        <a className={link} href={transactionUrl({ txId: tx.txId, asset: btc ? "BTC" : "USDT" })} target="_blank" rel="noreferrer">{t.explorer}</a>
-        <Link className={link} href={href(`/risk-reports?${transactionSearchQuery(tx.chain, tx.txId)}`, lang)}>{t.finder}</Link>
+        <a className="link" href={transactionUrl({ txId: tx.txId, asset: btc ? "BTC" : "USDT" })} target="_blank" rel="noreferrer">{t.explorer}</a>
+        <Link className="link" href={href(`/risk-reports?${transactionSearchQuery(tx.chain, tx.txId)}`, lang)}>{t.finder}</Link>
         {action}
       </div>
     </section>
@@ -243,13 +242,13 @@ function TransactionResult({ result, lang, action, token }: { token?: string; re
       <h2 className="text-lg font-semibold">{t.ofac}</h2>
       {screening.publishDate && <p className="mt-2 text-xs text-ink-soft">{t.publishedAt} · {screening.publishDate}</p>}
       {!hasAddresses && <p className="mt-2 text-sm text-ink-soft">{t.uncheckedOfac}</p>}
-      {hasAddresses && !screening.available && <p className="mt-2 text-sm text-warn">{t.unavailableOfac}</p>}
+      {hasAddresses && !screening.available && <p className="mt-2 text-sm text-warn-text">{t.unavailableOfac}</p>}
       {hasAddresses && screening.available && !screening.matches.length && <p className="mt-2 text-sm text-ink-soft">{t.noMatches}</p>}
       {!!screening.matches.length && <ul className="mt-2 divide-y divide-rule">
         {screening.matches.map(match => {
           const recordUrl = ofacRecordUrl(match.uid);
           return <li key={match.address} className="py-2 text-sm">
-            {recordUrl ? <a className={link} href={recordUrl} target="_blank" rel="noreferrer">{match.name}</a> : match.name}
+            {recordUrl ? <a className="link" href={recordUrl} target="_blank" rel="noreferrer">{match.name}</a> : match.name}
             <p className="break-all font-mono text-xs">{match.address}</p>
           </li>;
         })}
@@ -271,9 +270,9 @@ function TransactionAddress({ address, lang, token }: AddressProps) {
       title={ru ? "Действия с адресом" : "Address actions"}>{address}</summary>
     {open && <div className="grid min-w-0 gap-2 rounded-lg border border-rule bg-paper p-2 text-sm">
       <GraphAddressCopy address={address} ru={ru} />
-      <a className={link} href={href("/graphs/new?" + query, lang)} target="_blank" rel="noopener noreferrer">
+      <a className="link" href={href("/graphs/new?" + query, lang)} target="_blank" rel="noopener noreferrer">
         {ru ? "Открыть адрес на новом графе ↗" : "Open address in new graph ↗"}</a>
-      <a className={link} href={href("/analysis/wallet?" + query, lang)} target="_blank" rel="noopener noreferrer">
+      <a className="link" href={href("/analysis/wallet?" + query, lang)} target="_blank" rel="noopener noreferrer">
         {ru ? "Перейти к проверке адреса ↗" : "Open wallet check ↗"}</a>
       {token && <WalletBlockAction showStatus token={token} address={address} lang={lang} />}
       <GraphWalletMonitor token={token} address={address} lang={lang} />
@@ -296,6 +295,6 @@ function TransactionRows<Row>({ title, rows, render, more, empty }: {
     <h2 className="text-lg font-semibold">{title} <span className="text-sm font-normal text-ink-soft">· {rows.length}</span></h2>
     {!rows.length && empty && <p className="mt-2 text-sm text-ink-soft">{empty}</p>}
     <ol className="mt-2 divide-y divide-rule">{rows.slice(0, limit).map((row, index) => <li key={index} className="py-2 text-sm">{render(row)}</li>)}</ol>
-    {rows.length > limit && <button type="button" onClick={() => setLimit(limit + 20)} className={`${link} mt-2 text-sm`}>{more}</button>}
+    {rows.length > limit && <button type="button" onClick={() => setLimit(limit + 20)} className="link mt-2 text-sm">{more}</button>}
   </section>;
 }

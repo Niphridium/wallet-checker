@@ -1,0 +1,63 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { Button } from "@/components/ui/Button";
+import type { Lang } from "@/lib/i18n";
+
+const KIND = { address: { ru: "адрес", en: "address" }, hash: { ru: "хеш", en: "hash" }, id: { ru: "номер", en: "ID" } } as const;
+
+type AddressTextProps = {
+  value: string;
+  kind?: keyof typeof KIND;
+  /** short: первые 6 … последние 4 знака, полный текст — в title и для экранного диктора. */
+  display?: "full" | "short";
+  /** Для full: группы по 4 знака, чтобы сверять целиком. */
+  groups?: boolean;
+  copy?: boolean;
+  href?: string;
+  lang: Lang;
+};
+
+export function AddressText({ value, kind = "address", display = "full", groups, copy, href, lang }: AddressTextProps) {
+  const [copied, setCopied] = useState(false);
+  const ru = lang === "ru";
+  const short = display === "short";
+
+  async function copyValue() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      /* буфер недоступен — ничего не делаем */
+    }
+  }
+
+  const text = short ? `${value.slice(0, 6)}…${value.slice(-4)}`
+    : groups ? (
+      <span className="inline-flex flex-wrap gap-x-2">
+        {(value.match(/.{1,4}/g) ?? [value]).map((group, i) => (
+          <span key={i} className={i % 2 ? "text-ink-soft" : undefined}>{group}</span>
+        ))}
+      </span>
+    ) : value;
+  const shown = href ? (
+    <Link href={href} title={short ? value : undefined} aria-label={short ? value : undefined} className="type-mono link break-all">{text}</Link>
+  ) : short ? (
+    <span title={value} className="type-mono"><span aria-hidden>{text}</span><span className="sr-only">{value}</span></span>
+  ) : (
+    <span className="type-mono break-all">{text}</span>
+  );
+
+  return (
+    <span className="inline-flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+      {shown}
+      {copy && (
+        <Button size="sm" onClick={() => void copyValue()} aria-label={`${ru ? "Копировать" : "Copy"} ${KIND[kind][lang]}`}>
+          <span aria-live="polite">{copied ? (ru ? "Скопировано" : "Copied") : ru ? "Копировать" : "Copy"}</span>
+        </Button>
+      )}
+    </span>
+  );
+}

@@ -1,5 +1,6 @@
 import { useState, type KeyboardEvent } from "react";
 import { CASE_ANNOTATION_TEXT, canDrawHypothesis, type GraphHypothesis, type CaseAnnotation } from "@/lib/cases/annotations";
+import { Button } from "@/components/ui/Button";
 
 const arrows = [
   { key: "ArrowLeft", x: -1, y: 0, mark: "←", ru: "Влево", en: "Left" },
@@ -7,7 +8,6 @@ const arrows = [
   { key: "ArrowDown", x: 0, y: 1, mark: "↓", ru: "Вниз", en: "Down" },
   { key: "ArrowRight", x: 1, y: 0, mark: "→", ru: "Вправо", en: "Right" },
 ];
-const control = "min-h-8 rounded-md border border-rule px-2.5 py-1.5 text-sm hover:border-brand";
 
 function HypothesisFields({ addresses, ru }: { addresses: string[]; ru: boolean }) {
   const [source, setSource] = useState("");
@@ -49,11 +49,11 @@ export function GraphArrowForm({ ru, from, targets, to, invalid, select, save, c
         {targets.map(a => <option key={a}>{a}</option>)}
       </select>
     </label>
-    {invalid && <p role="status" className="text-warn">{ru ? "Выберите другой адрес той же сети." : "Choose a different address on the same network."}</p>}
+    {invalid && <p role="status" className="text-warn-text">{ru ? "Выберите другой адрес той же сети." : "Choose a different address on the same network."}</p>}
     {to && <><label className="block">{ru ? "Основание гипотезы" : "Reason for hypothesis"}
       <textarea autoFocus required maxLength={CASE_ANNOTATION_TEXT} rows={2} value={reason} onChange={e => setReason(e.target.value)}
         className="mt-1 block w-full rounded-md border border-rule bg-paper p-2" /></label>
-      <button className={control + " bg-brand text-brand-ink disabled:opacity-50"} disabled={!reason.trim()}>{ru ? "Добавить стрелку" : "Add arrow"}</button></>}
+      <Button type="submit" variant="primary" size="sm" disabled={!reason.trim()}>{ru ? "Добавить стрелку" : "Add arrow"}</Button></>}
   </form>;
 }
 
@@ -81,7 +81,7 @@ export function GraphAnnotations({ ru, items, addresses, selected, adding, onSel
       {ru ? "Курс аналитика" : "Analyst rate"} · 1 {selected.transfer.asset} = {selected.usdQuote.rate} USD · {selected.usdQuote.asOf} ·{" "}
       <a href={selected.usdQuote.source} className="break-all text-brand underline" target="_blank" rel="noreferrer">
         {ru ? "Источник курса" : "Rate source"}</a></p>}
-    {selected?.hypothesis && <p className="break-all text-sm text-warn">{ru ? "Гипотеза" : "Hypothesis"} · {selected.hypothesis.from} → {selected.hypothesis.to}</p>}
+    {selected?.hypothesis && <p className="break-all text-sm text-warn-text">{ru ? "Гипотеза" : "Hypothesis"} · {selected.hypothesis.from} → {selected.hypothesis.to}</p>}
     {!onSave && selected && <p className="whitespace-pre-wrap break-words rounded-md border border-rule p-2.5 text-sm">{selected.text}</p>}
     {onSave && (adding || selected) && <form key={adding ? "new" : JSON.stringify([selected?.id, selected?.text])}
       className="space-y-2" onSubmit={event => {
@@ -99,18 +99,18 @@ export function GraphAnnotations({ ru, items, addresses, selected, adding, onSel
           defaultValue={adding ? "" : selected?.text} />
       </label>
       <div className="flex flex-wrap gap-2">
-        <button className={`${control} bg-brand font-medium text-brand-ink`}>{adding
-          ? (ru ? "Добавить на граф" : "Add to graph") : (ru ? "Применить текст" : "Apply text")}</button>
-        {adding ? <button type="button" className={control} onClick={onCancel}>{ru ? "Отмена" : "Cancel"}</button>
-          : selected && <button type="button" className={`${control} text-danger`} onClick={() => onRemove(selected.id)}>
-            {ru ? "Убрать аннотацию" : "Remove annotation"}</button>}
+        <Button type="submit" variant="primary" size="sm">{adding
+          ? (ru ? "Добавить на граф" : "Add to graph") : (ru ? "Применить текст" : "Apply text")}</Button>
+        {adding ? <Button size="sm" onClick={onCancel}>{ru ? "Отмена" : "Cancel"}</Button>
+          : selected && <Button size="sm" onClick={() => onRemove(selected.id)}>
+            {ru ? "Убрать аннотацию" : "Remove annotation"}</Button>}
       </div>
     </form>}
     {onSave && selected && !adding && <div className="space-y-1.5">
       <p className="text-xs text-ink-soft">{ru ? "Перетащите аннотацию на графе или используйте стрелки." : "Drag the annotation on the graph or use the arrows."}</p>
       <div className="flex gap-1" role="group" aria-label={ru ? "Переместить аннотацию" : "Move annotation"} onKeyDown={moveByKey}>
-        {arrows.map(arrow => <button type="button" key={arrow.key} className={control} aria-label={ru ? arrow.ru : arrow.en}
-          onClick={() => onMove(arrow.x * 10, arrow.y * 10)}>{arrow.mark}</button>)}
+        {arrows.map(arrow => <Button key={arrow.key} size="sm" aria-label={ru ? arrow.ru : arrow.en}
+          onClick={() => onMove(arrow.x * 10, arrow.y * 10)}>{arrow.mark}</Button>)}
       </div>
     </div>}
   </section>;

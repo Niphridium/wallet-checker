@@ -1,6 +1,9 @@
+/** Имя сайта на русском и английском. */
+export const BRAND = { name: { ru: "Wallet Checker", en: "Wallet Checker" } } as const;
+
 /** Технические сведения о сайте. Тексты — в словарях src/lib/i18n. Домен и контакт — из переменных окружения на Vercel. */
 export const SITE = {
-  name: "Wallet Checker",
+  name: BRAND.name.en,
   url: process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
   contactEmail: process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? "",
   /** Автор и ссылки для страницы «О проекте» — показываются, только если заданы */

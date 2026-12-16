@@ -1,11 +1,15 @@
-import type { Metadata } from "next";
-import { JetBrains_Mono, Onest } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Cormorant_Garamond, Inter, JetBrains_Mono } from "next/font/google";
 import { DEFAULT_LANG, getDict, href, isLang, LANGS, type Lang } from "@/lib/i18n";
 import { SITE } from "@/lib/site/config";
 import "../globals.css";
+import "../graph.css";
 
-const onest = Onest({ variable: "--font-sans", subsets: ["latin", "cyrillic"] });
-const mono = JetBrains_Mono({ variable: "--font-mono", subsets: ["latin"] });
+const sans = Inter({ variable: "--font-sans", subsets: ["latin", "cyrillic"], weight: ["400", "500", "600"] });
+const display = Cormorant_Garamond({ variable: "--font-display", subsets: ["latin", "cyrillic"], weight: ["500", "600"] });
+const mono = JetBrains_Mono({ variable: "--font-mono", subsets: ["latin"], weight: ["400", "500"] });
+
+export const viewport: Viewport = { colorScheme: "light" };
 
 export function generateStaticParams() {
   return LANGS.map((lang) => ({ lang }));
@@ -41,7 +45,7 @@ export async function generateMetadata({ params }: LayoutProps<"/[lang]">): Prom
 export default async function LangLayout({ children, params }: LayoutProps<"/[lang]">) {
   const lang = await safeLang(params);
   return (
-    <html lang={getDict(lang).htmlLang} className={`${onest.variable} ${mono.variable} h-full antialiased`}>
+    <html lang={getDict(lang).htmlLang} className={`${sans.variable} ${display.variable} ${mono.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col bg-paper text-ink">
         {children}
       </body>

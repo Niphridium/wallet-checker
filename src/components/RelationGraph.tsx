@@ -47,6 +47,8 @@ import { graphPngFilters, renderGraphPng, type GraphPngSource } from "@/lib/risk
 import { connectionCountText, dateFilterOmissions, edgeAmount, filterGraphTransfers, formatGraphUnits } from "@/lib/risk/graph-transfer-filter";
 import { downloadBlob } from "@/lib/browser/download";
 import { chainLabel } from "@/lib/chains/chain";
+import { Button } from "@/components/ui/Button";
+import { Input, Select, Textarea } from "@/components/ui/Field";
 import { canvasBalanceLabel, displayNodeLabel, NodeActivity, NodeAssessment, NodeBalance, NodeClassification, NodeTransferCounts } from "@/components/GraphNodeDetails";
 import { annotationNodeId, applyGraphLabels, canvasElementsForId, flowCanvasPalette, graphViewSettings, syncAnnotations, transferArrowLabel } from "@/components/relation-graph-canvas";
 
@@ -1134,14 +1136,12 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
   }
   const walletStatus = activeNode?.address ? branchStatus[activeNode.address] : undefined;
   const flowLabel = (edge: GraphEdge) => `${shortAddr(labels.get(edge.source) ?? "")} → ${shortAddr(labels.get(edge.target) ?? "")}`;
-  const controls = "rounded-lg border border-rule bg-paper px-3 py-2 text-sm enabled:hover:border-brand disabled:opacity-45";
   function zoom(factor: number) {
     const cy = cyRef.current;
     if (!cy) return;
     cy.zoom({ level: Math.min(cy.maxZoom(), Math.max(cy.minZoom(), cy.zoom() * factor)),
       renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } });
   }
-  const field = "rounded-md border border-rule bg-paper px-2 py-1.5 text-sm";
 
   const coloredCount = Object.keys(connectionColors ?? {}).length;
   const incidentKeys = commandsOpen && onColorConnections ? flowEdges.flatMap(edge => {
@@ -1160,12 +1160,12 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
     ? `Узлы: ${visible.nodes.length} из ${matchingGraph.nodes.length} · Связи переводов: ${flowEdges.length} из ${matchingFlows.length}`
     : `Nodes: ${visible.nodes.length} of ${matchingGraph.nodes.length} · Transfer links: ${flowEdges.length} of ${matchingFlows.length}`;
   const hasCanvasContent = visible.nodes.length > 0 || annotations.length > 0;
-  const minimapButton = <button type="button" ref={minimapToggle} className={`${controls} aria-expanded:border-brand`}
+  const minimapButton = <Button ref={minimapToggle} size="sm" className="aria-expanded:border-brand"
     aria-expanded={showMinimap} aria-controls={minimapId} disabled={!hasCanvasContent || !ready || mapError}
-    onClick={() => setShowMinimap(value => !value)}>{ru ? "Мини-карта" : "Minimap"}</button>;
-  const layoutButton = <button type="button" className={`${controls} aria-pressed:border-brand`} aria-pressed={columnView}
+    onClick={() => setShowMinimap(value => !value)}>{ru ? "Мини-карта" : "Minimap"}</Button>;
+  const layoutButton = <Button size="sm" className="aria-pressed:border-brand" aria-pressed={columnView}
     title={ru ? "Поток средств: отправители слева, получатели справа" : "Fund flow: senders left, recipients right"}
-    onClick={() => setColumnView(value => !value)}>{columnView ? (ru ? "Вид: поток" : "View: flow") : (ru ? "Вид: звезда" : "View: radial")}</button>;
+    onClick={() => setColumnView(value => !value)}>{columnView ? (ru ? "Вид: поток" : "View: flow") : (ru ? "Вид: звезда" : "View: radial")}</Button>;
 
   function rememberView() {
     const cy = cyRef.current;
@@ -1253,10 +1253,10 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
   const imageButtons = pngSource && (["PNG", "SVG"] as const).map(format => {
     const preparing = imageState?.format === format && !imageState.error;
     const label = preparing ? (ru ? `Готовим ${format}…` : `Preparing ${format}…`) : (ru ? `Скачать ${format}` : `Download ${format}`);
-    return <button key={format} type="button" className={controls} title={label} aria-label={label}
+    return <Button key={format} size="sm" title={label} aria-label={label}
       disabled={!hasCanvasContent || !ready || mapError || Boolean(imageState && !imageState.error)} onClick={() => void downloadImage(format)}>
       <span className="hidden sm:inline">{label}</span><span className="sm:hidden">{format}{preparing && "…"}</span>
-    </button>;
+    </Button>;
   });
 
   const toolsCollapsed = workspace && !toolsOpen;
@@ -1270,9 +1270,9 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
   function changeLabels(patch: Partial<GraphLabelOptions>) {
     setViewSettings(current => ({ ...current, labels: { ...current.labels, ...patch } }));
   }
-  const viewButton = <button type="button" className={`${controls} aria-expanded:border-brand`}
+  const viewButton = <Button size="sm" className="aria-expanded:border-brand"
       aria-controls={toolsId + "-view"} aria-expanded={showViewControls} disabled={!hasCanvasContent || !ready || mapError}
-      onClick={() => setShowViewControls(value => !value)}>{ru ? "Вид графа" : "Graph view"}{hiddenConnections.size > 0 && <span className="ml-1 text-xs">· {ru ? "скрыто" : "hidden"} {hiddenConnections.size}</span>}</button>;
+      onClick={() => setShowViewControls(value => !value)}>{ru ? "Вид графа" : "Graph view"}{hiddenConnections.size > 0 && <span className="ml-1 text-xs">· {ru ? "скрыто" : "hidden"} {hiddenConnections.size}</span>}</Button>;
   function changeConnectionVisibility(requested: string[], hide: boolean) {
     setViewSettings(current => {
       const result = changeHiddenConnections(current.hiddenConnections, requested, hide, MAX_HIDDEN_CONNECTIONS);
@@ -1285,18 +1285,18 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
   const labelPanel = showViewControls && <div id={toolsId + "-view"} className={`${toolsCollapsed ? "hidden" : "flex"} flex-wrap gap-2 border-t border-rule pt-2`}
     role="group" aria-label={ru ? "Настройки вида графа" : "Graph view settings"}>
     <label className="flex items-center gap-2 text-sm">{ru ? "Имена узлов" : "Node names"}
-      <select className={field} value={viewSettings.labels.names} onChange={e => changeLabels({ names: e.target.value as GraphLabelOptions["names"] })}>
+      <Select value={viewSettings.labels.names} onChange={e => changeLabels({ names: e.target.value as GraphLabelOptions["names"] })}>
         <option value="short">{ru ? "Краткие подписи" : "Short labels"}</option>
         <option value="full">{ru ? "Полные адреса" : "Full addresses"}</option>
         <option value="hidden">{ru ? "Скрыть" : "Hide"}</option>
-      </select>
+      </Select>
     </label>
     <label className="flex items-center gap-2 text-sm">{ru ? "Суммы на стрелках" : "Transfer amounts"}
-      <select className={field} value={viewSettings.labels.amounts} onChange={e => changeLabels({ amounts: e.target.value as GraphLabelOptions["amounts"] })}>
+      <Select value={viewSettings.labels.amounts} onChange={e => changeLabels({ amounts: e.target.value as GraphLabelOptions["amounts"] })}>
         <option value="auto">{ru ? "Автоматически" : "Automatic"}</option>
         <option value="show">{ru ? "Показать" : "Show"}</option>
         <option value="hide">{ru ? "Скрыть" : "Hide"}</option>
-      </select>
+      </Select>
     </label>
     {monitorAccess?.token && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={viewSettings.labels.monitoring !== false}
       onChange={e => changeLabels({ monitoring: e.target.checked ? undefined : false })} />{ru ? "Значки мониторинга" : "Monitoring badges"}</label>}
@@ -1326,12 +1326,12 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
         })}
       </ul>
     </details>}
-    {onRememberView && <button type="button" className={controls} onClick={rememberView}>{ru ? "Запомнить вид" : "Remember view"}</button>}
-    {graphView && <button type="button" className={controls} onClick={restoreSavedView}>{ru ? "К запомненному виду" : "Restore remembered view"}</button>}
-    {graphView && onRememberView && <button type="button" className={controls} onClick={() => {
+    {onRememberView && <Button size="sm" onClick={rememberView}>{ru ? "Запомнить вид" : "Remember view"}</Button>}
+    {graphView && <Button size="sm" onClick={restoreSavedView}>{ru ? "К запомненному виду" : "Restore remembered view"}</Button>}
+    {graphView && onRememberView && <Button size="sm" onClick={() => {
       onRememberView(null);
       onRestorePath?.();
-    }}>{ru ? "Убрать запомненный вид" : "Clear remembered view"}</button>}
+    }}>{ru ? "Убрать запомненный вид" : "Clear remembered view"}</Button>}
   </div>;
   const workspaceControls = workspace && <div className="flex flex-wrap items-center gap-2">
         <div className={`mr-auto flex flex-wrap items-center gap-x-3 text-xs text-ink-soft sm:text-sm ${toolsOpen ? "" : "max-[400px]:hidden"}`}>
@@ -1341,26 +1341,26 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
             {ru ? "Все связи в таблице" : "View all connections in table"}
           </button>}
         </div>
-        <button type="button" className={`${controls} min-h-10`} aria-expanded={toolsOpen} aria-controls={`${toolsId}-actions ${toolsId}-filters`}
+        <Button size="sm" aria-expanded={toolsOpen} aria-controls={`${toolsId}-actions ${toolsId}-filters`}
           onClick={() => setToolsOpen(open => !open)}>
           {ru ? "Инструменты" : "Tools"}{filterApplied && (ru ? " · фильтр" : " · filtered")}
-        </button>
+        </Button>
         <div id={`${toolsId}-actions`} className={`${toolsOpen ? "order-last flex w-full" : "hidden"} flex-wrap gap-2 border-t border-rule pt-2`}>
           {editControls}
-          {onChangeAnnotation && <button type="button" className={controls} aria-expanded={addingAnnotation}
+          {onChangeAnnotation && <Button size="sm" aria-expanded={addingAnnotation}
             disabled={!ready || mapError || annotations.length >= CASE_ANNOTATION_LIMIT || addingAnnotation}
             onClick={() => { setSelection({ id: "" }); setAddingAnnotation(true); }}>
-            {ru ? "+ Аннотация" : "+ Annotation"}</button>}
+            {ru ? "+ Аннотация" : "+ Annotation"}</Button>}
           {minimapButton}
           {layoutButton}
           {viewButton}
           {imageButtons}
         </div>
-        <button type="button" ref={expandButton} aria-label={expandLabel} title={expandLabel}
-          className={`${controls} max-sm:grid max-sm:size-11 max-sm:place-items-center max-sm:p-0`} onClick={() => setLarge(value => !value)}>
+        <Button ref={expandButton} size="sm" aria-label={expandLabel} title={expandLabel}
+          className="max-sm:grid max-sm:size-11 max-sm:place-items-center max-sm:p-0" onClick={() => setLarge(value => !value)}>
           {large ? <Minimize2 size={18} aria-hidden="true" className="sm:hidden" /> : <Maximize2 size={18} aria-hidden="true" className="sm:hidden" />}
           <span className="hidden sm:inline">{expandLabel}</span>
-        </button>
+        </Button>
         {monitorAccess?.token && visible.nodes.some(node => node.address) && <GraphMonitorAlerts key={monitorAccess.token}
           graph={visible} core={ready && !mapError && !drawingArrow && viewSettings.labels.monitoring !== false ? rendered?.core : undefined} revision={monitorRevision} token={monitorAccess.token} lang={lang} onTransfer={(edge, txId) => {
             selectFromSearch({ kind: "transaction", id: edge.id, title: txId, txId, endpoints: [edge.source, edge.target] }, false);
@@ -1419,19 +1419,19 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
         {workspaceControls}
         {workspace && labelPanel}
         {highlightedPath && <div className="flex flex-wrap items-center gap-2 text-sm">
-          <p role="status" className="text-warn">{ru ? "Сохранённый путь подсвечен" : "Saved path highlighted"} · {pathElements.edges.size}</p>
-          {onClearPath && <button type="button" className={controls} onClick={onClearPath}>{ru ? "Снять подсветку" : "Clear highlight"}</button>}
+          <p role="status" className="text-warn-text">{ru ? "Сохранённый путь подсвечен" : "Saved path highlighted"} · {pathElements.edges.size}</p>
+          {onClearPath && <Button size="sm" onClick={onClearPath}>{ru ? "Снять подсветку" : "Clear highlight"}</Button>}
         </div>}
       </div>}
       {initialFocus?.kind === "transaction" && focusMatches.length !== 1 && <div className="mb-3 space-y-1 rounded-lg border border-rule p-3 text-sm">
         <p role="status">{focusMatches.length ? (ru ? "Выберите направление перевода" : "Choose a transfer direction")
           : (ru ? "В этой версии графа нет связи с таким хешем." : "No connection in this graph version contains this hash.")} · <span className="break-all font-mono">{initialFocus.value}</span></p>
-        {focusMatches.map(match => <button key={match.id} type="button" className={controls + " mr-2 break-all"}
+        {focusMatches.map(match => <Button key={match.id} size="sm" className="mr-2 break-all"
           aria-pressed={selected === match.id} onClick={() => selectFromSearch({ kind: "transaction", id: match.id, txId: match.txId, title: initialFocus.value, endpoints: match.nodes }, true)}>
           {match.nodes.map(id => labels.get(id) ?? id).join(" → ")}
-        </button>)}
+        </Button>)}
       </div>}
-      {imageState?.error && <p role="alert" className="mb-3 text-sm text-warn">
+      {imageState?.error && <p role="alert" className="mb-3 text-sm text-warn-text">
         {ru ? `Не удалось скачать ${imageState.format}. Попробуйте ещё раз.` : `Could not download the ${imageState.format}. Try again.`}
       </p>}
       {workspace && <TronTransferConflicts disputes={network.tronTransferConflicts} lang={lang} renderDecision={renderTransferDecision} />}
@@ -1446,7 +1446,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
           {item.usdtUnavailable && (ru ? " · история USDT недоступна" : " · USDT history unavailable")}
         </li>)}</ul>
       </details>}
-      {network.indexedHistory?.length ? <div role="status" className="mb-3 rounded-lg border border-warn/50 px-3 py-2 text-sm text-warn">
+      {network.indexedHistory?.length ? <div role="status" className="mb-3 rounded-lg border border-warn/50 px-3 py-2 text-sm text-warn-text">
         {ru ? "Свежая история TronGrid недоступна. Показана сохранённая история." : "Fresh TronGrid history is unavailable. Showing saved history."}
         <ul className="mt-1 space-y-1">
           {network.indexedHistory.map(({ address, updatedAt }) => <li className="break-all" key={JSON.stringify([address, updatedAt])}>
@@ -1493,32 +1493,32 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
       {(!workspace || network.edges.length > 0) && <div className="mb-3 flex flex-wrap items-center gap-3 text-sm">
         <label className="flex items-center gap-2">
           {ru ? "Поток" : "Flow"}
-          <select className={field} value={highlightedPath ? "all" : direction} disabled={Boolean(highlightedPath)} onChange={e => {
+          <Select value={highlightedPath ? "all" : direction} disabled={Boolean(highlightedPath)} onChange={e => {
             const direction = e.target.value as CaseGraphView["direction"];
             setViewSettings(current => ({ ...current, direction }));
           }}>
             <option value="all">{ru ? "Все связи" : "All connections"}</option>
             <option value="in">{ru ? "Входящие переводы" : "Incoming transfers"}</option>
             <option value="out">{ru ? "Исходящие переводы" : "Outgoing transfers"}</option>
-          </select>
+          </Select>
         </label>
         {assets.length > 0 && <label className="flex items-center gap-2">
           {ru ? "Валюта графа" : "Graph currency"}
-          <select className={field} value={viewSettings.labels.currency ?? "asset"}
+          <Select value={viewSettings.labels.currency ?? "asset"}
             onChange={event => changeLabels({ currency: event.target.value === "usd" ? "usd" : undefined })}>
             <option value="asset">{ru ? "В активе" : "Asset"}</option>
             <option value="usd">USD</option>
-          </select>
+          </Select>
         </label>}
         {assets.length > 0 && <label className="flex items-center gap-2">
           {ru ? "Стрелки" : "Arrows"}
-          <select className={field} value={individualTransfers ? "individual" : "grouped"} onChange={event => {
+          <Select value={individualTransfers ? "individual" : "grouped"} onChange={event => {
             const individual = event.target.value === "individual";
             setViewSettings(current => ({ ...current, individualTransfers: individual }));
           }}>
             <option value="grouped">{ru ? "Сумма по связи" : "Total per connection"}</option>
             <option value="individual">{ru ? "По транзакциям" : "One per transaction"}</option>
-          </select>
+          </Select>
         </label>}
         {!evidenceLinks && <label className="flex items-center gap-2">
           <input type="checkbox" checked={!highlightedPath && riskOnly} disabled={Boolean(highlightedPath)} onChange={e => {
@@ -1565,7 +1565,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
         </div>
         <span className="text-xs text-ink-soft" role="status">{ru ? "Контрагентов на полотне" : "Counterparties on canvas"} · {visible.nodes.filter(n => previewFlow.peers.has(n.id)).length} / {previewFlow.peers.size}</span>
       </div>}
-      <div onPointerLeave={workspace ? leavePreview : undefined} className={workspace ? "relative overflow-hidden rounded-xl border border-rule bg-paper" : "glass relative overflow-hidden rounded-2xl"}
+      <div onPointerLeave={workspace ? leavePreview : undefined} className={workspace ? "relative overflow-hidden rounded-xl border border-rule bg-paper" : "rounded-md border border-rule bg-surface relative overflow-hidden"}
         style={simpleFlow || columnView ? { ...flowCanvasPalette, color: "#172d3c", backgroundColor: "#f8fafb", backgroundImage: "radial-gradient(circle, #cdd5db 1px, transparent 1.2px)", backgroundSize: "24px 24px" } : workspace ? { backgroundImage: "radial-gradient(circle, color-mix(in srgb, var(--ink-soft) 30%, transparent) 1px, transparent 1.25px)", backgroundSize: "21px 21px", backgroundPosition: "center" } : undefined}>
         <div ref={box} data-flow-preview={simpleFlow || undefined} style={simpleFlow || columnView ? flowCanvasPalette : undefined} tabIndex={workspace ? 0 : -1}
           // Sync the renderer before hit testing if scrolling or toolbars moved the canvas.
@@ -1574,17 +1574,17 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
           ? large ? "h-[max(360px,calc(100dvh-13rem))] w-full" : "h-[420px] w-full md:h-[max(570px,65dvh)]"
           : "h-[420px] w-full sm:h-[480px]"} role="img" aria-label={d.graph.title} />
         {workspace && <div className="pointer-events-none absolute inset-x-2 top-2 z-[1] flex flex-wrap items-start gap-1.5">
-          {connectionNode && !drawingArrow && <button type="button" onClick={openAddressConnections}
-            title={connectionNode.address} className="pointer-events-auto flex min-h-10 max-w-full flex-wrap items-center gap-x-2 rounded-lg border border-rule bg-paper px-3 py-1.5 text-sm shadow hover:border-brand focus-visible:outline">
+          {connectionNode && !drawingArrow && <Button size="sm" onClick={openAddressConnections}
+            title={connectionNode.address} className="pointer-events-auto max-w-full flex-wrap shadow-pop">
             <span className="font-semibold text-brand">{ru ? "Связи адреса" : "Address connections"} · {peerCount}</span>
             <span className="font-mono text-xs text-ink-soft">{compactAddresses.get(connectionNode.address!)}</span>
-          </button>}
-          {(activeNode && activeTransfers || activeEdge) && <button type="button" className={`pointer-events-auto lg:hidden ${controls}`}
+          </Button>}
+          {(activeNode && activeTransfers || activeEdge) && <Button size="sm" className="pointer-events-auto lg:hidden"
             onClick={() => {
               const panel = activeEdge ? transactionPanel.current : nodePanel.current;
               panel?.focus({ preventScroll: true });
               panel?.scrollIntoView({ block: "start" });
-            }}>{activeEdge ? (ru ? "Детали связи" : "Connection details") : (ru ? "Детали узла" : "Node details")}</button>}
+            }}>{activeEdge ? (ru ? "Детали связи" : "Connection details") : (ru ? "Детали узла" : "Node details")}</Button>}
         </div>}
         {showMinimap && hasCanvasContent && ready && rendered && !mapError && <GraphMinimap core={rendered.core} id={minimapId}
           ru={ru} onClose={() => { setShowMinimap(false); minimapToggle.current?.focus({ preventScroll: true }); }} />}
@@ -1629,7 +1629,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
             <span aria-hidden="true">{branch?.pending === activeNode.address ? <LoaderCircle className="motion-safe:animate-spin" /> : <Plus />}</span>
           </button>}
           {canDismiss && <button type="button" title={canEditSelected ? nodeActionLabel + " (Del)" : nodeActionLabel} aria-label={nodeActionLabel} aria-keyshortcuts={canEditSelected ? "Delete Backspace" : undefined} onClick={dismissNode}
-            className="graph-node-action text-danger"><span aria-hidden="true"><X /></span></button>}
+            className="graph-node-action text-danger-text"><span aria-hidden="true"><X /></span></button>}
           <button ref={commandToggle} type="button" aria-expanded={commandsOpen} aria-controls={commandsOpen ? commandId : undefined}
             title={ru ? "Команды узла" : "Node commands"} aria-label={ru ? "Команды узла" : "Node commands"}
             className="graph-node-action text-ink-soft"
@@ -1661,12 +1661,12 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
             onClick={() => { setAddingAnnotation(false); setHover(undefined); setSelection({ ...selection, commands: false, arrow: { to: "" } }); }}>
             {ru ? "Провести стрелку-гипотезу" : "Draw hypothesis arrow"}</button>}
           {canEditSelected && <button type="button" onClick={dismissNode}
-            className="flex min-h-11 items-center justify-between gap-2 rounded-lg px-2 text-left text-sm text-danger hover:bg-surface-2">
+            className="flex min-h-11 items-center justify-between gap-2 rounded-lg px-2 text-left text-sm text-danger-text hover:bg-surface-2">
             {nodeActionLabel}<kbd className="text-xs text-ink-soft">Del</kbd>
           </button>}
           {hideGroups && hideGroups.size > 0 && <label className="grid gap-1 border-t border-rule px-2 py-2 text-xs">
             {ru ? "Скрыть связи узла" : "Hide node connections"}
-            <select className={field} value="" onChange={event => {
+            <Select value="" onChange={event => {
               const group = hideGroups.get(event.target.value as ConnectionGroup);
               if (group) changeConnectionVisibility([...group], true);
             }}>
@@ -1676,20 +1676,20 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
                 return count ? <option value={group} key={group} disabled={hiddenConnections.size + count > MAX_HIDDEN_CONNECTIONS}>
                   {groupTitles[group]} · {count}</option> : null;
               })}
-            </select>
+            </Select>
             {hiddenConnections.size + (hideGroups.get("all")?.size ?? 0) > MAX_HIDDEN_CONNECTIONS &&
               <span>{ru ? "Ещё можно скрыть связей" : "Remaining hidden connection capacity"} · {MAX_HIDDEN_CONNECTIONS - hiddenConnections.size}</span>}
           </label>}
           {onColorConnections && incidentKeys.length > 0 && <label className="grid gap-1 border-t border-rule px-2 py-2 text-xs">
             {ru ? "Цвет видимых связей узла" : "Color visible connections"} · {incidentKeys.length}
-            <select className={field} value="" onChange={event => {
+            <Select value="" onChange={event => {
               const color = event.target.value;
               if (color) onColorConnections(incidentKeys, color === "reset" ? undefined : color);
             }}>
               <option value="" disabled>{ru ? "Выбрать цвет" : "Choose color"}</option>
               {connectionPalette.map(([hex, russian, english]) => <option key={hex} value={hex} disabled={bulkColorLimit}>{ru ? russian : english}</option>)}
               <option value="reset">{ru ? "По умолчанию" : "Default"}</option>
-            </select>
+            </Select>
             {bulkColorLimit && <span>{ru ? "Предел цветных связей" : "Colored connection limit"} · {MAX_COLORED_CONNECTIONS}</span>}
           </label>}
         </div>}
@@ -1709,7 +1709,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
         {!workspace && <div className="absolute top-3 right-3 flex flex-wrap items-center justify-end gap-2">
           {layoutButton}
           {minimapButton}
-          <button type="button" className={controls} onClick={() => fitGraph()}>{d.graph.reset}</button>
+          <Button size="sm" onClick={() => fitGraph()}>{d.graph.reset}</Button>
         </div>}
       </div>
       {!highlightedPath && (!activeFilter?.asset || activeFilter.asset === "USDT") && <GraphPeerLinks
@@ -1753,7 +1753,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
       {(!workspace || addingAnnotation || activeAnnotation) && annotationList}
       <label className="mt-3 flex flex-wrap items-center gap-2 text-sm">
         {ru ? "Узел или связь" : "Node or connection"}
-        <select className={`${field} min-w-0 max-w-full ${workspace ? "w-full" : ""}`} value={visibleNodes.has(selected) || activeEdge ? canvasId : ""} onChange={e => {
+        <Select className={`min-w-0 max-w-full${workspace ? " w-full" : ""}`} value={visibleNodes.has(selected) || activeEdge ? canvasId : ""} onChange={e => {
           const node = visible.nodes.find(node => node.id === e.target.value);
           if (drawingArrow) chooseArrowTarget(node?.address);
           else if (node) selectNode(node);
@@ -1770,7 +1770,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
           {flowEdges.length > 0 && <optgroup label={ru ? "Переводы" : "Transfers"}>
             {arrows.filter(edge => edge.kind === "transfer").map(edge => <option key={edge.id} value={edge.id}>{flowLabel(edge)}{edge.txId ? " · " + shortAddr(edge.txId) : ""}{(workspace || activeFilter || individualTransfers) && edge.asset ? ` · ${edgeAmount(edge, d.locale)} ${edge.asset}` : ""}</option>)}
           </optgroup>}
-        </select>
+        </Select>
       </label>
       {flowEdges.length === 0 && (direction !== "all" || riskOnly || activeFilter) && <p className="mt-2 text-sm text-ink-soft" role="status">{ru ? "Подходящих переводов нет." : "No matching transfers."}</p>}
       {viewSettings.lastHidden.length > 0 && !activeEdge &&
@@ -1809,22 +1809,22 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
             {connectionUsdLabel(activeUsd, ru)}
             {activeUsd && <span className="block text-xs text-ink-soft">{ru ? "Хеши с сохранённым курсом" : "Hashes with a saved rate"} · {activeUsd.valued} / {activeUsd.hashes}</span>}
           </p>}
-          {colorKey && !pathElements.edges.has(selected) && <button type="button" className={controls}
+          {colorKey && !pathElements.edges.has(selected) && <Button size="sm"
             disabled={!hiddenConnections.has(colorKey) && hiddenConnections.size >= MAX_HIDDEN_CONNECTIONS}
             onClick={() => changeConnectionVisibility([colorKey], !hiddenConnections.has(colorKey))}>
             {hiddenConnections.has(colorKey) ? (ru ? "Вернуть связь на граф" : "Restore connection to canvas")
               : (ru ? "Скрыть связь целиком" : "Hide entire connection")}
-          </button>}
+          </Button>}
           {colorKey && (onColorConnections || selectedColor) && <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
             <label className="inline-flex items-center gap-2">
               {ru ? "Цвет связи" : "Connection color"}
-              {onColorConnections ? <select value={selectedColor ?? ""} className={field}
+              {onColorConnections ? <Select value={selectedColor ?? ""}
                 disabled={!selectedColor && coloredCount >= MAX_COLORED_CONNECTIONS}
                 onChange={event => onColorConnections([colorKey], event.target.value || undefined)}>
                 <option value="">{ru ? "По умолчанию" : "Default"}</option>
                 {connectionPalette.map(([hex, russian, english]) => <option key={hex} value={hex}>{ru ? russian : english}</option>)}
                 {selectedColor && !connectionPalette.some(([hex]) => hex === selectedColor) && <option value={selectedColor}>{selectedColor}</option>}
-              </select> : <span>{connectionPalette.find(([hex]) => hex === selectedColor)?.[ru ? 1 : 2] ?? selectedColor}</span>}
+              </Select> : <span>{connectionPalette.find(([hex]) => hex === selectedColor)?.[ru ? 1 : 2] ?? selectedColor}</span>}
             </label>
             {selectedColor && <span aria-hidden="true" className="h-1.5 w-7 rounded" style={{ backgroundColor: selectedColor }} />}
             {onColorConnections && !selectedColor && coloredCount >= MAX_COLORED_CONNECTIONS &&
@@ -1886,7 +1886,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
           {inspectorNode.address && monitorAccess && <WalletBlockAction showStatus={!!activeNode} key={inspectorNode.address}
             address={inspectorNode.address} lang={lang} {...monitorAccess} />}
           <NodeClassification node={inspectorNode} categories={categories} lang={lang} />
-          {activeView?.hidden && <p className="text-xs text-warn">{ru
+          {activeView?.hidden && <p className="text-xs text-warn-text">{ru
             ? "Узел скрыт в настройках графа и временно показан для просмотра."
             : "This node is hidden in the graph settings and temporarily visible here."}</p>}
           {activeView?.label?.trim() && <p className="break-all text-xs text-ink-soft">{ru ? "Метка аналитика" : "Analyst label"} · {inspectorNode.address ?? inspectorNode.fullLabel ?? inspectorNode.label}</p>}
@@ -1908,26 +1908,26 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
               reveal: [edge.source, edge.target] })} /></>}
             notes={onEditNode ? <div className="mt-3 space-y-2">
               <label className="block">{ru ? "Метка узла" : "Node label"}
-                <input className={`${field} mt-1 block w-full`} value={activeView?.label ?? ""}
+                <Input className="mt-1 block w-full" value={activeView?.label ?? ""}
                   maxLength={CASE_LIMITS.nodeLabel} disabled={viewLimit} placeholder={inspectorNode.label} onBlur={onNodeTextBlur}
                   onChange={event => onEditNode(inspectorNode, { label: event.target.value })} />
               </label>
               <label className="block">{ru ? "Заметка узла" : "Node note"}
-                <textarea className={`${field} mt-1 block w-full resize-y`} value={activeView?.note ?? ""} rows={3}
+                <Textarea className="mt-1 block w-full resize-y" value={activeView?.note ?? ""} rows={3}
                   maxLength={CASE_LIMITS.nodeNote} disabled={viewLimit} onBlur={onNodeTextBlur} onChange={event => onEditNode(inspectorNode, { note: event.target.value })} />
               </label>
               <div className="flex flex-wrap gap-2">
-                <button type="button" className={controls} disabled={viewLimit} aria-pressed={Boolean(activeView?.pinned)}
+                <Button size="sm" disabled={viewLimit} aria-pressed={Boolean(activeView?.pinned)}
                   onClick={() => onEditNode(inspectorNode, { pinned: !activeView?.pinned })}>
                   {activeView?.pinned ? (ru ? "Открепить" : "Unpin") : (ru ? "Закрепить узел" : "Pin node")}
-                </button>
-                <button type="button" className={controls} disabled={viewLimit} onClick={() => {
+                </Button>
+                <Button size="sm" disabled={viewLimit} onClick={() => {
                   onEditNode(inspectorNode, { hidden: !activeView?.hidden });
                   if (!activeView?.hidden) {
                     setSelection({ id: "" });
                     if (pathElements.nodes.has(inspectorNode.id)) onClearPath?.();
                   }
-                }}>{activeView?.hidden ? (ru ? "Вернуть узел" : "Restore node") : (ru ? "Скрыть узел" : "Hide node")}</button>
+                }}>{activeView?.hidden ? (ru ? "Вернуть узел" : "Restore node") : (ru ? "Скрыть узел" : "Hide node")}</Button>
               </div>
               {viewLimit && <p className="text-xs text-ink-soft">{ru ? "Достигнут лимит настроенных узлов." : "The customized-node limit has been reached."}</p>}
             </div> : activeView?.note && <div className="mt-3">
@@ -1946,16 +1946,16 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
               edges={visible.edges} observations={network.categoryObservations} lang={lang}
               open={openNodeTransfer} />}
             {inspectorNode.address && monitorAccess && <GraphWalletMonitor key={`monitor:${inspectorNode.id}`} address={inspectorNode.address} lang={lang} {...monitorAccess} onChanged={() => setMonitorRevision(value => value + 1)} />}
-            {branchAction && inspectorNode.address && <button type="button" className={`${controls} mt-2`}
+            {branchAction && inspectorNode.address && <Button size="sm" className="mt-2"
               disabled={Boolean(branch?.pending)} onClick={() => { if (inspectorNode.address) branch?.expand(inspectorNode.address); }}>
               {expandAddressLabel}
-            </button>}
-            {!branchAction && branch?.refresh && inspectorNode.address && <button type="button" className={`${controls} mt-2`}
+            </Button>}
+            {!branchAction && branch?.refresh && inspectorNode.address && <Button size="sm" className="mt-2"
               disabled={Boolean(branch.pending)} onClick={() => { if (inspectorNode.address) branch.refresh?.(inspectorNode.address); }}>
               {ru ? "Загрузить свежие переводы" : "Refresh transfers"}
-            </button>}
-            {onArrangePeers && activeTransfers.peers > 0 && <button type="button" className={`${controls} mt-2`}
-              disabled={!canArrange} onClick={arrangeSelected}>{ru ? "Разложить контрагентов вокруг адреса" : "Arrange counterparties around address"}</button>}
+            </Button>}
+            {onArrangePeers && activeTransfers.peers > 0 && <Button size="sm" className="mt-2"
+              disabled={!canArrange} onClick={arrangeSelected}>{ru ? "Разложить контрагентов вокруг адреса" : "Arrange counterparties around address"}</Button>}
             {workspace && activeTransfers.links.some(link => link.peer === inspectorNode.id || !inspectorNode.address) && <ul className="mt-3 max-h-64 divide-y divide-rule overflow-auto border-y border-rule"
               aria-label={ru ? "Переводы узла на графе" : "Node transfers on the graph"}>
               {activeTransfers.links.filter(link => link.peer === inspectorNode.id || !inspectorNode.address).map(({ edge, peer, direction }) => {
@@ -1999,15 +1999,15 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
           <li key={node.id} className="min-w-0 border-t border-rule pt-2">
             <p className="break-all">{nodeViews?.[node.id]?.label || node.address || node.label}</p>
             {nodeViews?.[node.id].note && <p className="break-words text-xs text-ink-soft">{nodeViews[node.id].note}</p>}
-            {onEditNode && <button type="button" className={`${controls} mt-1`} onClick={() => onEditNode(node, { hidden: false })}>
+            {onEditNode && <Button size="sm" className="mt-1" onClick={() => onEditNode(node, { hidden: false })}>
               {ru ? "Вернуть узел" : "Restore node"}
-            </button>}
+            </Button>}
           </li>)}</ul>
       </details>}
-      {workspace && hiddenNodes.size > 0 && <button type="button" className={`${controls} mt-3`} onClick={() => {
+      {workspace && hiddenNodes.size > 0 && <Button size="sm" className="mt-3" onClick={() => {
         viewport.current = null;
         setHiddenNodes(new Set());
-      }}>{ru ? `Вернуть скрытые (${hiddenNodes.size})` : `Restore hidden (${hiddenNodes.size})`}</button>}
+      }}>{ru ? `Вернуть скрытые (${hiddenNodes.size})` : `Restore hidden (${hiddenNodes.size})`}</Button>}
       </div>
       {workspace && <div className="min-w-0 lg:col-start-1"><GraphConnectionTable annotations={annotations} ref={connectionTable} lang={lang} visible={flowEdges} matching={matchingFlows} labels={labels}
         onLocate={ready && !mapError ? locateConnection : undefined} /></div>}

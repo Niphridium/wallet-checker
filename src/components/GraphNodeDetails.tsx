@@ -126,9 +126,9 @@ export function NodeAssessment({ assessment, node, lang }: { assessment?: GraphA
       {assessment.methodologyVersion && <> · {assessment.methodologyVersion}</>}
     </p>
     {assessment.quality?.sources?.filter(s => s.status !== "checked").map(s =>
-      <p key={s.id} className="text-warn">{sourceDisplayName(s.id, assessment.chain, lang)} · {s.status === "unavailable"
+      <p key={s.id} className="text-warn-text">{sourceDisplayName(s.id, assessment.chain, lang)} · {s.status === "unavailable"
         ? (ru ? "не проверено" : "not checked") : (ru ? "недоступно на момент снимка" : "unavailable at snapshot time")}</p>)}
-    {assessment.complete === false && assessment.score !== null && <p className="text-warn">{ru ? "Неполный охват" : "Partial coverage"}</p>}
+    {assessment.complete === false && assessment.score !== null && <p className="text-warn-text">{ru ? "Неполный охват" : "Partial coverage"}</p>}
   </div>;
 }
 export function NodeClassification({ node, categories, lang }: { node: GraphNode; categories: ReturnType<typeof observationsByPeer>; lang: Lang }) {

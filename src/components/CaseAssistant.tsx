@@ -11,6 +11,7 @@ import { fmtDateTime, getDict, href, type Lang } from "@/lib/i18n";
 import { flagText, reportPresentation } from "@/lib/i18n/report";
 import { transactionUrl } from "@/lib/risk/evidence";
 import { chainLabel } from "@/lib/chains/chain";
+import { Input, Select } from "@/components/ui/Field";
 
 export const questions: Record<CaseQuestionKind, Record<Lang, string>> = {
   overview: { ru: "Что есть в кейсе?", en: "What is in this case?" },
@@ -19,8 +20,6 @@ export const questions: Record<CaseQuestionKind, Record<Lang, string>> = {
   transfer: { ru: "Какие переводы есть по адресу или хешу?", en: "Which transfers match this address or hash?" },
   path: { ru: "Есть ли путь между адресами?", en: "Is there a path between these addresses?" },
 };
-const input = "mt-1 block w-full min-w-0 rounded-lg border border-rule bg-paper px-3 py-2 text-sm";
-const link = "text-brand underline underline-offset-2";
 type Answer = NonNullable<ReturnType<typeof answerCaseQuestion>>;
 
 export function CaseAssistant({ view, lang, standalone = false, threadId, onQuestion, saving }: { view: CaseView; lang: Lang; standalone?: boolean; threadId?: string; onQuestion?: (question: CaseQuestion) => void; saving?: boolean }) {
@@ -47,7 +46,7 @@ export function CaseAssistant({ view, lang, standalone = false, threadId, onQues
     onQuestion?.(question);
   }
 
-  return <section id="case-assistant" aria-labelledby="case-assistant-title" className="glass min-w-0 scroll-mt-24 space-y-4 rounded-xl p-4 sm:p-5">
+  return <section id="case-assistant" aria-labelledby="case-assistant-title" className="rounded-md border border-rule bg-surface min-w-0 scroll-mt-24 space-y-4 p-4 sm:p-5">
     <div>
       {!standalone && <Link className="float-right text-sm text-brand underline" href={href(assistantPath({ id: view.item.id, version: view.version, thread: threadId }, view.item.archived), lang)}>
         {ru ? "Открыть помощника" : "Open assistant"}
@@ -58,32 +57,32 @@ export function CaseAssistant({ view, lang, standalone = false, threadId, onQues
     {standalone && <p className="text-sm text-ink-soft">{ru ? "Заданные вопросы сохраняются в вашей личной истории этой версии." : "Questions are saved to your private history for this version."}</p>}
     <form className="space-y-3" onSubmit={ask}>
       <label className="block text-sm">{ru ? "Вопрос" : "Question"}
-        <select className={input} value={kind} onChange={event => {
+        <Select className="mt-1 block w-full min-w-0" value={kind} onChange={event => {
           const next = event.target.value as CaseQuestionKind;
           setKind(next);
           setLookup(next === "transfer" || next === "overview" ? "" : firstAddress);
           setRecipient(""); setDirection("all"); setAnswer(undefined);
         }}>
           {caseQuestionKinds.map(option => <option key={option} value={option}>{questions[option][lang]}</option>)}
-        </select>
+        </Select>
       </label>
       {kind !== "overview" && <div className="grid min-w-0 gap-3 sm:grid-cols-2">
         <label className="min-w-0 text-sm">{kind === "path" ? (ru ? "Отправитель" : "Sender")
           : kind === "transfer" ? (ru ? "Адрес или хеш" : "Address or hash") : (ru ? "Адрес" : "Address")}
-          <input className={`${input} font-mono`} list={listId} value={lookup} maxLength={100} required
+          <Input mono className="mt-1 block w-full min-w-0" list={listId} value={lookup} maxLength={100} required
             onChange={event => { setLookup(event.target.value); setAnswer(undefined); }} />
         </label>
         <datalist id={listId}>{view.document.addresses.map(address => <option key={address.address} value={address.address} />)}</datalist>
         {kind === "path" && <label className="min-w-0 text-sm">{ru ? "Получатель" : "Recipient"}
-          <input className={`${input} font-mono`} list={listId} value={recipient} maxLength={100} required
+          <Input mono className="mt-1 block w-full min-w-0" list={listId} value={recipient} maxLength={100} required
             onChange={event => { setRecipient(event.target.value); setAnswer(undefined); }} />
         </label>}
         {kind === "transfer" && !isCaseTransactionHash(value) && <label className="min-w-0 text-sm">{ru ? "Направление" : "Direction"}
-          <select className={input} value={direction} onChange={event => { setDirection(event.target.value as TransferDirection); setAnswer(undefined); }}>
+          <Select className="mt-1 block w-full min-w-0" value={direction} onChange={event => { setDirection(event.target.value as TransferDirection); setAnswer(undefined); }}>
             <option value="all">{ru ? "Все" : "All"}</option>
             <option value="incoming">{ru ? "Входящие" : "Incoming"}</option>
             <option value="outgoing">{ru ? "Исходящие" : "Outgoing"}</option>
-          </select>
+          </Select>
         </label>}
       </div>}
       <button type="submit" disabled={!ready || saving} className="min-h-10 rounded-lg bg-brand px-3 py-2 text-sm font-semibold text-brand-ink disabled:opacity-50">
@@ -101,7 +100,7 @@ export function CaseAssistant({ view, lang, standalone = false, threadId, onQues
 function Citations({ items, base, lang }: { items: readonly string[]; base: string; lang: Lang }) {
   if (!items.length) return null;
   return <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1" aria-label={lang === "ru" ? "Доказательства ответа" : "Answer citations"}>
-    {items.map(ref => <li key={ref}><a className={link} href={`${base}#${caseEvidenceAnchor(ref)}`} onClick={event => {
+    {items.map(ref => <li key={ref}><a className="link" href={`${base}#${caseEvidenceAnchor(ref)}`} onClick={event => {
       if (event.currentTarget.href === window.location.href) window.dispatchEvent(new HashChangeEvent("hashchange"));
     }}>{ref}</a></li>)}
   </ul>;
@@ -120,7 +119,7 @@ export function AssistantAnswer({ answer, base, lang }: { answer: Answer; base: 
         <li>{ru ? "Сохранённые пути" : "Saved paths"} · {answer.paths}</li>
       </ul>
       <Citations items={answer.citations} base={base} lang={lang} />
-      {answer.snapshots + answer.checks + answer.paths > answer.citations.length && <a className={link} href={`${base}#case-evidence`}>{ru ? "Все доказательства" : "All evidence"}</a>}
+      {answer.snapshots + answer.checks + answer.paths > answer.citations.length && <a className="link" href={`${base}#case-evidence`}>{ru ? "Все доказательства" : "All evidence"}</a>}
     </div>;
     case "coverage":
     case "risk": {
@@ -146,13 +145,13 @@ export function AssistantAnswer({ answer, base, lang }: { answer: Answer; base: 
             })}
           </ul>}
         </>}
-        <p className={display.partial ? "text-warn" : "text-ink-soft"}>{display.partial ?? display.coverageStatus}</p>
+        <p className={display.partial ? "text-warn-text" : "text-ink-soft"}>{display.partial ?? display.coverageStatus}</p>
         {answer.kind === "coverage" && <>
           {display.sources.length > 0 && <ul className="space-y-1">
             {display.sources.map(source => <li key={source.id}>{source.label} · {source.text}</li>)}
           </ul>}
           <p>{display.historyWindow}</p>
-          {display.limitedHistory && <p className="text-warn">{display.limitedHistory}</p>}
+          {display.limitedHistory && <p className="text-warn-text">{display.limitedHistory}</p>}
         </>}
         <Citations items={answer.citations} base={base} lang={lang} />
       </div>;
@@ -164,11 +163,11 @@ export function AssistantAnswer({ answer, base, lang }: { answer: Answer; base: 
         {answer.rows.map(({ transfer: tx, citations }) => <li key={`${tx.edgeId}:${tx.txId}`} className="space-y-1 py-2">
           <p className="break-all font-mono text-xs">{tx.from} → {tx.to}</p>
           <p className="text-ink-soft">{tx.amount.toLocaleString(lang, { maximumFractionDigits: tx.asset === "BTC" ? 8 : 6 })} {tx.asset}{time(tx.timestamp)}</p>
-          <a className={`${link} break-all font-mono text-xs`} href={transactionUrl(tx)} target="_blank" rel="noreferrer">{tx.txId}</a>
+          <a className="link break-all font-mono text-xs" href={transactionUrl(tx)} target="_blank" rel="noreferrer">{tx.txId}</a>
           <Citations items={citations} base={base} lang={lang} />
         </li>)}
       </ul>
-      {answer.total > answer.rows.length && <a className={link} href={`${base}#case-evidence`}>{ru ? "Все переводы в доказательствах" : "All transfers in Evidence"}</a>}
+      {answer.total > answer.rows.length && <a className="link" href={`${base}#case-evidence`}>{ru ? "Все переводы в доказательствах" : "All transfers in Evidence"}</a>}
     </div>;
     case "path": return <div className="space-y-2">
       <p>{answer.rows.length
@@ -176,7 +175,7 @@ export function AssistantAnswer({ answer, base, lang }: { answer: Answer; base: 
           : (ru ? `Возможные пути по сохранённой истории · ${answer.total}` : `Candidate paths in saved history · ${answer.total}`))
         : answer.sameNetwork ? (ru ? "В сохранённой истории путь до двух переходов не найден." : "No path of up to two hops was found in the saved history.")
           : (ru ? "Для поиска нужны два разных адреса одной сети в кейсе." : "Path search needs two different case addresses on the same network.")}</p>
-      {!answer.saved && answer.sameNetwork && answer.missing.length > 0 && <p className="text-warn">
+      {!answer.saved && answer.sameNetwork && answer.missing.length > 0 && <p className="text-warn-text">
         {ru ? "Для части адресов нет сохранённой истории глубокой проверки." : "Saved deep-check history is missing for some addresses."}
       </p>}
       {answer.rows.some(row => row.path.hops.length > 1) && <p className="text-ink-soft">
@@ -189,7 +188,7 @@ export function AssistantAnswer({ answer, base, lang }: { answer: Answer; base: 
           {path.hops.map((hop, hopIndex) => <li key={hopIndex}>
             <p className="break-all font-mono text-xs">{hop.from} → {hop.to}</p>
             <p>{hop.amount.toLocaleString(lang, { maximumFractionDigits: path.chain === "bitcoin" ? 8 : 6 })} {path.criteria?.asset ?? pathAsset(path.chain)}{time(hop.timestamp)}</p>
-            <a className={`${link} break-all font-mono text-xs`} href={transactionUrl({ asset: path.criteria?.asset ?? pathAsset(path.chain), txId: hop.txId })} target="_blank" rel="noreferrer">{hop.txId}</a>
+            <a className="link break-all font-mono text-xs" href={transactionUrl({ asset: path.criteria?.asset ?? pathAsset(path.chain), txId: hop.txId })} target="_blank" rel="noreferrer">{hop.txId}</a>
           </li>)}
         </ol>
         <Citations items={citations} base={base} lang={lang} />

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { CASE_ANNOTATION_TEXT } from "@/lib/cases/annotations";
+import { Button } from "@/components/ui/Button";
 
 export function GraphAddressCopy({ address, ru, showField = false }: { address: string; ru: boolean; showField?: boolean }) {
   const field = useRef<HTMLInputElement>(null);
@@ -40,7 +41,7 @@ export function GraphAddressCommands({ address, ru, pin, arrange, annotate }: {
   arrange?: { disabled: boolean; run: () => void };
 }) {
   const [writing, setWriting] = useState(false);
-  const button = "min-h-11 rounded-lg px-2 text-left text-sm hover:bg-surface-2 focus-visible:outline disabled:opacity-50";
+  const item = "justify-start text-left";
 
   return <>
     <GraphAddressCopy address={address} ru={ru} showField />
@@ -53,15 +54,15 @@ export function GraphAddressCommands({ address, ru, pin, arrange, annotate }: {
         <textarea name="text" rows={2} maxLength={CASE_ANNOTATION_TEXT} required autoFocus
           className="block w-full rounded border border-rule bg-paper p-1.5" />
       </label>
-      <button type="submit" className={button} disabled={annotate.disabled}>{ru ? "Добавить на граф" : "Add to graph"}</button>
-    </form> : <button type="button" className={button} disabled={annotate.disabled} onClick={() => setWriting(true)}>
+      <Button type="submit" variant="quiet" size="sm" className={item} disabled={annotate.disabled}>{ru ? "Добавить на граф" : "Add to graph"}</Button>
+    </form> : <Button variant="quiet" size="sm" className={item} disabled={annotate.disabled} onClick={() => setWriting(true)}>
       {ru ? "Аннотация рядом с узлом" : "Annotate beside node"}
-    </button>)}
-    {pin && <button type="button" className={button} disabled={pin.disabled} aria-pressed={pin.pinned} onClick={pin.run}>
+    </Button>)}
+    {pin && <Button variant="quiet" size="sm" className={item} disabled={pin.disabled} aria-pressed={pin.pinned} onClick={pin.run}>
       {pin.pinned ? (ru ? "Открепить узел" : "Unpin node") : (ru ? "Закрепить узел" : "Pin node")}
-    </button>}
-    {arrange && <button type="button" className={button} disabled={arrange.disabled} onClick={arrange.run}>
+    </Button>}
+    {arrange && <Button variant="quiet" size="sm" className={item} disabled={arrange.disabled} onClick={arrange.run}>
       {ru ? "Разложить контрагентов вокруг адреса" : "Arrange counterparties around address"}
-    </button>}
+    </Button>}
   </>;
 }

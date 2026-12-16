@@ -49,9 +49,10 @@ import { fmtDateTime, href, type Lang } from "@/lib/i18n";
 import { useBrowserSession } from "@/lib/storage/use-session";
 import { downloadBlob } from "@/lib/browser/download";
 import { chainLabel } from "@/lib/chains/chain";
-import { button, field, primary, type SignedProps } from "@/components/case-ui";
+import { Button, buttonClass } from "@/components/ui/Button";
+import { Input, Select, Textarea } from "@/components/ui/Field";
 import { casePath, confirmedSaveText, lifecycleHistory, lifecycleLabels, savedGraphPath, statusText } from "@/lib/cases/workspace-text";
-import { CaseList } from "@/components/CaseList";
+import { CaseList, type SignedProps } from "@/components/CaseList";
 
 const emptyDraft: CaseDocument = { title: "", notes: "", addresses: [], snapshots: [], positions: {} };
 type Props = { initialWallet?: CaseAddress; librarySearch?: GraphLibrarySearch; newGraph?: boolean; importGraph?: boolean; copyFrom?: GraphImportSource; url: string; publicKey: string; lang: Lang; id?: string; source?: CaseReportSource; initialVersion?: number; threadId?: string; graphLibrary?: boolean; showInitialPath?: boolean; focus?: GraphLibraryFocus };
@@ -67,7 +68,7 @@ export function CasesWorkspace({ initialWallet, url, publicKey, lang, id, source
       : graphLibrary ? href(graphListPath(librarySearch ?? readGraphSearch({}), source && reportSourceQuery(source)), lang)
       : newGraph ? withGraphReturn(href(copyFrom ? graphCopyPath(copyFrom) : "/graphs/new" + (importGraph ? "?import=1" : source ? "?" + reportSourceQuery(source) : initialWallet ? "?address=" + initialWallet.address : ""), lang), librarySearch)
       : source && !id ? href(`/cases?${reportSourceQuery(source)}`, lang) : undefined;
-    return <a className={button} href={`${href("/account", lang)}${next ? `?next=${encodeURIComponent(next)}` : ""}`}>
+    return <a className={buttonClass("secondary", "sm")} href={`${href("/account", lang)}${next ? `?next=${encodeURIComponent(next)}` : ""}`}>
       {ru ? "Войти через личный кабинет" : "Sign in through your account"}
     </a>;
   }
@@ -1039,10 +1040,10 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
       <p role="status">{message || loadingText}</p>
       {loadFailed && backLink}
       {loadFailed && <div className="flex flex-wrap gap-2">
-        <button type="button" className={button} onClick={() => { setMessage(""); setLoadFailed(false); setLoadRevision(value => value + 1); }}>
+        <Button size="sm" onClick={() => { setMessage(""); setLoadFailed(false); setLoadRevision(value => value + 1); }}>
           {ru ? "Загрузить заново" : "Retry loading"}
-        </button>
-        {downloadableAfterFailure && <button type="button" className={button} onClick={exportDraft}>{ru ? "Скачать черновик" : "Download draft"}</button>}
+        </Button>
+        {downloadableAfterFailure && <Button size="sm" onClick={exportDraft}>{ru ? "Скачать черновик" : "Download draft"}</Button>}
       </div>}
     </div>;
   }
@@ -1192,9 +1193,9 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
         href={withGraphReturn(savedGraphPath(lang, document.importedFrom.caseId, document.importedFrom.version), librarySearch)}>
         {ru ? `Исходный граф · версия ${document.importedFrom.version}` : `Source graph · version ${document.importedFrom.version}`}
       </a>}
-      {importGraph && !meaningfulDraft && <div className="glass rounded-xl p-4">
+      {importGraph && !meaningfulDraft && <div className="rounded-md border border-rule bg-surface p-4">
         <label className="block text-sm font-medium">{ru ? "JSON-файл Wallet Checker" : "Wallet Checker JSON file"}
-          <input className={field} type="file" accept=".json,application/json" disabled={busy || Boolean(checkingAddress)}
+          <Input className="mt-2 block w-full" type="file" accept=".json,application/json" disabled={busy || Boolean(checkingAddress)}
             onChange={event => {
               const file = event.currentTarget.files?.[0];
               event.currentTarget.value = "";
@@ -1217,11 +1218,11 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
             ? (ru ? "Снимки взяты из доступной вам версии кейса." : "Snapshots come from the case version you can access.")
             : (ru ? "Исходная версия недоступна. Будет импортирована раскладка из файла." : "The source version is unavailable. The layout will be imported from the file.")}</p>}
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={primary} disabled={busy || Boolean(checkingAddress)} onClick={() => {
+            <Button variant="primary" size="sm" disabled={busy || Boolean(checkingAddress)} onClick={() => {
               updateGraphHistory({ type: "reset", document: importPreview.document });
               setImportPreview(undefined);
-            }}>{ru ? "Импортировать в граф" : "Import into graph"}</button>
-            <button type="button" className={button} onClick={() => setImportPreview(undefined)}>{ru ? "Отмена" : "Cancel"}</button>
+            }}>{ru ? "Импортировать в граф" : "Import into graph"}</Button>
+            <Button size="sm" onClick={() => setImportPreview(undefined)}>{ru ? "Отмена" : "Cancel"}</Button>
           </div>
         </section>}
       </div>}
@@ -1231,7 +1232,7 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
         : (ru ? "Из файла загружены адреса и раскладка. Чтобы добавить переводы, постройте связи по адресу."
           : "Addresses and layout were loaded from the file. Build from an address to add transfers.")}</p>}
       {message && section !== "graph" && <p role="status" className="text-sm text-ink-soft">{message}</p>}
-      {document.travelRuleDemo && <p className="text-sm text-warn">{ru ? "Синтетические данные." : "Synthetic data."}</p>}
+      {document.travelRuleDemo && <p className="text-sm text-warn-text">{ru ? "Синтетические данные." : "Synthetic data."}</p>}
       {document.monitorAlert && <p className="text-sm text-ink-soft">
         <a className="text-brand underline" href={href(`/monitoring/alerts?alert=${document.monitorAlert.id}`, lang)}>{ru ? "Алерт мониторинга" : "Monitoring alert"}</a>
         {" · "}{fmtDateTime(document.monitorAlert.at, lang)} UTC
@@ -1269,11 +1270,11 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
               const peers = savedBitcoinPeers(document, root);
               if (!peers.length) return null;
               return <label className="mb-3 block text-sm">{ru ? "Другие BTC-контрагенты в снимке" : "Other BTC counterparties in snapshot"} · {peers.length}
-                <select className={field + " mt-1 block w-full min-w-0"} value={selectedPeer?.root === root ? selectedPeer.peer : ""}
+                <Select className="mt-2 block w-full min-w-0" value={selectedPeer?.root === root ? selectedPeer.peer : ""}
                   onChange={event => setPeerPreview(event.target.value ? { scope: peerScope, choice: { root, peer: event.target.value } } : undefined)}>
                   <option value="">{ru ? "Начальный граф" : "Initial graph"}</option>
                   {peers.map(peer => <option key={peer} value={peer}>{peer}</option>)}
-                </select>
+                </Select>
               </label>;
             }}
             renderTransferDecision={event => <TransferDecisionForm txId={event.txId} eventIndex={event.eventIndex} lang={lang}
@@ -1295,16 +1296,16 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
                 const routes = draft?.pendingRoutes ?? [];
                 const included = routes.some(route => graphRouteKey(route) === graphRouteKey(selection));
                 const full = !included && routes.length + (document.paths?.length ?? 0) >= CASE_LIMITS.paths;
-                return <button type="button" aria-pressed={included} disabled={graphEditingBlocked || full}
-                  className={button} onClick={() => toggleDraftRoute(selection)}>
+                return <Button aria-pressed={included} disabled={graphEditingBlocked || full}
+                  size="sm" onClick={() => toggleDraftRoute(selection)}>
                   {included ? (ru ? "Убрать путь из черновика" : "Remove path from draft")
                     : full ? (ru ? "Достигнут лимит путей" : "Path limit reached")
                     : id ? (ru ? "Сохранить вместе с правками" : "Include with graph edits")
-                    : (ru ? "Включить путь в первую версию" : "Include path in first version")}</button>;
+                    : (ru ? "Включить путь в первую версию" : "Include path in first version")}</Button>;
               }
-              return <button type="button" className={button} disabled={graphEditingBlocked}
+              return <Button size="sm" disabled={graphEditingBlocked}
                 onClick={() => void persistPath({ graphRoute: selection })}>
-                {ru ? "Сохранить путь в кейсе" : "Save path to case"}</button>;
+                {ru ? "Сохранить путь в кейсе" : "Save path to case"}</Button>;
             }}
             onArrangePeers={graphEditingBlocked ? undefined : arrangePeers}
             onMove={graphEditingBlocked ? undefined : moveNode}
@@ -1326,58 +1327,58 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
             onClearPath={() => selectPath()}
             emptyHint={graph.nodes.length || preview ? undefined : (ru ? "Вставьте один или несколько адресов TRON или BTC. Связи по переводам появятся автоматически." : "Paste one or more TRON or BTC addresses. Matching transfers appear automatically.")}
             editControls={!preview && <div className="flex flex-wrap gap-2" role="group" aria-label={ru ? "Правки графа" : "Graph edits"}>
-              <button type="button" className={button} disabled={graphEditingBlocked || !graphHistory.past.length}
+              <Button size="sm" disabled={graphEditingBlocked || !graphHistory.past.length}
                 aria-keyshortcuts="Control+Z Meta+Z" onClick={() => stepGraph("undo")}>
                 <span aria-hidden="true" className="mr-1.5">↶</span>{ru ? "Отменить" : "Undo"}
-              </button>
-              <button type="button" className={button} disabled={graphEditingBlocked || !graphHistory.future.length}
+              </Button>
+              <Button size="sm" disabled={graphEditingBlocked || !graphHistory.future.length}
                 aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y" onClick={() => stepGraph("redo")}>
                 <span aria-hidden="true" className="mr-1.5">↷</span>{ru ? "Повторить" : "Redo"}
-              </button>
+              </Button>
               {(meaningfulDraft || olderDraft) && <>
-                <button type="button" className={button} disabled={busy} onClick={exportDraft}>{ru ? "Скачать черновик" : "Download draft"}</button>
-                <button type="button" className={button} disabled={busy || Boolean(checkingAddress)} onClick={discardDraft}>
+                <Button size="sm" disabled={busy} onClick={exportDraft}>{ru ? "Скачать черновик" : "Download draft"}</Button>
+                <Button size="sm" disabled={busy || Boolean(checkingAddress)} onClick={discardDraft}>
                   {ru ? "Отбросить черновик" : "Discard draft"}
-                </button>
+                </Button>
               </>}
             </div>}
             toolbar={(showConnection, toolsOpen) => <div className="space-y-2">
               {preview && <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-sm text-ink-soft">{ru ? `Сохранённая версия ${preview.version}` : `Saved version ${preview.version}`}</span>
-                {requestedPreview && <button type="button" className={button} disabled={busy} onClick={() => {
+                {requestedPreview && <Button size="sm" disabled={busy} onClick={() => {
                   setPreview(undefined);
                   if (initialVersion && id) router.replace(withGraphReturn(casePath(lang, id) + "#case-graph", librarySearch), { scroll: false });
-                }}>{locked ? (ru ? "К текущему состоянию кейса" : "Back to current case") : (ru ? "Редактировать кейс" : "Edit case")}</button>}
+                }}>{locked ? (ru ? "К текущему состоянию кейса" : "Back to current case") : (ru ? "Редактировать кейс" : "Edit case")}</Button>}
               </div>}
               {!preview && (meaningfulDraft || olderDraft || conflict && serverVersion) && <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
                 {serverVersion && <span className="text-ink-soft">{serverVersion}</span>}
-                {!olderDraft && meaningfulDraft && <span className={draftStatus?.status === "unavailable" ? "text-warn" : "text-ink-soft"} role="status">
+                {!olderDraft && meaningfulDraft && <span className={draftStatus?.status === "unavailable" ? "text-warn-text" : "text-ink-soft"} role="status">
                   {restored && (ru ? "Черновик восстановлен. " : "Draft restored. ")}{localDraftStatus}
                 </span>}
-                {olderDraft && <p role="alert" className="text-warn">{ru
+                {olderDraft && <p role="alert" className="text-warn-text">{ru
                   ? `Черновик сделан на основе версии ${olderDraft.baseVersion}. Последняя версия кейса уже обновилась.`
                   : `The draft is based on version ${olderDraft.baseVersion}. The case has since been updated.`}</p>}
-                {olderDraft && <button type="button" className={primary} disabled={busy || Boolean(comparison)} onClick={() => void compareDraft()}>
+                {olderDraft && <Button variant="primary" size="sm" disabled={busy || Boolean(comparison)} onClick={() => void compareDraft()}>
                   {ru ? "Сравнить версии" : "Compare versions"}
-                </button>}
+                </Button>}
               </div>}
-              {!preview && conflict && !olderDraft && <button type="button" className={button} disabled={busy} onClick={() => void showVersion()}>
+              {!preview && conflict && !olderDraft && <Button size="sm" disabled={busy} onClick={() => void showVersion()}>
                 {ru ? "Загрузить последнюю версию" : "Load the latest version"}
-              </button>}
+              </Button>}
               {!preview && olderDraft && mergeAddressText !== undefined && <label className="block text-sm">
                 {ru ? "Исправьте адреса в черновике перед сравнением" : "Fix the draft addresses before comparing"}
-                <textarea className={`${field} font-mono`} rows={3} maxLength={100_000} disabled={busy} value={mergeAddressText}
+                <Textarea className="mt-2 block w-full font-mono" rows={3} maxLength={100_000} disabled={busy} value={mergeAddressText}
                   onChange={event => setMergeAddressText(event.target.value)} />
               </label>}
               {!preview && olderDraft && mergeAttachmentText !== undefined && <label className="block text-sm">
                 {ru ? "Исправьте ссылку на проверку или очистите поле" : "Fix the check link or clear the field"}
-                <input className={field} maxLength={350} disabled={busy} value={mergeAttachmentText}
+                <Input className="mt-2 block w-full" maxLength={350} disabled={busy} value={mergeAttachmentText}
                   onChange={event => setMergeAttachmentText(event.target.value)} />
               </label>}
               {createdElsewhere && <div className="flex flex-wrap gap-2 text-sm">
-                <a className={button} href={withGraphReturn(casePath(lang, createdElsewhere), librarySearch)}>{ru ? "Открыть сохранённый кейс" : "Open saved case"}</a>
-                <button className={button} type="button" disabled={busy || Boolean(checkingAddress) || !draft.title.trim() || !document.addresses.length}
-                  onClick={() => void save(true)}>{ru ? "Сохранить правки как отдельный граф" : "Save edits as a separate graph"}</button>
+                <a className={buttonClass("secondary", "sm")} href={withGraphReturn(casePath(lang, createdElsewhere), librarySearch)}>{ru ? "Открыть сохранённый кейс" : "Open saved case"}</a>
+                <Button size="sm" disabled={busy || Boolean(checkingAddress) || !draft.title.trim() || !document.addresses.length}
+                  onClick={() => void save(true)}>{ru ? "Сохранить правки как отдельный граф" : "Save edits as a separate graph"}</Button>
               </div>}
               {directLinks && document.addresses.length > 1 && <details className="rounded-lg border border-rule px-3 py-2 text-sm">
                 <summary className="cursor-pointer">{ru ? "Связи между адресами кейса" : "Connections between case addresses"} · {directLinks.connections.length}</summary>
@@ -1393,8 +1394,8 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
                   ? (ru ? "Для поиска нужны два адреса одной сети." : "Place two addresses on the same network to look for transfers.")
                   : (ru ? "В данных кейса пока нет прямых переводов между этими адресами." : "The case data has no direct transfers between these addresses yet.")}</p>}
                 {!preview && directLinks.missing.length > 0 && <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <button type="button" className={button} disabled={graphEditingBlocked || !directLinks.capacity || Boolean(checkRetryAt)} onClick={() => void connectPlacedAddresses()}>
-                    {ru ? "Найти переводы между адресами" : "Find transfers between addresses"}</button>
+                  <Button size="sm" disabled={graphEditingBlocked || !directLinks.capacity || Boolean(checkRetryAt)} onClick={() => void connectPlacedAddresses()}>
+                    {ru ? "Найти переводы между адресами" : "Find transfers between addresses"}</Button>
                   <span className="text-xs text-ink-soft">{ru ? "Адресов без проверки" : "Addresses without a check"} · {directLinks.missing.length}
                     {directLinks.missing.length > directLinks.capacity && " · " + (ru ? "Свободно мест для снимков" : "Snapshot slots available") + " · " + directLinks.capacity}</span>
                 </div>}
@@ -1404,7 +1405,7 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
                 <form className="flex min-w-0 flex-1 items-end gap-2"
                   onSubmit={event => { event.preventDefault(); void buildAtAddress(newAddress, "add"); }}>
                   <label className="min-w-0 flex-1 text-sm">{ru ? "Адрес TRON или BTC" : "TRON or BTC address"}
-                    <input value={newAddress} maxLength={GRAPH_ADDRESS_INPUT_LIMIT} disabled={graphEditingBlocked} className={`${field} font-mono`} placeholder={ru ? "Вставьте адрес" : "Paste an address"}
+                    <Input mono value={newAddress} maxLength={GRAPH_ADDRESS_INPUT_LIMIT} disabled={graphEditingBlocked} className="mt-2 block w-full" placeholder={ru ? "Вставьте адрес" : "Paste an address"}
                       onPaste={event => {
                         const pasted = event.clipboardData.getData("text/plain");
                         const field = event.currentTarget;
@@ -1421,17 +1422,17 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
                       }}
                       onChange={event => setNewAddress(event.target.value)} />
                   </label>
-                  <button type="submit" aria-label={ru ? "Добавить адрес" : "Add address"} title={ru ? "Добавить адрес" : "Add address"} className={`${primary} min-h-11 shrink-0 justify-center max-sm:size-11 max-sm:p-0`} disabled={graphEditingBlocked || !newAddress.trim()}>
+                  <Button type="submit" variant="primary" size="sm" aria-label={ru ? "Добавить адрес" : "Add address"} title={ru ? "Добавить адрес" : "Add address"} className="shrink-0 max-sm:size-11 max-sm:p-0" disabled={graphEditingBlocked || !newAddress.trim()}>
                     <Plus size={20} aria-hidden="true" className="sm:hidden" /><span className="hidden sm:inline">{ru ? "Добавить адрес" : "Add address"}</span>
-                  </button>
+                  </Button>
                 </form>
-                {(id || (!naming && document.addresses.length > 0)) && <button type="button" className={`${button} min-h-11 shrink-0 justify-center max-sm:px-2 max-[380px]:size-11`} aria-label={id ? (needsRetry ? (ru ? "Повторить сохранение" : "Retry save") : (ru ? "Сохранить версию" : "Save version")) : (ru ? "Сохранить граф" : "Save graph")}
+                {(id || (!naming && document.addresses.length > 0)) && <Button size="sm" className="shrink-0 max-sm:px-2 max-[380px]:size-11" aria-label={id ? (needsRetry ? (ru ? "Повторить сохранение" : "Retry save") : (ru ? "Сохранить версию" : "Save version")) : (ru ? "Сохранить граф" : "Save graph")}
                   disabled={busy || Boolean(checkingAddress) || conflict || Boolean(createdElsewhere) || (id ? !needsRetry && (!dirty || !draft.title.trim()) : !document.addresses.length)}
                   onClick={() => { if (id) void save(); else setNaming(true); }}>
                   <span aria-hidden="true" className="hidden max-[380px]:inline-flex">{needsRetry ? <RotateCw size={18} /> : <Save size={18} />}</span>
                   <span className="max-[380px]:hidden sm:hidden">{needsRetry ? (ru ? "Повторить" : "Retry") : (ru ? "Сохранить" : "Save")}</span>
                   <span className="hidden sm:inline">{id ? (needsRetry ? (ru ? "Повторить сохранение" : "Retry save") : (ru ? "Сохранить версию" : "Save version")) : (ru ? "Сохранить граф" : "Save graph")}</span>
-                </button>}
+                </Button>}
               </div>}
               {!preview && toolsOpen && <GraphEntityPicker token={token} lang={lang} chain={document.addresses.at(-1)?.chain}
                 pick={{ disabled: graphEditingBlocked, placed: new Set(document.addresses.map(entry => entry.address)),
@@ -1439,15 +1440,15 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
               {!id && naming && <form className="flex flex-wrap items-end gap-2 border-t border-rule pt-2"
                 onSubmit={event => { event.preventDefault(); void save(); }}>
                 <label className="min-w-0 flex-1 basis-64 text-sm">{ru ? "Название графа" : "Graph name"}
-                  <input autoFocus className={field} value={draft.title} maxLength={CASE_LIMITS.title} required disabled={busy}
+                  <Input autoFocus className="mt-2 block w-full" value={draft.title} maxLength={CASE_LIMITS.title} required disabled={busy}
                     onChange={event => updateGraphHistory({ type: "caseText", field: "title", text: event.target.value })} />
                 </label>
-                <button className={primary} disabled={busy || Boolean(checkingAddress) || Boolean(createdElsewhere) || !draft.title.trim() || !document.addresses.length}>{ru ? "Сохранить версию 1" : "Save version 1"}</button>
+                <Button type="submit" variant="primary" size="sm" disabled={busy || Boolean(checkingAddress) || Boolean(createdElsewhere) || !draft.title.trim() || !document.addresses.length}>{ru ? "Сохранить версию 1" : "Save version 1"}</Button>
               </form>}
               {toolsOpen && document.addresses.length > 0 && <ul className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto" aria-label={ru ? "Адреса кейса" : "Case addresses"}>
                 {document.addresses.map(entry => <li key={entry.address} className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-rule pl-2 text-xs" title={entry.address}>
                   <span className="font-mono">{chainLabel(entry.chain)} · {shortAddr(entry.address)}</span>
-                  {!preview && <button type="button" className="grid size-11 place-items-center rounded-lg text-lg text-ink-soft hover:bg-surface-2 hover:text-danger disabled:opacity-40"
+                  {!preview && <button type="button" className="grid size-11 place-items-center rounded-lg text-lg text-ink-soft hover:bg-surface-2 hover:text-danger-text disabled:opacity-40"
                     disabled={busy || Boolean(checkingAddress) || conflict} onClick={() => removeGraphAddress(entry.address)}
                     aria-label={`${ru ? "Убрать адрес" : "Remove address"} ${entry.address}`}>×</button>}
                 </li>)}
@@ -1457,8 +1458,8 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
                 <time dateTime={new Date(checkRetryAt).toISOString()}>{fmtDateTime(new Date(checkRetryAt).toISOString(), lang, true)} UTC</time>.
               </p>}
               {(findingLinks || checkRetryAt && !preview && !retryStopped && document.addresses.some(wallet => caseBranchAction(document, wallet.address) === "load")) &&
-                <button type="button" className={button + " mt-2"} onClick={() => findingLinks ? groupRequest.current?.abort() : stopWaitingSearch()}>
-                  {ru ? "Остановить поиск" : "Stop search"}</button>}
+                <Button size="sm" className="mt-2" onClick={() => findingLinks ? groupRequest.current?.abort() : stopWaitingSearch()}>
+                  {ru ? "Остановить поиск" : "Stop search"}</Button>}
               {(addressMessage || checkingAddress || message || (!preview && historyMessage)) && <p className="text-sm text-ink-soft" role="status">
                 {checkingAddress ? addressMessage || (ru ? `Загружаем переводы для ${shortAddr(checkingAddress)}…` : `Loading transfers for ${shortAddr(checkingAddress)}…`) : addressMessage || message || historyMessage}
               </p>}
@@ -1491,33 +1492,33 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
       </div>
       <div hidden={section !== "notes"} className="space-y-5">
         {preview ? (
-          <section className="glass rounded-xl p-5">
+          <section className="rounded-md border border-rule bg-surface p-5">
             <h3 id="case-saved-notes" className="scroll-mt-24 font-semibold">{ru ? "Сохранённые заметки" : "Saved notes"}</h3>
             <p className="mt-2 whitespace-pre-wrap break-words text-sm">{document.notes || "—"}</p>
             <h3 className="mt-4 font-semibold">{ru ? "Адреса" : "Addresses"}</h3>
             <ul className="mt-2 space-y-1 break-all font-mono text-sm">{document.addresses.map(entry => <li key={entry.address}>{entry.address}</li>)}</ul>
           </section>
         ) : (
-          <form id="case-saved-notes" className="glass scroll-mt-24 space-y-4 rounded-xl p-5" onSubmit={event => { event.preventDefault(); void save(); }}>
+          <form id="case-saved-notes" className="rounded-md border border-rule bg-surface scroll-mt-24 space-y-4 p-5" onSubmit={event => { event.preventDefault(); void save(); }}>
             <fieldset disabled={graphEditingBlocked} className="space-y-4">
               <label className="block text-sm">{ru ? "Название" : "Title"}
-                <input className={field} value={draft.title} maxLength={CASE_LIMITS.title}
+                <Input className="mt-2 block w-full" value={draft.title} maxLength={CASE_LIMITS.title}
                   onChange={event => updateGraphHistory({ type: "caseText", field: "title", text: event.target.value })} required />
               </label>
               <label className="block text-sm">{ru ? "Адреса TRON и BTC, по одному на строку" : "TRON and BTC addresses, one per line"}
-                <textarea className={`${field} font-mono`} value={addresses} rows={4} onBlur={finishGraphText} onChange={event => {
+                <Textarea className="mt-2 block w-full font-mono" value={addresses} rows={4} onBlur={finishGraphText} onChange={event => {
                   const addressText = event.target.value;
                   updateGraphHistory({ type: "edit", group: "addressText", apply: before => ({ ...before, addressText }) });
                 }} />
               </label>
               <label className="block text-sm">{ru ? "Заметки" : "Notes"}
-                <textarea className={field} value={draft.notes} maxLength={CASE_LIMITS.notes} rows={4}
+                <Textarea className="mt-2 block w-full" value={draft.notes} maxLength={CASE_LIMITS.notes} rows={4}
                   onChange={event => updateGraphHistory({ type: "caseText", field: "notes", text: event.target.value })} />
               </label>
               <label className="block text-sm">{ru ? "Ссылка или ID проверки для добавления графа" : "Check URL or ID to attach its graph"}
-                <input className={field} value={snapshot} maxLength={350} onChange={event => setSnapshot(event.target.value)} />
+                <Input className="mt-2 block w-full" value={snapshot} maxLength={350} onChange={event => setSnapshot(event.target.value)} />
               </label>
-              <button className={primary} formNoValidate={needsRetry} disabled={!needsRetry && !draft.title.trim() || conflict}>{needsRetry ? (ru ? "Повторить сохранение" : "Retry save") : (ru ? "Сохранить версию" : "Save version")}</button>
+              <Button type="submit" variant="primary" size="sm" formNoValidate={needsRetry} disabled={!needsRetry && !draft.title.trim() || conflict}>{needsRetry ? (ru ? "Повторить сохранение" : "Retry save") : (ru ? "Сохранить версию" : "Save version")}</Button>
             </fieldset>
           </form>
         )}
@@ -1529,7 +1530,7 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
           }} />
       </div>
       <div hidden={section !== "versions"} className="space-y-5">
-        {id && displayed > 0 && (preview ?? current)?.document.addresses.length ? <a className={button}
+        {id && displayed > 0 && (preview ?? current)?.document.addresses.length ? <a className={buttonClass("secondary", "sm")}
           href={withGraphReturn(href(graphCopyPath({ caseId: id, version: displayed }), lang), librarySearch)}>
           {ru ? `Копировать граф из версии ${displayed}` : `Copy graph from version ${displayed}`}
         </a> : null}
@@ -1538,13 +1539,13 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
           ? (ru ? "В архиве" : "Archived") : current.item.closed ? (ru ? "Закрыт" : "Closed") : (ru ? "Открыт" : "Open")}</summary>
         <div className="mt-2 flex flex-wrap gap-2">
           {(current.item.archived ? ["restore"] as const : [current.item.closed ? "reopen" : "close", "archive"] as const).map(action =>
-            <button key={action} type="button" className={button} disabled={busy || Boolean(checkingAddress) || (!locked && (meaningfulDraft || conflict))}
-              onClick={() => void transition(action)}>{lifecycleLabels[action][ru ? 0 : 1]}</button>)}
+            <Button key={action} size="sm" disabled={busy || Boolean(checkingAddress) || (!locked && (meaningfulDraft || conflict))}
+              onClick={() => void transition(action)}>{lifecycleLabels[action][ru ? 0 : 1]}</Button>)}
         </div>
         {!locked && (meaningfulDraft || conflict) && <p className="mt-1 text-ink-soft">{ru ? "Сначала сохраните или разберите правки черновика." : "Save or resolve draft changes first."}</p>}
-        {lifecycleError && <p role="alert" className="mt-2 text-warn">{lifecycleError}</p>}
+        {lifecycleError && <p role="alert" className="mt-2 text-warn-text">{lifecycleError}</p>}
       </details>}
-        <aside className="glass h-fit rounded-xl p-5">
+        <aside className="rounded-md border border-rule bg-surface h-fit p-5">
           <h3 className="font-semibold">{ru ? "История версий" : "Version history"}</h3>
           {current.version > 1 && <a className="text-sm text-brand underline" href="#case-version-changes" onClick={() => {
             const panel = window.document.querySelector<HTMLDetailsElement>("#case-version-changes");
@@ -1561,21 +1562,21 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
               </li>
             ))}
           </ul>
-          {displayed > 1 && !current.history.some(entry => entry.version === displayed - 1) && <button className={`${button} mt-2`} disabled={busy} onClick={() => void showVersion(displayed - 1)}>{ru ? "Предыдущая версия" : "Previous version"}</button>}
+          {displayed > 1 && !current.history.some(entry => entry.version === displayed - 1) && <Button size="sm" className="mt-2" disabled={busy} onClick={() => void showVersion(displayed - 1)}>{ru ? "Предыдущая версия" : "Previous version"}</Button>}
         </aside>
         {current.version > 1 && <CaseVersionChanges key={`${current.version}:${displayed}`} current={current} opened={preview ?? current} lang={lang}
           base={casePath(lang, id)} load={version => ownerJson<CaseView>(`${endpoint}?version=${version}`, token)} />}
       </div>
       <div hidden={section !== "dossier"} className="space-y-5">
-        <section className="glass space-y-3 rounded-xl p-4">
+        <section className="rounded-md border border-rule bg-surface space-y-3 p-4">
           <h3 className="font-semibold">{ru ? "Досье кейса" : "Case dossier"}</h3>
           <p className="text-sm text-ink-soft">{ru
             ? `Скачать сохранённую версию ${displayed}.`
             : `Download saved version ${displayed}.`}</p>
           <div className="flex flex-wrap gap-2">
-            {DOSSIER_FORMATS.map(format => <button type="button" key={format} className={button}
+            {DOSSIER_FORMATS.map(format => <Button key={format} size="sm"
               disabled={Boolean(exporting) || busy || (format === "xlsx" && !preview && dirty)}
-              onClick={() => void downloadDossier(format)}>{exporting === format ? `${format.toUpperCase()}…` : format.toUpperCase()}</button>)}
+              onClick={() => void downloadDossier(format)}>{exporting === format ? `${format.toUpperCase()}…` : format.toUpperCase()}</Button>)}
           </div>
           <details className="text-sm text-ink-soft" open={receipt?.scope === `${id}/${displayed}/${lang}` || undefined}>
             <summary className="cursor-pointer">{ru ? "Как проверить ZIP без сети" : "How to verify the ZIP offline"}</summary>

@@ -7,7 +7,9 @@ import {
   ArrowUpRight, Bell, ClipboardList, FileSearch, FolderOpen, History, LayoutDashboard,
   ArrowLeftRight, Radar, MessagesSquare, Layers, List, Menu, Network, Plus, ScanSearch, ShieldCheck, X,
 } from "lucide-react";
-import { LangSwitch, Mark } from "@/components/SiteHeader";
+import { BrandMark } from "@/components/ui/Brand";
+import { ButtonLink } from "@/components/ui/Button";
+import { LangSwitch } from "@/components/ui/LangSwitch";
 import { WorkspaceSearchLink } from "@/components/WorkspaceSearch";
 import { href, type Lang } from "@/lib/i18n";
 
@@ -82,9 +84,9 @@ function ActiveWorkspaceMenu({ lang, close }: { lang: Lang; close?: () => void }
 function NewAnalysisLink({ lang }: { lang: Lang }) {
   const [section] = useSelectedLayoutSegments();
   if (section === "account" || section === "analysis") return null;
-  return <Link href={href("/analysis/wallet", lang)} className="hidden h-11 items-center gap-2 rounded-lg border border-rule px-3 text-sm font-semibold hover:border-brand sm:inline-flex">
+  return <ButtonLink size="sm" href={href("/analysis/wallet", lang)} className="max-sm:hidden">
     <Plus size={16} aria-hidden />{lang === "ru" ? "Новый анализ" : "New analysis"}
-  </Link>;
+  </ButtonLink>;
 }
 
 export function WorkspaceShell({ children, lang, alerts }: { alerts?: ReactNode; children: ReactNode; lang: Lang }) {
@@ -112,18 +114,18 @@ export function WorkspaceShell({ children, lang, alerts }: { alerts?: ReactNode;
     </a>
     <aside className="sticky top-0 hidden h-dvh overflow-y-auto border-r border-rule bg-surface px-3 pb-4 lg:block">
       <Link href={home} className="flex h-16 items-center gap-2.5 px-3 text-base font-semibold">
-        <Mark />Wallet Checker
+        <BrandMark />Wallet Checker
       </Link>
       <Suspense fallback={<WorkspaceMenu lang={lang} />}><ActiveWorkspaceMenu lang={lang} /></Suspense>
     </aside>
     <div className="flex min-w-0 flex-1 flex-col self-stretch">
-      <header className="sticky top-0 z-30 flex min-h-16 items-center justify-between gap-2 border-b border-rule bg-paper/95 px-3 backdrop-blur-sm sm:px-7 lg:justify-start">
+      <header className="sticky top-0 z-30 flex min-h-16 items-center justify-between gap-2 border-b border-rule bg-paper px-3 sm:px-7 lg:justify-start">
         <div className="flex min-w-0 items-center gap-2 lg:hidden">
           <button type="button" aria-label={ru ? "Открыть меню кабинета" : "Open workspace menu"} aria-controls="workspace-menu" aria-expanded={menuOpen} disabled={!dialog}
             onClick={openMenu} className="grid size-11 shrink-0 place-items-center rounded-lg border border-rule hover:bg-surface-2 disabled:opacity-50">
             <Menu size={20} aria-hidden />
           </button>
-          <Link href={home} className="flex min-w-0 items-center gap-2 text-sm font-semibold"><Mark size={18} /><span className="truncate">Wallet Checker</span></Link>
+          <Link href={home} className="flex min-w-0 items-center gap-2 text-sm font-semibold"><BrandMark size={18} /><span className="truncate">Wallet Checker</span></Link>
         </div>
         <WorkspaceSearchLink lang={lang} />
         <div className="flex shrink-0 items-center gap-2 lg:ml-auto">

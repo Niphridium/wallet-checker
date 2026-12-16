@@ -23,7 +23,7 @@ export function GraphLibraryOverview({ token, lang, search }: { token: string; l
 
   if (failed) return <p className="text-sm text-ink-soft" role="status">
     {ru ? "Не удалось загрузить сводку графов." : "The graph overview could not be loaded."}{" "}
-    <button className="text-brand underline" onClick={() => { setFailed(false); setAttempt(value => value + 1); }}>
+    <button type="button" className="text-brand underline" onClick={() => { setFailed(false); setAttempt(value => value + 1); }}>
       {ru ? "Повторить" : "Retry"}
     </button>
   </p>;

@@ -60,6 +60,6 @@ export function CaseReceiptBatch({ hashes, lang, saved, review, submit, disabled
         </button>
       </fieldset>
     </details>}
-    {error && <p role="alert" className="text-warn">{error}</p>}
+    {error && <p role="alert" className="text-warn-text">{error}</p>}
   </div>;
 }

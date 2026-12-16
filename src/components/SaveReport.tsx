@@ -5,6 +5,7 @@ import { WalletBlockAction } from "./WalletBlockAction";
 import { href, type Lang } from "@/lib/i18n";
 import { browserStorage } from "@/lib/storage/browser";
 import { ownerFetch } from "@/lib/api/client";
+import { Button } from "@/components/ui/Button";
 
 type Props = { address: string; checkId: string; url: string; publicKey: string; lang: Lang };
 
@@ -43,16 +44,16 @@ export function SaveReport({ address, checkId, url, publicKey, lang }: Props) {
   return (
     <div className="mt-4">
       <div className="flex flex-wrap gap-2">
-        <button disabled={busy} onClick={() => void save("save")} className="rounded-lg border border-rule px-4 py-3 text-sm hover:border-brand disabled:opacity-50">
+        <Button size="sm" disabled={busy} onClick={() => void save("save")}>
           {ru ? "Сохранить отчёт" : "Save report"}
-        </button>
-        <button disabled={busy} onClick={() => void save("monitor")} className="rounded-lg border border-rule px-4 py-3 text-sm hover:border-brand disabled:opacity-50">
+        </Button>
+        <Button size="sm" disabled={busy} onClick={() => void save("monitor")}>
           {ru ? "Добавить в радар" : "Add to radar"}
-        </button>
+        </Button>
         <WalletBlockAction key={address} address={address} lang={lang} url={url} publicKey={publicKey} />
         <a className="px-3 py-3 text-sm text-ink-soft underline" href={href("/account", lang)}>{ru ? "Мои отчёты" : "My reports"}</a>
       </div>
-      {message && <p className="mt-2 text-sm text-warn" role="status">{message}</p>}
+      {message && <p className="mt-2 text-sm text-warn-text" role="status">{message}</p>}
       {savedId && (
         <a className="mt-2 inline-block text-sm text-brand underline" href={href("/risk-reports?report=" + savedId, lang)}>
           {ru ? "Открыть сохранённый отчёт" : "Open saved report"}

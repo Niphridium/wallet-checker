@@ -39,8 +39,8 @@ export function TransferDecisionForm({ txId, eventIndex, lang, decision, onSave,
           <option value="follow_up">{ru ? "Оставить на проверке" : "Flag for follow-up"}</option>
         </select></label>
       <label>{ru ? "Обоснование" : "Reason"}<textarea className="mt-1 block w-full rounded border border-rule bg-transparent p-2" required maxLength={1000} value={note} onChange={e => setNote(e.target.value)} disabled={pending}/></label>
-      <button className="justify-self-start rounded border border-rule px-3 py-2 disabled:opacity-50" disabled={disabled || pending || !note.trim()}>{pending ? (ru ? "Сохраняем…" : "Saving…") : (ru ? "Сохранить решение в кейсе" : "Save decision to case")}</button>
-      {error && <p role="alert" className="text-warn">{error}</p>}
+      <button type="submit" className="justify-self-start rounded border border-rule px-3 py-2 disabled:opacity-50" disabled={disabled || pending || !note.trim()}>{pending ? (ru ? "Сохраняем…" : "Saving…") : (ru ? "Сохранить решение в кейсе" : "Save decision to case")}</button>
+      {error && <p role="alert" className="text-warn-text">{error}</p>}
     </form>}
   </div>;
 }

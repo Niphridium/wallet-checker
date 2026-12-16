@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Disclaimer } from "@/components/Disclaimer";
-import { Mark } from "@/components/SiteHeader";
+import { BrandMark } from "@/components/ui/Brand";
 import { getDict, href, type Lang } from "@/lib/i18n";
 import { LEGAL_NAV, NAV, SITE } from "@/lib/site/config";
 
@@ -13,11 +13,10 @@ export function SiteFooter({ lang }: { lang: Lang }) {
   ];
   return (
     <footer className="relative mt-auto overflow-hidden border-t border-rule">
-      <div className="glow -bottom-40 left-1/2 h-72 w-[40rem] -translate-x-1/2 bg-brand/30" aria-hidden />
       <div className="relative mx-auto grid w-full max-w-6xl gap-10 px-5 py-16 sm:grid-cols-[1fr_auto_auto] sm:gap-20 sm:px-7">
         <div>
           <p className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">
-            <Mark size={24} />
+            <BrandMark size={24} />
             {d.site.name}
           </p>
           <p className="mt-3 max-w-[40ch] text-ink-soft">

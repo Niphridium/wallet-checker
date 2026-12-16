@@ -8,9 +8,8 @@ import { fmtDateTime, getDict, href, type Lang } from "@/lib/i18n";
 import { useBrowserSession } from "@/lib/storage/use-session";
 import { downloadBlob } from "@/lib/browser/download";
 import { ownerFetch } from "@/lib/api/client";
+import { Button, ButtonLink } from "@/components/ui/Button";
 
-const button = "inline-flex min-h-10 items-center rounded-lg border border-rule px-3 py-2 text-sm enabled:hover:border-brand disabled:opacity-50";
-const primary = `${button} border-brand bg-brand font-semibold text-brand-ink`;
 const endpoint = "/api/batch-checks";
 const batchPath = (id?: string) => id ? `/analysis/batch?batch=${id}` : "/analysis/batch";
 
@@ -58,7 +57,7 @@ export function BatchChecks({ url, publicKey, lang, id }: { url: string; publicK
   if (session === undefined) return <p role="status">{ru ? "Проверяем вход…" : "Checking your session…"}</p>;
   if (!session) {
     const next = new URLSearchParams({ next: href(batchPath(id), lang) });
-    return <Link className={button} href={`${href("/account", lang)}?${next}`}>{ru ? "Войти через кабинет" : "Sign in through your account"}</Link>;
+    return <ButtonLink size="sm" href={`${href("/account", lang)}?${next}`}>{ru ? "Войти через кабинет" : "Sign in through your account"}</ButtonLink>;
   }
   return id ? <BatchDetail key={`${session.user.id}:${id}`} id={id} lang={lang} token={session.access_token} />
     : <BatchList key={session.user.id} lang={lang} token={session.access_token} />;
@@ -103,7 +102,7 @@ function BatchList({ lang, token }: { lang: Lang; token: string }) {
   }
 
   return <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-    <form className="glass space-y-4 rounded-xl p-5" onSubmit={create}>
+    <form className="rounded-md border border-rule bg-surface space-y-4 p-5" onSubmit={create}>
       <p className="text-sm text-ink-soft">{ru
         ? `До ${BATCH_ROW_LIMIT} строк. Обязательный столбец address, необязательный chain (TRON или BTC). Кодировка UTF-8.`
         : `Up to ${BATCH_ROW_LIMIT} rows. Required column: address. Optional column: chain (TRON or BTC). Use UTF-8.`}</p>
@@ -114,16 +113,16 @@ function BatchList({ lang, token }: { lang: Lang; token: string }) {
           }} />
       </label>
       <div className="flex flex-wrap gap-2">
-        <button className={primary} disabled={busy || !file}>{busy ? (ru ? "Готовим…" : "Preparing…") : (ru ? "Подготовить пакет" : "Prepare batch")}</button>
-        <button type="button" className={button} onClick={() => downloadBlob(new Blob(["\uFEFFaddress,chain\r\n"], { type: "text/csv;charset=utf-8" }), "wallet-batch-template.csv")}>
+        <Button type="submit" variant="primary" size="sm" disabled={busy || !file}>{busy ? (ru ? "Готовим…" : "Preparing…") : (ru ? "Подготовить пакет" : "Prepare batch")}</Button>
+        <Button size="sm" onClick={() => downloadBlob(new Blob(["\uFEFFaddress,chain\r\n"], { type: "text/csv;charset=utf-8" }), "wallet-batch-template.csv")}>
           {ru ? "Скачать шаблон" : "Download template"}
-        </button>
+        </Button>
       </div>
-      {error && <p role="alert" className="text-sm text-warn">{message(error, ru)}</p>}
+      {error && <p role="alert" className="text-sm text-warn-text">{message(error, ru)}</p>}
     </form>
-    <section className="glass rounded-xl p-5">
+    <section className="rounded-md border border-rule bg-surface p-5">
       <h2 className="font-semibold">{ru ? "Последние пакеты" : "Recent batches"}</h2>
-      {listError ? <p className="mt-2 text-sm text-warn">{ru ? "Не удалось загрузить пакеты." : "Could not load batches."}</p>
+      {listError ? <p className="mt-2 text-sm text-warn-text">{ru ? "Не удалось загрузить пакеты." : "Could not load batches."}</p>
         : batches === undefined ? <p role="status" className="mt-2 text-sm text-ink-soft">{ru ? "Загрузка…" : "Loading…"}</p>
           : batches.length ? <ul className="mt-2 max-h-96 divide-y divide-rule overflow-auto">
             {batches.map(batch => <li key={batch.id} className="py-2">
@@ -208,22 +207,22 @@ function BatchDetail({ id, lang, token }: { id: string; lang: Lang; token: strin
 
   return <div className="space-y-4">
     <Link className="inline-block text-sm text-brand underline" href={href(batchPath(), lang)}>{ru ? "Все пакеты" : "All batches"}</Link>
-    {error && <p role="alert" className="text-sm text-warn">{message(error, ru)}</p>}
+    {error && <p role="alert" className="text-sm text-warn-text">{message(error, ru)}</p>}
     {!batch ? !error && <p role="status">{ru ? "Открываем пакет…" : "Opening batch…"}</p> : <>
-      <section className="glass space-y-3 rounded-xl p-4">
+      <section className="rounded-md border border-rule bg-surface space-y-3 p-4">
         <p role="status" className="font-medium">{ru ? "Готово" : "Finished"} · {finishedCount}/{batch.row_count}</p>
         <div className="flex flex-wrap gap-2">
           {unfinished(batch) && (working
-            ? <button type="button" className={button} disabled={pausing} onClick={() => {
+            ? <Button size="sm" disabled={pausing} onClick={() => {
               keepGoing.current = false; setPausing(true);
-            }}>{pausing ? (ru ? "Останавливаем…" : "Pausing…") : (ru ? "Приостановить" : "Pause")}</button>
-            : <button type="button" className={primary} onClick={() => void run()}>{started
-              ? (ru ? "Продолжить проверку" : "Resume checks") : (ru ? "Начать проверку" : "Start checks")}</button>)}
-          <button type="button" className={button} disabled={exporting} onClick={() => void exportRows()}>{ru ? "Скачать CSV" : "Download CSV"}</button>
+            }}>{pausing ? (ru ? "Останавливаем…" : "Pausing…") : (ru ? "Приостановить" : "Pause")}</Button>
+            : <Button variant="primary" size="sm" onClick={() => void run()}>{started
+              ? (ru ? "Продолжить проверку" : "Resume checks") : (ru ? "Начать проверку" : "Start checks")}</Button>)}
+          <Button size="sm" disabled={exporting} onClick={() => void exportRows()}>{ru ? "Скачать CSV" : "Download CSV"}</Button>
         </div>
         {working && <p role="status" className="text-sm text-ink-soft">{notice || (ru ? "Проверяем по одному адресу. Оставьте вкладку открытой." : "Checking one address at a time. Keep this tab open.")}</p>}
       </section>
-      <ul className="glass divide-y divide-rule rounded-xl">
+      <ul className="rounded-md border border-rule bg-surface divide-y divide-rule">
         {rows.map(({ row, result }) => <li key={row.position} className="grid gap-2 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(11rem,0.6fr)_8rem] sm:items-start">
           <div className="min-w-0 text-sm">
             <span className="mr-2 text-ink-soft">{row.position} · {row.chain === "bitcoin" ? "BTC" : row.chain === "tron" ? "TRON" : "—"}</span>
@@ -231,7 +230,7 @@ function BatchDetail({ id, lang, token }: { id: string; lang: Lang; token: strin
             {row.duplicate_of !== null && <p className="mt-1 text-xs text-ink-soft">{ru ? "Дубликат строки" : "Duplicate of row"} {row.duplicate_of}</p>}
           </div>
           <div className="text-sm">
-            <p className={["partial", "failed", "invalid"].includes(result.state) ? "text-warn" : "text-ink-soft"}>{statuses[result.state][lang]}</p>
+            <p className={["partial", "failed", "invalid"].includes(result.state) ? "text-warn-text" : "text-ink-soft"}>{statuses[result.state][lang]}</p>
             {result.error_code && <p className="mt-1 text-xs text-ink-soft">{rowErrors[result.error_code][lang]}</p>}
             {result.score !== null && result.level && <p className="mt-1 text-xs">{getDict(lang).level[result.level]} · {result.score}/100</p>}
           </div>

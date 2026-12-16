@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { transferUsdLabel, transferUsdQuote, type AnnotationTransfer, type TransferUsdQuote } from "@/lib/cases/annotations";
+import { Input } from "@/components/ui/Field";
 
 export function TransferUsdEstimate({ asset, units, transferAt, quote, apply, ru }: {
   asset: AnnotationTransfer["asset"]; units: string; transferAt: string; ru: boolean;
@@ -9,7 +10,6 @@ export function TransferUsdEstimate({ asset, units, transferAt, quote, apply, ru
   const [invalid, setInvalid] = useState(false);
   if (!quote && !apply) return null;
   const date = transferAt.slice(0, 10);
-  const field = "mt-1 block w-full min-w-0 rounded border border-rule bg-paper px-2 py-1";
   return <div className="col-span-full basis-full text-xs">
     {quote && <p className="flex flex-wrap items-baseline gap-x-2">
       <strong>{transferUsdLabel(asset, quote, ru)}</strong>
@@ -28,14 +28,14 @@ export function TransferUsdEstimate({ asset, units, transferAt, quote, apply, ru
       if (result.success) { apply(result.data); setEditing(false); }
     }}>
       <label>{ru ? "Курс в USD за 1 " : "USD rate per 1 "}{asset}
-        <input autoFocus name="rate" required inputMode="decimal" maxLength={23} defaultValue={quote?.rate} className={field} /></label>
+        <Input autoFocus name="rate" required inputMode="decimal" maxLength={23} defaultValue={quote?.rate} className="mt-1 block w-full min-w-0" /></label>
       <label>{ru ? "Время курса (UTC)" : "Rate time (UTC)"}
-        <input name="asOf" type="datetime-local" step="any" min={date + "T00:00"} max={transferAt.slice(0,-1)} required
-          defaultValue={(quote?.asOf ?? transferAt).replace(/Z$/, "")} className={field} /></label>
+        <Input name="asOf" type="datetime-local" step="any" min={date + "T00:00"} max={transferAt.slice(0,-1)} required
+          defaultValue={(quote?.asOf ?? transferAt).replace(/Z$/, "")} className="mt-1 block w-full min-w-0" /></label>
       <label>{ru ? "Ссылка на источник курса" : "Rate source URL"}
-        <input name="source" required type="url" placeholder="https://" maxLength={1500} defaultValue={quote?.source} className={field} /></label>
+        <Input name="source" required type="url" placeholder="https://" maxLength={1500} defaultValue={quote?.source} className="mt-1 block w-full min-w-0" /></label>
       {invalid && <p role="alert">{ru ? "Укажите положительный курс (до 10 знаков после запятой), HTTPS-ссылку и время в день перевода до его совершения включительно." : "Enter a positive rate (up to 10 decimals), an HTTPS link and a time on the transfer date at or before the payment."}</p>}
-      <button className="justify-self-start rounded border border-rule px-3 py-2">{ru ? "Применить оценку" : "Apply estimate"}</button>
+      <button type="submit" className="justify-self-start rounded border border-rule px-3 py-2">{ru ? "Применить оценку" : "Apply estimate"}</button>
     </form>}
   </div>;
 }

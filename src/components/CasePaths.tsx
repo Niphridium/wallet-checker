@@ -8,6 +8,8 @@ import { casePathKey, findCasePaths, parseCasePathCriteria, pathAsset, pathCrite
 import { fmtDateTime, type Lang } from "@/lib/i18n";
 import { transactionUrl } from "@/lib/risk/evidence";
 import { chainLabel } from "@/lib/chains/chain";
+import { Button } from "@/components/ui/Button";
+import { Input, Select } from "@/components/ui/Field";
 
 type Props = {
   document: CaseDocument;
@@ -19,8 +21,6 @@ type Props = {
   onHighlight?: (path: SavedCasePath) => void;
 };
 
-const action = "rounded-lg border border-rule px-4 py-2 text-sm hover:border-brand disabled:opacity-50";
-const field = "mt-2 block w-full min-w-0 rounded-lg border border-rule bg-paper px-3 py-2 font-mono";
 const emptyCriteria = { from: "", through: "", minimum: "" };
 
 export function CasePaths({ document, lang, disabled, dirty, showInitialPath, save, onHighlight }: Props) {
@@ -68,7 +68,7 @@ export function CasePaths({ document, lang, disabled, dirty, showInitialPath, sa
     setLimits(previous => ({ ...previous, [name]: value }));
     setCriteriaError(undefined);
   }
-  return <section id="case-paths" className="glass min-w-0 scroll-mt-6 space-y-4 rounded-xl p-5">
+  return <section id="case-paths" className="rounded-md border border-rule bg-surface min-w-0 scroll-mt-6 space-y-4 p-5">
     <h3 className="text-lg font-semibold">{ru ? "Трассировка переводов" : "Transfer tracing"}</h3>
     {save && <form className="space-y-3" onSubmit={event => {
       event.preventDefault();
@@ -83,20 +83,20 @@ export function CasePaths({ document, lang, disabled, dirty, showInitialPath, sa
     }}>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="min-w-0 text-sm">{ru ? "Отправитель" : "Sender"}
-          <select className={field} value={from?.address ?? ""} disabled={!from || disabled} onChange={event => {
+          <Select className="mt-2 block w-full min-w-0 font-mono" value={from?.address ?? ""} disabled={!from || disabled} onChange={event => {
             const address = event.target.value;
             if (addresses.find(entry => entry.address === address)?.chain !== from?.chain) changeLimit("minimum", "");
             setSource(address);
           }}>
             {!from && <option value="">—</option>}
             {addresses.map(entry => <option key={entry.address} value={entry.address}>{chainLabel(entry.chain)} · {entry.address}</option>)}
-          </select>
+          </Select>
         </label>
         <label className="min-w-0 text-sm">{ru ? "Получатель" : "Recipient"}
-          <select className={field} value={to?.address ?? ""} disabled={!to || disabled} onChange={event => setTarget(event.target.value)}>
+          <Select className="mt-2 block w-full min-w-0 font-mono" value={to?.address ?? ""} disabled={!to || disabled} onChange={event => setTarget(event.target.value)}>
             {!to && <option value="">—</option>}
             {targets.map(entry => <option key={entry.address} value={entry.address}>{entry.address}</option>)}
-          </select>
+          </Select>
         </label>
       </div>
       <p className="text-sm text-ink-soft">{ru ? "Поиск до двух переходов в сохранённых глубоких проверках. Два перехода показывают последовательность переводов, происхождение средств требует отдельной проверки."
@@ -107,22 +107,22 @@ export function CasePaths({ document, lang, disabled, dirty, showInitialPath, sa
         <summary className="cursor-pointer">{ru ? "Период и сумма" : "Dates and amount"} · {asset}</summary>
         <fieldset disabled={disabled} className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           <label>{ru ? "С даты (UTC)" : "From date (UTC)"}
-            <input className={field} type="date" value={limits.from} onChange={event => changeLimit("from", event.target.value)} />
+            <Input mono className="mt-2 block w-full min-w-0" type="date" value={limits.from} onChange={event => changeLimit("from", event.target.value)} />
           </label>
           <label>{ru ? "По дату (UTC)" : "Through date (UTC)"}
-            <input className={field} type="date" value={limits.through} onChange={event => changeLimit("through", event.target.value)} />
+            <Input mono className="mt-2 block w-full min-w-0" type="date" value={limits.through} onChange={event => changeLimit("through", event.target.value)} />
           </label>
           <label>{ru ? "Минимум на переход" : "Minimum per hop"} ({asset})
-            <input className={field} inputMode="decimal" maxLength={40} placeholder="0" value={limits.minimum}
+            <Input mono className="mt-2 block w-full min-w-0" inputMode="decimal" maxLength={40} placeholder="0" value={limits.minimum}
               onChange={event => changeLimit("minimum", event.target.value)} />
           </label>
         </fieldset>
-        {criteriaError && <p role="alert" className="mt-2 text-warn">{criteriaError === "dates"
+        {criteriaError && <p role="alert" className="mt-2 text-warn-text">{criteriaError === "dates"
           ? (ru ? "Проверьте даты и их порядок." : "Check the dates and their order.")
           : (ru ? `Укажите неотрицательную сумму с точностью до ${asset === "BTC" ? 8 : 6} знаков после запятой.`
             : `Enter a nonnegative amount with up to ${asset === "BTC" ? 8 : 6} decimal places.`)}</p>}
       </details>}
-      <button className={action} disabled={!from || !to || disabled}>{ru ? "Найти путь" : "Find path"}</button>
+      <Button type="submit" size="sm" disabled={!from || !to || disabled}>{ru ? "Найти путь" : "Find path"}</Button>
     </form>}
     {searched && save && query && (
       <div className="space-y-3" aria-live="polite">
@@ -133,9 +133,9 @@ export function CasePaths({ document, lang, disabled, dirty, showInitialPath, sa
           const exists = saved.some(item => casePathKey(item) === key);
           return <div key={key} className="rounded-lg border border-rule p-3">
             <PathDetails path={path} lang={lang} />
-            <button type="button" className={`${action} mt-3`} disabled={disabled || dirty || exists} onClick={() => void save(query.from, query.to, key, query.criteria)}>
+            <Button size="sm" className="mt-3" disabled={disabled || dirty || exists} onClick={() => void save(query.from, query.to, key, query.criteria)}>
               {exists ? (ru ? "Путь сохранён" : "Path saved") : (ru ? "Сохранить путь" : "Save path")}
-            </button>
+            </Button>
           </div>;
         })}
       </div>
@@ -146,7 +146,7 @@ export function CasePaths({ document, lang, disabled, dirty, showInitialPath, sa
         <summary className="cursor-pointer text-sm">{chainLabel(path.chain)} · {path.hops.length} {ru ? (path.hops.length === 1 ? "переход" : "перехода") : (path.hops.length === 1 ? "hop" : "hops")} · {fmtDateTime(path.savedAt, lang)} UTC</summary>
         <div className="mt-2 space-y-2">
           <PathDetails path={path} lang={lang} />
-          {onHighlight && <button type="button" className={action} onClick={() => onHighlight(path)}>{ru ? "Показать путь на графе" : "Show path on graph"}</button>}
+          {onHighlight && <Button size="sm" onClick={() => onHighlight(path)}>{ru ? "Показать путь на графе" : "Show path on graph"}</Button>}
         </div>
       </details>)}
     </div>}

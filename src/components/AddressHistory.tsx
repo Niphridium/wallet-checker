@@ -11,6 +11,7 @@ import { namedWalletPath, type WalletMembership, type NamedList } from "@/lib/li
 import { useBrowserSession } from "@/lib/storage/use-session";
 import { chainLabel } from "@/lib/chains/chain";
 import { ownerFetch } from "@/lib/api/client";
+import { Button, buttonClass } from "@/components/ui/Button";
 
 const sources = {
   report: { ru: "Отчёт", en: "Report" }, case: { ru: "Кейс", en: "Case" },
@@ -30,7 +31,6 @@ type Mention = {
   source_type: keyof typeof sources; source_id: string; version: number; role: keyof typeof roles; tx_id: string; seen_at: string; annotation_ids?: string[] | null;
 };
 type Results = { address: string; chain: Chain; mentions: Mention[]; more: boolean };
-const action = "rounded-lg border border-rule px-4 py-2 text-sm hover:border-brand disabled:opacity-50";
 
 function sourceHref(item: Mention, lang: Lang) {
   switch (item.source_type) {
@@ -46,7 +46,7 @@ export function AddressHistory({ url, publicKey, lang }: { url: string; publicKe
   const initial = raw.length <= 100 ? raw.trim() : "";
   const session = useBrowserSession(url, publicKey);
   if (session === undefined) return <p role="status">{lang === "ru" ? "Проверяем вход…" : "Checking your session…"}</p>;
-  if (!session) return <a className={action} href={href("/account", lang) + "?" + new URLSearchParams({ next: href("/address-history?" + new URLSearchParams({ address: initial }), lang) })}>{lang === "ru" ? "Войти через кабинет" : "Sign in through your account"}</a>;
+  if (!session) return <a className={buttonClass("secondary", "sm")} href={href("/account", lang) + "?" + new URLSearchParams({ next: href("/address-history?" + new URLSearchParams({ address: initial }), lang) })}>{lang === "ru" ? "Войти через кабинет" : "Sign in through your account"}</a>;
   return <HistorySearch key={session.user.id + ":" + initial} initial={initial} token={session.access_token} lang={lang} />;
 }
 
@@ -83,18 +83,18 @@ function HistorySearch({ initial, token, lang }: { initial: string; token: strin
   const waiting = Boolean(query && !result && !message);
 
   return <div className="space-y-5">
-    <form className="glass space-y-3 rounded-xl p-5" onSubmit={event => { event.preventDefault(); void search(input, 0); }}>
+    <form className="rounded-md border border-rule bg-surface space-y-3 p-5" onSubmit={event => { event.preventDefault(); void search(input, 0); }}>
       <label className="block text-sm">{ru ? "Адрес TRON или BTC" : "TRON or BTC address"}
         <input className="mt-1 block w-full rounded-lg border border-rule bg-paper px-3 py-2 font-mono" value={input}
           maxLength={100} required onChange={event => setInput(event.target.value)} />
       </label>
-      <button className={action} disabled={waiting || !input.trim()}>{ru ? "Найти упоминания" : "Find mentions"}</button>
+      <Button type="submit" size="sm" disabled={waiting || !input.trim()}>{ru ? "Найти упоминания" : "Find mentions"}</Button>
     </form>
     {waiting && <p role="status">{ru ? "Ищем в сохранённых материалах…" : "Searching saved records…"}</p>}
-    {message && <p role="status" className="text-warn">{message}</p>}
+    {message && <p role="status" className="text-warn-text">{message}</p>}
     {result && <ListMentions key={result.address} address={result.address} lang={lang} token={token} />}
     {result && <TransactionMentions key={result.address} address={result.address} lang={lang} token={token} />}
-    {result && <section className="glass rounded-xl p-5">
+    {result && <section className="rounded-md border border-rule bg-surface p-5">
       <h2 className="break-all font-mono text-sm">{chainLabel(result.chain)} · {result.address}</h2>
       {!result.mentions.length && <p className="mt-3 text-sm text-ink-soft">{ru ? "В отчётах, кейсах, алертах и основном списке совпадений нет." : "No matches in reports, cases, alerts or the default list."}</p>}
       <ul className="mt-2 divide-y divide-rule">
@@ -113,8 +113,8 @@ function HistorySearch({ initial, token, lang }: { initial: string; token: strin
         </li>)}
       </ul>
       {(page > 0 || result.more) && <div className="mt-3 flex gap-2">
-        <button className={action} disabled={waiting || page === 0} onClick={() => void search(result.address, page - 1)}>{ru ? "Назад" : "Previous"}</button>
-        <button className={action} disabled={waiting || !result.more} onClick={() => void search(result.address, page + 1)}>{ru ? "Дальше" : "Next"}</button>
+        <Button size="sm" disabled={waiting || page === 0} onClick={() => void search(result.address, page - 1)}>{ru ? "Назад" : "Previous"}</Button>
+        <Button size="sm" disabled={waiting || !result.more} onClick={() => void search(result.address, page + 1)}>{ru ? "Дальше" : "Next"}</Button>
       </div>}
     </section>}
   </div>;
@@ -147,11 +147,11 @@ function TransactionMentions({ address, token, lang }: { address: string; token:
     return () => controller.abort();
   }, [address, token, page, revision]);
   const title = ru ? "Сохранённые транзакции" : "Saved transactions";
-  return <section className="glass space-y-2 rounded-xl p-5 text-sm" aria-label={title}>
+  return <section className="rounded-md border border-rule bg-surface space-y-2 p-5 text-sm" aria-label={title}>
     <h2 className="font-semibold">{title}</h2>
     {data === undefined ? <p role="status">{ru ? "Ищем переводы…" : "Finding transfers…"}</p>
-      : data === null ? <p role="status" className="text-warn">{ru ? "Поиск транзакций недоступен. " : "Transaction search unavailable. "}
-        <button className="underline" onClick={() => { setData(undefined); setRevision(n => n + 1); }}>{ru ? "Повторить" : "Retry"}</button></p>
+      : data === null ? <p role="status" className="text-warn-text">{ru ? "Поиск транзакций недоступен. " : "Transaction search unavailable. "}
+        <button type="button" className="underline" onClick={() => { setData(undefined); setRevision(n => n + 1); }}>{ru ? "Повторить" : "Retry"}</button></p>
       : <>
         {!data.transactions.length && <p>{ru ? "Совпадений в транзакциях нет." : "No matching transactions."}</p>}
         <ul className="divide-y divide-rule">{data.transactions.map(item => <li key={item.id} className="py-2">
@@ -159,8 +159,8 @@ function TransactionMentions({ address, token, lang }: { address: string; token:
           <p className="text-ink-soft">{item.roles.map(role => transactionRoles[role][lang]).join(" · ")} · {ru ? "Снимок" : "Snapshot"} {fmtDateTime(item.at, lang)} UTC</p>
         </li>)}</ul>
         {(page > 0 || data.more) && <div className="flex gap-2">
-          <button className={action} disabled={!page} onClick={() => { setData(undefined); setPage(page - 1); }}>{ru ? "Назад" : "Previous"}</button>
-          <button className={action} disabled={!data.more} onClick={() => { setData(undefined); setPage(page + 1); }}>{ru ? "Дальше" : "Next"}</button>
+          <Button size="sm" disabled={!page} onClick={() => { setData(undefined); setPage(page - 1); }}>{ru ? "Назад" : "Previous"}</Button>
+          <Button size="sm" disabled={!data.more} onClick={() => { setData(undefined); setPage(page + 1); }}>{ru ? "Дальше" : "Next"}</Button>
         </div>}
       </>}
   </section>;
@@ -198,14 +198,14 @@ function ListMentions({ token, address, lang }: { token: string; address: string
     return [{ entry, list, expired: Boolean(entry.valid_until && entry.valid_until < today) }];
   }).sort((a, b) => Number(a.expired) - Number(b.expired) || a.list.name.localeCompare(b.list.name, lang));
   const active = new Set(rows?.filter(row => !row.expired).map(row => row.list.category));
-  return <section className="glass space-y-2 rounded-xl p-5 text-sm" aria-label={title}>
+  return <section className="rounded-md border border-rule bg-surface space-y-2 p-5 text-sm" aria-label={title}>
     <h2 className="font-semibold">{title}</h2>
-    {data === null ? <p role="status" className="text-warn">{ru ? "Списки недоступны. " : "Lists unavailable. "}
-      <button className="underline" onClick={() => { setData(undefined); setRevision(n => n + 1); }}>{ru ? "Повторить" : "Retry"}</button></p>
+    {data === null ? <p role="status" className="text-warn-text">{ru ? "Списки недоступны. " : "Lists unavailable. "}
+      <button type="button" className="underline" onClick={() => { setData(undefined); setRevision(n => n + 1); }}>{ru ? "Повторить" : "Retry"}</button></p>
       : !rows ? <p role="status">{ru ? "Ищем записи…" : "Finding entries…"}</p>
       : !rows.length ? <p>{ru ? "В именованных списках совпадений нет." : "No matches in named lists."}</p>
       : <>
-        {active.has("blacklist") && active.has("trusted") && <p className="text-warn">
+        {active.has("blacklist") && active.has("trusted") && <p className="text-warn-text">
           {ru ? "Адрес одновременно в чёрном списке и в доверенных." : "Address is both blocked and trusted."}</p>}
         <ul className="divide-y divide-rule">{rows.map(({ entry, list, expired }) => <li className="space-y-1 break-words py-2" key={entry.id}>
           <a className={expired ? "text-ink-soft underline" : "text-brand underline"} href={href(namedWalletPath(list.id, address, entry.id), lang)}>

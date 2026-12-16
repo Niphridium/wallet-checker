@@ -29,7 +29,7 @@ function Groups({ pattern, lang }: { pattern: BitcoinOutputPattern; lang: Lang }
 export function BitcoinTransactionPattern({ tx, lang }: { tx: Extract<TransactionDetails, { chain: "bitcoin" }>; lang: Lang }) {
   if (tx.inputs.some(input => input.kind === "coinbase")) return null;
   const pattern = describeBitcoinOutputs(tx.inputs.map(input => input.kind === "previous_output" ? input.address : null), tx.outputs);
-  return <details className="glass rounded-xl p-4 sm:col-span-2" open={pattern.groups.length > 0 || undefined}>
+  return <details className="rounded-md border border-rule bg-surface p-4 sm:col-span-2" open={pattern.groups.length > 0 || undefined}>
     <summary className="cursor-pointer font-semibold">{lang === "ru" ? "Проверка структуры CoinJoin" : "CoinJoin pattern review"}</summary>
     <div className="mt-3 space-y-2"><Criteria lang={lang} />
       {!pattern.groups.length && <p className="text-sm">{lang === "ru" ? "В доступных данных сочетание признаков не найдено." : "No matching combination in the available data."}</p>}

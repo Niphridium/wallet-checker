@@ -2,6 +2,7 @@ import type { CaseMergeChoices, CaseMergeConflict } from "@/lib/cases/merge-draf
 import { caseGraphView, viewConflictValue } from "@/lib/cases/graph-view";
 
 import { describeRiskParameters } from "@/lib/cases/risk-preview";
+import { Button } from "@/components/ui/Button";
 
 const fieldNames = {
   title: ["Название", "Title"], notes: ["Заметки кейса", "Case notes"], address: ["Адрес и снимок", "Address and snapshot"],
@@ -34,7 +35,7 @@ export function CaseDraftComparison({ ru, base, version, conflicts, choices, exc
   exceedsLimit: boolean; onChoose: (id: string, value: "local" | "saved" | undefined) => void; onApply: () => void; onCancel: () => void;
 }) {
   const pending = conflicts.some(({ id }) => !choices[id]);
-  return <section id="case-draft-comparison" tabIndex={-1} className="glass scroll-mt-20 space-y-3 rounded-xl border border-warn p-4" aria-labelledby="case-merge-title">
+  return <section id="case-draft-comparison" tabIndex={-1} className="rounded-md bg-surface scroll-mt-20 space-y-3 border border-warn p-4" aria-labelledby="case-merge-title">
     <h3 id="case-merge-title" className="font-semibold">{ru ? "Совместить правки кейса" : "Merge case edits"}</h3>
     <p className="text-sm text-ink-soft">{ru ? `Черновик версии ${base} и сохранённая версия ${version}. Независимые изменения объединятся. Результат откроется как черновик.`
       : `Draft from version ${base} and saved version ${version}. Independent changes will be combined. The result opens as a draft.`}</p>
@@ -58,11 +59,11 @@ export function CaseDraftComparison({ ru, base, version, conflicts, choices, exc
         </label>)}
       </div>}
     </fieldset>)}
-    {exceedsLimit && !pending && <p role="alert" className="text-sm text-warn">{ru ? "После объединения превышен лимит кейса. Попробуйте выбрать другой вариант или скачайте исходный черновик." : "The merged draft exceeds a case limit. Try another choice or download the original draft."}</p>}
+    {exceedsLimit && !pending && <p role="alert" className="text-sm text-warn-text">{ru ? "После объединения превышен лимит кейса. Попробуйте выбрать другой вариант или скачайте исходный черновик." : "The merged draft exceeds a case limit. Try another choice or download the original draft."}</p>}
     <div className="flex flex-wrap gap-2">
       <button type="button" className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-brand-ink disabled:opacity-50" disabled={pending || exceedsLimit}
         onClick={onApply}>{ru ? "Перенести в черновик" : "Move into draft"}</button>
-      <button type="button" className="rounded-lg border border-rule px-4 py-2 text-sm hover:border-brand" onClick={onCancel}>{ru ? "Вернуться к графу" : "Back to graph"}</button>
+      <Button size="sm" onClick={onCancel}>{ru ? "Вернуться к графу" : "Back to graph"}</Button>
     </div>
   </section>;
 }

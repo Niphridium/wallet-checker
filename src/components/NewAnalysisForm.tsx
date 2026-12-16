@@ -10,8 +10,7 @@ import { addressErrorText } from "@/lib/i18n/report";
 import { useBrowserSession } from "@/lib/storage/use-session";
 import { chainLabel } from "@/lib/chains/chain";
 import { ownerFetch } from "@/lib/api/client";
-
-const field = "mt-1 block w-full rounded-lg border border-rule bg-paper px-3 py-2 text-sm";
+import { Input, Select, Textarea } from "@/components/ui/Field";
 
 export function NewAnalysisForm({ mode, lang, url, publicKey, initialAddress }: {
   mode: "wallet" | "trace"; lang: Lang; url?: string; publicKey?: string; initialAddress?: string;
@@ -98,33 +97,33 @@ export function NewAnalysisForm({ mode, lang, url, publicKey, initialAddress }: 
     }
   }
 
-  return <form className="glass rounded-xl p-5 sm:p-6" onSubmit={event => { event.preventDefault(); void start(); }}>
+  return <form className="rounded-md border border-rule bg-surface p-5 sm:p-6" onSubmit={event => { event.preventDefault(); void start(); }}>
     <fieldset disabled={busy} className="min-w-0 space-y-4">
       <div className={`grid gap-4 ${trace ? "sm:grid-cols-2" : ""}`}>
         <label className="block min-w-0 text-sm">
           {trace ? (ru ? "Отправитель" : "Sender") : (ru ? "Адрес кошелька TRON или BTC" : "TRON or BTC wallet address")}
-          <input className={`${field} font-mono`} value={first} onChange={event => setFirst(event.target.value)}
+          <Input mono className="mt-1 block w-full" value={first} onChange={event => setFirst(event.target.value)}
             autoComplete="off" spellCheck={false} required maxLength={100} />
         </label>
         {trace && <label className="block min-w-0 text-sm">
           {ru ? "Получатель" : "Recipient"}
-          <input className={`${field} font-mono`} value={second} onChange={event => setSecond(event.target.value)}
+          <Input mono className="mt-1 block w-full" value={second} onChange={event => setSecond(event.target.value)}
             autoComplete="off" spellCheck={false} required maxLength={100} />
         </label>}
       </div>
       {!trace && <label className="block text-sm">
         {ru ? "Режим проверки" : "Check depth"}
-        <select className={field} value={depth} onChange={event => setDepth(event.target.value)}>
+        <Select className="mt-1 block w-full" value={depth} onChange={event => setDepth(event.target.value)}>
           <option value="standard">{ru ? "Обычная" : "Standard"}</option>
           <option value="sources">{ru ? "Источники средств из сохранённого отчёта" : "Sources of funds from a saved report"}</option>
           <option value="destinations">{ru ? "Куда ушли средства из сохранённого отчёта" : "Fund destinations from a saved report"}</option>
           <option value="coinjoin">{ru ? "Признаки CoinJoin в снимке BTC" : "CoinJoin patterns in a BTC snapshot"}</option>
           <option value="deep">{ru ? "Глубокая" : "Deep"}</option>
-        </select>
+        </Select>
       </label>}
       {needsCase && <label className="block text-sm">
         {ru ? "Заметка для кейса (необязательно)" : "Case note (optional)"}
-        <textarea className={field} value={notes} onChange={event => setNotes(event.target.value)} maxLength={2000} rows={2} />
+        <Textarea className="mt-1 block w-full" value={notes} onChange={event => setNotes(event.target.value)} maxLength={2000} rows={2} />
       </label>}
       <div className="space-y-2 border-t border-rule pt-4 text-sm">
         <p><span className="font-medium">{ru ? "Источники" : "Sources"}</span> · {trace
@@ -139,11 +138,11 @@ export function NewAnalysisForm({ mode, lang, url, publicKey, initialAddress }: 
         ? (ru ? "Хранилище кейсов не подключено." : "Case storage is not connected.")
         : session === undefined ? (ru ? "Проверяем вход…" : "Checking your session…")
           : <a className="text-brand underline" href={href("/account", lang)}>{ru ? "Войдите, чтобы сохранить результат в кейсе" : "Sign in to save the result in a case"}</a>}</p>}
-      <button disabled={!available} className="rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-brand-ink disabled:opacity-50">
+      <button type="submit" disabled={!available} className="rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-brand-ink disabled:opacity-50">
         {trace ? (ru ? "Найти путь" : "Find path") : savedFlow ? (ru ? "Выбрать снимок" : "Choose snapshot") : (ru ? "Запустить проверку" : "Run check")}
       </button>
     </fieldset>
-    {error && <p className="mt-3 text-sm text-warn" role="alert">{error}</p>}
+    {error && <p className="mt-3 text-sm text-warn-text" role="alert">{error}</p>}
     {caseUrl && <a className="mt-3 inline-block text-sm text-brand underline" href={caseUrl}>{ru ? "Открыть кейс" : "Open case"}</a>}
   </form>;
 }

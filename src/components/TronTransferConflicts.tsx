@@ -9,7 +9,7 @@ export function TronTransferConflicts({ disputes, lang, renderDecision }: { disp
   if (!disputes?.length) return null;
   const ru = lang === "ru";
   return <details className="rounded-lg border border-rule p-3">
-      <summary className="cursor-pointer text-sm font-medium text-warn">{ru ? "Спорные события USDT" : "Disputed USDT events"} · {disputes.length}</summary>
+      <summary className="cursor-pointer text-sm font-medium text-warn-text">{ru ? "Спорные события USDT" : "Disputed USDT events"} · {disputes.length}</summary>
       <p className="my-2 text-sm">{ru ? "У одного события разные данные. Спорные значения исключены из сумм переводов и связей." : "Records disagree about the same event. Disputed values are excluded from transfer totals and connections."}</p>
       <ul className="divide-y divide-rule text-sm">{disputes.map(event => <li key={event.txId + ":" + event.eventIndex} className="py-2">
         <span className="break-all font-mono">{event.txId}</span> · {ru ? "событие" : "event"} {event.eventIndex}

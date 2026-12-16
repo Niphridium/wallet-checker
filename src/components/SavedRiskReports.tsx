@@ -19,9 +19,9 @@ import { useBrowserSession } from "@/lib/storage/use-session";
 import { transactionSearchQuery } from "@/lib/transactions/model";
 import { chainLabel } from "@/lib/chains/chain";
 import { ownerFetch } from "@/lib/api/client";
+import { Button, buttonClass } from "@/components/ui/Button";
+import { Input, Select } from "@/components/ui/Field";
 
-const button = "rounded-lg border border-rule px-4 py-2 text-sm hover:border-brand disabled:opacity-50";
-const field = "mt-1 block w-full rounded-lg border border-rule bg-paper px-3 py-2 text-sm";
 const directionLabel = {
   all: { ru: "Все", en: "All" },
   incoming: { ru: "Входящие", en: "Incoming" },
@@ -40,7 +40,7 @@ export function SavedRiskReports({ url, publicKey, lang, initial, reportId }: {
   if (!session) {
     const path = href(reportId ? `/risk-reports?report=${reportId}${initial ? `&${transactionSearchQuery(initial.chain, initial.hash)}` : ""}`
       : initial ? `/risk-reports?${transactionSearchQuery(initial.chain, initial.hash)}` : "/risk-reports", lang);
-    return <a className={button} href={`${href("/account", lang)}?${new URLSearchParams({ next: path })}`}>{lang === "ru" ? "Войти через кабинет" : "Sign in through your account"}</a>;
+    return <a className={buttonClass("secondary", "sm")} href={`${href("/account", lang)}?${new URLSearchParams({ next: path })}`}>{lang === "ru" ? "Войти через кабинет" : "Sign in through your account"}</a>;
   }
   const account = { url, publicKey, owner: session.user.id };
   if (reportId) return <ReadRiskSnapshot account={account} key={`${session.user.id}:${reportId}`} id={reportId} token={session.access_token} lang={lang} transaction={initial} />;
@@ -67,14 +67,14 @@ export function ReadRiskSnapshot({ account, id, token, lang, transaction, source
       : snapshot && sourcesBack ? <SourceSnapshot token={token} snapshot={snapshot} lang={lang} mode={mode} />
       : snapshot ? <Snapshot account={account} token={token} snapshot={snapshot} direction="all" lang={lang}
         txId={transaction?.chain === snapshot.report.chain ? transaction.hash : undefined} />
-        : <p role="alert" className="text-warn">{ru ? "Сохранённый отчёт недоступен." : "Saved report is unavailable."}</p>}
+        : <p role="alert" className="text-warn-text">{ru ? "Сохранённый отчёт недоступен." : "Saved report is unavailable."}</p>}
   </div>;
 }
 
 function SourceSnapshot({ token, snapshot, lang, mode }: { token: string; snapshot: SavedRiskSnapshot; lang: Lang; mode: SnapshotMode }) {
   const { report } = snapshot;
   const view = reportPresentation(report, lang, snapshot.id);
-  return <section className="glass space-y-3 rounded-xl p-5">
+  return <section className="rounded-md border border-rule bg-surface space-y-3 p-5">
     <p className="break-all font-mono text-sm">{view.network} · {report.address}</p>
     <p className="text-sm text-ink-soft">{fmtDateTime(snapshot.generated_at, lang)} UTC · {typeof report.complete === "boolean" ? view.coverageStatus
       : (lang === "ru" ? "Охват не указан" : "Coverage unrecorded")} · {view.historyWindow}</p>
@@ -143,32 +143,32 @@ function ReportSearch({ account, token, lang, initial }: { account: ProfileAccou
   }
 
   return <div className="space-y-5">
-    <form onSubmit={submit} className="glass grid grid-cols-1 gap-3 rounded-xl p-5 sm:grid-cols-2 lg:grid-cols-[auto_auto_minmax(0,1fr)_auto_auto] lg:items-end">
+    <form onSubmit={submit} className="rounded-md border border-rule bg-surface grid grid-cols-1 gap-3 p-5 sm:grid-cols-2 lg:grid-cols-[auto_auto_minmax(0,1fr)_auto_auto] lg:items-end">
       <label className="text-sm">{ru ? "Тип поиска" : "Search by"}
-        <select className={field} value={form.kind} onChange={event => setForm({ ...form, kind: event.target.value as Search["kind"], q: "" })}>
+        <Select className="mt-1 block w-full" value={form.kind} onChange={event => setForm({ ...form, kind: event.target.value as Search["kind"], q: "" })}>
           <option value="address">{ru ? "Адрес" : "Address"}</option>
           <option value="transaction">{ru ? "Хеш транзакции" : "Transaction hash"}</option>
-        </select>
+        </Select>
       </label>
       <label className="text-sm">{ru ? "Сеть" : "Network"}
-        <select className={field} value={form.chain} onChange={event => setForm({ ...form, chain: event.target.value as Chain })}>
+        <Select className="mt-1 block w-full" value={form.chain} onChange={event => setForm({ ...form, chain: event.target.value as Chain })}>
           <option value="tron">TRON</option><option value="bitcoin">BTC</option>
-        </select>
+        </Select>
       </label>
       <label className="min-w-0 text-sm sm:col-span-2 lg:col-span-1">
         {form.kind === "address" ? (ru ? "Адрес кошелька" : "Wallet address") : (ru ? "Хеш транзакции" : "Transaction hash")}
-        <input className={`${field} font-mono`} value={form.q} maxLength={100} required onChange={event => setForm({ ...form, q: event.target.value })} />
+        <Input mono className="mt-1 block w-full" value={form.q} maxLength={100} required onChange={event => setForm({ ...form, q: event.target.value })} />
       </label>
       <label className="text-sm">{ru ? "Направление" : "Direction"}
-        <select className={field} value={form.direction} onChange={event => setForm({ ...form, direction: event.target.value as ReportDirection })}>
+        <Select className="mt-1 block w-full" value={form.direction} onChange={event => setForm({ ...form, direction: event.target.value as ReportDirection })}>
           {directions.map(direction => <option key={direction} value={direction}>{directionLabel[direction][lang]}</option>)}
-        </select>
+        </Select>
       </label>
-      <button className={button} disabled={busy || !form.q.trim()}>{ru ? "Найти отчёты" : "Find reports"}</button>
+      <Button type="submit" size="sm" disabled={busy || !form.q.trim()}>{ru ? "Найти отчёты" : "Find reports"}</Button>
     </form>
     {busy && <p role="status">{ru ? "Загружаем сохранённые данные…" : "Loading saved data…"}</p>}
-    {message && <p role="status" className="text-warn">{message}</p>}
-    {matches && <section className="glass rounded-xl p-5">
+    {message && <p role="status" className="text-warn-text">{message}</p>}
+    {matches && <section className="rounded-md border border-rule bg-surface p-5">
       <h2 className="text-lg font-semibold">{ru ? "Сохранённые отчёты" : "Saved reports"}</h2>
       {!matches.reports.length && <p className="mt-2 text-sm text-ink-soft">{ru ? "По этому запросу сохранённых отчётов нет." : "No saved reports match this search."}</p>}
       <ul className="divide-y divide-rule">
@@ -178,12 +178,12 @@ function ReportSearch({ account, token, lang, initial }: { account: ProfileAccou
             <p className="text-sm text-ink-soft">{fmtDateTime(report.generated_at, lang)} UTC · {report.level && report.score !== null
               ? `${d.level[report.level]} · ${report.score}/100` : (ru ? "Недостаточно данных" : "Insufficient data")}</p>
           </div>
-          <button className={button} disabled={busy} onClick={() => void open(report.id)}>{ru ? "Открыть снимок" : "Open snapshot"}</button>
+          <Button size="sm" disabled={busy} onClick={() => void open(report.id)}>{ru ? "Открыть снимок" : "Open snapshot"}</Button>
         </li>)}
       </ul>
       {query && (query.page > 0 || matches.more) && <div className="mt-2 flex gap-2">
-        <button className={button} disabled={busy || query.page === 0} onClick={() => void search({ ...query, page: query.page - 1 })}>{ru ? "Назад" : "Previous"}</button>
-        <button className={button} disabled={busy || !matches.more} onClick={() => void search({ ...query, page: query.page + 1 })}>{ru ? "Далее" : "Next"}</button>
+        <Button size="sm" disabled={busy || query.page === 0} onClick={() => void search({ ...query, page: query.page - 1 })}>{ru ? "Назад" : "Previous"}</Button>
+        <Button size="sm" disabled={busy || !matches.more} onClick={() => void search({ ...query, page: query.page + 1 })}>{ru ? "Далее" : "Next"}</Button>
       </div>}
     </section>}
     {query && snapshot && <Snapshot account={account} token={token} snapshot={snapshot} direction={query.direction} txId={matches?.txId} lang={lang} />}
@@ -198,7 +198,7 @@ function Snapshot({ account, token, snapshot, direction, txId, lang }: {
   const { report } = snapshot;
   const summary = reportPresentation(report, lang, snapshot.id);
   const transactions = savedTransactions(report, direction, txId ?? undefined);
-  return <section className="glass space-y-4 rounded-xl p-5">
+  return <section className="rounded-md border border-rule bg-surface space-y-4 p-5">
     <div>
       <h2 className="text-xl font-semibold">{ru ? "Снимок отчёта" : "Report snapshot"}</h2>
       <p className="mt-1 break-all font-mono text-sm">{summary.network} · {report.address}</p>

@@ -4,6 +4,8 @@ import { useState } from "react";
 import type { CaseView } from "@/lib/cases/model";
 import { changeGroups, compareCaseVersions, type ChangeGroup, type VersionChange } from "@/lib/cases/version-changes";
 import type { Lang } from "@/lib/i18n";
+import { Button } from "@/components/ui/Button";
+import { Input, Select } from "@/components/ui/Field";
 
 const names = {
   entity: { en: "Entity nodes", ru: "Лица и организации" },
@@ -14,8 +16,6 @@ const names = {
   address: { en: "Addresses", ru: "Адреса" }, transfer: { en: "Transfers", ru: "Переводы" },
   path: { en: "Paths", ru: "Пути" }, evidence: { en: "Attached checks", ru: "Приложенные проверки" },
 };
-const field = "rounded-lg border border-rule bg-paper px-3 py-2";
-const button = "rounded-lg border border-rule px-3 py-2 hover:border-brand disabled:opacity-50";
 
 export function CaseVersionChanges({ current, opened, lang, base, load }: {
   current: CaseView; opened: CaseView; lang: Lang; base: string; load: (version: number) => Promise<CaseView>;
@@ -46,15 +46,15 @@ export function CaseVersionChanges({ current, opened, lang, base, load }: {
     finally { setBusy(false); }
   }
 
-  return <details id="case-version-changes" className="glass scroll-mt-24 rounded-xl p-4">
+  return <details id="case-version-changes" className="rounded-md border border-rule bg-surface scroll-mt-24 p-4">
     <summary className="cursor-pointer font-semibold">{ru ? "Сравнение сохранённых версий" : "Compare saved versions"}</summary>
     <form className="mt-4 flex flex-wrap items-end gap-3 text-sm" onSubmit={e => { e.preventDefault(); void run(); }}>
       {([["from", from, setFrom], ["to", to, setTo]] as const).map(([key, value, setter]) => <label key={key} className="grid gap-1">
         {key === "from" ? (ru ? "Было · версия" : "Before · version") : (ru ? "Стало · версия" : "After · version")}
-        <input className={field + " w-28"} type="number" min={key === "from" ? 1 : 2} max={key === "from" ? last - 1 : last}
+        <Input className="w-28" type="number" min={key === "from" ? 1 : 2} max={key === "from" ? last - 1 : last}
           required value={value} disabled={busy} onChange={e => { setter(e.target.value); setChanges(undefined); setFailed(false); }} />
       </label>)}
-      <button className={button} disabled={busy || !valid}>{busy ? (ru ? "Сравниваем…" : "Comparing…") : (ru ? "Сравнить" : "Compare")}</button>
+      <Button type="submit" size="sm" disabled={busy || !valid}>{busy ? (ru ? "Сравниваем…" : "Comparing…") : (ru ? "Сравнить" : "Compare")}</Button>
     </form>
     {!valid && <p className="mt-2 text-sm" role="status">{ru ? `Укажите две версии от 1 до ${last}, начиная с более ранней.` : `Enter two versions from 1 to ${last}, earlier first.`}</p>}
     {failed && <p role="alert" className="mt-3">{ru ? "Не удалось загрузить версии. Попробуйте ещё раз." : "Could not load the versions. Try again."}</p>}
@@ -62,10 +62,10 @@ export function CaseVersionChanges({ current, opened, lang, base, load }: {
       <p role="status">{changes.length ? (ru ? `Изменений в сравнении · ${changes.length}` : `Changes found · ${changes.length}`)
         : (ru ? "В сравниваемых данных изменений нет." : "No changes in the compared data.")}</p>
       {changes.length > 0 && <label className="flex items-center gap-2">{ru ? "Показать" : "Show"}
-        <select className={field} value={group} onChange={e => { setGroup(e.target.value as typeof group); setLimit(12); }}>
+        <Select value={group} onChange={e => { setGroup(e.target.value as typeof group); setLimit(12); }}>
           <option value="all">{ru ? "Все изменения" : "All changes"}</option>
           {changeGroups.map(kind => <option key={kind} value={kind}>{names[kind][lang]} ({changes.filter(row => row.group === kind).length})</option>)}
-        </select></label>}
+        </Select></label>}
       {changes.length > 0 && !visible.length && <p>{ru ? "В этой группе изменений нет." : "No changes in this group."}</p>}
       <ul className="divide-y divide-rule">
         {visible.slice(0, limit).map(row => <li key={row.key} className="space-y-2 py-3">
@@ -80,7 +80,7 @@ export function CaseVersionChanges({ current, opened, lang, base, load }: {
           </div>)}</div>
         </li>)}
       </ul>
-      {visible.length > limit && <button type="button" className={button} onClick={() => setLimit(limit + 12)}>{ru ? "Показать ещё" : "Show more"}</button>}
+      {visible.length > limit && <Button size="sm" onClick={() => setLimit(limit + 12)}>{ru ? "Показать ещё" : "Show more"}</Button>}
     </div>}
   </details>;
 }

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { rememberCheck } from "@/components/RecentChecks";
 import { ReportInvestigationLinks } from "@/components/ReportInvestigationLinks";
+import { Button, buttonClass } from "@/components/ui/Button";
 import { getDict, href, type Lang } from "@/lib/i18n";
 import { reportTabTitle } from "@/lib/i18n/report";
 import type { RiskLevel, VerdictCode } from "@/lib/risk/types";
@@ -36,21 +37,19 @@ export function ReportActions({ checkId, address, level, verdict, verdictCode, l
     }
   }
 
-  const btn = "inline-flex h-11 items-center justify-center rounded-lg px-4 text-sm font-medium transition-colors";
-
   return (
     <div className="flex flex-wrap gap-2">
       <ReportInvestigationLinks lang={lang} source={{ kind: "check", id: checkId }} />
-      <a href={href(`/report/${checkId}/pdf`, lang)} download className={`${btn} bg-brand text-brand-ink hover:bg-brand/85`}>
+      <a href={href(`/report/${checkId}/pdf`, lang)} download className={buttonClass("primary", "sm")}>
         {d.report.actions.pdf}
       </a>
-      <button type="button" onClick={share} className={`${btn} border border-rule bg-paper/40 hover:bg-paper/70`}>
+      <Button size="sm" onClick={share}>
         {shared === "copied" ? d.report.actions.shared : d.report.actions.share}
-      </button>
-      <a href={href(`/report/${address}?fresh=1`, lang)} className={`${btn} text-ink-soft hover:text-ink`}>
+      </Button>
+      <a href={href(`/report/${address}?fresh=1`, lang)} className={buttonClass("quiet", "sm")}>
         {d.report.actions.recheck}
       </a>
-      <a href={href(`/entities?address=${encodeURIComponent(address)}`, lang)} className={`${btn} border border-rule hover:border-brand`}>
+      <a href={href(`/entities?address=${encodeURIComponent(address)}`, lang)} className={buttonClass("secondary", "sm")}>
         {lang === "ru" ? "Метки адреса" : "Address labels"}
       </a>
     </div>

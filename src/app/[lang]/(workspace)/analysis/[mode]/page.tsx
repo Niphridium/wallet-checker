@@ -1,11 +1,11 @@
 import { Suspense } from "react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { AddressEntities } from "@/components/AddressEntities";
 import { AnalysisNavigation, analysisCopy, analysisModes } from "@/components/AnalysisNavigation";
 import { SourceAnalysis } from "@/components/SourceAnalysis";
 import { NewAnalysisForm } from "@/components/NewAnalysisForm";
+import { ButtonLink } from "@/components/ui/Button";
 import { SavedTransactionAnalysis, TransactionAnalysisForm } from "@/components/TransactionAnalysisForm";
 import { validateAddress } from "@/lib/chains/address";
 import { langFrom } from "@/lib/i18n/params";
@@ -31,8 +31,8 @@ export default async function AnalysisModePage({ params, searchParams }: { param
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-semibold">{analysisCopy[selected][lang][0]}</h1>
-        {selected === "wallet" && <Link className="rounded-lg border border-rule px-4 py-2 text-sm hover:border-brand"
-          href={href("/analysis/history?kind=wallet", lang)}>{ru ? "История проверок" : "Wallet history"}</Link>}
+        {selected === "wallet" && <ButtonLink size="sm"
+          href={href("/analysis/history?kind=wallet", lang)}>{ru ? "История проверок" : "Wallet history"}</ButtonLink>}
       </div>
       <p className="mt-2 text-sm text-ink-soft">{analysisCopy[selected][lang][1]}</p>
     </div>

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { href, type Lang } from "@/lib/i18n";
 import type { Chain } from "@/lib/risk/types";
 import { parseTransactionLookup, transactionSearchQuery } from "@/lib/transactions/model";
+import { buttonClass } from "@/components/ui/Button";
 
 export function AnalyzeTransactionLink({ chain, txId, lang }: { chain?: Chain; txId: string; lang: Lang }) {
   const lookup = parseTransactionLookup(chain, txId);
@@ -9,7 +10,7 @@ export function AnalyzeTransactionLink({ chain, txId, lang }: { chain?: Chain; t
   const shortHash = `${lookup.hash.slice(0, 8)}…${lookup.hash.slice(-6)}`;
   const ru = lang === "ru";
   return <Link
-    className="inline-flex min-h-8 items-center rounded-md border border-rule px-2 py-1 text-xs font-medium text-brand hover:border-brand"
+    className={buttonClass("secondary", "sm")}
     href={href(`/analysis/transaction?${transactionSearchQuery(lookup.chain, lookup.hash)}`, lang)}
     prefetch={false} target="_blank" rel="noopener"
     aria-label={ru ? `Анализ транзакции ${shortHash} в новой вкладке` : `Analyze transaction ${shortHash} in a new tab`}>

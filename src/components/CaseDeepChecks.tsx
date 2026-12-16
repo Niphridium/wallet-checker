@@ -11,6 +11,7 @@ import type { ReceiptReview } from "@/lib/cases/receipt-review";
 import type { RiskReport } from "@/lib/risk/types";
 import { chainLabel } from "@/lib/chains/chain";
 import { ownerFetch } from "@/lib/api/client";
+import { Button } from "@/components/ui/Button";
 
 type Props = {
   lang: Lang;
@@ -165,7 +166,7 @@ export function CaseDeepChecks({ lang, document, endpoint, caseHref, historyEndp
 
   if (!document.addresses.length && !checks.length && !jobs.length && !document.stoppedChecks?.length) return null;
   return (
-    <section id="deep-check" className="glass scroll-mt-6 space-y-4 rounded-xl p-5">
+    <section id="deep-check" className="rounded-md border border-rule bg-surface scroll-mt-6 space-y-4 p-5">
       <h3 className="text-lg font-semibold">{ru ? "Глубокая проверка" : "Deep check"}</h3>
       {endpoint && !!document.addresses.length && (
         <form className="space-y-3" onSubmit={event => { event.preventDefault(); void run(); }}>
@@ -195,9 +196,9 @@ export function CaseDeepChecks({ lang, document, endpoint, caseHref, historyEndp
               ? (ru ? "Период применяется к 100 последним подтверждённым транзакциям BTC. Более ранние переводы могут остаться за пределами выборки." : "The date filter covers the latest 100 confirmed BTC transactions. Older transfers may fall outside this sample.")
               : (ru ? "До 800 подтверждённых переводов USDT в сети TRON за выбранный период." : "Up to 800 confirmed USDT transfers on TRON for the selected period.")}
           </p>
-          <button className="rounded-lg border border-rule px-4 py-2 text-sm hover:border-brand disabled:opacity-50" disabled={disabled || dirty || full || inProgress || !periodValid}>
+          <Button type="submit" size="sm" disabled={disabled || dirty || full || inProgress || !periodValid}>
             {ru ? "Запустить глубокую проверку" : "Run deep check"}
-          </button>
+          </Button>
           {dirty && <p className="text-sm text-ink-soft">{ru ? "Сначала сохраните правки кейса." : "Save your case edits first."}</p>}
           {full && <p className="text-sm text-ink-soft">{ru ? "В кейсе сохранено 20 глубоких проверок. Для следующей создайте новый кейс." : "This case holds 20 deep checks. Create another case for a new check."}</p>}
         </form>
@@ -217,10 +218,10 @@ export function CaseDeepChecks({ lang, document, endpoint, caseHref, historyEndp
             {activeDeepCheck(job) && job.checkpoint_count !== undefined && <p className="text-ink-soft">
               {ru ? "Сохранено записей" : "Records collected"} · {job.checkpoint_count}
             </p>}
-            {activeDeepCheck(job) && <button type="button" disabled={disabled} onClick={() => void stop(job)} className="rounded-lg border border-rule px-3 py-1 hover:border-brand disabled:opacity-50">
+            {activeDeepCheck(job) && <Button size="sm" disabled={disabled} onClick={() => void stop(job)}>
               {ru ? "Остановить сбор" : "Stop collection"}
-            </button>}
-            {job.error_code && <p className="text-warn">{errorText(new Error(job.error_code), ru)}</p>}
+            </Button>}
+            {job.error_code && <p className="text-warn-text">{errorText(new Error(job.error_code), ru)}</p>}
             {job.state === "failed" && !job.resume_of && document.addresses.some(entry => entry.address === job.address) &&
               <RetryCheck job={job} ru={ru} disabled={disabled || dirty || full || jobs.some(other => other.address === job.address && activeDeepCheck(other))} run={() => void run(job)} />}
             {job.version && caseHref && <a className="text-brand underline" target={dirty ? "_blank" : undefined} rel={dirty ? "noreferrer" : undefined}
@@ -233,8 +234,8 @@ export function CaseDeepChecks({ lang, document, endpoint, caseHref, historyEndp
         {newer > version && !dirty && !disabled && <button type="button" className="mt-2 text-sm text-brand underline" onClick={() => void refreshCase()}>
           {ru ? "Обновить кейс" : "Refresh case"}
         </button>}
-        {pollFailed && <p className="mt-2 text-sm text-warn">{ru ? "Статус временно недоступен. Обновим автоматически." : "Status is temporarily unavailable. It will refresh automatically."}</p>}
-        {error && <p className="mt-2 text-sm text-warn">{error}</p>}
+        {pollFailed && <p className="mt-2 text-sm text-warn-text">{ru ? "Статус временно недоступен. Обновим автоматически." : "Status is temporarily unavailable. It will refresh automatically."}</p>}
+        {error && <p className="mt-2 text-sm text-warn-text">{error}</p>}
       </div>}
       {historyEndpoint && document.stoppedChecks?.slice().reverse().map(check =>
         <StoppedResult key={check.id} receipt={receiptProps(check.id)} check={check} endpoint={historyEndpoint + "/" + check.id} token={token} lang={lang}
@@ -282,9 +283,9 @@ function StoppedResult({ check, endpoint, token, lang, onResume, disabled, recei
     {check.historyPeriod && <p>{ru ? "Период переводов" : "Transfer period"} · {check.historyPeriod.from} — {check.historyPeriod.to} UTC</p>}
     <p>{ru ? "Сбор остановлен" : "Collection stopped"} · {fmtDateTime(check.stoppedAt, lang)} UTC</p>
     <p>{ru ? `Сохранено записей: ${check.count}. Итоговая оценка риска отсутствует.` : `Saved records: ${check.count}. No risk assessment was completed.`}</p>
-    {onResume && <div><button type="button" onClick={onResume} disabled={disabled} className="rounded-lg border border-rule px-3 py-1 hover:border-brand disabled:opacity-50">
+    {onResume && <div><Button size="sm" onClick={onResume} disabled={disabled}>
       {ru ? "Продолжить сбор" : "Resume collection"}
-    </button></div>}
+    </Button></div>}
     {check.count > 0 && !rows && <button type="button" className="text-brand underline" disabled={loading} onClick={() => void load()}>
       {loading ? (ru ? "Загрузка…" : "Loading…") : (ru ? "Открыть полученную историю" : "Open collected history")}
     </button>}
@@ -386,6 +387,6 @@ function ReceiptControl({ ids, actions, lang }: { ids: string[]; actions: Receip
       : <p>{ru ? "В этой версии подтверждение не сохранено." : "This version has no saved receipt for this transaction."}</p>}
     {(hashes.length > 1 || actions.review) && <CaseReceiptBatch key={actions.version} hashes={hashes} lang={lang}
       saved={actions.saved.map(r => r.txId)} review={actions.review} submit={actions.onBatch} disabled={actions.disabled} errorText={actions.errorText} />}
-    {error && <p role="alert" className="text-warn">{error}</p>}
+    {error && <p role="alert" className="text-warn-text">{error}</p>}
   </div>;
 }

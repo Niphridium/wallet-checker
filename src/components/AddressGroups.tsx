@@ -19,7 +19,7 @@ export function AddressGroups({ address, copyLabel, copiedLabel, className = "" 
 
   return (
     <div className={`flex flex-wrap items-center gap-x-3 gap-y-2 ${className}`}>
-      <span className="flex flex-wrap gap-x-[0.45em] font-mono text-[15px] leading-relaxed sm:text-base" aria-label={address}>
+      <span className="flex flex-wrap gap-x-[0.45em] font-mono text-base leading-relaxed" aria-label={address}>
         {groups.map((g, i) => (
           <span key={i} className={`whitespace-nowrap ${i % 2 ? "text-ink-soft" : ""}`}>
             {g}

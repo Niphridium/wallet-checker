@@ -6,11 +6,10 @@ import { reviewConfidence, labelReviewDecisions, type EntityReviews, type Review
 import { fmtDateTime, type Lang } from "@/lib/i18n";
 import { personalCategoryLabel } from "@/lib/lists/model";
 import { ownerFetch } from "@/lib/api/client";
+import { Button } from "@/components/ui/Button";
+import { Input, Select, Textarea } from "@/components/ui/Field";
 
 const endpoint = "/api/entities/reviews";
-const button = "rounded-lg border border-rule px-4 py-2 text-sm font-medium hover:border-brand disabled:opacity-50";
-const field = "mt-1 block w-full rounded-lg border border-rule bg-paper px-3 py-2 text-sm";
-const link = "text-brand underline";
 const decisions: Record<LabelReviewDecision, Record<Lang, string>> = {
   confirmed: { ru: "Связь подтверждена", en: "Association confirmed" },
   disputed: { ru: "Связь оспорена", en: "Association disputed" },
@@ -123,43 +122,43 @@ export function EntityLabelReview({ address, token, lang, hasPersonal }: { addre
         {current.confidence && ` · ${ru ? "Уверенность" : "Confidence"} · ${confidenceLabels[current.confidence][lang]}`}
       </p>}
       {current && entry.active && <p className="break-words">{current.rationale}</p>}
-      {entry.active && current?.evidence_url && personalSourceUrl(current.evidence_url) && <a className={link} href={personalSourceUrl(current.evidence_url)} target="_blank" rel="noreferrer">
+      {entry.active && current?.evidence_url && personalSourceUrl(current.evidence_url) && <a className="link" href={personalSourceUrl(current.evidence_url)} target="_blank" rel="noreferrer">
         {ru ? "Доказательство" : "Evidence"}
       </a>}
     </div>}
-    {entry?.active && !editing && <button type="button" className={button} disabled={loading} onClick={() => setEditing(true)}>
+    {entry?.active && !editing && <Button size="sm" disabled={loading} onClick={() => setEditing(true)}>
       {ru ? "Записать решение" : "Record decision"}
-    </button>}
+    </Button>}
     {entry?.active && editing && <form className="space-y-3" onSubmit={save}>
       <fieldset className="space-y-3" disabled={saving || loading || older}>
         <p className="break-words text-ink-soft">{ru ? "Проверяемая метка" : "Label under review"} · {entry.label}</p>
         <div className="grid gap-3 sm:grid-cols-2">
           <label>{ru ? "Решение" : "Decision"}
-            <select className={field} value={decision} onChange={event => setDecision(event.target.value as LabelReviewDecision)}>
+            <Select className="mt-1 block w-full" value={decision} onChange={event => setDecision(event.target.value as LabelReviewDecision)}>
               {labelReviewDecisions.map(value => <option key={value} value={value}>{decisions[value][lang]}</option>)}
-            </select>
+            </Select>
           </label>
           {decision === "confirmed" && <label>{ru ? "Уверенность" : "Confidence"}
-            <select className={field} value={confidence} onChange={event => setConfidence(event.target.value as ReviewConfidence)}>
+            <Select className="mt-1 block w-full" value={confidence} onChange={event => setConfidence(event.target.value as ReviewConfidence)}>
               {reviewConfidence.map(value => <option key={value} value={value}>{confidenceLabels[value][lang]}</option>)}
-            </select>
+            </Select>
           </label>}
         </div>
         <label className="block">{ru ? "Основание решения" : "Rationale"}
-          <textarea className={field} rows={2} maxLength={500} required value={rationale} onChange={event => setRationale(event.target.value)} />
+          <Textarea className="mt-1 block w-full" rows={2} maxLength={500} required value={rationale} onChange={event => setRationale(event.target.value)} />
         </label>
         <label className="block">{ru ? "Ссылка на доказательство" : "Evidence URL"}
-          <input className={field} type="url" maxLength={1000} required={decision === "confirmed"} value={evidence} onChange={event => setEvidence(event.target.value)} />
+          <Input className="mt-1 block w-full" type="url" maxLength={1000} required={decision === "confirmed"} value={evidence} onChange={event => setEvidence(event.target.value)} />
         </label>
         <div className="flex flex-wrap gap-2">
-          <button className={`${button} bg-brand text-brand-ink`} disabled={!rationale.trim()}>{ru ? "Сохранить решение" : "Save decision"}</button>
-          <button type="button" className={button} onClick={() => setEditing(false)}>{ru ? "Отмена" : "Cancel"}</button>
+          <Button type="submit" variant="primary" size="sm" disabled={!rationale.trim()}>{ru ? "Сохранить решение" : "Save decision"}</Button>
+          <Button size="sm" onClick={() => setEditing(false)}>{ru ? "Отмена" : "Cancel"}</Button>
         </div>
       </fieldset>
     </form>}
     {notice && <p role="status">{notice}</p>}
-    {error && <p role="alert" className="text-warn">{error}</p>}
-    {!data && error && !loading && <button type="button" className={button} onClick={() => { setError(""); refresh(); }}>{ru ? "Загрузить снова" : "Retry loading"}</button>}
+    {error && <p role="alert" className="text-warn-text">{error}</p>}
+    {!data && error && !loading && <Button size="sm" onClick={() => { setError(""); refresh(); }}>{ru ? "Загрузить снова" : "Retry loading"}</Button>}
     {Boolean(data?.reviews.length) && <details className="rounded-lg border border-rule px-3 py-2">
       <summary className="cursor-pointer font-medium">{ru ? "История решений" : "Decision history"}</summary>
       <ol className="mt-1 divide-y divide-rule">
@@ -173,16 +172,16 @@ export function EntityLabelReview({ address, token, lang, hasPersonal }: { addre
             <p className="break-words">{review.rationale}</p>
             <p className="break-words text-ink-soft">{review.label} · {personalCategoryLabel[review.label_category][lang]} · {fmtDateTime(review.label_updated_at, lang)} UTC</p>
             <div className="flex flex-wrap gap-3">
-              {proof && <a className={link} href={proof} target="_blank" rel="noreferrer">{ru ? "Доказательство" : "Evidence"}</a>}
-              {labelSource && <a className={link} href={labelSource} target="_blank" rel="noreferrer">{ru ? "Источник метки" : "Label source"}</a>}
+              {proof && <a className="link" href={proof} target="_blank" rel="noreferrer">{ru ? "Доказательство" : "Evidence"}</a>}
+              {labelSource && <a className="link" href={labelSource} target="_blank" rel="noreferrer">{ru ? "Источник метки" : "Label source"}</a>}
             </div>
             {!labelSource && review.label_source && <p className="break-all text-ink-soft">{review.label_source}</p>}
           </li>;
         })}
       </ol>
-      {data?.more && <button type="button" className={`${button} my-2`} disabled={older || loading || saving} onClick={() => void loadOlder()}>
+      {data?.more && <Button size="sm" className="my-2" disabled={older || loading || saving} onClick={() => void loadOlder()}>
         {ru ? "Показать прежние решения" : "Show earlier decisions"}
-      </button>}
+      </Button>}
     </details>}
   </section>;
 }

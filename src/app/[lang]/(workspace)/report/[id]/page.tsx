@@ -58,7 +58,7 @@ export default async function ReportPage(props: PageProps<"/[lang]/report/[id]">
 function ReportSkeleton({ lang }: { lang: Lang }) {
   const d = getDict(lang);
   return (
-    <section className="glass mt-6 rounded-3xl p-6 sm:p-8" aria-busy aria-live="polite">
+    <section className="rounded-md border border-rule bg-surface mt-6 p-6 sm:p-8" aria-busy aria-live="polite">
       <p className="text-lg font-medium">{d.report.loadingTitle}</p>
       <p className="mt-1 text-sm text-ink-soft">{d.report.loadingHint}</p>
       <ul className="mt-6 space-y-3">
@@ -147,7 +147,6 @@ const TINT: Record<RiskLevel, string> = {
   medium: "border-warn/30 bg-warn-tint shadow-[0_0_120px_-40px_var(--warn)]",
   high: "border-danger/30 bg-danger-tint shadow-[0_0_120px_-40px_var(--danger)]",
 };
-const GLOW: Record<RiskLevel, string> = { low: "bg-safe/25", medium: "bg-warn/25", high: "bg-danger/25" };
 const DOT: Record<Severity, string> = { high: "bg-danger", medium: "bg-warn", low: "bg-ink-soft", info: "border border-ink-soft" };
 const ADVICE_BORDER: Record<RiskLevel, string> = { low: "border-safe/30", medium: "border-warn/40", high: "border-danger/40" };
 
@@ -173,16 +172,15 @@ function Report({ report, lang }: { report: RiskReport; lang: Lang }) {
       )}
 
       {/* Вердикт: что нашли, что делать, главные действия */}
-      <div className={`glow -top-20 -left-32 h-96 w-96 ${GLOW[report.verdict === "insufficient" ? "medium" : report.level]}`} aria-hidden />
-      <section className={`relative mt-6 rounded-3xl border p-6 backdrop-blur-sm sm:p-10 ${TINT[report.verdict === "insufficient" ? "medium" : report.level]}`}>
+      <section className={`relative mt-6 rounded-3xl border p-6 sm:p-10 ${TINT[report.verdict === "insufficient" ? "medium" : report.level]}`}>
         <div className="grid gap-8 lg:grid-cols-[1fr_22rem] lg:items-start">
           <div>
-            <h1 className="max-w-[24ch] text-[1.75rem] leading-tight font-semibold tracking-[-0.015em] text-balance sm:text-[2.25rem]">{verdict}</h1>
+            <h1 className="max-w-[24ch] text-3xl leading-tight font-semibold tracking-[-0.015em] text-balance sm:text-4xl">{verdict}</h1>
             <p className="mt-3 text-sm text-ink-soft">
               {findingsSummary(report, lang)} · {r.checkedAt(fmtDateTime(report.generatedAt, lang))}
             </p>
           </div>
-          {summary.score === null ? <p className="text-warn font-medium">{d.verdict.insufficient}</p> : <RiskScale score={summary.score} level={report.level} lang={lang} />}
+          {summary.score === null ? <p className="text-warn-text font-medium">{d.verdict.insufficient}</p> : <RiskScale score={summary.score} level={report.level} lang={lang} />}
         </div>
 
         {accountAvailable ? <PersonalMatches checkId={report.id} url={process.env.SUPABASE_URL!} publicKey={process.env.SUPABASE_PUBLISHABLE_KEY!} lang={lang}>
@@ -248,7 +246,7 @@ function Report({ report, lang }: { report: RiskReport; lang: Lang }) {
 
       {/* Факты */}
       <section className="mt-10">
-        <dl className="glass grid grid-cols-2 gap-x-6 gap-y-5 rounded-2xl p-5 sm:grid-cols-3 sm:p-6 lg:grid-cols-6">
+        <dl className="rounded-md border border-rule bg-surface grid grid-cols-2 gap-x-6 gap-y-5 p-5 sm:grid-cols-3 sm:p-6 lg:grid-cols-6">
           {!btc && <Fact label={r.facts.activatedAt} value={fmtDate(facts.activatedAt, lang)} hintLabel={r.whatHint} />}
           <Fact label={r.facts.firstSeen} value={fmtDate(facts.windowFrom, lang)} hint={r.facts.firstSeenHint} hintLabel={r.whatHint} />
           <Fact label={r.facts.lastSeen} value={fmtDate(facts.lastSeen, lang)} hintLabel={r.whatHint} />
@@ -322,7 +320,7 @@ function Report({ report, lang }: { report: RiskReport; lang: Lang }) {
           {summary.sources.map((s) => (
             <li key={s.id} className="flex flex-col gap-0.5 py-3 first:pt-0 sm:flex-row sm:justify-between sm:gap-6">
               <span className="font-medium">{s.label}</span>
-              <span className={s.status === "error" ? "text-danger" : s.status === "unavailable" ? "text-warn" : "text-ink-soft"}>{s.text}</span>
+              <span className={s.status === "error" ? "text-danger-text" : s.status === "unavailable" ? "text-warn-text" : "text-ink-soft"}>{s.text}</span>
             </li>
           ))}
         </ul>
@@ -411,7 +409,7 @@ function CounterpartyTable({ rows, lang, chain }: { rows: Counterparty[]; lang: 
         {rows.map((c) => (
           <li key={c.address} className="py-3 first:pt-0">
             <div className="flex items-center justify-between gap-3">
-              <Link href={href(`/report/${c.address}`, lang)} className="font-mono text-[13px] underline decoration-rule underline-offset-4">
+              <Link href={href(`/report/${c.address}`, lang)} className="font-mono text-sm underline decoration-rule underline-offset-4">
                 {short(c.address)}
               </Link>
               <span className="text-xs text-ink-soft">{fmtDate(c.lastSeen, lang)}</span>
@@ -422,7 +420,7 @@ function CounterpartyTable({ rows, lang, chain }: { rows: Counterparty[]; lang: 
                 {c.flags.includes("USDT_FROZEN") && <Tag>{tag.frozen}</Tag>}
               </div>
             )}
-            {c.serviceLabels?.length ? <span className="block text-xs text-warn">{c.serviceLabels.join("; ")}</span> : null}
+            {c.serviceLabels?.length ? <span className="block text-xs text-warn-text">{c.serviceLabels.join("; ")}</span> : null}
                   {c.blacklistStatus && <span className="block text-xs text-ink-soft">{d.blacklistStatus[c.blacklistStatus]}</span>}
             <p className="mt-1 text-sm text-ink-soft tabular-nums">
               {(btc ? c.btcIn ?? 0 : c.inUsdt) ? `${t.receivedShort} ${u((btc ? c.btcIn ?? 0 : c.inUsdt))}` : ""}
@@ -448,12 +446,12 @@ function CounterpartyTable({ rows, lang, chain }: { rows: Counterparty[]; lang: 
             {rows.map((c) => (
               <tr key={c.address}>
                 <td className="py-2.5 pr-4 whitespace-nowrap">
-                  <Link href={href(`/report/${c.address}`, lang)} className="font-mono text-[13px] underline decoration-rule underline-offset-4 hover:decoration-ink" title={c.address}>
+                  <Link href={href(`/report/${c.address}`, lang)} className="font-mono text-sm underline decoration-rule underline-offset-4 hover:decoration-ink" title={c.address}>
                     {short(c.address)}
                   </Link>
                   {c.flags.includes("OFAC_SDN") && <Tag>{tag.ofac}</Tag>}
                   {c.flags.includes("USDT_FROZEN") && <Tag>{tag.frozen}</Tag>}
-                  {c.serviceLabels?.length ? <span className="block text-xs text-warn">{c.serviceLabels.join("; ")}</span> : null}
+                  {c.serviceLabels?.length ? <span className="block text-xs text-warn-text">{c.serviceLabels.join("; ")}</span> : null}
                   {c.blacklistStatus && <span className="block text-xs text-ink-soft">{d.blacklistStatus[c.blacklistStatus]}</span>}
                 </td>
                 <td className="py-2.5 pr-4 text-right tabular-nums">{(btc ? c.btcIn ?? 0 : c.inUsdt) ? u((btc ? c.btcIn ?? 0 : c.inUsdt)) : "—"}</td>
@@ -470,7 +468,7 @@ function CounterpartyTable({ rows, lang, chain }: { rows: Counterparty[]; lang: 
 }
 
 function Tag({ children }: { children: React.ReactNode }) {
-  return <span className="ml-2 rounded px-1.5 py-0.5 text-[11px] font-medium bg-danger-tint text-danger">{children}</span>;
+  return <span className="ml-2 rounded px-1.5 py-0.5 text-xs font-medium bg-danger-tint text-danger-text">{children}</span>;
 }
 
 function RateLimited({ lang, limit, retryAfter }: { lang: Lang; limit: number; retryAfter: number }) {

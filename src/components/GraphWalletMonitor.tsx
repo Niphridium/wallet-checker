@@ -5,9 +5,9 @@ import { href, type Lang } from "@/lib/i18n";
 import { monitorActionError, monitorAddressPath } from "@/lib/monitor/model";
 import { useBrowserSession } from "@/lib/storage/use-session";
 import { ownerFetch } from "@/lib/api/client";
+import { Button } from "@/components/ui/Button";
 
 type Monitor = { id: string; active: boolean };
-const button = "min-h-10 rounded-lg border border-rule px-3 py-2 text-sm hover:border-brand disabled:opacity-50";
 
 export function GraphWalletMonitor({ address, lang, token, url, publicKey, onChanged }: {
   address: string; lang: Lang; token?: string; url?: string; publicKey?: string; onChanged?: () => void;
@@ -63,17 +63,17 @@ function Watch({ address, lang, token, onChanged }: { address: string; lang: Lan
 
   if (readFailed) return <div className="mt-2 space-y-1">
     <p role="status">{ru ? "Не удалось узнать статус мониторинга." : "Could not load monitoring status."}</p>
-    <button type="button" className={button} onClick={() => { setReadFailed(false); setRevision(n => n + 1); }}>{ru ? "Повторить" : "Retry"}</button>
+    <Button size="sm" onClick={() => { setReadFailed(false); setRevision(n => n + 1); }}>{ru ? "Повторить" : "Retry"}</Button>
   </div>;
   if (monitor === undefined) return <p className="mt-2" role="status">{ru ? "Загружаем статус…" : "Loading status…"}</p>;
   return <div className="mt-2 space-y-2">
     <p role="status">{monitor ? (monitor.active ? (ru ? "Отслеживается" : "Monitoring active") : (ru ? "На паузе" : "Paused"))
       : (ru ? "При включении мониторинга запустится первая проверка по OFAC и ончейн-данным." : "Starting monitoring runs an initial OFAC and on-chain check.")}</p>
-    {!monitor?.active && <button type="button" className={button} disabled={busy} onClick={() => void enable()}>
+    {!monitor?.active && <Button size="sm" disabled={busy} onClick={() => void enable()}>
       {busy ? (ru ? "Включаем…" : "Enabling…") : monitor ? (ru ? "Возобновить" : "Resume") : (ru ? "Начать мониторинг" : "Start monitoring")}
-    </button>}
+    </Button>}
     {monitor && <a className="block text-brand underline" target="_blank" rel="noopener noreferrer" href={href("/radar?wallet=" + monitor.id, lang)}>
       {ru ? "Открыть карточку мониторинга ↗" : "Open monitored wallet ↗"}</a>}
-    {message && <p role="alert" className="text-warn">{message}</p>}
+    {message && <p role="alert" className="text-warn-text">{message}</p>}
   </div>;
 }

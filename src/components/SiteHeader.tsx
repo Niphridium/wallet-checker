@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { getDict, href, otherLang, type Lang } from "@/lib/i18n";
+import { BrandMark } from "@/components/ui/Brand";
+import { ButtonLink } from "@/components/ui/Button";
+import { LangSwitch } from "@/components/ui/LangSwitch";
+import { getDict, href, type Lang } from "@/lib/i18n";
 import { NAV } from "@/lib/site/config";
 
 export function SiteHeader({ lang }: { lang: Lang }) {
@@ -18,24 +20,21 @@ export function SiteHeader({ lang }: { lang: Lang }) {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-
-  const btn = "inline-flex h-11 items-center rounded-lg bg-brand px-5 text-[15px] font-semibold text-brand-ink transition-colors hover:bg-brand/85";
-
   return (
     <header
       className={`fixed inset-x-0 top-0 z-40 transition-all duration-300 ${
-        stuck ? "bg-paper/85 py-3 shadow-[0_8px_30px_-16px_rgb(0_0_0/0.6)] backdrop-blur-md" : "py-5"
+        stuck ? "bg-paper py-3 shadow-pop" : "py-5"
       }`}
     >
       <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-5 sm:px-7">
         <Link href={href("/", lang)} className="flex items-center gap-2.5 text-lg font-semibold tracking-tight" onClick={() => setOpen(false)}>
-          <Mark size={26} />
+          <BrandMark size={26} />
           {d.site.name}
         </Link>
 
         <nav aria-label={d.nav.mainNav} className="hidden items-center gap-5 lg:flex">
           {NAV.map((n) => (
-            <Link key={n.href} href={href(n.href, lang)} className="text-[15px] text-ink-soft transition-colors hover:text-brand">
+            <Link key={n.href} href={href(n.href, lang)} className="text-base text-ink-soft transition-colors hover:text-brand">
               {d.nav[n.key]}
             </Link>
           ))}
@@ -45,9 +44,9 @@ export function SiteHeader({ lang }: { lang: Lang }) {
           <Link href={href("/graphs/new", lang)} className="text-sm font-semibold text-brand">{lang === "ru" ? "Граф" : "Graph"}</Link>
           <Link href={href("/account",lang)} className="text-sm text-ink-soft">{lang === "ru" ? "Кабинет" : "Account"}</Link>
           <LangSwitch lang={lang} />
-          <Link href={href("/#check", lang)} className={btn}>
+          <ButtonLink href={href("/#check", lang)} variant="primary">
             {d.nav.check}
-          </Link>
+          </ButtonLink>
         </div>
 
         <div className="flex items-center gap-2 lg:hidden">
@@ -81,44 +80,5 @@ export function SiteHeader({ lang }: { lang: Lang }) {
         </nav>
       )}
     </header>
-  );
-}
-
-/**
- * Переключатель языка: ведёт на ту же страницу на другом языке (/ru/pricing → /en/pricing).
- * Путь берём из window в момент клика (usePathname в layout блокировал бы пререндер);
- * в разметке — ссылка на главную другого языка, чтобы работала и без JS.
- */
-export function LangSwitch({ lang }: { lang: Lang }) {
-  const d = getDict(lang);
-  const other = otherLang(lang);
-  const router = useRouter();
-  return (
-    <a
-      href={`/${other}`}
-      hrefLang={other}
-      onClick={(e) => {
-        e.preventDefault();
-        const rest = window.location.pathname.replace(/^\/(ru|en)(?=\/|$)/, "");
-        router.push(`/${other}${rest}${window.location.search}${window.location.hash}`);
-      }}
-      aria-label={d.nav.switchTo}
-      className="inline-flex h-11 items-center gap-1.5 rounded-lg border border-rule px-3 font-mono text-[13px] font-medium tracking-wider text-ink-soft transition-colors hover:border-brand/60 hover:text-ink"
-    >
-      <span className="text-ink">{d.short}</span>
-      <span aria-hidden className="text-ink-soft/50">/</span>
-      <span>{getDict(other).short}</span>
-    </a>
-  );
-}
-
-/** Знак: три засечки шкалы риска. */
-export function Mark({ size = 22 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 22 22" aria-hidden className="shrink-0">
-      <rect x="1" y="13" width="5" height="8" rx="1.5" fill="var(--safe)" />
-      <rect x="8.5" y="8" width="5" height="13" rx="1.5" fill="var(--warn)" />
-      <rect x="16" y="2" width="5" height="19" rx="1.5" fill="var(--danger)" />
-    </svg>
   );
 }

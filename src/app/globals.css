@@ -1,96 +1,251 @@
 @import "tailwindcss";
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
   --font-sans: var(--font-sans);
+  --font-display: var(--font-display);
   --font-mono: var(--font-mono);
-  --color-ring: var(--ring);
-  --color-muted: var(--muted);
-  --color-border: var(--border);
   --color-paper: var(--paper);
   --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
   --color-ink: var(--ink);
   --color-ink-soft: var(--ink-soft);
+  --color-ink-mute: var(--ink-mute);
   --color-rule: var(--rule);
-  --color-safe: var(--safe);
-  --color-warn: var(--warn);
-  --color-danger: var(--danger);
-  --color-safe-tint: var(--safe-tint);
-  --color-warn-tint: var(--warn-tint);
-  --color-danger-tint: var(--danger-tint);
-  --color-surface-2: var(--surface-2);
+  --color-control: var(--control);
   --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
   --color-brand-ink: var(--brand-ink);
   --color-brand-tint: var(--brand-tint);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
+  --color-accent: var(--accent);
+  --color-safe: var(--safe);
+  --color-safe-tint: var(--safe-tint);
+  --color-safe-text: var(--safe-text);
+  --color-warn: var(--warn);
+  --color-warn-tint: var(--warn-tint);
+  --color-warn-text: var(--warn-text);
+  --color-danger: var(--danger);
+  --color-danger-tint: var(--danger-tint);
+  --color-danger-text: var(--danger-text);
+  --color-unknown: var(--unknown);
+  --color-unknown-tint: var(--unknown-tint);
+  --color-unknown-text: var(--unknown-text);
 }
 
-/* Палитра: тёмный «Crypgo» — глубокий синий, зелёный акцент, сигнальные цвета риска. */
-:root {
-  color-scheme: dark;
-  --paper: #0b1424;
-  --surface: #121d31;
-  --surface-2: #182640;
-  --ink: #ffffff;
-  --ink-soft: #a9b3c4;
-  --rule: rgba(255, 255, 255, 0.1);
-  --brand: #8fe3a2;
-  --brand-ink: #0b1424;
-  --brand-tint: rgba(143, 227, 162, 0.12);
-  --safe: #5fd39a;
-  --warn: #f0b354;
-  --danger: #ff7a6b;
-  --safe-tint: rgba(95, 211, 154, 0.12);
-  --warn-tint: rgba(240, 179, 84, 0.12);
-  --danger-tint: rgba(255, 122, 107, 0.12);
+@theme {
+  --shadow-pop: 0 8px 24px -12px rgb(31 42 36 / 0.25);
+  --container-wide: 100rem;
+}
 
-  --background: var(--paper);
-  --foreground: var(--ink);
-  --muted: var(--surface-2);
-  --border: var(--rule);
-  --ring: var(--brand);
-  --radius: 0.75rem;
+/* Копия PALETTE из src/lib/ui/palette.ts: тест tests/ui-palette.cjs сверяет значения. */
+:root {
+  color-scheme: light;
+  --paper: #F4F1EA;
+  --surface: #FBFAF6;
+  --surface-2: #EDE8DD;
+  --ink: #1F2A24;
+  --ink-soft: #4A544D;
+  --ink-mute: #5B655E;
+  --rule: #DDD7CB;
+  --control: #7F7868;
+  --brand: #2F4A3A;
+  --brand-hover: #263D30;
+  --brand-ink: #F4F1EA;
+  --brand-tint: #E2EADF;
+  --accent: #8A5A2B;
+  --safe: #3E6B4F;
+  --safe-tint: #E2EADF;
+  --safe-text: #2E5440;
+  --warn: #B07A1E;
+  --warn-tint: #F3E6C9;
+  --warn-text: #7A520E;
+  --danger: #A4442E;
+  --danger-tint: #F2DCD4;
+  --danger-text: #8E3520;
+  --unknown: #7C8580;
+  --unknown-tint: #E9E6DF;
+  --unknown-text: #4A544D;
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
-  }
-  body {
-    @apply bg-background text-foreground;
+    border-color: var(--rule);
   }
   html {
     @apply font-sans;
   }
-}
-@layer base {
   body {
-    font-feature-settings: "tnum" 1, "ss01" 1;
+    font-feature-settings: "tnum" 1;
   }
   :focus-visible {
-    outline: 2px solid var(--ring);
+    outline: 2px solid var(--ink);
     outline-offset: 2px;
   }
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .scale-marker {
-    animation: marker-in 700ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+/* Шкала текста (раздел 3.6 спецификации): только эти классы и именованные размеры Tailwind. */
+@utility type-display {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 2.25rem;
+  line-height: 2.5rem;
+  @variant sm {
+    font-size: 3rem;
+    line-height: 3.25rem;
   }
 }
-@keyframes marker-in {
-  from { left: 0; opacity: 0; }
+@utility type-h1 {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 1.875rem;
+  line-height: 2.25rem;
+  @variant sm {
+    font-size: 2.25rem;
+    line-height: 2.625rem;
+  }
+}
+@utility type-h2 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.5rem;
+  line-height: 1.875rem;
+}
+@utility type-h3 {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: 1.125rem;
+  line-height: 1.625rem;
+}
+@utility type-body {
+  font-family: var(--font-sans);
+  font-weight: 400;
+  font-size: 1rem;
+  line-height: 1.625rem;
+}
+@utility type-small {
+  font-family: var(--font-sans);
+  font-weight: 400;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+@utility type-caption {
+  font-family: var(--font-sans);
+  font-weight: 500;
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+@utility type-kicker {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-widest);
+  color: var(--accent);
+}
+@utility type-mono {
+  font-family: var(--font-mono);
+  font-weight: 400;
+  font-size: 0.875rem;
+  line-height: 1.375rem;
+}
+@utility type-score {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 4.5rem;
+  line-height: 4.5rem;
 }
 
-/* типографика текстовых страниц */
+/* Ссылка в тексте. */
+@utility link {
+  color: var(--brand);
+  text-decoration-line: underline;
+  text-underline-offset: 0.2em;
+  transition: color 150ms;
+  &:hover {
+    color: var(--ink);
+  }
+}
+
+/* Таблица DataTable: на экране уже 640 px строка становится карточкой, подпись ячейки — из data-label. */
+@layer components {
+  .data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+  .data-table th {
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--rule);
+    color: var(--ink-mute);
+    font-weight: 500;
+    text-align: left;
+    vertical-align: bottom;
+  }
+  .data-table td {
+    padding: 0.75rem;
+    border-bottom: 1px solid var(--rule);
+    vertical-align: top;
+  }
+  .data-table :is(th, td):first-child {
+    padding-left: 0;
+  }
+  .data-table :is(th, td):last-child {
+    padding-right: 0;
+  }
+  .data-table [data-align="right"] {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  @variant max-sm {
+    .data-table thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .data-table,
+    .data-table tbody,
+    .data-table tr {
+      display: block;
+    }
+    .data-table tr {
+      padding: 0.75rem 1rem;
+      border: 1px solid var(--rule);
+      border-radius: var(--radius-md);
+    }
+    .data-table tr + tr {
+      margin-top: 0.75rem;
+    }
+    .data-table td {
+      display: flex;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0.25rem 0;
+      border: 0;
+      text-align: right;
+    }
+    .data-table td::before {
+      content: attr(data-label);
+      color: var(--ink-mute);
+      text-align: left;
+    }
+    .data-table td[data-primary] {
+      display: block;
+      font-weight: 600;
+      text-align: left;
+    }
+    .data-table td[data-primary]::before {
+      content: none;
+    }
+  }
+}
+
+/* Типографика текстовых страниц. Без отступа сверху — только самый первый заголовок. */
 .prose-wc h2 { margin-top: 2.25rem; font-size: 1.2rem; font-weight: 600; letter-spacing: -0.01em; }
-.prose-wc h2:first-child { margin-top: 0; }
+.prose-wc > h2:first-child, .prose-wc > :first-child > h2:first-child { margin-top: 0; }
 .prose-wc h3 { margin-top: 1.5rem; font-weight: 600; }
 .prose-wc p { margin-top: 0.75rem; line-height: 1.65; color: var(--ink-soft); }
 .prose-wc ul, .prose-wc ol { margin-top: 0.75rem; padding-left: 1.25rem; color: var(--ink-soft); line-height: 1.65; }
@@ -98,87 +253,11 @@
 .prose-wc ul { list-style: disc; }
 .prose-wc ol { list-style: decimal; }
 .prose-wc strong { color: var(--ink); font-weight: 600; }
-.prose-wc a { text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--rule); }
-.prose-wc a:hover { text-decoration-color: var(--brand); color: var(--brand); }
+.prose-wc a { color: var(--brand); text-decoration: underline; text-underline-offset: 0.2em; transition: color 150ms; }
+.prose-wc a:hover { color: var(--ink); }
 .prose-wc table { margin-top: 1rem; width: 100%; font-size: 0.925rem; border-collapse: collapse; }
 .prose-wc th, .prose-wc td { padding: 0.6rem 0.75rem 0.6rem 0; text-align: left; border-bottom: 1px solid var(--rule); vertical-align: top; }
 .prose-wc th { font-weight: 500; color: var(--ink-soft); font-size: 0.8rem; }
-.prose-wc strong { color: var(--ink); }
 
-/* свечения на фоне секций, как в шаблоне */
-.glow {
-  position: absolute;
-  border-radius: 999px;
-  filter: blur(160px);
-  pointer-events: none;
-  opacity: 0.55;
-}
-.glass {
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(12px);
-}
 html { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-
-/* Scale the visible controls with the wallet while preserving separate pointer targets. */
-.graph-node-actions { --node-action-size: 16px; }
-.graph-action-wallet { display: none; }
-.graph-node-actions[data-docked] {
-  align-items: center;
-  padding: 0 4px 0 8px;
-  border: 1px solid var(--rule);
-  border-radius: 8px;
-  background: var(--paper);
-}
-.graph-node-actions[data-docked] .graph-action-wallet {
-  display: inline;
-  margin-right: 4px;
-  font: 0.75rem ui-monospace, monospace;
-}
-.graph-node-action {
-  display: grid;
-  place-items: center;
-  width: max(24px, calc(var(--node-action-size) + 4px));
-  aspect-ratio: 1;
-  border-radius: 50%;
-}
-.graph-node-action > span {
-  display: grid;
-  place-items: center;
-  width: var(--node-action-size);
-  aspect-ratio: 1;
-  border: 1px solid color-mix(in srgb, currentColor 38%, var(--paper));
-  border-radius: 50%;
-  background: var(--paper);
-}
-.graph-node-action svg { width: 80%; height: 80%; stroke-width: 2; }
-.graph-node-actions[data-docked] .graph-node-action > span { border-color: transparent; }
-.graph-node-action:is(:hover, :focus-visible, [aria-expanded="true"]) > span {
-  border-color: currentColor;
-  background: color-mix(in srgb, currentColor 14%, var(--paper));
-}
-@media (pointer: coarse) { .graph-node-action { width: 44px; } }
-
-.graph-monitor-marker {
-  position: absolute;
-  display: grid;
-  place-items: center;
-  width: var(--marker-size, 12px);
-  aspect-ratio: 1;
-  translate: -50% -50%;
-  border: 1px solid var(--paper);
-  border-radius: 50%;
-  pointer-events: auto;
-}
-.graph-monitor-marker[hidden] { display: none; }
-.graph-monitor-marker svg { width: 77%; height: 77%; stroke-width: 2.5; }
-.graph-monitor-marker::before {
-  content: "";
-  position: absolute;
-  width: max(100%, 24px);
-  height: max(100%, 24px);
-  /* Extend the target away from the wallet so its center stays draggable. */
-  bottom: 0;
-  left: 0;
-}

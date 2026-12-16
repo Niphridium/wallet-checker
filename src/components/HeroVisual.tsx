@@ -19,21 +19,18 @@ export function HeroVisual({ lang }: { lang: Lang }) {
 
   return (
     <div className="relative mx-auto w-full max-w-[520px]" aria-hidden>
-      <div className="glow -top-20 left-1/2 h-80 w-80 -translate-x-1/2 bg-brand/40" />
-      <div className="glow -bottom-16 -right-10 h-60 w-60 bg-danger/30" />
-
-      <motion.div {...fade(0.15)} className="glass relative rounded-2xl p-6 shadow-[0_30px_80px_-30px_rgb(0_0_0/0.8)]">
+      <motion.div {...fade(0.15)} className="rounded-md border border-rule bg-surface relative p-6 shadow-[0_30px_80px_-30px_rgb(0_0_0/0.8)]">
         <div className="flex items-center justify-between text-xs text-ink-soft">
           <span>{t.title}</span>
           <span>{t.network}</span>
         </div>
-        <p className="mt-3 text-[22px] leading-snug font-semibold tracking-tight">
+        <p className="mt-3 text-xl leading-snug font-semibold tracking-tight">
           {t.verdict}
         </p>
 
         <div className="mt-5">
           <div className="flex items-baseline justify-between">
-            <span className="text-sm font-medium text-danger">{d.level.high}</span>
+            <span className="text-sm font-medium text-danger-text">{d.level.high}</span>
             <span className="text-sm text-ink-soft">
               <span className="text-2xl font-semibold text-ink tabular-nums">100</span> {d.report.outOf}
             </span>
@@ -81,7 +78,7 @@ export function HeroVisual({ lang }: { lang: Lang }) {
 
       <motion.div
         {...fade(1.4)}
-        className="glass absolute -bottom-8 -left-4 flex items-center gap-3 rounded-xl px-4 py-3 text-sm shadow-[0_20px_60px_-24px_rgb(0_0_0/0.8)] sm:-left-10"
+        className="rounded-md border border-rule bg-surface absolute -bottom-8 -left-4 flex items-center gap-3 px-4 py-3 text-sm shadow-[0_20px_60px_-24px_rgb(0_0_0/0.8)] sm:-left-10"
       >
         <span className="size-2.5 rounded-full bg-safe" />
         <span>

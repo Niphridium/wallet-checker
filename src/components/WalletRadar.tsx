@@ -8,16 +8,16 @@ import { ReportInvestigationLinks } from "./ReportInvestigationLinks";
 import { useBrowserSession } from "@/lib/storage/use-session";
 import { chainLabel } from "@/lib/chains/chain";
 import { ownerFetch } from "@/lib/api/client";
+import { Button } from "@/components/ui/Button";
+import { Input, Select } from "@/components/ui/Field";
 
-const control = "min-h-10 rounded-lg border border-rule bg-paper px-3 py-2 text-sm";
-const link = "text-sm text-brand underline";
 const signed = (value: number) => value > 0 ? "+" + value : String(value);
 const short = (address: string) => address.slice(0, 5) + "…" + address.slice(-5);
 
 export function WalletRadar({url, publicKey, lang}: {url:string; publicKey:string; lang:Lang}) {
   const session = useBrowserSession(url, publicKey);
   if (session === undefined) return <p role="status">{lang === "ru" ? "Проверяем вход…" : "Checking session…"}</p>;
-  if (!session) return <a className={link} href={href("/account",lang) + "?" + new URLSearchParams({next:href("/radar",lang)})}>{lang === "ru" ? "Войти через кабинет" : "Sign in through your account"}</a>;
+  if (!session) return <a className="link text-sm" href={href("/account",lang) + "?" + new URLSearchParams({next:href("/radar",lang)})}>{lang === "ru" ? "Войти через кабинет" : "Sign in through your account"}</a>;
   return <RadarView key={session.user.id} token={session.access_token} lang={lang}/>;
 }
 
@@ -39,9 +39,9 @@ function RadarView({token,lang}: {token:string;lang:Lang}) {
     return () => controller.abort();
   },[token,attempt]);
 
-  if (failed) return <div role="status">{ru ? "Радар временно недоступен. " : "Radar is unavailable. "}<button className={link} onClick={() => {setFailed(false);setAttempt(attempt+1);}}>{ru ? "Повторить" : "Retry"}</button></div>;
+  if (failed) return <div role="status">{ru ? "Радар временно недоступен. " : "Radar is unavailable. "}<button type="button" className="link text-sm" onClick={() => {setFailed(false);setAttempt(attempt+1);}}>{ru ? "Повторить" : "Retry"}</button></div>;
   if (!wallets) return <p role="status">{ru ? "Загружаем историю…" : "Loading history…"}</p>;
-  if (!wallets.length) return <p>{ru ? "Здесь появятся кошельки из ваших сохранённых отчётов и мониторинга. " : "Wallets from your saved reports and monitoring appear here. "}<a className={link} href={href("/monitoring",lang)}>{ru ? "Добавить адрес" : "Add address"}</a></p>;
+  if (!wallets.length) return <p>{ru ? "Здесь появятся кошельки из ваших сохранённых отчётов и мониторинга. " : "Wallets from your saved reports and monitoring appear here. "}<a className="link text-sm" href={href("/monitoring",lang)}>{ru ? "Добавить адрес" : "Add address"}</a></p>;
   const needle = text.trim().toLowerCase();
   const days = period === "all" ? null : Number(period);
   const rows = wallets.filter(w => (source === "all" || (source === "monitor" ? w.active : Boolean(w.report_id))) && (!chain || chain === w.chain) &&
@@ -61,24 +61,24 @@ function RadarView({token,lang}: {token:string;lang:Lang}) {
 
   return <div className="space-y-5">
     <div className="flex flex-wrap items-end gap-3">
-      <label className="grid gap-1 text-sm">{ru ? "Период сравнения" : "Comparison period"}<select className={control} value={period} onChange={e=>setPeriod(e.target.value)}>
+      <label className="grid gap-1 text-sm">{ru ? "Период сравнения" : "Comparison period"}<Select value={period} onChange={e=>setPeriod(e.target.value)}>
         <option value="1">{ru ? "24 часа" : "24 hours"}</option>{[3,7,14].map(n=><option key={n} value={n}>{n} {ru ? (n === 3 ? "дня" : "дней") : "days"}</option>)}<option value="all">{ru ? "Вся история" : "All history"}</option>
-      </select></label>
-      <label className="grid gap-1 text-sm">{ru ? "Сеть" : "Network"}<select className={control} value={chain} onChange={e=>setChain(e.target.value)}>
+      </Select></label>
+      <label className="grid gap-1 text-sm">{ru ? "Сеть" : "Network"}<Select value={chain} onChange={e=>setChain(e.target.value)}>
         <option value="">{ru ? "Все сети" : "All networks"}</option><option value="tron">TRON</option><option value="bitcoin">BTC</option>
-      </select></label>
-      <label className="grid grow gap-1 text-sm">{ru ? "Имя или адрес" : "Name or address"}<input type="search" className={control} value={text} onChange={e=>setText(e.target.value)}/></label>
-      <label className="grid gap-1 text-sm">{ru ? "Источник" : "Source"}<select className={control} value={source} onChange={e=>setSource(e.target.value)}>
+      </Select></label>
+      <label className="grid grow gap-1 text-sm">{ru ? "Имя или адрес" : "Name or address"}<Input type="search" value={text} onChange={e=>setText(e.target.value)}/></label>
+      <label className="grid gap-1 text-sm">{ru ? "Источник" : "Source"}<Select value={source} onChange={e=>setSource(e.target.value)}>
         <option value="all">{ru ? "Все мои кошельки" : "All my wallets"}</option>
         <option value="saved">{ru ? "С сохранённым отчётом" : "With a saved report"}</option>
         <option value="monitor">{ru ? "Активный мониторинг" : "Active monitoring"}</option>
-      </select></label>
+      </Select></label>
     </div>
 
     <p role="status" className="text-sm text-ink-soft">{ru ? "Кошельков" : "Wallets"} · {rows.length}　 {ru ? "Риск вырос" : "Risk increased"} · {positive}　 {ru ? "Без сравнения" : "Without comparison"} · {rows.filter(row=>row.delta===undefined).length}</p>
     {!rows.length && <p>{ru ? "По этим фильтрам кошельков нет." : "No wallets match these filters."}</p>}
     {selected && <div className="grid gap-4 md:grid-cols-[1fr_minmax(17rem,0.8fr)]">
-      <figure className="glass rounded-xl border border-rule p-4">
+      <figure className="rounded-md bg-surface border border-rule p-4">
         <h2 className="mb-1 text-lg font-semibold">{ru ? "Карта кошельков" : "Wallet map"}</h2>
         <figcaption className="text-xs text-ink-soft">{ru ? "Длина луча показывает балл риска. Пунктир — оценка отсутствует." : "Ray length shows risk score. A dashed ray means no score."}</figcaption>
         {rows.length > mapRows.length && <p className="text-xs text-ink-soft">{ru ? "На карте" : "On map"} · {mapRows.length} / {rows.length}</p>}
@@ -103,7 +103,7 @@ function RadarView({token,lang}: {token:string;lang:Lang}) {
     </div>}
     {rows.length>0 && <section><h2 className="mb-2 text-lg font-semibold">{ru ? "Изменение по кошелькам" : "Risk changes by wallet"}</h2>
       <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="text-ink-soft">{(ru?["Кошелёк","Сеть","Балл","Изменение"]:["Wallet","Network","Score","Change"]).map(t=><th className="p-2" key={t}>{t}</th>)}</tr></thead>
-        <tbody>{rows.map(row=><tr key={row.w.id} className="border-t border-rule"><td className="p-2"><button className={link} onClick={()=>chooseWallet(row.w.id)}>{row.w.label || short(row.w.address)}</button></td><td className="p-2">{chainLabel(row.w.chain)}</td><td className="p-2">{row.latest?.score ?? "—"}</td><td className="p-2">{row.delta === undefined ? noHistory : signed(row.delta)}</td></tr>)}</tbody>
+        <tbody>{rows.map(row=><tr key={row.w.id} className="border-t border-rule"><td className="p-2"><button type="button" className="link text-sm" onClick={()=>chooseWallet(row.w.id)}>{row.w.label || short(row.w.address)}</button></td><td className="p-2">{chainLabel(row.w.chain)}</td><td className="p-2">{row.latest?.score ?? "—"}</td><td className="p-2">{row.delta === undefined ? noHistory : signed(row.delta)}</td></tr>)}</tbody>
       </table></div></section>}
   </div>;
 }
@@ -128,15 +128,15 @@ function RadarWalletCard({wallet, days, token, lang}: {wallet:RadarWallet; days:
   const date = (value:string) => fmtDateTime(value,lang) + " UTC";
   const noHistory = ru ? "Недостаточно истории" : "Insufficient history";
   return (
-      <section id="radar-selected" style={{scrollMarginTop:"5rem"}} aria-label={ru ? "Выбранный кошелёк" : "Selected wallet"} className="glass space-y-3 rounded-xl p-5">
+      <section id="radar-selected" style={{scrollMarginTop:"5rem"}} aria-label={ru ? "Выбранный кошелёк" : "Selected wallet"} className="rounded-md border border-rule bg-surface space-y-3 p-5">
         <h2 className="break-words text-xl font-semibold">{wallet.label || short(wallet.address)}</h2><p className="break-all font-mono text-sm">{chainLabel(wallet.chain)} · {wallet.address}</p>
         <p className="text-xs text-ink-soft">{wallet.active ? (ru ? "Мониторинг включён" : "Monitoring active") : wallet.monitored ? (ru ? "Мониторинг приостановлен" : "Monitoring paused") : (ru ? "Сохранённый кошелёк" : "Saved wallet")}</p>
         <p className="text-sm">{ru ? "Балл риска" : "Risk score"}　<strong>{selected.latest?.score ?? "—"}</strong></p>
         {points[index] && <p className="text-xs text-ink-soft">{date(points[index].generated_at)}</p>}
         <p>{selected.baseline ? <>{selected.baseline.score} → {selected.latest?.score}　<strong>{signed(selected.delta!)}</strong><br/><span className="text-xs text-ink-soft">{date(selected.baseline.generated_at)} — {date(selected.latest!.generated_at)}</span></> : noHistory}</p>
         {reportId && <div className="flex flex-wrap gap-2"><ReportInvestigationLinks lang={lang} source={{kind:"saved",id:reportId}}/></div>}
-        <div className="flex flex-wrap gap-3">{selected.baseline && <a className={link} href={href("/account?report="+selected.baseline.id+"#saved-report",lang)}>{ru ? "Предыдущий снимок" : "Comparison snapshot"}</a>}
-          {reportId && <a className={link} href={href("/account?report="+reportId+"#saved-report",lang)}>{index === points.length-1 ? (ru ? "Последний снимок" : "Latest snapshot") : (ru ? "Открыть этот снимок" : "Open this snapshot")}</a>}</div>
+        <div className="flex flex-wrap gap-3">{selected.baseline && <a className="link text-sm" href={href("/account?report="+selected.baseline.id+"#saved-report",lang)}>{ru ? "Предыдущий снимок" : "Comparison snapshot"}</a>}
+          {reportId && <a className="link text-sm" href={href("/account?report="+reportId+"#saved-report",lang)}>{index === points.length-1 ? (ru ? "Последний снимок" : "Latest snapshot") : (ru ? "Открыть этот снимок" : "Open this snapshot")}</a>}</div>
         {points.length > 1 && <div className="space-y-2 rounded-lg border border-rule p-3">
           <label className="block text-sm">{ru ? "Снимок кошелька" : "Wallet snapshot"}
             <input type="range" min={0} max={points.length-1} value={index} className="block min-h-8 w-full accent-brand"
@@ -144,16 +144,16 @@ function RadarWalletCard({wallet, days, token, lang}: {wallet:RadarWallet; days:
           </label>
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <time dateTime={points[index].generated_at}>{date(points[index].generated_at)}</time>
-            <button type="button" className={control} aria-pressed={playing} onClick={() => {
+            <Button size="sm" aria-pressed={playing} onClick={() => {
               if (!playing && index === points.length - 1) setPointId(points[0].id);
               setPlaying(!playing);
-            }}>{playing ? (ru ? "Пауза" : "Pause") : (ru ? "Проиграть историю" : "Play history")}</button>
+            }}>{playing ? (ru ? "Пауза" : "Pause") : (ru ? "Проиграть историю" : "Play history")}</Button>
           </div>
         </div>}
         {selected.latest && <ScoreTrend history={wallet.history} latest={selected.latest} lang={lang}/>}
         {!!wallet.history.length && <details><summary className="cursor-pointer text-sm">{ru ? "История оценок" : "Score history"} · {wallet.history.length}</summary>
           <ol className="mt-2 max-h-52 space-y-2 overflow-auto text-sm">{wallet.history.map(point=><li key={point.id}>
-            <a className={link} href={href("/account?report="+point.id+"#saved-report",lang)}>{date(point.generated_at)}</a> · {hasRadarScore(point) ? point.score : "—"}
+            <a className="link text-sm" href={href("/account?report="+point.id+"#saved-report",lang)}>{date(point.generated_at)}</a> · {hasRadarScore(point) ? point.score : "—"}
           </li>)}</ol>
         </details>}
         {reportId && <RadarPeers key={reportId} address={wallet.address} reportId={reportId} token={token} lang={lang}/>}

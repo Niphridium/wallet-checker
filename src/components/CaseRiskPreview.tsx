@@ -9,8 +9,8 @@ import { ofacRecordUrl } from "@/lib/entities/model";
 import { fmtDateTime, type Lang } from "@/lib/i18n";
 import { transactionUrl } from "@/lib/risk/evidence";
 import { chainLabel } from "@/lib/chains/chain";
-
-const field = "mt-1 block w-full rounded-lg border border-rule bg-paper px-3 py-2 text-sm";
+import { Button } from "@/components/ui/Button";
+import { Input, Select } from "@/components/ui/Field";
 
 type CaseProps = {
   loadPersonal?: () => Promise<SavedRiskProfile | undefined>;
@@ -84,7 +84,7 @@ export function CaseRiskPreview(props: CaseProps | SnapshotProps) {
   const levels = ru ? { low: "Низкий", medium: "Средний", high: "Высокий", critical: "Критический" } : { low: "Low", medium: "Medium", high: "High", critical: "Critical" };
   const points = new Intl.NumberFormat(lang, { maximumFractionDigits: 2 });
   const asset = report?.chain === "bitcoin" ? "BTC" : "USDT";
-  return <details open={document ? undefined : true} id={document ? "case-risk-profile" : "report-risk-profile"} className="glass space-y-4 rounded-xl p-5">
+  return <details open={document ? undefined : true} id={document ? "case-risk-profile" : "report-risk-profile"} className="rounded-md border border-rule bg-surface space-y-4 p-5">
     <summary className="cursor-pointer text-lg font-semibold">{report ? (ru ? "Предпросмотр профиля риска" : "Risk profile preview") : (ru ? "Параметры расчёта" : "Scoring parameters")}</summary>
     {report && <p className="text-sm text-ink-soft">
       {!document ? (ru ? "Расчёт использует факторы и прямые переводы выбранного снимка. Пути через посредника учитываются в кейсах." : "Calculated from factors and direct transfers in this snapshot. Intermediary paths are evaluated in cases.")
@@ -100,16 +100,16 @@ export function CaseRiskPreview(props: CaseProps | SnapshotProps) {
     </div>}
     {document && report && <label className="block min-w-0 text-sm">
       {ru ? "Сохранённая глубокая проверка" : "Saved deep check"}
-      <select className={field} value={report.id} onChange={event => setReportId(event.target.value)}>
+      <Select className="mt-1 block w-full" value={report.id} onChange={event => setReportId(event.target.value)}>
         {[...reports].reverse().map(item => <option key={item.id} value={item.id}>
           {chainLabel(item.chain)} · {item.address} · {fmtDateTime(item.generatedAt, lang)} UTC
         </option>)}
-      </select>
+      </Select>
     </label>}
     <div className="grid min-w-0 gap-3 sm:grid-cols-2">
       {parameters.map(({ key, label, max, step }) => <label key={key} className="block min-w-0 text-sm">
         {key === "ofacWeight" && activeTiers ? (ru ? "Вес санкционного совпадения или связи с OFAC" : "Sanctions match or OFAC exposure weight") : label}
-        <input className={field} type="number" min={key === "medium" || key === "high" ? 1 : 0} max={max}
+        <Input className="mt-1 block w-full" type="number" min={key === "medium" || key === "high" ? 1 : 0} max={max}
           step={step} value={input[key] ?? baseline[key]}
           onChange={event => setInput({ ...input, [key]: event.target.value })} />
       </label>)}
@@ -125,14 +125,14 @@ export function CaseRiskPreview(props: CaseProps | SnapshotProps) {
         onChange={event => setInput({ ...input, extended: event.target.checked ? String(Math.max(0, Math.min(Number.isFinite(profile.intermediary) ? profile.intermediary : 0, 0.15))) : null })} />
         {ru ? "Учитывать пути через двух и более посредников в кейсе" : "Include case paths via two or more intermediaries"}</label>
       {extendedText != null && <label className="block max-w-sm text-sm">{ru ? "Коэффициент длинного пути" : "Extended path coefficient"}
-        <input className={field} type="number" min={0} max={profile.intermediary} step="any" value={extendedText}
+        <Input className="mt-1 block w-full" type="number" min={0} max={profile.intermediary} step="any" value={extendedText}
           onChange={event => setInput({ ...input, extended: event.target.value })} /></label>}
     </div>}
     {activeTiers && <fieldset className="grid gap-3 sm:grid-cols-3">
       {(["high", "medium", "low"] as const).map(key => <label key={key} className="block text-sm">
         {ru ? { high: "Высокий вес", medium: "Средний вес", low: "Низкий вес" }[key]
           : { high: "High weight", medium: "Medium weight", low: "Low weight" }[key]}
-        <input className={field} type="number" min={0} max={100} step="any" value={activeTiers[key]} onChange={e =>
+        <Input className="mt-1 block w-full" type="number" min={0} max={100} step="any" value={activeTiers[key]} onChange={e =>
           setTiers({ high: String(activeTiers.high), medium: String(activeTiers.medium), low: String(activeTiers.low), [key]: e.target.value })} />
       </label>)}
     </fieldset>}
@@ -143,7 +143,7 @@ export function CaseRiskPreview(props: CaseProps | SnapshotProps) {
     </label>
     {fourLevels && <label className="block max-w-sm text-sm">
       {ru ? "Критический риск от" : "Critical risk starts at"}
-      <input className={field} type="number" min={1} max={100} step="1"
+      <Input className="mt-1 block w-full" type="number" min={1} max={100} step="1"
         value={criticalText} onChange={event => setInput({ ...input, critical: event.target.value })} />
     </label>}
     {valid && <p className="text-sm text-ink-soft">{[
@@ -151,11 +151,11 @@ export function CaseRiskPreview(props: CaseProps | SnapshotProps) {
       [levels.high, profile.high, profile.critical === undefined ? 100 : profile.critical - 1],
       ...(profile.critical === undefined ? [] : [[levels.critical, profile.critical, 100]]),
     ].map(([label, first, last]) => first === last ? `${label} ${first}` : `${label} ${first}–${last}`).join(" · ")}</p>}
-    <button type="button" className="rounded-lg border border-rule px-3 py-2 text-sm hover:border-brand"
-      onClick={() => { setTiers(null); setInput({ ...Object.fromEntries(parameters.map(({ key }) => [key, String(DEFAULT_RISK_PROFILE[key])])), critical: null, extended: null }); }}>{ru ? "Значения по умолчанию" : "Use defaults"}</button>
-    {changed && <button type="button" className="ml-2 rounded-lg border border-rule px-3 py-2 text-sm" onClick={() => { setInput({}); setTiers(undefined); }}>
+    <Button size="sm"
+      onClick={() => { setTiers(null); setInput({ ...Object.fromEntries(parameters.map(({ key }) => [key, String(DEFAULT_RISK_PROFILE[key])])), critical: null, extended: null }); }}>{ru ? "Значения по умолчанию" : "Use defaults"}</Button>
+    {changed && <Button size="sm" className="ml-2" onClick={() => { setInput({}); setTiers(undefined); }}>
       {ru ? "Сбросить правки формы" : "Discard form edits"}
-    </button>}
+    </Button>}
     {(!("readOnly" in props) || !props.readOnly) && <div className="flex flex-wrap items-center gap-2 text-sm">
       {changed ? <button type="button" className="rounded-lg bg-brand px-4 py-2 font-semibold text-brand-ink disabled:opacity-50" disabled={disabled || !valid}
         onClick={() => { onApply(method); if (document) { setInput({}); setTiers(undefined); } }}>
@@ -165,7 +165,7 @@ export function CaseRiskPreview(props: CaseProps | SnapshotProps) {
       <span className="text-ink-soft">{changed ? (ru ? "Изменения только в предпросмотре" : "Preview edits only")
         : !document && saved ? (ru ? "Личный профиль" : "Personal profile") : document?.riskProfile ? (ru ? "Применён профиль кейса" : "Case profile applied") : (ru ? "Стандартный профиль" : "Default profile")}</span>
     </div>}
-    {!valid ? <p className="text-sm text-warn" role="status">
+    {!valid ? <p className="text-sm text-warn-text" role="status">
       {activeTiers && <span className="block">{ru ? "Веса убывают от санкционного к низкому. Коэффициент длинного пути — от нуля до коэффициента одного посредника. Равные значения допустимы." : "Weights must descend from sanctions to low. The extended path coefficient must be between zero and the one-intermediary coefficient. Equal values are allowed."}</span>}
       {ru ? "Вес от 0 до 100. Коэффициент посредника от 0 до коэффициента прямой связи (максимум 1). Пороги — целые числа: 1 ≤ средний < высокий ≤ 100. Если включён критический порог, он должен быть выше высокого и не больше 100."
         : "Weight: 0–100. The intermediary coefficient is between 0 and the direct coefficient (up to 1). Use whole thresholds: 1 ≤ medium < high ≤ 100. When enabled, the critical threshold must exceed high and be at most 100."}
@@ -176,7 +176,7 @@ export function CaseRiskPreview(props: CaseProps | SnapshotProps) {
         <div><dt className="text-ink-soft">{ru ? "Предпросмотр" : "Preview"} · {method.version}</dt>
           <dd className="font-semibold">{insufficient ? (ru ? "Недостаточно данных" : "Insufficient data") : `${result.score}/100 · ${levels[result.level]}`}</dd></div>
       </dl>
-      {!report.complete && <p className="text-sm text-warn">
+      {!report.complete && <p className="text-sm text-warn-text">
         {ru ? "У сохранённой проверки неполный охват данных." : "The saved check has incomplete coverage."}
       </p>}
       {activeTiers && result.factors.length > 0 && <ul className="divide-y divide-rule text-sm">

@@ -43,9 +43,9 @@ export function SnapshotRiskProfile({ account, token, report, lang }: {
     {open && <div className="mt-3 space-y-2">
       <p className="text-sm text-ink-soft">{ru ? "Сохранённые настройки применяются в предпросмотре отчётов TRON и BTC этого аккаунта."
         : "Saved settings apply to previews of TRON and BTC reports in this account."}</p>
-      {status === "error" && <p role="alert" className="text-sm text-warn">
+      {status === "error" && <p role="alert" className="text-sm text-warn-text">
         {ru ? "Не удалось подтвердить настройки аккаунта." : "Could not confirm your account settings."}{" "}
-        <button className="underline" onClick={() => { setStatus("loading"); setReload(value => value + 1); }}>{ru ? "Загрузить заново" : "Reload settings"}</button>
+        <button type="button" className="underline" onClick={() => { setStatus("loading"); setReload(value => value + 1); }}>{ru ? "Загрузить заново" : "Reload settings"}</button>
       </p>}
       <p role="status" className="text-sm">{status === "loading" ? (ru ? "Загружаем настройки…" : "Loading settings…")
         : status === "saving" ? (ru ? "Сохраняем…" : "Saving…")

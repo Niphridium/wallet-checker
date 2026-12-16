@@ -71,12 +71,12 @@ export function RecentChecks({ lang }: { lang: Lang }) {
           {d.recent.clear}
         </button>
       </div>
-      <ul className="glass mt-2 divide-y divide-rule rounded-xl">
+      <ul className="rounded-md border border-rule bg-surface mt-2 divide-y divide-rule">
         {list.map((c) => (
           <li key={c.address}>
             <Link href={href(`/report/${c.address}`, lang)} className="flex items-center gap-3 px-4 py-3 hover:bg-white/5">
               <span className={`size-2.5 shrink-0 rounded-full ${DOT[c.level]}`} aria-hidden />
-              <span className="font-mono text-[13px]">
+              <span className="font-mono text-sm">
                 {c.address.slice(0, 6)}…{c.address.slice(-6)}
               </span>
               <span className="ml-auto text-xs text-ink-soft">{d.recent.risk} {d.levelShort[c.level]}</span>

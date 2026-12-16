@@ -89,7 +89,7 @@ export function GraphNodeTransactions({ links, address, lang, open, annotations,
           </button>;
         })}
       </div>
-      <div className="mt-1 flex justify-between text-[10px] text-ink-soft"><span>{bins[0].from}</span><span>{bins[bins.length - 1].through}</span></div>
+      <div className="mt-1 flex justify-between text-xs text-ink-soft"><span>{bins[0].from}</span><span>{bins[bins.length - 1].through}</span></div>
     </figure>}
     {(bins.length > 0 || from || through || undated.length > 0 || onlyUndated) && <div className="flex flex-wrap items-end gap-2 text-xs">
       <label>{ru ? "С даты (UTC)" : "From (UTC)"}<input type="date" value={from} max={through || undefined} onChange={e => dates(e.target.value, through)}
@@ -103,7 +103,7 @@ export function GraphNodeTransactions({ links, address, lang, open, annotations,
       </button>}
       {(from || through || onlyUndated) && <button type="button" className="min-h-9 text-brand underline" onClick={() => dates("", "")}>{ru ? "За всё время" : "All dates"}</button>}
     </div>}
-    {"error" in period && <p role="alert" className="text-xs text-warn">{ru ? "Конечная дата должна быть не раньше начальной." : "The end date must be on or after the start date."}</p>}
+    {"error" in period && <p role="alert" className="text-xs text-warn-text">{ru ? "Конечная дата должна быть не раньше начальной." : "The end date must be on or after the start date."}</p>}
     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
       <span role="status">{ru ? "Строк" : "Rows"} · {matches.length}</span>
       <button type="button" disabled={!matches.length} className="min-h-9 text-brand underline disabled:opacity-50" onClick={download}>

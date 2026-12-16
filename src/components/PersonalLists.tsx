@@ -12,12 +12,10 @@ import {
 import { downloadBlob } from "@/lib/browser/download";
 import { chainLabel } from "@/lib/chains/chain";
 import { ownerFetch } from "@/lib/api/client";
+import { Button } from "@/components/ui/Button";
+import { Input, Select, Textarea } from "@/components/ui/Field";
 
-const button = "inline-flex min-h-10 items-center justify-center rounded-lg border border-rule px-3 py-2 text-sm hover:border-brand disabled:opacity-50";
-const primary = "inline-flex min-h-10 items-center justify-center rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-brand-ink disabled:opacity-50";
-const field = "mt-1 block w-full rounded-lg border border-rule bg-paper px-3 py-2 text-sm";
-const link = "text-brand underline underline-offset-2";
-const panel = "glass rounded-xl p-4 sm:p-5";
+const panel = "rounded-md border border-rule bg-surface p-4 sm:p-5";
 const initialQuery = { q: "", chain: "all", category: "all", page: 0 };
 type Editor = { action: "add"; address?: string; category?: PersonalCategory } | { action: "edit"; entry: PersonalEntry };
 
@@ -84,29 +82,29 @@ export function PersonalLists({ token, lang, entryId, initialAddress }: { token:
       {(["all", ...personalCategories] as const).map(category => {
         const counts = result?.counts;
         const count = category === "all" ? counts && counts.blacklist + counts.trusted : counts?.[category];
-        return <button type="button" key={category} aria-pressed={search.category === category}
-          className={button + " gap-2 aria-pressed:border-brand aria-pressed:bg-brand/10 aria-pressed:text-brand"}
+        return <Button key={category} size="sm" aria-pressed={search.category === category}
+          className="aria-pressed:border-brand aria-pressed:bg-brand/10 aria-pressed:text-brand"
           onClick={() => {
             setSearch({ ...search, category, page: 0 });
             setDraft({ ...draft, category });
           }}>
           {category === "all" ? (ru ? "Все списки" : "All lists") : personalCategoryLabel[category][lang]}
           {count !== undefined && <span className="font-mono text-xs">{count}</span>}
-        </button>;
+        </Button>;
       })}
     </div>}
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,0.48fr)]">
       <aside aria-label={ru ? "Управление списком" : "List actions"} className="min-w-0 space-y-3 lg:col-start-2 lg:row-start-1">
-    {entryId ? <Link className={link} href={href("/lists", lang)}>{ru ? "К полному списку" : "Back to all entries"}</Link>
+    {entryId ? <Link className="link" href={href("/lists", lang)}>{ru ? "К полному списку" : "Back to all entries"}</Link>
       : <div className="flex flex-wrap items-center gap-3">
-        <button className={primary} type="button" onClick={() => { setEditor({ action: "add", category: search.category === "trusted" ? "trusted" : "blacklist" }); setNotice(""); setRemoving(undefined); }}>
+        <Button variant="primary" size="sm" onClick={() => { setEditor({ action: "add", category: search.category === "trusted" ? "trusted" : "blacklist" }); setNotice(""); setRemoving(undefined); }}>
           {ru ? "Добавить адрес" : "Add address"}
-        </button>
-        <button className={button} type="button" onClick={() => {
+        </Button>
+        <Button size="sm" onClick={() => {
           if (!importPanel.current) return;
           importPanel.current.open = true;
           importPanel.current.scrollIntoView({ block: "start" });
-        }}>{ru ? "Импорт CSV" : "CSV import"}</button>
+        }}>{ru ? "Импорт CSV" : "CSV import"}</Button>
       </div>}
     {editor && <ListEntryEditor key={editor.action === "edit" ? editor.entry.id : "new"} editor={editor} token={token} lang={lang}
       cancel={() => setEditor(undefined)} saved={category => {
@@ -121,28 +119,28 @@ export function PersonalLists({ token, lang, entryId, initialAddress }: { token:
     {!entryId && <form className={`${panel} grid grid-cols-2 items-end gap-3 xl:grid-cols-[minmax(0,1fr)_auto_auto]`}
       onSubmit={event => { event.preventDefault(); setSearch({ ...draft, q: draft.q.trim(), page: 0 }); refresh(); }}>
       <label className="col-span-2 min-w-0 text-sm xl:col-span-1">{ru ? "Адрес, метка или причина" : "Address, label or reason"}
-        <input className={field} value={draft.q} maxLength={120} onChange={event => setDraft({ ...draft, q: event.target.value })} />
+        <Input className="mt-1 block w-full" value={draft.q} maxLength={120} onChange={event => setDraft({ ...draft, q: event.target.value })} />
       </label>
       <label className="min-w-0 text-sm">{ru ? "Сеть" : "Network"}
-        <select className={field} value={draft.chain} onChange={event => setDraft({ ...draft, chain: event.target.value })}>
+        <Select className="mt-1 block w-full" value={draft.chain} onChange={event => setDraft({ ...draft, chain: event.target.value })}>
           <option value="all">{ru ? "Все сети" : "All networks"}</option>
           <option value="tron">TRON</option><option value="bitcoin">BTC</option>
-        </select>
+        </Select>
       </label>
-      <button className={`${button} col-span-2 xl:col-span-1`}>{ru ? "Найти" : "Search"}</button>
+      <Button type="submit" size="sm" className="col-span-2 xl:col-span-1">{ru ? "Найти" : "Search"}</Button>
     </form>}
     {notice && <p role="status" className="text-sm text-brand">{notice}</p>}
     {loading && <p role="status" className="text-sm text-ink-soft">{ru ? "Загружаем списки…" : "Loading lists…"}</p>}
     {!loading && !result && <div className="flex flex-wrap items-center gap-3">
-      <p role="alert" className="text-sm text-warn">{ru ? "Не удалось загрузить списки." : "Could not load lists."}</p>
-      <button className={button} type="button" onClick={refresh}>{ru ? "Повторить" : "Retry"}</button>
+      <p role="alert" className="text-sm text-warn-text">{ru ? "Не удалось загрузить списки." : "Could not load lists."}</p>
+      <Button size="sm" onClick={refresh}>{ru ? "Повторить" : "Retry"}</Button>
     </div>}
     {rows && !rows.length && <p className={`${panel} text-sm text-ink-soft`}>{entryId
       ? (ru ? "Запись недоступна." : "The entry is unavailable.") : search.q || search.category !== "all" || search.chain !== "all"
         ? (ru ? "По этим условиям адресов нет." : "No addresses match these filters.")
         : (ru ? "Здесь появятся добавленные вами адреса." : "Addresses you add will appear here.")}</p>}
     {!entryId && !!rows?.length && <p className="text-sm text-ink-soft">{ru ? "Найдено" : "Found"} · {result?.total ?? rows.length}</p>}
-    {!!rows?.length && <ul className="glass divide-y divide-rule rounded-xl px-4">{rows.map(entry => {
+    {!!rows?.length && <ul className="rounded-md border border-rule bg-surface divide-y divide-rule px-4">{rows.map(entry => {
       const evidence = personalSourceUrl(entry.source);
       return <li key={entry.id} className="py-4">
         <div className="flex flex-wrap justify-between gap-3">
@@ -157,32 +155,32 @@ export function PersonalLists({ token, lang, entryId, initialAddress }: { token:
             </p>}
             {entry.reason && <p className="mt-2 whitespace-pre-wrap break-words text-sm">{entry.reason}</p>}
             {entry.source && <p className="mt-1 break-words text-xs text-ink-soft">{ru ? "Источник" : "Source"} · {evidence
-              ? <a className={link} href={evidence} target="_blank" rel="noreferrer">{entry.source}</a> : entry.source}</p>}
-            {entryId && <Link className={`${link} mt-2 inline-block text-sm`} href={href(`/entities?${new URLSearchParams({ address: entry.address })}`, lang)}>
+              ? <a className="link" href={evidence} target="_blank" rel="noreferrer">{entry.source}</a> : entry.source}</p>}
+            {entryId && <Link className="link mt-2 inline-block text-sm" href={href(`/entities?${new URLSearchParams({ address: entry.address })}`, lang)}>
               {ru ? "Проверка метки и история" : "Label review and history"}
             </Link>}
           </div>
           <div className="flex flex-wrap items-start gap-2">
-            <button className={button} disabled={removingBusy} aria-label={`${ru ? "Редактировать" : "Edit"} · ${entry.label}`}
-              onClick={() => { setEditor({ action: "edit", entry }); setNotice(""); setRemoving(undefined); }}>{ru ? "Редактировать" : "Edit"}</button>
-            <button className={button} disabled={removingBusy} aria-label={`${ru ? "Убрать" : "Remove"} · ${entry.label}`}
-              onClick={() => { setRemoving(entry); setRemoveError(""); setEditor(undefined); }}>{ru ? "Убрать" : "Remove"}</button>
+            <Button size="sm" disabled={removingBusy} aria-label={`${ru ? "Редактировать" : "Edit"} · ${entry.label}`}
+              onClick={() => { setEditor({ action: "edit", entry }); setNotice(""); setRemoving(undefined); }}>{ru ? "Редактировать" : "Edit"}</Button>
+            <Button size="sm" disabled={removingBusy} aria-label={`${ru ? "Убрать" : "Remove"} · ${entry.label}`}
+              onClick={() => { setRemoving(entry); setRemoveError(""); setEditor(undefined); }}>{ru ? "Убрать" : "Remove"}</Button>
           </div>
         </div>
         {removing?.id === entry.id && <div className="mt-3 space-y-2 rounded-lg border border-rule p-3 text-sm">
           <p>{ru ? "Убрать метку из личного списка?" : "Remove this label from your personal list?"}</p>
-          {removeError && <p role="alert" className="text-warn">{removeError}</p>}
+          {removeError && <p role="alert" className="text-warn-text">{removeError}</p>}
           <div className="flex flex-wrap gap-2">
-            <button className={button} disabled={removingBusy} onClick={() => void removeEntry()}>{ru ? "Убрать метку" : "Remove label"}</button>
-            <button className={button} disabled={removingBusy} onClick={() => setRemoving(undefined)}>{ru ? "Отмена" : "Cancel"}</button>
+            <Button size="sm" disabled={removingBusy} onClick={() => void removeEntry()}>{ru ? "Убрать метку" : "Remove label"}</Button>
+            <Button size="sm" disabled={removingBusy} onClick={() => setRemoving(undefined)}>{ru ? "Отмена" : "Cancel"}</Button>
           </div>
         </div>}
       </li>;
     })}</ul>}
     {!entryId && result && (search.page > 0 || result.more) && <div className="flex flex-wrap items-center gap-3">
-      <button className={button} disabled={search.page === 0} onClick={() => setSearch({ ...search, page: search.page - 1 })}>{ru ? "Назад" : "Previous"}</button>
+      <Button size="sm" disabled={search.page === 0} onClick={() => setSearch({ ...search, page: search.page - 1 })}>{ru ? "Назад" : "Previous"}</Button>
       <span className="text-sm text-ink-soft">{ru ? "Страница" : "Page"} {search.page + 1}</span>
-      <button className={button} disabled={!result.more} onClick={() => setSearch({ ...search, page: search.page + 1 })}>{ru ? "Дальше" : "Next"}</button>
+      <Button size="sm" disabled={!result.more} onClick={() => setSearch({ ...search, page: search.page + 1 })}>{ru ? "Дальше" : "Next"}</Button>
     </div>}
       </div>
     </div>
@@ -226,35 +224,35 @@ function ListEntryEditor({ editor, token, lang, cancel, saved }: {
     <fieldset disabled={busy} className="min-w-0 space-y-3">
       {entry ? <p className="break-all font-mono text-xs text-ink-soft">{chainLabel(entry.chain)} · {entry.address}</p>
         : <label className="block text-sm">{ru ? "Адрес TRON или BTC" : "TRON or BTC address"}
-          <input className={`${field} font-mono`} required maxLength={100} autoComplete="off" spellCheck={false}
+          <Input mono className="mt-1 block w-full" required maxLength={100} autoComplete="off" spellCheck={false}
             value={address} onChange={event => setAddress(event.target.value)} />
         </label>}
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
         <label className="min-w-0 text-sm">{ru ? "Метка" : "Label"}
-          <input className={field} required maxLength={personalLimits.label} value={fields.label} onChange={event => setFields({ ...fields, label: event.target.value })} />
+          <Input className="mt-1 block w-full" required maxLength={personalLimits.label} value={fields.label} onChange={event => setFields({ ...fields, label: event.target.value })} />
         </label>
         <label className="text-sm">{ru ? "Тип списка" : "List type"}
-          <select className={field} value={fields.category} onChange={event => setFields({ ...fields, category: event.target.value as PersonalCategory })}>
+          <Select className="mt-1 block w-full" value={fields.category} onChange={event => setFields({ ...fields, category: event.target.value as PersonalCategory })}>
             {personalCategories.map(value => <option key={value} value={value}>{personalCategoryLabel[value][lang]}</option>)}
-          </select>
+          </Select>
         </label>
       </div>
       <label className="block text-sm">{ru ? "Действует по дату включительно (UTC)" : "Valid through (UTC, inclusive)"}
-        <input className={field} type="date" value={fields.valid_until ?? ""} onChange={event => setFields({ ...fields, valid_until: event.target.value || null })} />
+        <Input className="mt-1 block w-full" type="date" value={fields.valid_until ?? ""} onChange={event => setFields({ ...fields, valid_until: event.target.value || null })} />
       </label>
       <label className="block text-sm">{ru ? "Причина (необязательно)" : "Reason (optional)"}
-        <textarea className={field} rows={2} maxLength={personalLimits.reason} value={fields.reason} onChange={event => setFields({ ...fields, reason: event.target.value })} />
+        <Textarea className="mt-1 block w-full" rows={2} maxLength={personalLimits.reason} value={fields.reason} onChange={event => setFields({ ...fields, reason: event.target.value })} />
       </label>
       <label className="block text-sm">{ru ? "Источник или ссылка (необязательно)" : "Source or link (optional)"}
-        <input className={field} maxLength={personalLimits.source} value={fields.source} onChange={event => setFields({ ...fields, source: event.target.value })} />
+        <Input className="mt-1 block w-full" maxLength={personalLimits.source} value={fields.source} onChange={event => setFields({ ...fields, source: event.target.value })} />
       </label>
       <div className="flex flex-wrap gap-2">
-        <button className={primary}>{ru ? "Сохранить метку" : "Save label"}</button>
-        <button className={button} type="button" onClick={cancel}>{ru ? "Отмена" : "Cancel"}</button>
+        <Button type="submit" variant="primary" size="sm">{ru ? "Сохранить метку" : "Save label"}</Button>
+        <Button size="sm" onClick={cancel}>{ru ? "Отмена" : "Cancel"}</Button>
       </div>
     </fieldset>
-    {error && <p role="alert" className="text-sm text-warn">{error}</p>}
-    {existing && <Link className={`${link} text-sm`} href={href(`/lists?entry=${existing}`, lang)}
+    {error && <p role="alert" className="text-sm text-warn-text">{error}</p>}
+    {existing && <Link className="link text-sm" href={href(`/lists?entry=${existing}`, lang)}
       onClick={cancel}>{ru ? "Открыть запись" : "Open entry"}</Link>}
   </form>;
 }
@@ -301,7 +299,7 @@ function CsvListImport({ token, lang, imported, details }: {
       <p className="text-xs text-ink-soft">{ru
         ? "UTF-8, запятая или точка с запятой. Обязательные колонки address и label. До 1000 строк за загрузку и 5000 активных адресов. Столбец valid_until задаёт последний день действия в UTC (ГГГГ-ММ-ДД). Пустое значение снимает срок, отсутствие столбца сохраняет прежний срок."
         : "UTF-8, comma or semicolon. Required columns are address and label. Up to 1,000 rows per upload and 5,000 active addresses. The optional valid_until column sets the last UTC day (YYYY-MM-DD). A blank value clears expiry. Omit the column to keep the existing date."}</p>
-      <button type="button" className={button} onClick={readTemplate}>{ru ? "Скачать шаблон CSV" : "Download CSV template"}</button>
+      <Button size="sm" onClick={readTemplate}>{ru ? "Скачать шаблон CSV" : "Download CSV template"}</Button>
       <label className="block text-sm">{ru ? "Выбрать файл" : "Choose file"}
         <input type="file" className="mt-1 block w-full text-sm" accept=".csv,text/csv" onChange={async event => {
           const file = event.target.files?.[0];
@@ -317,20 +315,20 @@ function CsvListImport({ token, lang, imported, details }: {
         }} />
       </label>
       <label className="block text-sm">{ru ? "Содержимое CSV" : "CSV contents"}
-        <textarea className={`${field} font-mono`} rows={4} value={csv} maxLength={personalLimits.csv}
+        <Textarea className="mt-1 block w-full font-mono" rows={4} value={csv} maxLength={personalLimits.csv}
           onChange={event => { setCsv(event.target.value); setPreview(undefined); setStatus(""); }} />
       </label>
       <div className="flex flex-wrap gap-2">
-        <button className={button} disabled={!csv.trim()} onClick={() => void action("preview")}>{ru ? "Проверить CSV" : "Validate CSV"}</button>
-        {preview && <button className={primary} disabled={!!preview.errors.length || !preview.rows.length}
-          onClick={() => void action("import")}>{ru ? "Добавить в списки" : "Import into lists"}</button>}
+        <Button size="sm" disabled={!csv.trim()} onClick={() => void action("preview")}>{ru ? "Проверить CSV" : "Validate CSV"}</Button>
+        {preview && <Button variant="primary" size="sm" disabled={!!preview.errors.length || !preview.rows.length}
+          onClick={() => void action("import")}>{ru ? "Добавить в списки" : "Import into lists"}</Button>}
       </div>
     </fieldset>
-    {error && <p role="alert" className="mt-3 text-sm text-warn">{error}</p>}
+    {error && <p role="alert" className="mt-3 text-sm text-warn-text">{error}</p>}
     {status && <p role="status" className="mt-3 text-sm text-brand">{status}</p>}
     {preview && <div className="mt-3 rounded-lg border border-rule p-3 text-sm">
       <p>{ru ? "Готово" : "Ready"} · {preview.rows.length} / {ru ? "дубли" : "duplicates"} · {preview.duplicates} / {ru ? "ошибки" : "errors"} · {preview.errors.length}</p>
-      {preview.errors.slice(0, 10).map(item => <p className="mt-1 text-warn" key={item.row}>{ru ? "Строка" : "Row"} {item.row} · {item.message}</p>)}
+      {preview.errors.slice(0, 10).map(item => <p className="mt-1 text-warn-text" key={item.row}>{ru ? "Строка" : "Row"} {item.row} · {item.message}</p>)}
       {preview.rows.slice(0, 10).map(item => <p className="mt-1 break-all" key={item.address}>{personalCategoryLabel[item.category][lang]} · {item.label} · {item.address}</p>)}
     </div>}
   </details>;

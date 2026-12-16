@@ -23,13 +23,12 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
     <main className="flex-1 overflow-x-clip">
       {/* Hero */}
       <section className="relative">
-        <div className="glow -top-40 -left-40 h-[28rem] w-[28rem] bg-brand/25" aria-hidden />
         <div className="mx-auto grid w-full max-w-6xl items-center gap-14 px-5 pt-12 pb-20 sm:px-7 lg:grid-cols-[1.05fr_0.95fr] lg:pt-20 lg:pb-28">
           <Reveal>
             <span className="inline-flex h-9 items-center rounded-full border border-brand/30 bg-brand-tint px-4 text-sm font-medium text-brand">
               {h.badge}
             </span>
-            <h1 className="mt-5 text-[2.4rem] leading-[1.08] font-semibold tracking-[-0.02em] text-balance sm:text-6xl">
+            <h1 className="mt-5 text-4xl leading-[1.08] font-semibold tracking-[-0.02em] text-balance sm:text-6xl">
               {h.h1}
             </h1>
             <p className="mt-5 max-w-[56ch] text-lg leading-relaxed text-ink-soft">
@@ -61,7 +60,7 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
           <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {h.checks.map((c, i) => (
               <Reveal key={c.title} delay={i * 0.08}>
-                <div className="glass h-full rounded-2xl p-6">
+                <div className="rounded-md border border-rule bg-surface h-full p-6">
                   <span className="inline-flex size-12 items-center justify-center rounded-full bg-brand/15">
                     <Image src={CHECK_ICONS[i]} alt="" width={24} height={24} />
                   </span>
@@ -76,7 +75,6 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
 
       {/* Как это работает */}
       <section className="relative py-20" id="how">
-        <div className="glow top-10 -right-40 h-[26rem] w-[26rem] bg-brand/20" aria-hidden />
         <div className="mx-auto w-full max-w-6xl px-5 sm:px-7">
           <Reveal className="text-center">
             <p className="font-medium text-ink-soft">
@@ -88,7 +86,7 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
             {h.steps.map((s, i) => (
               <Reveal key={s.title} delay={i * 0.1}>
                 <li className="relative flex flex-col items-center text-center">
-                  <span className="relative inline-flex size-20 items-center justify-center rounded-full bg-brand/15 backdrop-blur-sm">
+                  <span className="relative inline-flex size-20 items-center justify-center rounded-full bg-brand/15">
                     <Image src={STEP_ICONS[i]} alt="" width={40} height={40} />
                     <span className="absolute -top-1 -right-1 inline-flex size-7 items-center justify-center rounded-full bg-brand text-xs font-bold text-brand-ink">
                       {i + 1}
@@ -119,7 +117,7 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
             >
               {h.levels.map((l, i) => (
                 <div key={l.name} className="flex flex-col items-center text-center">
-                  <span className="inline-flex size-16 items-center justify-center rounded-full bg-brand/20 backdrop-blur-sm">
+                  <span className="inline-flex size-16 items-center justify-center rounded-full bg-brand/20">
                     <Image src={LEVEL_ICONS[i]} alt="" width={36} height={36} />
                   </span>
                   <span className="mt-5 h-2 w-14 rounded-full" style={{ background: LEVEL_COLORS[i] }} aria-hidden />
@@ -134,7 +132,6 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
 
       {/* PDF */}
       <section className="relative py-20">
-        <div className="glow bottom-0 -left-32 h-80 w-80 bg-danger/20" aria-hidden />
         <div className="mx-auto grid w-full max-w-6xl items-center gap-12 px-5 sm:px-7 lg:grid-cols-2">
           <Reveal>
             <p className="font-medium text-ink-soft">
@@ -159,7 +156,7 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
             </Link>
           </Reveal>
           <Reveal delay={0.15}>
-            <div className="glass mx-auto max-w-md rotate-[-2deg] rounded-2xl p-6 shadow-[0_30px_80px_-30px_rgb(0_0_0/0.8)]">
+            <div className="rounded-md border border-rule bg-surface mx-auto max-w-md rotate-[-2deg] p-6 shadow-[0_30px_80px_-30px_rgb(0_0_0/0.8)]">
               <div className="flex items-center justify-between text-xs text-ink-soft">
                 <span className="flex items-center gap-2 font-medium text-ink">
                   <span className="flex items-end gap-0.5" aria-hidden><span className="h-1.5 w-1 rounded-sm bg-safe" /><span className="h-2.5 w-1 rounded-sm bg-warn" /><span className="h-3.5 w-1 rounded-sm bg-danger" /></span>
@@ -181,7 +178,7 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
                   <div key={i} className="flex items-center gap-2"><span className="size-1.5 rounded-full bg-ink-soft/50" /><span className="h-2 flex-1 rounded bg-ink-soft/15" /></div>
                 ))}
               </div>
-              <p className="mt-4 font-mono text-[10px] text-ink-soft">sha256 272cfe4558055e400718dbc9d566a010…</p>
+              <p className="mt-4 font-mono text-xs text-ink-soft">sha256 272cfe4558055e400718dbc9d566a010…</p>
             </div>
           </Reveal>
         </div>
@@ -199,7 +196,7 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
           <div className="mt-12 space-y-3">
             {h.faq.map((f, i) => (
               <Reveal key={f.q} delay={i * 0.05}>
-                <details className="group glass rounded-2xl px-6 py-5">
+                <details className="group rounded-md border border-rule bg-surface px-6 py-5">
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-lg font-medium [&::-webkit-details-marker]:hidden">
                     {f.q}
                     <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-brand/15 text-brand transition-transform group-open:rotate-45" aria-hidden>

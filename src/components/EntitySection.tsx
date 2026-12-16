@@ -18,7 +18,7 @@ export function EntityCard({ entity, address, lang }: { entity: EntityProfile; a
   const year = (s?: string) => s?.slice(0, 10);
 
   return (
-    <div className="glass rounded-2xl p-5 sm:p-6">
+    <div className="rounded-md border border-rule bg-surface p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-xs text-ink-soft">{t.type[entity.schema] ?? entity.schema}</p>
@@ -27,7 +27,7 @@ export function EntityCard({ entity, address, lang }: { entity: EntityProfile; a
         {topics.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
             {topics.map((x) => (
-              <span key={x} className="rounded-full bg-danger-tint px-2.5 py-0.5 text-xs font-medium text-danger">
+              <span key={x} className="rounded-full bg-danger-tint px-2.5 py-0.5 text-xs font-medium text-danger-text">
                 {x}
               </span>
             ))}
@@ -93,10 +93,10 @@ export function EntityCard({ entity, address, lang }: { entity: EntityProfile; a
                 <Link
                   href={href(`/report/${w.address}`, lang)}
                   title={w.address}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-rule px-2.5 py-1 font-mono text-[12px] hover:border-brand hover:text-brand"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-rule px-2.5 py-1 font-mono text-xs hover:border-brand hover:text-brand"
                 >
                   {short(w.address)}
-                  {w.currency && <span className="font-sans text-[10px] text-ink-soft">{w.currency}</span>}
+                  {w.currency && <span className="font-sans text-xs text-ink-soft">{w.currency}</span>}
                 </Link>
               </li>
             ))}

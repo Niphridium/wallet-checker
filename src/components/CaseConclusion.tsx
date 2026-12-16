@@ -6,6 +6,7 @@ import { caseEvidenceItems, caseEvidencePath, evidenceKindLabels, type CaseEvide
 import type { CaseView } from "@/lib/cases/model";
 import { fmtDateTime, href, type Lang } from "@/lib/i18n";
 import { chainLabel } from "@/lib/chains/chain";
+import { Button } from "@/components/ui/Button";
 
 type Props = {
   view: CaseView;
@@ -17,8 +18,6 @@ type Props = {
   refresh: () => Promise<void>;
 };
 
-const button = "rounded-lg border border-rule px-3 py-2 text-sm hover:border-brand disabled:opacity-50";
-const evidenceLink = "text-brand underline underline-offset-2";
 const identity = (item: CaseEvidenceItem) => `${item.type}:${item.id}`;
 
 export function CaseConclusion({ view, lang, readOnly, busy, dirty, save, refresh }: Props) {
@@ -80,12 +79,12 @@ export function CaseConclusion({ view, lang, readOnly, busy, dirty, save, refres
     }
   }
 
-  return <section id="case-conclusion" aria-labelledby="case-conclusion-title" className="glass min-w-0 scroll-mt-24 space-y-4 rounded-xl p-4 sm:p-5">
+  return <section id="case-conclusion" aria-labelledby="case-conclusion-title" className="rounded-md border border-rule bg-surface min-w-0 scroll-mt-24 space-y-4 p-4 sm:p-5">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 id="case-conclusion-title" className="text-lg font-semibold">{ru ? "Вывод аналитика" : "Analyst conclusion"}</h3>
-      {!readOnly && !editing && items.length > 0 && <button type="button" className={button} onClick={edit} disabled={busy}>
+      {!readOnly && !editing && items.length > 0 && <Button size="sm" onClick={edit} disabled={busy}>
         {conclusion ? (ru ? "Редактировать вывод" : "Edit conclusion") : (ru ? "Добавить вывод" : "Add conclusion")}
-      </button>}
+      </Button>}
     </div>
     {conclusion ? <div className="space-y-2 text-sm">
       <p className="text-ink-soft">
@@ -94,7 +93,7 @@ export function CaseConclusion({ view, lang, readOnly, busy, dirty, save, refres
       <p className="whitespace-pre-wrap break-words">{conclusion.text}</p>
       <ul aria-label={ru ? "Доказательства вывода" : "Supporting evidence"} className="flex flex-wrap gap-x-4 gap-y-2">
         {conclusion.citations.map(item => <li key={item.reference}>
-          <a className={evidenceLink} href={href(caseEvidencePath(view.item.id, conclusion.evidenceVersion, item.reference), lang)}>
+          <a className="link" href={href(caseEvidencePath(view.item.id, conclusion.evidenceVersion, item.reference), lang)}>
             {item.reference} · {ru ? `версия ${conclusion.evidenceVersion}` : `version ${conclusion.evidenceVersion}`} · {chainLabel(item.chain)}
           </a>
         </li>)}
@@ -123,27 +122,27 @@ export function CaseConclusion({ view, lang, readOnly, busy, dirty, save, refres
           </label>;
         })}
       </fieldset>
-      {missing && <div className="space-y-2 text-sm text-warn">
+      {missing && <div className="space-y-2 text-sm text-warn-text">
         <p>{ru ? "Часть выбранных доказательств осталась в предыдущей версии." : "Some selected evidence belongs to an earlier version."}</p>
-        <button type="button" className={button} disabled={busy} onClick={() => setSelected(items.filter(item => selected.includes(identity(item))).map(identity))}>
+        <Button size="sm" disabled={busy} onClick={() => setSelected(items.filter(item => selected.includes(identity(item))).map(identity))}>
           {ru ? "Оставить доступные доказательства" : "Keep available evidence"}
-        </button>
+        </Button>
       </div>}
       {dirty && <p className="text-sm text-ink-soft">{ru ? "Сначала сохраните правки графа и кейса." : "Save your graph and case changes first."}</p>}
       <div className="flex flex-wrap gap-2">
-        <button type="submit" className={`${button} bg-brand font-semibold text-brand-ink`}
+        <Button type="submit" variant="primary" size="sm"
           disabled={busy || dirty || stale || missing || !text.trim() || references.length === 0}>
           {ru ? "Сохранить вывод" : "Save conclusion"}
-        </button>
-        {stale && <button type="button" className={button} onClick={() => void reload()} disabled={busy || dirty}>
+        </Button>
+        {stale && <Button size="sm" onClick={() => void reload()} disabled={busy || dirty}>
           {ru ? "Загрузить последнюю версию" : "Load latest version"}
-        </button>}
-        <button type="button" className={button} disabled={busy} onClick={() => {
+        </Button>}
+        <Button size="sm" disabled={busy} onClick={() => {
           setEditing(false); setError(""); setMessage("");
-        }}>{ru ? "Отмена" : "Cancel"}</button>
+        }}>{ru ? "Отмена" : "Cancel"}</Button>
       </div>
     </form>}
-    {error && <p role="alert" className="text-sm text-warn">{error}</p>}
+    {error && <p role="alert" className="text-sm text-warn-text">{error}</p>}
     {message && <p role="status" className="text-sm">{message}</p>}
   </section>;
 }

@@ -10,9 +10,8 @@ import type { SavedRiskSummary } from "@/lib/reports/saved-risk";
 import { useBrowserSession } from "@/lib/storage/use-session";
 import { ReadRiskSnapshot } from "./SavedRiskReports";
 import { ownerFetch } from "@/lib/api/client";
-
-const field = "mt-1 block w-full rounded-lg border border-rule bg-paper px-3 py-2";
-const action = "inline-flex items-center justify-center rounded-lg border border-rule px-4 py-2 text-sm hover:border-brand";
+import { Button, ButtonLink } from "@/components/ui/Button";
+import { Input, Select } from "@/components/ui/Field";
 
 export function SourceAnalysis({ url, publicKey, lang, mode }: { url: string; publicKey: string; lang: Lang; mode: SnapshotMode }) {
   const session = useBrowserSession(url, publicKey);
@@ -22,21 +21,21 @@ export function SourceAnalysis({ url, publicKey, lang, mode }: { url: string; pu
   if (session === undefined) return <p role="status">{ru ? "Проверяем вход…" : "Checking your session…"}</p>;
   if (!session) {
     const next = href(fundSourcePath(location), lang);
-    return <Link className={action} href={href("/account", lang) + "?" + new URLSearchParams({ next })}>
+    return <ButtonLink size="sm" href={href("/account", lang) + "?" + new URLSearchParams({ next })}>
       {ru ? "Войти, чтобы открыть сохранённые отчёты" : "Sign in to open saved reports"}
-    </Link>;
+    </ButtonLink>;
   }
   const key = session.user.id + fundSourcePath(location);
   if (location.report) return <ReadRiskSnapshot key={key} id={location.report} token={session.access_token} lang={lang}
     mode={mode} sourcesBack={href(fundSourcePath({ ...location, report: undefined }), lang)} />;
   return <div className="space-y-4">
-    <Form key={key} action={href(fundSourcePath({ chain: "tron", address: "", page: 0, mode }), lang)} className="glass grid gap-3 rounded-xl p-5 text-sm sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-end">
-      <label>{ru ? "Сеть" : "Network"}<select className={field} name="chain" defaultValue={location.chain}>
+    <Form key={key} action={href(fundSourcePath({ chain: "tron", address: "", page: 0, mode }), lang)} className="rounded-md border border-rule bg-surface grid gap-3 p-5 text-sm sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-end">
+      <label>{ru ? "Сеть" : "Network"}<Select className="mt-1 block w-full" name="chain" defaultValue={location.chain}>
         {mode !== "coinjoin" && <option value="tron">TRON</option>}<option value="bitcoin">BTC</option>
-      </select></label>
+      </Select></label>
       <label>{ru ? "Адрес кошелька" : "Wallet address"}
-        <input className={field + " font-mono"} name="address" defaultValue={location.address} required maxLength={100} spellCheck={false} autoComplete="off" /></label>
-      <button className={action}>{ru ? "Найти снимки" : "Find snapshots"}</button>
+        <Input mono className="mt-1 block w-full" name="address" defaultValue={location.address} required maxLength={100} spellCheck={false} autoComplete="off" /></label>
+      <Button type="submit" size="sm">{ru ? "Найти снимки" : "Find snapshots"}</Button>
     </Form>
     {location.address && <SourceMatches key={key} location={location} token={session.access_token} lang={lang} />}
   </div>;
@@ -64,10 +63,10 @@ function SourceMatches({ location, token, lang }: { location: SourceLocation; to
   if (error) return <div role="alert" className="space-y-2 text-sm">
     <p>{error === "address" ? (ru ? "Проверьте адрес и выбранную сеть." : "Check the address and selected network.")
       : (ru ? "Не удалось загрузить снимки." : "Could not load snapshots.")}</p>
-    {error !== "address" && <button className={action} onClick={() => { setError(""); setAttempt(n => n + 1); }}>{ru ? "Повторить" : "Retry"}</button>}
+    {error !== "address" && <Button size="sm" onClick={() => { setError(""); setAttempt(n => n + 1); }}>{ru ? "Повторить" : "Retry"}</Button>}
   </div>;
   if (!data) return <p role="status">{ru ? "Ищем сохранённые снимки…" : "Finding saved snapshots…"}</p>;
-  return <section className="glass space-y-3 rounded-xl p-5">
+  return <section className="rounded-md border border-rule bg-surface space-y-3 p-5">
     <h2 className="text-lg font-semibold">{ru ? "Сохранённые снимки" : "Saved snapshots"}</h2>
     {!data.reports.length && <p>{page > 0 ? (ru ? "На этой странице снимков нет." : "No snapshots on this page.")
       : (ru ? "Для этого адреса в вашем кабинете нет сохранённых отчётов." : "Your account has no saved reports for this address.")}</p>}
@@ -80,11 +79,11 @@ function SourceMatches({ location, token, lang }: { location: SourceLocation; to
         <p className="text-sm text-ink-soft">{row.complete === true ? (ru ? "Завершена в пределах охвата" : "Complete within scope")
           : row.complete === false ? (ru ? "Частичный охват проверки" : "Partial check coverage") : (ru ? "Охват не указан" : "Coverage unrecorded")}</p>
         <code className="break-all text-xs text-ink-soft">{row.id}</code></div>
-      <Link className={action} href={href(fundSourcePath({ ...location, report: row.id }), lang)}>{location.mode === "coinjoin" ? (ru ? "Посмотреть признаки" : "Review patterns") : location.mode === "fund-destinations" ? (ru ? "Открыть списания" : "View outflows") : (ru ? "Открыть поступления" : "View inflows")}</Link>
+      <ButtonLink size="sm" href={href(fundSourcePath({ ...location, report: row.id }), lang)}>{location.mode === "coinjoin" ? (ru ? "Посмотреть признаки" : "Review patterns") : location.mode === "fund-destinations" ? (ru ? "Открыть списания" : "View outflows") : (ru ? "Открыть поступления" : "View inflows")}</ButtonLink>
     </li>)}</ul>
     {(page > 0 || data.more) && <nav className="flex gap-3">
-      {page > 0 && <Link className={action} href={href(fundSourcePath({ ...location, page: page - 1 }), lang)}>{ru ? "Назад" : "Previous"}</Link>}
-      {data.more && <Link className={action} href={href(fundSourcePath({ ...location, page: page + 1 }), lang)}>{ru ? "Далее" : "Next"}</Link>}
+      {page > 0 && <ButtonLink size="sm" href={href(fundSourcePath({ ...location, page: page - 1 }), lang)}>{ru ? "Назад" : "Previous"}</ButtonLink>}
+      {data.more && <ButtonLink size="sm" href={href(fundSourcePath({ ...location, page: page + 1 }), lang)}>{ru ? "Далее" : "Next"}</ButtonLink>}
     </nav>}
   </section>;
 }

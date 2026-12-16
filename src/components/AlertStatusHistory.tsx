@@ -4,8 +4,7 @@ import { useEffect, useState } from "react";
 import { fmtDateTime, type Lang } from "@/lib/i18n";
 import { ALERT_LABELS, type AlertStatusChange, type MonitorAlert } from "@/lib/monitor/model";
 import { ownerFetch } from "@/lib/api/client";
-
-const button = "rounded-md border border-rule px-2.5 py-1.5 text-sm enabled:hover:border-brand disabled:opacity-50";
+import { Button } from "@/components/ui/Button";
 
 export function AlertStatusHistory({ item, token, lang }: { item: MonitorAlert; token: string; lang: Lang }) {
   const ru = lang === "ru";
@@ -39,8 +38,8 @@ export function AlertStatusHistory({ item, token, lang }: { item: MonitorAlert; 
     {open && <div className="mt-2 space-y-2">
       <p className="text-ink-soft">{ru ? "Алерт создан" : "Alert created"} · {fmtDateTime(created_at, lang)} UTC</p>
       {error === key ? <div className="flex flex-wrap items-center gap-2">
-        <p role="status" className="text-warn">{ru ? "Не удалось загрузить историю." : "Could not load status history."}</p>
-        <button type="button" className={button} onClick={() => setRetry(value => value + 1)}>{ru ? "Повторить" : "Retry"}</button>
+        <p role="status" className="text-warn-text">{ru ? "Не удалось загрузить историю." : "Could not load status history."}</p>
+        <Button size="sm" onClick={() => setRetry(value => value + 1)}>{ru ? "Повторить" : "Retry"}</Button>
       </div> : !current ? <p role="status" className="text-ink-soft">{ru ? "Загружаем историю…" : "Loading status history…"}</p>
         : current.history.length ? <ol className="divide-y divide-rule">
           {current.history.map(change => <li key={change.revision} className="py-2">
@@ -50,8 +49,8 @@ export function AlertStatusHistory({ item, token, lang }: { item: MonitorAlert; 
           </li>)}
         </ol> : <p className="text-ink-soft">{ru ? "Записей о смене статуса пока нет." : "No status changes have been recorded yet."}</p>}
       {(page > 0 || current?.more) && <div className="flex gap-2">
-        <button type="button" className={button} disabled={!page || !current} onClick={() => setPage(page - 1)}>{ru ? "Назад" : "Previous"}</button>
-        <button type="button" className={button} disabled={!current?.more} onClick={() => setPage(page + 1)}>{ru ? "Дальше" : "Next"}</button>
+        <Button size="sm" disabled={!page || !current} onClick={() => setPage(page - 1)}>{ru ? "Назад" : "Previous"}</Button>
+        <Button size="sm" disabled={!current?.more} onClick={() => setPage(page + 1)}>{ru ? "Дальше" : "Next"}</Button>
       </div>}
     </div>}
   </details>;

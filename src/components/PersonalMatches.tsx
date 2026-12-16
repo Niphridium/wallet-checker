@@ -60,7 +60,7 @@ export function PersonalMatches({ checkId, url, publicKey, lang, children }: Pro
         : "This address is in your personal blacklist. Review the reason before proceeding. The public score reflects public checks only."}
     </p>
   ) : error ? (
-    <p role="status" className="mt-7 text-warn">
+    <p role="status" className="mt-7 text-warn-text">
       {ru ? "Личные списки не проверены. Повтори проверку перед решением." : "Personal lists were not checked. Recheck before deciding."}
     </p>
   ) : matches === null && !anonymous ? (
@@ -81,7 +81,7 @@ export function PersonalMatches({ checkId, url, publicKey, lang, children }: Pro
             : "Personal labels are not official sanctions. For a PDF with these labels, save the report and download it from your account."}
         </p>
         {error ? (
-          <p className="mt-3 text-warn">
+          <p className="mt-3 text-warn-text">
             {ru ? "Личные списки не проверены. Повтори проверку." : "Personal lists were not checked. Recheck the address."}
           </p>
         ) : !matches?.length ? (

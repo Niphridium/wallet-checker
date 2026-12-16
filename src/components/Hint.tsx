@@ -23,7 +23,7 @@ export function Hint({ children, text, label }: { children: React.ReactNode; tex
         aria-label={label}
         onClick={() => setOpen((v) => !v)}
         onBlur={() => setOpen(false)}
-        className="ml-1 inline-flex size-4 translate-y-[-1px] items-center justify-center rounded-full border border-rule align-middle text-[10px] leading-none text-ink-soft transition-colors hover:border-ink-soft hover:text-ink"
+        className="ml-1 inline-flex size-4 translate-y-[-1px] items-center justify-center rounded-full border border-rule align-middle text-xs leading-none text-ink-soft transition-colors hover:border-ink-soft hover:text-ink"
       >
         ?
       </button>

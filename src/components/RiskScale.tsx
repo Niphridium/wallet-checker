@@ -53,7 +53,7 @@ export function RiskScale({ score, level, lang }: { score: number; level: RiskLe
           <span className="absolute left-1/2 top-[9px] size-3.5 -translate-x-1/2 rounded-full border-[3px] border-ink bg-paper" />
         </span>
       </div>
-      <div className="relative h-4 text-[11px] text-ink-soft tabular-nums" aria-hidden>
+      <div className="relative h-4 text-xs text-ink-soft tabular-nums" aria-hidden>
         {[0, 35, 70, 100].map((v) => (
           <span
             key={v}

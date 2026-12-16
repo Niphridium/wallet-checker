@@ -8,6 +8,7 @@ import { fmtDateTime, getDict, type Lang } from "@/lib/i18n";
 import { transactionUrl } from "@/lib/risk/evidence";
 import type { NativeTrxHistory, TransactionEvidence, TronTransferConflict } from "@/lib/risk/types";
 import { formatTransactionAmount } from "@/lib/transactions/model";
+import { Select } from "@/components/ui/Field";
 
 type Props = {
   evidence: TransactionEvidence[];
@@ -47,16 +48,15 @@ export function TronReportTransfers({ evidence, native, conflicts = [], usdtUnav
     })),
   ].filter(row => (asset === "all" || row.asset === asset) && (selectedDirection === "all" || row.direction === selectedDirection)
     && (!hash || row.txId.toLowerCase() === hash.toLowerCase())).sort((a, b) => (b.time ?? 0) - (a.time ?? 0) || a.id.localeCompare(b.id));
-  const field = "mt-1 block rounded-lg border border-rule bg-paper px-3 py-2";
   return <section aria-label={ru ? "Переводы в снимке" : "Snapshot transfers"} className="mt-4 space-y-3 text-sm">
     <div className="flex flex-wrap items-end gap-3">
-      <label>{ru ? "Актив" : "Asset"}<select aria-label={ru ? "Актив" : "Asset"} className={field} value={asset} onChange={e => { setAsset(e.target.value); setLimit(25); }}>
+      <label>{ru ? "Актив" : "Asset"}<Select aria-label={ru ? "Актив" : "Asset"} className="mt-1 block" value={asset} onChange={e => { setAsset(e.target.value); setLimit(25); }}>
         <option value="all">{ru ? "Все активы" : "All assets"}</option><option>USDT</option><option>TRX</option>
-      </select></label>
-      {(!direction || direction === "all") && <label>{ru ? "Направление" : "Direction"}<select aria-label={ru ? "Направление" : "Direction"} className={field} value={flow}
+      </Select></label>
+      {(!direction || direction === "all") && <label>{ru ? "Направление" : "Direction"}<Select aria-label={ru ? "Направление" : "Direction"} className="mt-1 block" value={flow}
         onChange={e => { setFlow(e.target.value); setLimit(25); }}>
         {Object.entries(directions).map(([key,label]) => <option value={key} key={key}>{label}</option>)}
-      </select></label>}
+      </Select></label>}
       <span role="status" className="py-2 text-ink-soft">{ru ? "Строк" : "Rows"} · {rows.length}</span>
     </div>
     {asset !== "USDT" && <p className="text-xs text-ink-soft">{!native
