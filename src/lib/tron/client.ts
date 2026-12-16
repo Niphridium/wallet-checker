@@ -157,14 +157,10 @@ async function tronResponse(path: string, init?: RequestInit, retries = 3): Prom
     budget -= held;
     const res = await outboundFetch("trongrid", path, {
       ...init,
-      headers: {
-        "content-type": "application/json",
-        ...(API_KEY ? { "TRON-PRO-API-KEY": API_KEY } : {}),
-        ...init?.headers,
-      },
+      headers: { "content-type": "application/json", ...init?.headers },
       cache: "no-store",
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15_000)]) : AbortSignal.timeout(15_000),
-    });
+    }, API_KEY ? { "TRON-PRO-API-KEY": API_KEY } : undefined);
     if (res.ok) return res;
     const wait = await suspension(res, attempt);
     // Hold the shared queue, also when this request gives up: requests sent during the suspension

@@ -85,6 +85,8 @@ npm run update:ofac          # refresh the OFAC snapshot
 
 Use Node.js 22 or later, in line with the CI configuration and the Supabase client requirements.
 
+`.npmrc` sets `ignore-scripts=true`: `npm install` and `npm ci` run no install scripts of packages, on the Mac, in CI and in the Vercel build. `npm run` and `npm test` still run the project's own scripts, which have no pre- or post-steps. Today only the development package `unrs-resolver` (used by ESLint) has an install script, a check for its prebuilt binary, which npm installs anyway as an optional dependency; the build and the tests need no install script. A new package that needs one needs a decision first (00-security C-31).
+
 The app reads `data/service-catalog-tron.json` and `data/service-catalog-bitcoin.json`. Both catalogues are empty by default. The old local service exports are excluded from Git and Vercel uploads. OFAC screening and owner-only personal lists use their own sources.
 
 See the [release checklist](docs/RELEASE.ru.md) for the migration order and deployment verification.
@@ -131,7 +133,9 @@ Use **Case dossier** to download PDF, CSV or JSON for the saved version shown on
 
 Every workspace page and signed-in API needs a code from an authenticator app (Supabase Auth MFA, TOTP). A password-only session sees the code step; an account without an authenticator adds one there from a QR code. The server serves only the account whose `app_metadata.role` is `owner`, at assurance level `aal2`, with a code entered in the last 12 hours and exactly the authenticators pinned in `app_metadata.factors`: an authenticator added with a stolen session cannot renew it. Imports (batch start, list imports) and data files (dossier CSV, JSON, XLSX and ZIP, batch CSV) also need a code from the last 15 minutes; otherwise the page asks for a new code. PDF downloads need no new code. `src/app/routes.manifest.ts` lists every route handler with its access level, and `tests/routes-manifest.cjs` fails when a handler is missing from it.
 
-After adding the first and a backup authenticator, the owner runs `node --env-file=.env.local scripts/owner/pin-factors.mjs <owner email>` on their own computer. It sets the owner role and pins the verified authenticators; after adding or removing one, the workspace stops with `factor_changed` until it runs again. `supabase/migrations/20261216150000_named_entries_wallet_address_only.sql` limits named list entries to wallet addresses, and `20261216150100_close_browser_grants.sql` closes browser access to two trigger functions and a sequence. Apply both after `20261216140000`.
+After adding the first and a backup authenticator, the owner runs `node --env-file=.env.local scripts/owner/pin-factors.mjs <owner email> <factor id>...` on their own computer. The script first prints the account's authenticators (ID, kind, state, date added, name; the account page shows the same IDs) and writes only when the IDs given are exactly the verified ones; `--subset` pins some of them on purpose (PT-31). It sets the owner role and the pinned list. After an authenticator is added or removed, the workspace stops with `factor_changed` until the list is pinned again. A stolen session can add an authenticator too: if the list has one you did not add yourself, do not pin. Remove it in Supabase (Authentication → Users → the account → MFA factors), sign out everywhere (the app's Sign out ends every session of the account), change the password, and only then pin.
+
+`supabase/migrations/20261216150000_named_entries_wallet_address_only.sql` limits named list entries to wallet addresses, and `20261216150100_close_browser_grants.sql` closes browser access to two trigger functions and a sequence. Apply both after `20261216140000`.
 
 ### Environment variables
 

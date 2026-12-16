@@ -64,3 +64,45 @@ test('a path cannot lead an outbound request to another host', async t => {
   }
   assert.equal(requested.length, 2);
 });
+
+test('a request that carries a secret fails on a redirect instead of following it (L-3)', async t => {
+  const load = (file, resolve) => {
+    const { outputText } = ts.transpileModule(fs.readFileSync(path.join(root, file), 'utf8'),
+      { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } });
+    const fixture = { exports: {} };
+    new Function('require', 'module', 'exports', outputText)(resolve, fixture, fixture.exports);
+    return fixture.exports;
+  };
+  const outbound = load(MODULE, name => name === 'server-only' ? {} : require(name));
+  const sent = [];
+  t.mock.method(global, 'fetch', async (url, init) => { sent.push({ url, init }); return new Response('{}'); });
+  await outbound.outboundFetch('trongrid', '/wallet/getnowblock', { method: 'POST', headers: { 'content-type': 'application/json' } },
+    { 'TRON-PRO-API-KEY': 'fixture-key' });
+  assert.equal(sent[0].init.redirect, 'error');
+  assert.equal(new Headers(sent[0].init.headers).get('tron-pro-api-key'), 'fixture-key');
+  assert.equal(new Headers(sent[0].init.headers).get('content-type'), 'application/json');
+  // Without a secret nothing changes: the download follows redirects, as fetch does by default.
+  await outbound.outboundFetch('ofacZip', '', { cache: 'no-store' });
+  assert.equal(sent[1].init.redirect, undefined);
+
+  // The TronGrid client sends its key only this way; without a key its requests carry no secret.
+  const usdt = load('src/lib/risk/usdt.ts', require);
+  const tronFormat = load('src/lib/chains/tron.ts', require);
+  const tronClient = () => load('src/lib/tron/client.ts', name => name === 'server-only' ? {} : name === '@/lib/chains/tron' ? tronFormat
+    : name === '@/lib/outbound' ? outbound : name === '../risk/usdt' ? usdt : require(name));
+  const before = process.env.TRONGRID_API_KEY;
+  try {
+    process.env.TRONGRID_API_KEY = 'fixture-key';
+    await tronClient().tronFetch('/wallet/getnowblock', { method: 'POST' });
+    assert.equal(sent.at(-1).url, 'https://api.trongrid.io/wallet/getnowblock');
+    assert.equal(sent.at(-1).init.redirect, 'error');
+    assert.equal(new Headers(sent.at(-1).init.headers).get('tron-pro-api-key'), 'fixture-key');
+    delete process.env.TRONGRID_API_KEY;
+    await tronClient().tronFetch('/wallet/getnowblock', { method: 'POST' });
+    assert.equal(new Headers(sent.at(-1).init.headers).get('tron-pro-api-key'), null);
+    assert.equal(sent.at(-1).init.redirect, undefined);
+  } finally {
+    if (before === undefined) delete process.env.TRONGRID_API_KEY;
+    else process.env.TRONGRID_API_KEY = before;
+  }
+});

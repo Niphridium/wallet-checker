@@ -93,6 +93,36 @@ test('a stolen session lives at most 12 hours after the last code (T-03 a)', asy
   assert.equal((await call(twice, OWNER_ROUTE)).status, 200);
 });
 
+test('only an app code counts, under either of its two names in amr: "totp" or "mfa/totp"', async () => {
+  const { call } = routes(ownerUser());
+  const named = (method, secondsAgo) => jwt({ aal: 'aal2', amr: [{ method, timestamp: now() - secondsAgo }, { method: 'password', timestamp: now() - 86_400 }] });
+  for (const method of ['totp', 'mfa/totp']) {
+    assert.deepEqual(await call(named(method, 60), OWNER_ROUTE), { status: 200, error: undefined, ran: OWNER }, method);
+    assert.equal((await call(named(method, 60), DOSSIER('csv'))).status, 200, method);
+    assert.equal((await call(named(method, 16 * 60), DOSSIER('csv'))).error, 'fresh_second_factor', method);
+  }
+  // aal2 reached in any other way is no app code, and neither is a near spelling.
+  for (const method of ['mfa/phone', 'mfa/webauthn', 'mfa/recovery_code', 'password', 'otp', 'oauth', 'magiclink', 'sso/saml', 'web3',
+    'anonymous', 'TOTP', 'mfa/TOTP', 'totp/mfa', 'mfa/totp/x', ' totp']) {
+    assert.deepEqual(await call(named(method, 60), OWNER_ROUTE), { status: 401, error: 'second_factor', ran: false }, method);
+  }
+  // A list of bare names (RFC 8176) carries no time, so it holds no code either.
+  assert.equal((await call(jwt({ aal: 'aal2', amr: ['totp', 'mfa/totp'] }), OWNER_ROUTE)).error, 'second_factor');
+});
+
+test('a code time ahead of the server clock, or in milliseconds, is no code (L-2)', async () => {
+  const { call } = routes(ownerUser());
+  const at = timestamp => jwt({ aal: 'aal2', amr: [{ method: 'totp', timestamp }] });
+  assert.equal((await call(at(now() + 30), DOSSIER('csv'))).status, 200, 'clocks a few seconds apart');
+  assert.deepEqual(await call(at(now() + 120), OWNER_ROUTE), { status: 401, error: 'second_factor', ran: false });
+  assert.deepEqual(await call(at(now() + 86_400), DOSSIER('csv')), { status: 401, error: 'second_factor', ran: false });
+  assert.deepEqual(await call(at(Date.now()), DOSSIER('csv')), { status: 401, error: 'second_factor', ran: false });
+  assert.deepEqual(await call(at(Date.now() - 16 * 60_000), OWNER_ROUTE), { status: 401, error: 'second_factor', ran: false });
+  // An entry that is no code does not hide one that is.
+  const mixed = jwt({ aal: 'aal2', amr: [{ method: 'totp', timestamp: Date.now() }, { method: 'mfa/totp', timestamp: now() - 60 }] });
+  assert.equal((await call(mixed, DOSSIER('csv'))).status, 200);
+});
+
 test('16 minutes after the code: file downloads and imports ask for a new one, the PDF does not (T-03 b, PT-05)', async () => {
   const { call } = routes(ownerUser());
   const old = withCode(16 * 60);
@@ -150,6 +180,10 @@ test('the browser asks for the code exactly when the server would refuse', () =>
   assert.equal(sessionStep(level('aal1', 'aal2', [{ method: 'password', timestamp: t }]), t), 'code');
   assert.equal(sessionStep(level('aal2', 'aal2', [{ method: 'totp', timestamp: t - 60 }]), t), 'page');
   assert.equal(sessionStep(level('aal2', 'aal2', [{ method: 'totp', timestamp: t - SESSION_CODE_SECONDS - 1 }]), t), 'code');
+  assert.equal(sessionStep(level('aal2', 'aal2', [{ method: 'mfa/totp', timestamp: t - 60 }]), t), 'page');
+  assert.equal(sessionStep(level('aal2', 'aal2', [{ method: 'mfa/phone', timestamp: t - 60 }]), t), 'code');
+  assert.equal(sessionStep(level('aal2', 'aal2', [{ method: 'totp', timestamp: t + 3600 }]), t), 'code');
+  assert.equal(sessionStep(level('aal2', 'aal2', [{ method: 'totp', timestamp: t * 1000 }]), t), 'code');
 });
 
 test('no code path creates accounts or reads the role from the token', () => {
