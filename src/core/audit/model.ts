@@ -18,8 +18,12 @@ export type AuditRow = {
   hash: string;
 };
 export type AuditHead = { seq: number; hash: string };
-/** What verify_core_audit answers for one call of up to 2,000 rows. */
-export type AuditCheck = { ok: boolean; checked: number; next: number | null; head: AuditHead | null; brokenAt?: number };
+/**
+ * What verify_core_audit answers for one call of up to 2,000 rows. `expected`: with a head the owner recorded, whether
+ * its row is still there with that hash.
+ */
+export type AuditCheck = { ok: boolean; checked: number; next: number | null; head: AuditHead | null; brokenAt?: number;
+  expected?: "match" | "differs" | "missing" };
 export type AuditPage = { rows: AuditRow[]; next: number | null };
 
 /** Rows on one page of «Журнал» and «История». */

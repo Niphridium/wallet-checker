@@ -303,8 +303,11 @@ test('core 27: cases at the limit: the package is not stored, a version that fit
   const small = randomUUID();
   assert.equal((await commit(db, a, small, 0, { title: 'Small', notes: 'fits' })).rows[0].v, 1);
   const archive = randomBytes(1_500_000).toString('base64');
+  // Since C1 the site stores no package (20261217020100); the trigger still holds the table owner.
+  await db.exec('reset role');
   await assert.rejects(db.query(`insert into public.wallet_case_packages(case_id, version, lang, archive_base64, archive_sha256, manifest_sha256)
     values ($1, 1, 'en', $2, $3, $3)`, [small, archive, 'a'.repeat(64)]), { code: 'WC413', message: 'case_storage_limit' });
+  await db.exec('set role service_role');
   assert.equal((await db.query('select count(*)::int as n from public.wallet_case_packages')).rows[0].n, 0);
   await assert.rejects(commit(db, a, small, 1, { title: 'Large', notes: randomBytes(1_500_000).toString('base64') }), { code: 'WC413', message: 'case_storage_limit' });
   assert.equal((await db.query('select count(*)::int as n from public.wallet_case_versions where case_id = $1', [small])).rows[0].n, 1);

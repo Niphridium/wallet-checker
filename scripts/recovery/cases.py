@@ -37,6 +37,9 @@ RETIRED = ("wallet_case_reviews", "wallet_demo_transfer_workspaces")
 ADDED = ("core_budget", "flow_defs", "flow_versions", "flow_runs")
 # Guest network rows are deleted after two days by the daily job. A backup keeps only the pool rows (caps and counters).
 ROWS = {"core_budget": sql.SQL(" where subject = ''")}
+# The transaction that wrote a journal row is not part of the record (outside its hash): a restore writes it again,
+# so an old number never matches a new transaction (security review of C1, F3).
+OMIT = {"core_audit_log": sql.SQL(" - 'xact'")}
 FORMAT = "wallet-checker-investigations-v1"
 DRAFT_SCOPE = "Server-committed versions only. Unsynced browser drafts and local storage are excluded."
 
@@ -83,8 +86,9 @@ def schema(db, table):
 
 
 def rows_digest(db, table, spec, out=None):
-    statement = sql.SQL("select to_jsonb(t)::text from {} t{} order by {}").format(
-        sql.Identifier("public", table), ROWS.get(table, sql.SQL("")), sql.SQL(",").join(map(sql.Identifier, spec["keys"])))
+    statement = sql.SQL("select (to_jsonb(t){})::text from {} t{} order by {}").format(
+        OMIT.get(table, sql.SQL("")), sql.Identifier("public", table), ROWS.get(table, sql.SQL("")),
+        sql.SQL(",").join(map(sql.Identifier, spec["keys"])))
     count, check = 0, hashlib.sha256()
     with db.cursor(name="backup_rows") as cur:
         cur.execute(statement)
@@ -128,6 +132,12 @@ def check_journal(db):
     return heads
 
 
+def check_head(db, expected):
+    """A journal head recorded outside the database, (row, hash), still has that hash (security review of C1, F4)."""
+    require(db.execute("select 1 from public.core_audit_log where seq = %s and hash = %s", expected).fetchone(),
+            "Journal row %d no longer has the recorded hash" % expected[0])
+
+
 def settings(db):
     db.execute("set local time zone 'UTC'")
     db.execute("set local datestyle='ISO, YMD'")
@@ -146,6 +156,8 @@ def backup(args):
                     settings(db)
                     check_history(db)
                     heads = check_journal(db)
+                    if args.expect_head:
+                        check_head(db, args.expect_head)
                     manifest = {"format": FORMAT, "drafts": DRAFT_SCOPE, "tables": {}}
                     for table in TABLES:
                         spec = schema(db, table)
@@ -230,6 +242,9 @@ def main():
     create = commands.add_parser("backup")
     create.add_argument("file", type=Path)
     create.add_argument("--recipient", required=True)
+    create.add_argument("--expect-head", metavar="ROW:HASH", help="a journal head recorded earlier; the backup stops if that row no longer has that hash",
+                        type=lambda s: (int(s.split(":")[0]), s.split(":")[1]) if re.fullmatch(r"[1-9][0-9]{0,14}:[0-9a-f]{64}", s)
+                        else parser.error("Invalid journal head, expected ROW:HASH"))
     load = commands.add_parser("restore")
     load.add_argument("file", type=Path)
     load.add_argument("--identity", type=Path, required=True)

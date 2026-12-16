@@ -224,7 +224,8 @@ test('drop of unused tables: every function the site calls with rpc() still runs
   assert.equal(await one('transition_case', { p_owner: owner, p_actor: 'owner', p_case: caseId, p_rev: 1, p_action: 'reopen',
     p_detail: { reason, priority: 'high' } }), 'saved');
   const version = 1;
-  assert.equal((await one('log_case_export', { p_owner: owner, p_case: caseId, p_version: version, p_format: 'json', p_lang: 'en' })).state, 'ok');
+  assert.equal((await one('log_case_export', { p_owner: owner, p_case: caseId, p_version: version, p_format: 'json', p_lang: 'en',
+    p_files: { fileSha256: 'f'.repeat(64) } })).state, 'ok');
   assert.equal((await call('read_core_audit', { p_owner: owner, p_object_kind: 'case', p_object_id: caseId, p_action: null, p_before: null, p_limit: 50 })).length, 4);
   assert.deepEqual(await one('verify_core_audit', { p_owner: owner, p_from: 1 }), { ok: true, checked: 4, next: null,
     head: { seq: 4, hash: (await call('read_core_audit', { p_owner: owner, p_object_kind: null, p_object_id: null, p_action: null, p_before: null, p_limit: 1 }))[0].hash } });

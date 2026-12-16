@@ -79,7 +79,8 @@ function mockDatabase({ lifecycleRpc, graphVersionMatches = [], graphNameMatches
     if ((p_action === 'close' && (closed || item.archived)) || (p_action === 'reopen' && (!closed || item.archived))
       || (p_action === 'archive' && item.archived) || (p_action === 'restore' && !item.archived)) return 'invalid_transition';
     const reason = (p_detail.reason ?? '').trim();
-    if (['close', 'reopen'].includes(p_action) && (reason.length < 20 || reason.length > 2000)) return 'invalid_reason';
+    if (['close', 'reopen'].includes(p_action) && (reason.length < 20 || reason.length > 2000
+      || /[\u0001-\u0009\u000b-\u001f\u007f-\u009f]/.test(reason))) return 'invalid_reason';
     const code = p_detail.disposition;
     if (p_action === 'close') {
       if (!['suspicion', 'other_unfair_practice', 'explained', 'accepted_practice', 'false_positive_logic', 'false_positive_data',
@@ -107,15 +108,38 @@ function mockDatabase({ lifecycleRpc, graphVersionMatches = [], graphNameMatches
       archived: ['archive', 'restore'].includes(p_action) ? p_action === 'archive' : undefined });
     return 'saved';
   }
-  function logCaseExport({ p_owner, p_case, p_version, p_format, p_lang }) {
-    assert.ok(['pdf', 'csv', 'json', 'xlsx', 'zip'].includes(p_format) && ['ru', 'en'].includes(p_lang), 'log_case_export: invalid format');
+  // log_case_export of 20261217020000_core_audit.sql: called after the file is built, with its sums (review F5).
+  function logCaseExport({ p_owner, p_case, p_version, p_format, p_lang, p_files }) {
+    assert.ok(['pdf', 'csv', 'json', 'xlsx', 'zip', 'graph-pdf'].includes(p_format) && ['ru', 'en'].includes(p_lang), 'log_case_export: invalid format');
+    const keys = p_format === 'zip' ? ['archiveSha256', 'manifestSha256'] : ['fileSha256'];
+    assert.ok(p_files && typeof p_files === 'object' && !Array.isArray(p_files) && JSON.stringify(Object.keys(p_files).sort()) === JSON.stringify(keys)
+      && Object.values(p_files).every(value => /^[0-9a-f]{64}$/.test(value)), 'log_case_export: invalid file sums');
     const item = cases.find(row => row.id === p_case && row.owner_id === p_owner);
     const version = item && versions.find(row => row.case_id === p_case && row.version === p_version);
     if (!version) return { state: 'not_found' };
     const computed = sha256(jsonbText(version.document)), matches = version.sha256 === computed;
-    const row = audit(p_owner, 'owner', matches ? 'case.export' : 'evidence.mismatch', p_case,
-      { version: p_version, format: p_format, lang: p_lang, sha256: version.sha256, computed: matches ? undefined : computed });
-    return { state: matches ? 'ok' : 'mismatch', sha256: version.sha256, head: { seq: row.seq, hash: row.hash } };
+    audit(p_owner, 'owner', matches ? 'case.export' : 'evidence.mismatch', p_case, matches
+      ? { version: p_version, format: p_format, lang: p_lang, sha256: version.sha256, ...p_files }
+      : { version: p_version, format: p_format, lang: p_lang, sha256: version.sha256, computed });
+    return { state: matches ? 'ok' : 'mismatch', sha256: version.sha256 };
+  }
+  // verify_core_audit of 20261217020000_core_audit.sql: up to 2,000 rows of the owner's chain from p_from.
+  function verifyCoreAudit({ p_owner, p_from }) {
+    const chain = journal.filter(row => row.owner_id === p_owner);
+    const last = chain.at(-1);
+    const head = last ? { seq: last.seq, hash: last.hash } : null;
+    const first = Math.max(p_from ?? 1, 1);
+    let previous = first === 1 ? '0'.repeat(64) : chain.find(row => row.seq === first - 1)?.hash;
+    if (!previous) return { ok: false, checked: 0, brokenAt: first - 1, head };
+    let checked = 0;
+    for (const row of chain.filter(item => item.seq >= first).slice(0, 2000)) {
+      if (row.seq !== first + checked || row.prev_hash !== previous || row.detail_sha256 !== sha256(row.detail) || row.hash !== auditHash(row, p_owner)) {
+        return { ok: false, checked, brokenAt: first + checked, head };
+      }
+      previous = row.hash;
+      checked++;
+    }
+    return { ok: true, checked, next: head && first + checked <= head.seq ? first + checked : null, head };
   }
   function readCoreAudit({ p_owner, p_object_kind, p_object_id, p_action, p_before, p_limit }) {
     return journal.filter(row => row.owner_id === p_owner && (!p_object_kind || (row.object_kind === p_object_kind && row.object_id === p_object_id))
@@ -290,6 +314,7 @@ function mockDatabase({ lifecycleRpc, graphVersionMatches = [], graphNameMatches
         if (name === 'transition_case') return { data: lifecycleRpc ? lifecycleRpc(args) : transitionCase(args) };
         if (name === 'log_case_export') return { data: logCaseExport(args) };
         if (name === 'read_core_audit') return { data: readCoreAudit(args) };
+        if (name === 'verify_core_audit') return { data: verifyCoreAudit(args) };
         if (name === 'flow_run_read') return { data: structuredClone(flowRuns.get(args.p_owner + '/' + args.p_run) ?? null) };
         if (name === 'search_wallet_workspace') {
           searches.push(args);
@@ -450,6 +475,7 @@ function loadApp(db, { fetchSolidReceipt, waitForTron, bitcoinOutage, tronHistor
     csvCells: resolve(path.join(root, 'lib/lists/csv')).csvCells,
     detail: resolve(path.join(root, 'app/api/cases/[id]/route')),
     lifecycle: resolve(path.join(root, 'app/api/cases/[id]/lifecycle/route')),
+    audit: resolve(path.join(root, 'app/api/audit/route')),
     conclusion: resolve(path.join(root, 'app/api/cases/[id]/conclusion/route')),
     formatEvidenceAmount: resolve(path.join(root, 'lib/cases/evidence')).formatEvidenceAmount,
     deepCheckJobs: resolve(path.join(root, 'app/api/cases/[id]/deep-check/jobs/route')),
@@ -491,7 +517,7 @@ const deepCheckJob = (db, runId) => {
   return { state, version, partial, error_code };
 };
 
-test('case status endpoint binds the signed-in owner, reads the body after sign-in and keeps each refusal reason (core 18)', async () => {
+test('case status endpoint binds the signed-in owner, reads the body after sign-in and keeps each refusal reason (core 18, review F8)', async () => {
   let outcome;
   const calls = [];
   const app = loadApp(mockDatabase({ lifecycleRpc: args => {
@@ -504,12 +530,18 @@ test('case status endpoint binds the signed-in owner, reads the body after sign-
   for (const body of [{ action: 'delete', rev: 0 }, { baseVersion: 2, action: 'close' }, { action: 'close', disposition: 'suspicion', reason },
     { action: 'close', rev: -1, disposition: 'suspicion', reason }, { action: 'close', rev: 0, disposition: 'suspicion', reason: ' '.repeat(30) + 'short' },
     { action: 'close', rev: 0, disposition: 'policy_no_action', reason }, { action: 'close', rev: 0, disposition: 'not_recorded', reason },
-    { action: 'reopen', rev: 1, reason, priority: 'urgent' }, { action: 'reopen', rev: 1, reason, dueAt: 'tomorrow' }]) {
+    { action: 'reopen', rev: 1, reason, priority: 'urgent' }, { action: 'reopen', rev: 1, reason, dueAt: 'tomorrow' },
+    // Control characters C0 and C1 inside the reason (review F8): a tab, a carriage return, an escape, a NEL.
+    ...['\t', '\r', '\u001b[31m', '\u0085'].map(mark => ({ action: 'close', rev: 0, disposition: 'suspicion', reason: `Funds${mark} reached a sanctioned service` }))]) {
     const response = await post(body);
     assert.equal(response.status, 400, JSON.stringify(body));
     assert.deepEqual(await response.json(), { error: 'invalid_case' });
   }
   assert.deepEqual(calls, []);
+  // A line feed is plain text.
+  outcome = 'saved';
+  assert.notEqual((await post({ action: 'close', rev: 0, disposition: 'suspicion', reason: `${reason}\nSecond line` })).status, 400);
+  assert.equal(calls.at(-1).p_detail.reason, `${reason}\nSecond line`);
   for (const [result, status, error] of [['conflict', 409, 'case_changed'], ['collection_active', 409, 'collection_active'],
     ['invalid_transition', 409, 'invalid_transition'], ['needs_conclusion', 409, 'needs_conclusion'], ['needs_evidence', 409, 'needs_evidence'],
     ['invalid_reason', 400, 'invalid_reason'], ['invalid_due', 400, 'invalid_due'], ['invalid_actor', 503, 'unavailable']]) {
@@ -522,6 +554,35 @@ test('case status endpoint binds the signed-in owner, reads the body after sign-
   assert.deepEqual(calls.at(-1), { p_owner: 'alice', p_actor: 'owner', p_case: id, p_rev: 4, p_action: 'close', p_detail: { disposition: 'suspicion', reason } });
   assert.equal((await post({ action: 'restore', rev: 3 }, 'bob')).status, 404);
   assert.deepEqual(calls.at(-1), { p_owner: 'bob', p_actor: 'owner', p_case: id, p_rev: 3, p_action: 'restore', p_detail: {} });
+});
+
+test('the journal check compares a head the owner recorded outside the site, with checked input and only the owner\'s rows (review F4)', async () => {
+  const db = mockDatabase();
+  const app = loadApp(db);
+  const get = (query, owner = 'alice') => app.audit.GET(new Request('https://wallet.example/api/audit?' + query, { headers: owner ? { authorization: owner } : {} }));
+  await send(app.collection.POST, { method: 'POST', body: { id, title: 'Journal' } });
+  assert.equal((await send(app.detail.PUT, { method: 'PUT', body: { baseVersion: 1, title: 'Journal', notes: 'Second', addresses: [tron], positions: {} } })).status, 200);
+  const [first, second] = db.journal;
+  assert.equal((await get('verify=1&expect=2:' + second.hash, '')).status, 401);
+  for (const query of ['verify=1&expect=0:' + second.hash, 'verify=1&expect=2:' + second.hash.toUpperCase(), 'verify=1&expect=2:abc',
+    'verify=1&expect=2', 'verify=1&expect=2:' + second.hash + '0', 'verify=1&expect=-2:' + second.hash, 'verify=1&from=2&expect=2:' + second.hash]) {
+    const response = await get(query);
+    assert.equal(response.status, 400, query);
+    assert.deepEqual(await response.json(), { error: 'invalid_audit' });
+  }
+  const answer = async (query, owner) => (await get(query, owner)).json();
+  // The whole chain from row 1, and whether the recorded row still has the recorded hash.
+  assert.deepEqual(await answer('verify=1&expect=2:' + second.hash), { ok: true, checked: 2, next: null, head: { seq: 2, hash: second.hash }, expected: 'match' });
+  assert.deepEqual(await answer('verify=1&expect=1:' + first.hash), { ok: true, checked: 2, next: null, head: { seq: 2, hash: second.hash }, expected: 'match' });
+  assert.equal((await answer('verify=1&expect=2:' + first.hash)).expected, 'differs');
+  assert.equal((await answer('verify=1&expect=3:' + second.hash)).expected, 'missing');
+  assert.deepEqual(await answer('verify=1&expect=2:' + second.hash, 'bob'), { ok: true, checked: 0, next: null, head: null, expected: 'missing' });
+  // Without a recorded head the answer is as before; a changed row breaks the chain and its hash no longer matches.
+  assert.deepEqual(await answer('verify=1&from=1'), { ok: true, checked: 2, next: null, head: { seq: 2, hash: second.hash } });
+  const recorded = second.hash;
+  second.hash = 'e'.repeat(64);
+  const changed = await answer('verify=1&expect=2:' + recorded);
+  assert.deepEqual([changed.ok, changed.brokenAt, changed.expected], [false, 2, 'differs']);
 });
 
 test('closing and reopening change only the header and write one journal row each; a stale rev changes nothing (core 5, 18)', async () => {
@@ -1295,19 +1356,23 @@ test('print and CSV preserve the event, exact units and analyst decision for the
   }
 });
 
-test('case ZIP of schema 4 is built anew for its owner from the exact version text and the journal up to its own export row', async () => {
+test('case ZIP of schema 4 is built anew from the exact version text and the rows of its case; the export row comes after it with its sums (review F2, F5)', async () => {
   const db = mockDatabase();
   const app = loadApp(db, { renderer: await import('@react-pdf/renderer') });
   const { createHash } = require('node:crypto');
   const { unzipSync } = require('fflate');
   const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+  const other = 'c4bd34cd-cd40-4507-973c-4f21adaf888c';
   const download = (v = 1, lang = 'en', owner = 'alice', method = 'POST', format = 'zip') => app.dossier[method](
     new Request('https://wallet.example/api/cases/' + id + '/dossier?version=' + v + '&format=' + format + '&lang=' + lang,
       { method, headers: { authorization: owner } }), { params: Promise.resolve({ id }) });
+  const exported = () => JSON.parse(db.journal.at(-1).detail);
   await send(app.collection.POST, { method: 'POST', body: { id, title: 'Original' } });
+  // A row of another case: no package of this case carries it (review F2).
+  await send(app.collection.POST, { method: 'POST', body: { id: other, title: 'Another case' } });
   assert.equal((await download(1, 'en', 'alice', 'GET')).status, 405);
   assert.equal((await download(1, 'en', 'bob')).status, 404);
-  assert.deepEqual(db.journal.map(row => row.action), ['case.version'], 'a refused export writes no row');
+  assert.deepEqual(db.journal.map(row => row.action), ['case.version', 'case.version'], 'a refused export writes no row');
   const [first, racing] = await Promise.all([download(), download()]);
   assert.deepEqual([first.status, racing.status], [200, 200]);
   assert.equal(db.packages.length, 0, 'a package is no longer stored');
@@ -1323,18 +1388,37 @@ test('case ZIP of schema 4 is built anew for its owner from the exact version te
     assert.equal(files[name].length, size);
     assert.equal(sha(files[name]), sum);
   }
-  // version.json is the exact text whose sum the database keeps; the head is the row of this export.
+  // version.json is the exact text whose sum the database keeps; its saving row is in the package.
   const stored = db.versions.find(row => row.case_id === id && row.version === 1);
   assert.equal(Buffer.from(files['version.json']).toString(), jsonbText(stored.document));
   assert.equal(manifest.versionSha256, stored.sha256);
   const journal = JSON.parse(Buffer.from(files['audit.json']));
   assert.deepEqual([journal.caseId, journal.version, journal.lang, journal.ownerId], [id, 1, 'en', 'alice']);
+  assert.ok(journal.rows.every(row => row.object_kind === 'case' && row.object_id === id), 'rows of this case only');
+  assert.deepEqual(JSON.parse(journal.rows[0].detail), { version: 1, sha256: stored.sha256 });
   const head = journal.rows.at(-1);
   assert.deepEqual(manifest.auditHead, { seq: head.seq, hash: head.hash });
-  assert.deepEqual([head.action, JSON.parse(head.detail)], ['case.export', { version: 1, format: 'zip', lang: 'en', sha256: stored.sha256 }]);
   assert.deepEqual(journal.rows.map(row => row.seq), journal.rows.map(row => row.seq).sort((a, b) => a - b));
   assert.ok(journal.rows.every(row => row.hash === auditHash(row, 'alice') && row.detail_sha256 === sha(row.detail)));
-  assert.deepEqual(db.journal.map(row => row.action), ['case.version', 'case.export', 'case.export']);
+  // Each export row comes after its build and holds the manifest and archive sums of what went out (review F5).
+  assert.deepEqual(db.journal.map(row => row.action), ['case.version', 'case.version', 'case.export', 'case.export']);
+  const sums = db.journal.slice(2).map(row => JSON.parse(row.detail));
+  assert.ok(sums.some(detail => detail.manifestSha256 === first.headers.get('x-manifest-sha256') && detail.archiveSha256 === sha(bytes)));
+  for (const detail of sums) assert.deepEqual(Object.keys(detail).sort(), ['archiveSha256', 'format', 'lang', 'manifestSha256', 'sha256', 'version']);
+  // The head of a package is the newest row of its case when it is built; the export row follows it.
+  const next = await download();
+  const nextBytes = Buffer.from(await next.arrayBuffer());
+  const nextRows = JSON.parse(Buffer.from(unzipSync(nextBytes)['audit.json'])).rows;
+  assert.equal(nextRows.at(-1).seq, db.journal.at(-2).seq);
+  assert.deepEqual(exported(), { version: 1, format: 'zip', lang: 'en', sha256: stored.sha256,
+    manifestSha256: next.headers.get('x-manifest-sha256'), archiveSha256: sha(nextBytes) });
+  // Every other format: one row after the build, with the SHA-256 of the file given out.
+  for (const format of ['json', 'csv', 'pdf', 'xlsx']) {
+    const response = await download(1, 'en', 'alice', 'GET', format);
+    assert.equal(response.status, 200, format);
+    const body = Buffer.from(await response.arrayBuffer());
+    assert.deepEqual(exported(), { version: 1, format, lang: 'en', sha256: stored.sha256, fileSha256: sha(body) }, format);
+  }
   // A later version does not change what the package of version 1 proves.
   assert.equal((await send(app.detail.PUT, { method: 'PUT', body: { baseVersion: 1, title: 'Later', notes: '', addresses: [tron], positions: {} } })).status, 200);
   const later = unzipSync(Buffer.from(await (await download()).arrayBuffer()));
@@ -1350,14 +1434,17 @@ test('case ZIP of schema 4 is built anew for its owner from the exact version te
     assert.equal(refused.status, 409, format);
     assert.deepEqual(await refused.json(), { error: 'evidence_mismatch' });
     assert.equal(db.journal.at(-1).action, 'evidence.mismatch');
+    assert.deepEqual(Object.keys(exported()).sort(), ['computed', 'format', 'lang', 'sha256', 'version']);
   }
   stored.document = original;
   assert.equal((await download()).status, 200);
-  // A journal row that no longer gives its hash stops the package before a byte goes out.
+  // A journal row that no longer gives its hash stops the package before a byte goes out, and a failed build writes no row.
   db.journal[0].detail = db.journal[0].detail.replace('"version": 1', '"version": 9');
+  const rows = db.journal.length;
   const broken = await download();
   assert.equal(broken.status, 409);
   assert.deepEqual(await broken.json(), { error: 'audit_mismatch' });
+  assert.equal(db.journal.length, rows);
 });
 
 test('a full case storage budget still serves the dossier ZIP without storing it', async () => {
@@ -1377,11 +1464,10 @@ test('a full case storage budget still serves the dossier ZIP without storing it
   assert.equal(db.packages.length, 0);
 });
 
-test('an old version still opens; its schema 4 ZIP verifies offline with the decision, and a crafted one is refused (core 15)', async () => {
+/** assets/verify-case.html as the owner opens it, in English: the lines it writes for a ZIP and the manifest sum. */
+function offlineVerifier() {
   const vm = require('node:vm');
-  const { webcrypto, createHash } = require('node:crypto');
-  const { unzipSync, zipSync } = require('fflate');
-  const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+  const { webcrypto } = require('node:crypto');
   const html = fs.readFileSync(path.join(__dirname, '../assets/verify-case.html'), 'utf8');
   const context = vm.createContext({
     matchTronReceipt: require('../src/lib/tron/receipt-proof.cjs').matchTronReceipt, fflate: require('fflate'), Blob, Uint8Array,
@@ -1389,8 +1475,44 @@ test('an old version still opens; its schema 4 ZIP verifies offline with the dec
     document: { documentElement: {}, getElementById: () => ({ textContent: '' }) },
   });
   const offline = vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1] + '\n({verify,unpack})', context);
+  return async (bytes, hash) => {
+    const lines = [];
+    await offline.verify(offline.unpack(new Uint8Array(bytes)), hash, line => lines.push(line));
+    return lines;
+  };
+}
+
+test('the package of an old version carries the row that saved it, even behind 500 newer rows of the case', async () => {
+  const { createHash } = require('node:crypto');
+  const { unzipSync } = require('fflate');
+  const owner = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  const db = mockDatabase();
+  const app = loadApp(db, { renderer: await import('@react-pdf/renderer') });
+  assert.equal((await send(app.collection.POST, { method: 'POST', owner, body: { id, title: 'Saved often' } })).status, 201);
+  for (let base = 1; base <= 501; base++) {
+    await db.storageClient().rpc('commit_wallet_case', { p_owner: owner, p_case: id, p_base: base, p_document: { title: 'Saved often',
+      notes: 'Save ' + base, addresses: [], snapshots: [], positions: {} } });
+  }
+  assert.equal(db.journal.length, 502);
+  const response = await app.dossier.POST(new Request('https://wallet.example/api/cases/' + id + '/dossier?version=2&format=zip&lang=en',
+    { method: 'POST', headers: { authorization: owner } }), { params: Promise.resolve({ id }) });
+  assert.equal(response.status, 200);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  const rows = JSON.parse(Buffer.from(unzipSync(bytes)['audit.json'])).rows;
+  assert.deepEqual([rows.length, rows[0].seq, rows.at(-1).seq], [501, 2, 502]);
+  assert.deepEqual(JSON.parse(rows[0].detail), { version: 2, sha256: db.versions.find(row => row.version === 2).sha256 });
+  const lines = await offlineVerifier()(bytes, response.headers.get('x-manifest-sha256'));
+  assert.ok(lines.includes('The version text matches its sum in journal row 2 · tied to the head'), lines.join('\n'));
+  assert.equal(createHash('sha256').update(bytes).digest('hex'), JSON.parse(db.journal.at(-1).detail).archiveSha256);
+});
+
+test('an old version still opens; its schema 4 ZIP verifies offline with the decision, says which rows are tied to the head, and a crafted one is refused (core 15, review F2)', async () => {
+  const { createHash } = require('node:crypto');
+  const { unzipSync, zipSync } = require('fflate');
+  const sha = bytes => createHash('sha256').update(bytes).digest('hex');
   // The verifier expects the owner's ID as the database keeps it.
   const owner = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  const other = 'c4bd34cd-cd40-4507-973c-4f21adaf888c';
   const db = mockDatabase();
   const app = loadApp(db, { renderer: await import('@react-pdf/renderer') });
   const reason = 'Funds reached a sanctioned service in two hops';
@@ -1399,29 +1521,37 @@ test('an old version still opens; its schema 4 ZIP verifies offline with the dec
   assert.equal((await send(app.collection.POST, { method: 'POST', owner, body: { id, title: 'Reviewed earlier' } })).status, 201);
   assert.equal((await send(app.detail.PUT, { method: 'PUT', owner, body: { baseVersion: 1, title: 'Reviewed earlier', notes: 'Checked twice',
     addresses: [tron, btc], positions: { ['a:' + btc]: { x: 120, y: -80 } } } })).status, 200);
+  // Rows 3 and 4 belong to another case: rows 1 and 2 of this case are then not tied to the head by links.
+  assert.equal((await send(app.collection.POST, { method: 'POST', owner, body: { id: other, title: 'Another case' } })).status, 201);
+  await db.storageClient().rpc('commit_wallet_case', { p_owner: owner, p_case: other, p_base: 1, p_document: { title: 'Another case', notes: 'Later',
+    addresses: [], positions: {} } });
   const reviewed = (await (await send(app.detail.GET, { owner })).json()).document;
   await db.storageClient().rpc('commit_wallet_case', { p_owner: owner, p_case: id, p_base: 2, p_document: { ...reviewed,
     conclusion: { id: checkId, text: 'Deposit address of the service.', savedAt: stamp, savedInVersion: 3, evidenceVersion: 2, citations: [] } } });
   assert.equal((await send(app.lifecycle.POST, { method: 'POST', owner, body: { action: 'close', rev: 0, disposition: 'suspicion', reason } })).status, 200);
+  assert.deepEqual(db.journal.map(row => [row.seq, row.object_id === id, row.action]), [[1, true, 'case.version'], [2, true, 'case.version'],
+    [3, false, 'case.version'], [4, false, 'case.version'], [5, true, 'case.version'], [6, true, 'case.close']]);
   const stored = structuredClone(db.versions.find(row => row.case_id === id && row.version === 2).document);
   const opened = await (await send(app.detail.GET, { owner, version: 2 })).json();
   assert.deepEqual([opened.version, opened.document], [2, stored]);
-  const check = async (bytes, hash) => {
-    const lines = [];
-    await offline.verify(offline.unpack(new Uint8Array(bytes)), hash, line => lines.push(line));
-    return lines;
-  };
-  for (const version of [2, 3]) {
+  const check = offlineVerifier();
+  // Version 2: rows 1, 2, 5 and 6 of the case, head 6; version 3 adds the export row 7 of the first download as its head.
+  for (const [version, saved, tie, head, count] of [[2, 2, 'checked only against the manifest', 6, 4], [3, 5, 'tied to the head', 7, 5]]) {
     const response = await download(version);
     assert.equal(response.status, 200);
     const lines = await check(Buffer.from(await response.arrayBuffer()), response.headers.get('x-manifest-sha256'));
+    const at = line => assert.ok(lines.includes(line), lines.join('\n') + '\n---\n' + line);
     assert.match(lines[0], /Integrity matches/);
-    assert.ok(lines.some(line => /^The version text matches its sum in the journal · row \d+ · [a-f0-9]{64}$/.test(line)), lines.join('\n'));
-    assert.ok(lines.some(line => /^The case decision matches journal row \d+ · suspicion · approved by the author$/.test(line)), lines.join('\n'));
-    assert.ok(lines.some(line => line.includes('not that none is missing')), lines.join('\n'));
+    at(`The version text matches its sum in journal row ${saved} · ${tie}`);
+    at('The case decision matches journal row 6 · suspicion · approved by the author · tied to the head');
+    at(`Journal rows of the case: ${count}. Tied by their links to the head (row ${head} · ${db.journal[head - 1].hash}): rows 5–${head}; `
+      + 'the other 2 are each checked on their own only.');
+    at('The full anchor is the manifest SHA-256 from Nexus; the journal row of the export holds it too. The owner checks the head on the '
+      + 'Journal page: «Check a recorded head».');
   }
   // Crafted packages: each file and the manifest stay consistent, so only the proof of schema 4 can catch the change.
   const response = await download(3);
+  const genuine = response.headers.get('x-manifest-sha256');
   const files = unzipSync(Buffer.from(await response.arrayBuffer()));
   const text = name => Buffer.from(files[name]).toString();
   const repack = (changes, manifestChanges = {}) => {
@@ -1446,13 +1576,25 @@ test('an old version still opens; its schema 4 ZIP verifies offline with the dec
     const next = { ...softer(row), detail_sha256: sha(softer(row).detail) };
     return { ...next, hash: auditHash(next, owner) };
   }) }), /do not match/);
-  // Without the export row, or with the decision of the dossier changed, the package does not verify either.
+  // Without the head row, or with the decision of the dossier changed or without its row number, the package does not verify.
   await refused(repack({ 'audit.json': JSON.stringify({ ...audit, rows: audit.rows.slice(0, -1) }) }), /do not match/);
   const dossier = JSON.parse(text('dossier.json'));
   await refused(repack({ 'dossier.json': JSON.stringify({ ...dossier, decision: { ...dossier.decision, reason: 'Another reason of the decision' } }) }), /do not match/);
+  await refused(repack({ 'dossier.json': JSON.stringify({ ...dossier, decision: { ...dossier.decision, seq: undefined } }) }), /do not match/);
+  // A decision row made up in the free slot 3, linked to row 2: it checks on its own, and the verifier says it is not
+  // tied to the head. Only the manifest sum from Nexus refuses it.
+  const madeUp = { ...audit.rows[closeAt], seq: 3, prev_hash: audit.rows[1].hash,
+    detail: audit.rows[closeAt].detail.replace(reason, 'A reason the owner never wrote') };
+  madeUp.detail_sha256 = sha(madeUp.detail);
+  madeUp.hash = auditHash(madeUp, owner);
+  const forged = repack({ 'audit.json': JSON.stringify({ ...audit, rows: [...audit.rows.slice(0, 2), madeUp, ...audit.rows.slice(2)] }),
+    'dossier.json': JSON.stringify({ ...dossier, decision: { ...dossier.decision, seq: 3, reason: 'A reason the owner never wrote' } }) });
+  const lines = await check(forged.bytes);
+  assert.ok(lines.includes('The case decision matches journal row 3 · suspicion · approved by the author · checked only against the manifest'), lines.join('\n'));
+  await refused({ bytes: forged.bytes, hash: genuine }, /checksum/);
   // A wholly recomputed package is consistent in itself; the manifest sum from the workspace refuses it.
   const crafted = repack({ 'version.json': version }, { versionSha256: sha(version) });
-  await refused({ bytes: crafted.bytes, hash: response.headers.get('x-manifest-sha256') }, /checksum/);
+  await refused({ bytes: crafted.bytes, hash: genuine }, /checksum/);
 });
 
 test('a case closed as «suspicion» shows the code, its list, «одобрено автором» and the reason in every export (core 7)', async () => {

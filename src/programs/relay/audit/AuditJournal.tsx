@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { AddressText } from "@/components/ui/AddressText";
 import { Button } from "@/components/ui/Button";
 import { Disclosure } from "@/components/ui/Disclosure";
 import { SignInPrompt } from "@/components/ui/EmptyState";
+import { Field, Input } from "@/components/ui/Field";
 import { Notice } from "@/components/ui/Notice";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ACTION_LABELS, ACTOR_LABELS, auditDetail, type AuditCheck, type AuditHead, type AuditPage, type AuditRow } from "@/core/audit/model";
@@ -38,7 +40,7 @@ function useAuditPages(token: string, object?: string) {
   return { ...pages, more };
 }
 
-/** What a row says besides its action: the version, the code with «одобрено автором», the reason, the format. */
+/** What a row says besides its action: the version, the code with «одобрено автором», the reason, the format and its sums. */
 function detailLines(row: AuditRow, lang: Lang): string[] {
   const ru = lang === "ru";
   const detail = auditDetail(row);
@@ -62,6 +64,11 @@ function detailLines(row: AuditRow, lang: Lang): string[] {
     + ` · ${QUALITY_LABELS[detail.quality === "complete" ? "complete" : "partial"][lang]}`);
   if (row.action === "list.change") lines.push(LIST_CHANGES[text(detail.op)]?.[lang] ?? text(detail.op));
   if (row.action === "list.change" && text(detail.entries)) lines.push(`${ru ? "Записей" : "Entries"}: ${text(detail.entries)}`);
+  // The sums of what an export gave out (security review of C1, F5): the owner compares them with the downloaded file.
+  if (row.action === "case.export") for (const [key, label] of [["manifestSha256", ru ? "описи" : "of the manifest"],
+    ["archiveSha256", ru ? "архива" : "of the archive"], ["fileSha256", ru ? "файла" : "of the file"]]) {
+    if (text(detail[key])) lines.push(`SHA-256 ${label}: ${text(detail[key])}`);
+  }
   return lines;
 }
 
@@ -93,6 +100,8 @@ function AuditList({ rows, lang, withCase }: { rows: AuditRow[]; lang: Lang; wit
           {withCase && objectLink(row, lang) && <> · {objectLink(row, lang)}</>}
         </p>
         {detailLines(row, lang).map(line => <p key={line} className="break-words text-sm">{line}</p>)}
+        <p className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-ink-soft">{ru ? "Хеш строки" : "Row hash"}
+          <AddressText value={row.hash} kind="hash" display="short" copy lang={lang} /></p>
       </li>)}
     </ol>
   );
@@ -140,6 +149,28 @@ export function CaseHistory({ caseId, token, lang, version, versionSha256 }: { c
   );
 }
 
+/** The answer of a check: the chain, and with a recorded head whether its row still has that hash (security review of C1, F4). */
+function CheckResult({ check, lang }: { check: Check; lang: Lang }) {
+  const ru = lang === "ru";
+  if (check.failed) return <Notice kind="error">{check.failed}</Notice>;
+  if (!check.ok) return <Notice kind="error" title={ru ? "Цепочка не сходится" : "The chain is broken"}>{ru
+    ? `Первая строка, которая не сходится: ${check.brokenAt}. Строки до неё проверены: ${check.checked}.`
+    : `First row that does not hold: ${check.brokenAt}. Rows before it checked: ${check.checked}.`}</Notice>;
+  const row = check.recorded?.seq;
+  if (check.expected === "differs") return <Notice kind="error" title={ru ? "Записанная голова не совпала" : "The recorded head does not match"}>{ru
+    ? `У строки ${row} теперь другой хеш: журнал меняли после того, как вы его записали, или хеш записан с ошибкой.`
+    : `Row ${row} now has another hash: the journal was changed after you wrote it down, or the hash was written down wrong.`}</Notice>;
+  if (check.expected === "missing") return <Notice kind="error" title={ru ? "Записанной строки нет" : "The recorded row is missing"}>{ru
+    ? `Строки ${row} в журнале нет: конец журнала убран, или номер записан с ошибкой.`
+    : `There is no row ${row} in the journal: its end was removed, or the number was written down wrong.`}</Notice>;
+  if (check.expected === "match") return <Notice kind="info" title={ru ? "Записанная голова на месте" : "The recorded head is in place"}>{ru
+    ? `У строки ${row} тот же хеш, и вся цепочка сходится. Проверено строк: ${check.checked}.`
+    : `Row ${row} has the same hash, and the whole chain holds. Rows checked: ${check.checked}.`}</Notice>;
+  return <Notice kind="info" title={ru ? "Цепочка сходится" : "The chain holds"}>{ru
+    ? `Проверено строк: ${check.checked}. Сверьте голову с записанной вне сайта: так видно, не убран ли конец журнала.`
+    : `Rows checked: ${check.checked}. Check the head against the one you recorded outside the site: that shows whether the end was removed.`}</Notice>;
+}
+
 /** «Журнал» (Relay): every row of the owner, the check of the whole chain and its head to record outside the site. */
 export function AuditJournal({ lang, url, publicKey }: { lang: Lang; url: string; publicKey: string }) {
   const ru = lang === "ru";
@@ -150,25 +181,46 @@ export function AuditJournal({ lang, url, publicKey }: { lang: Lang; url: string
   return <Journal key={session.user.id} token={session.access_token} lang={lang} />;
 }
 
+/** «Строка 120 · 3f2a…», «120:3f2a…» or «120 3f2a…»: the head as the owner wrote it down. */
+function parseHead(text: string): AuditHead | null {
+  const match = /^\s*(?:строка|row)?\s*([1-9]\d{0,14})\s*[·:]?\s*([0-9a-f]{64})\s*$/i.exec(text);
+  return match ? { seq: Number(match[1]), hash: match[2].toLowerCase() } : null;
+}
+
+type Check = AuditCheck & { running?: boolean; failed?: string; recorded?: AuditHead };
+
 function Journal({ token, lang }: { token: string; lang: Lang }) {
   const ru = lang === "ru";
   const { rows, next, state, error, more } = useAuditPages(token);
-  const [check, setCheck] = useState<AuditCheck & { running?: boolean; failed?: string }>();
+  const [check, setCheck] = useState<Check>();
+  const [recorded, setRecorded] = useState("");
+  const [recordedError, setRecordedError] = useState("");
 
-  async function verifyChain() {
-    setCheck({ ok: true, checked: 0, next: 1, head: null, running: true });
+  /** The whole chain from row 1; with a recorded head, the first call also says whether its row still has that hash. */
+  async function verifyChain(expected?: AuditHead) {
+    setCheck({ ok: true, checked: 0, next: 1, head: null, running: true, recorded: expected });
     let checked = 0;
+    let found: AuditCheck["expected"];
     try {
       for (let from: number | null = 1; from;) {
-        const page: AuditCheck = await ownerJson<AuditCheck>(`/api/audit?${new URLSearchParams({ verify: "1", from: String(from) })}`, token);
+        const query: Record<string, string> = expected && from === 1 ? { verify: "1", expect: `${expected.seq}:${expected.hash}` } : { verify: "1", from: String(from) };
+        const page: AuditCheck = await ownerJson<AuditCheck>(`/api/audit?${new URLSearchParams(query)}`, token);
+        found ??= page.expected;
         checked += page.checked;
-        if (!page.ok || !page.next) return setCheck({ ...page, checked });
+        if (!page.ok || !page.next) return setCheck({ ...page, checked, expected: found, recorded: expected });
         from = page.next;
-        setCheck({ ...page, checked, running: true });
+        setCheck({ ...page, checked, expected: found, running: true, recorded: expected });
       }
     } catch (reason) {
       setCheck({ ok: false, checked, next: null, head: null, failed: statusText(reason, ru) });
     }
+  }
+
+  function compare() {
+    const expected = parseHead(recorded);
+    setRecordedError(expected ? "" : ru ? "Введите номер строки и хеш из 64 знаков 0–9 и a–f, например «120 · 3f2a…»."
+      : "Enter the row number and the 64-character hash of 0–9 and a–f, for example “120 · 3f2a…”.");
+    if (expected) void verifyChain(expected);
   }
 
   const head = check?.head ?? (rows[0] ? { seq: rows[0].seq, hash: rows[0].hash } : null);
@@ -176,23 +228,27 @@ function Journal({ token, lang }: { token: string; lang: Lang }) {
     <PageHeader title={ru ? "Журнал" : "Journal"}
       purpose={ru ? "Все действия с кейсами, схемами и личными списками по порядку. Каждая строка связана с предыдущей хешем: изменить или убрать строку незаметно нельзя."
         : "Every action on cases, schemes and personal lists in order. Each row is linked to the one before by a hash, so no row can be changed or removed unnoticed."}
-      action={<Button variant="primary" loading={check?.running} loadingLabel={ru ? "Проверяем…" : "Checking…"} onClick={() => void verifyChain()}>
-        {ru ? "Проверить цепочку" : "Verify the chain"}</Button>} />
+      action={<Button variant="primary" loading={check?.running && !check.recorded} loadingLabel={ru ? "Проверяем…" : "Checking…"}
+        disabled={check?.running} onClick={() => void verifyChain()}>{ru ? "Проверить цепочку" : "Verify the chain"}</Button>} />
     <div className="space-y-5">
       <div aria-live="polite">
-        {check && !check.running && (check.failed ? <Notice kind="error">{check.failed}</Notice>
-          : check.ok ? <Notice kind="info" title={ru ? "Цепочка сходится" : "The chain holds"}>{ru
-            ? `Проверено строк: ${check.checked}. Сравните голову ниже с записанной вне сайта: так видно, не убран ли конец журнала.`
-            : `Rows checked: ${check.checked}. Compare the head below with the one you recorded outside the site: that shows whether the end was removed.`}</Notice>
-            : <Notice kind="error" title={ru ? "Цепочка не сходится" : "The chain is broken"}>{ru
-              ? `Первая строка, которая не сходится: ${check.brokenAt}. Строки до неё проверены: ${check.checked}.`
-              : `First row that does not hold: ${check.brokenAt}. Rows before it checked: ${check.checked}.`}</Notice>)}
+        {check && !check.running && <CheckResult check={check} lang={lang} />}
       </div>
       <Disclosure tone="panel" summary={ru ? "Голова журнала" : "Journal head"}>
-        <div className="space-y-2 text-sm text-ink-soft">
-          {head ? <Hash head={head} lang={lang} /> : <p>{ru ? "Строк пока нет." : "No rows yet."}</p>}
-          <p>{ru ? "Запишите номер и хеш вне сайта, например в заметках телефона. Если хеш этой строки позже изменится или строк станет меньше, журнал правили."
-            : "Write the number and the hash down outside the site, for example in a phone note. If this row's hash later changes or there are fewer rows, the journal was edited."}</p>
+        <div className="space-y-4 text-sm text-ink-soft">
+          <div className="space-y-2">
+            {head ? <Hash head={head} lang={lang} /> : <p>{ru ? "Строк пока нет." : "No rows yet."}</p>}
+            <p>{ru ? "Запишите номер и хеш вне сайта, например в заметках телефона. Если хеш этой строки позже изменится или строк станет меньше, журнал правили."
+              : "Write the number and the hash down outside the site, for example in a phone note. If this row's hash later changes or there are fewer rows, the journal was edited."}</p>
+          </div>
+          <form className="space-y-3" noValidate onSubmit={event => { event.preventDefault(); compare(); }}>
+            <Field label={ru ? "Записанная голова" : "Recorded head"} error={recordedError || undefined}
+              hint={ru ? "Номер строки и хеш, как вы их записали." : "The row number and the hash as you wrote them down."}>
+              <Input mono name="head" autoComplete="off" spellCheck={false} value={recorded} onChange={event => setRecorded(event.target.value)} />
+            </Field>
+            <Button type="submit" loading={check?.running && !!check.recorded} loadingLabel={ru ? "Сверяем…" : "Checking…"} disabled={check?.running}>
+              {ru ? "Сверить с записанной головой" : "Check a recorded head"}</Button>
+          </form>
         </div>
       </Disclosure>
       <section className="rounded-md border border-rule bg-surface p-5" aria-busy={state === "loading" || undefined}>
