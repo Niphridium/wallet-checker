@@ -30,7 +30,8 @@ const origin = 'https://wallet.example';
 const reportRoute = 'src/app/[lang]/(report)/report/[id]';
 const i18n = {
   DEFAULT_LANG: 'en',
-  getDict: () => ({ report: { snapshotMissing: 'Missing', snapshotUnavailable: 'Unavailable' }, pdf: { fileName: 'wallet-report' } }),
+  getDict: () => ({ report: { snapshotMissing: 'Missing', snapshotUnavailable: 'Unavailable' }, pdf: { fileName: 'wallet-report' },
+    api: { rateLimit: reason => `Limit: ${reason}`, badRequest: 'Bad request', noAddress: 'No address' } }),
   href: (route, lang) => `/${lang}${route}`,
   isLang: lang => lang === 'ru' || lang === 'en',
 };
@@ -97,16 +98,26 @@ function fixtureStore() {
   return { rows, storage, fail: () => { unavailable = true; } };
 }
 
-function checkRoute(storage, buildReport) {
+/** The daily limits (src/shared/budget/budget.ts) over a database that answers `answer` to every reservation. */
+function budget(answer = 'ok', calls = []) {
+  return load('src/shared/budget/budget.ts', name => name === 'server-only' ? {} : name === '@/lib/storage/server'
+    ? { storageConfigured: () => true, storageClient: () => ({ rpc: async (fn, args) => { calls.push([fn, args]); return { data: answer, error: null }; } }) }
+    : require(name));
+}
+const ownerRoute = load('src/lib/api/owner-route.ts', { 'server-only': {}, '@/app/routes.manifest': {}, '@/lib/storage/server': {} });
+
+function checkRoute(storage, buildReport, limits = budget()) {
   return load('src/app/api/check/route.ts', {
     zod: require('zod'),
     '@/lib/api/cross-site': load('src/lib/api/cross-site.ts', {}),
+    '@/lib/api/owner-route': ownerRoute,
     '@/lib/chains/address': { validateAddress: async value => ({ ok: true, address: value }) },
     '@/lib/i18n': i18n,
     '@/lib/i18n/report': {},
-    '@/lib/rate-limit': { rateLimit: () => ({ ok: true }), clientIp: () => 'fixture', LIMITS: {} },
     '@/lib/risk/engine': { buildReport },
     '@/lib/storage/check-snapshots': storage,
+    '@/lib/storage/server': { storageConfigured: () => false, requestOwner: async () => ({ refusal: 'sign_in' }) },
+    '@/shared/budget/budget': limits,
   });
 }
 
@@ -119,7 +130,6 @@ function pdfRoute(storage, renders, pdf) {
       renders.push(pdf ? doc : props);
       return doc;
     } },
-    '@/lib/rate-limit': { rateLimit: () => ({ ok: true }), clientIp: () => 'fixture', LIMITS: {} },
     '@/lib/storage/check-snapshots': storage,
   });
 }
@@ -140,9 +150,9 @@ function reportPage(storage, buildReport, overrides = {}, lang = 'en') {
     '@/lib/i18n': i18n,
     '@/lib/i18n/params': { langFrom: async () => lang },
     '@/lib/i18n/report': {},
-    '@/lib/rate-limit': { rateLimit: () => ({ ok: true }), clientIp: () => 'fixture', LIMITS: {} },
     '@/lib/risk/engine': { buildReport },
     '@/lib/risk/graph': {},
+    '@/shared/budget/budget': budget(),
   };
   for (const name of ['AddressGroups', 'Disclaimer', 'EntitySection', 'RelationGraph', 'Hint', 'ReportActions', 'PersonalMatches', 'SaveReport', 'Evidence', 'RiskScale']) {
     imports[`@/components/${name}`] = {};
@@ -475,7 +485,6 @@ test('TRON graph and Excel use the same stored snapshot for top 20 and remaining
   const workbookLib = modules('lib/risk/graph-xlsx');
   const route = load(`${reportRoute}/xlsx/route.ts`, {
     '@/lib/i18n': i18n,
-    '@/lib/rate-limit': { rateLimit: () => ({ ok: true }), clientIp: () => 'fixture', LIMITS: {} },
     '@/lib/risk/graph': graphLib,
     '@/lib/risk/graph-xlsx': workbookLib,
     '@/lib/storage/check-snapshots': db.storage(),
@@ -758,16 +767,35 @@ test('a printed report never shows the owner\'s personal list matches, also for 
   for (const secret of ['PRIVATE_LABEL', 'PRIVATE_REASON', 'PRIVATE_SOURCE', 'My personal lists']) assert.ok(!printed.includes(secret), secret);
 });
 
-test('opening a stored check is rate limited per IP before the database is read', async () => {
+test('a used-up guest pool stops new checks only: a stored check opens, a refusal builds and stores nothing (PT-12)', async () => {
   const db = fixtureStore();
   const { report } = await db.storage().storeCheckSnapshot(result(4));
-  let reads = 0;
-  const storage = { ...db.storage(), readCheckSnapshot: async id => { reads++; return db.storage().readCheckSnapshot(id); } };
-  const open = reportPage(storage, () => { throw new Error('no build'); }, {
-    '@/lib/rate-limit': { rateLimit: key => ({ ok: !key.startsWith('view:'), retryAfter: 9 }), clientIp: () => 'fixture', LIMITS: { reportView: 60 } },
-  });
-  const page = await open(report.id);
-  assert.equal(reads, 0);
-  assert.equal(page.type.name, 'RateLimited');
-  assert.equal(page.props.limit, 60);
+  let built = 0;
+  const build = async () => { built++; return result(3); };
+  const calls = [];
+  const limited = answer => ({ '@/shared/budget/budget': budget(answer, calls) });
+  const stored = await reportPage(db.storage(), build, limited('pool'))(report.id);
+  assert.equal(stored.props.report.id, report.id);
+  assert.equal(calls.length, 0, 'opening a stored check takes nothing from the pool');
+  const before = db.rows.size;
+  for (const answer of ['pool', 'subject']) {
+    const page = await reportPage(db.storage(), build, limited(answer))(address);
+    assert.equal(page.type.name, 'RateLimited');
+    assert.equal(page.props.reason, answer);
+  }
+  assert.equal((await reportPage(db.storage(), build, limited('unexpected'))(address)).type.name, 'ReportUnavailable');
+  assert.deepEqual(calls.map(([fn, args]) => [fn, args.p_pool, args.p_cost]), Array(3).fill(['reserve_budget', 'guest', 1]));
+  assert.equal(built, 0);
+  assert.equal(db.rows.size, before);
+  // The API answers 429 until the next UTC day, before the sources and the store as well.
+  const api = checkRoute(db.storage(), build, budget('pool'));
+  const reply = await api.POST(new Request(`${origin}/api/check`, { method: 'POST', body: JSON.stringify({ address, lang: 'en' }) }));
+  assert.equal(reply.status, 429);
+  assert.deepEqual(await reply.json(), { error: 'Limit: pool' });
+  const retry = Number(reply.headers.get('Retry-After'));
+  assert.ok(retry >= 1 && retry <= 86_400, String(retry));
+  assert.equal((await checkRoute(db.storage(), build, budget(null)).POST(new Request(`${origin}/api/check`, { method: 'POST',
+    body: JSON.stringify({ address, lang: 'en' }) }))).status, 503);
+  assert.equal(built, 0);
+  assert.equal(db.rows.size, before);
 });

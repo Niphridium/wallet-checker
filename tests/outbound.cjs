@@ -88,8 +88,10 @@ test('a request that carries a secret fails on a redirect instead of following i
   // The TronGrid client sends its key only this way; without a key its requests carry no secret.
   const usdt = load('src/lib/risk/usdt.ts', require);
   const tronFormat = load('src/lib/chains/tron.ts', require);
+  // The shared TronGrid queue (S2) lets every request start at once here: this test is about the key and redirects.
+  const pace = { sourceSlot: async () => 0, sourceHold: async () => 0 };
   const tronClient = () => load('src/lib/tron/client.ts', name => name === 'server-only' ? {} : name === '@/lib/chains/tron' ? tronFormat
-    : name === '@/lib/outbound' ? outbound : name === '../risk/usdt' ? usdt : require(name));
+    : name === '@/lib/outbound' ? outbound : name === '../risk/usdt' ? usdt : name === '@/shared/budget/pace' ? pace : require(name));
   const before = process.env.TRONGRID_API_KEY;
   try {
     process.env.TRONGRID_API_KEY = 'fixture-key';

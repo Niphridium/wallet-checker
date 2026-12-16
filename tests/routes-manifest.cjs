@@ -47,6 +47,8 @@ const isLiteral = node => !!node && (ts.isStringLiteral(node) || ts.isNumericLit
   || (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.MinusToken && ts.isNumericLiteral(node.operand)));
 const hasModifier = (node, kind) => !!node.modifiers?.some(modifier => modifier.kind === kind);
 const isCallOf = (node, name) => !!node && ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === name;
+/** The sign-in wrappers: ownerRoute, and ownerActionRoute, which reads the action from the body after sign-in (review L-1 of S1). */
+const isWrapper = node => isCallOf(node, 'ownerRoute') || isCallOf(node, 'ownerActionRoute');
 
 /** The list as data, from the text a probe may replace. It imports nothing. */
 function manifest(files) {
@@ -187,7 +189,7 @@ function wrappers(routes, ROUTES) {
       functions.add(fn);
       const request = fn.parameters[0]?.name;
       const last = fn.body.statements.at(-1);
-      const call = last && ts.isReturnStatement(last) && isCallOf(last.expression, 'ownerRoute') ? last.expression : undefined;
+      const call = last && ts.isReturnStatement(last) && isWrapper(last.expression) ? last.expression : undefined;
       if (!call) {
         problems.push(`${where} must end in \`return ownerRoute(request, "${route}", …)\``);
         continue;
@@ -195,7 +197,8 @@ function wrappers(routes, ROUTES) {
       const [first, target] = call.arguments;
       if (!request || !ts.isIdentifier(request) || !first || !ts.isIdentifier(first) || first.text !== request.text) problems.push(`${where}: ownerRoute must get the request the handler got`);
       if (wrapperPath(target) !== route) problems.push(`${where}: ownerRoute must name ${route}, not ${wrapperPath(target) ?? 'a computed path'}`);
-      if (new Set(rows.map(row => row.access)).size > 1 && !(ts.isObjectLiteralExpression(target) && target.properties.some(entry => entry.name?.getText() === 'action'))) {
+      if (new Set(rows.map(row => row.access)).size > 1 && !isCallOf(call, 'ownerActionRoute')
+        && !(ts.isObjectLiteralExpression(target) && target.properties.some(entry => entry.name?.getText() === 'action'))) {
         problems.push(`${where} has several levels, so it must pass the action it is about to do`);
       }
       const calls = ownerRouteCalls(fn.body).length;
@@ -219,7 +222,7 @@ function wrappers(routes, ROUTES) {
 function ownerRouteCalls(node) {
   const calls = [];
   (function visit(child) {
-    if (isCallOf(child, 'ownerRoute')) calls.push(child);
+    if (isWrapper(child)) calls.push(child);
     ts.forEachChild(child, visit);
   })(node);
   return calls;
@@ -416,6 +419,27 @@ test('every signed-in handler answers 401 without a session, and every cron hand
   assert.equal(calls.count - before, 47 + 4 * 2); // each signed-in file and method once; each cron handler without and with a wrong secret
 });
 
+test('no signed-in handler reads the request body before the sign-in check (review L-1 of S1)', () => {
+  // Before the wrapper a handler may read the URL, headers and method, but neither the body nor hand the request on.
+  const bodyRead = /\brequest\.(?:json|text|formData|arrayBuffer|blob|body|clone)\b|\b\w+\(request\b(?!\.(?:url|headers|method)\b)/;
+  let handlers = 0;
+  for (const { file, path: route, methods } of routes) {
+    const text = files[file];
+    for (const method of methods.filter(method => rowsOf(route, method).some(signed))) {
+      // The handler is `export function GET(` or a function exported under the method's name.
+      const name = new RegExp(`\\b(\\w+) as ${method}\\b`).exec(text)?.[1] ?? method;
+      const signature = text.search(new RegExp(`(?:export )?(?:async )?function ${name}\\(`));
+      // The body of the function starts after its parameter list.
+      const start = signature < 0 ? -1 : text.indexOf(') {', signature) + 3;
+      const gate = start < 3 ? -1 : text.slice(start).search(/\bowner(?:Action)?Route\(/);
+      assert.ok(gate > 0, `${file}: ${method} has no sign-in wrapper`);
+      assert.doesNotMatch(text.slice(start, start + gate), bodyRead, `${file}: ${method} reads the body before the sign-in check`);
+      handlers++;
+    }
+  }
+  assert.equal(handlers, new Set(ROUTES.filter(signed).map(row => `${row.method} ${row.path}`)).size);
+});
+
 test('the actions of each handler are listed: action literals of its schema and the dossier formats', () => {
   const formats = [...fs.readFileSync(path.join(root, 'src/lib/cases/dossier.ts'), 'utf8')
     .match(/DOSSIER_FORMATS = \[([^\]]*)\]/)[1].matchAll(/"([a-z]+)"/g)].map(match => match[1]);
@@ -556,6 +580,7 @@ const SQL_DELETIONS = [
   '20261201162000_wallet_transaction_api_checks.sql public.wallet_transaction_api_checks',
   '20261201192000_wallet_case_lifecycle.sql public.wallet_case_stream_leases',
   '20261216130000_named_lists_wallet_only.sql public.wallet_named_entries',
+  '20261217010000_core_budget.sql public.core_budget',
 ];
 
 test('migrations delete only from the listed tables', () => {

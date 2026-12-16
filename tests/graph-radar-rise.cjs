@@ -284,7 +284,6 @@ test('done when: an invented history of 6 checks gives 2 signals instead of 5; t
       privateJson: (body, status = 200) => Response.json(body, { status }),
       readJsonBody: request => request.json().catch(() => null),
     },
-    '@/lib/rate-limit': { LIMITS: {}, clientIp: () => 'fixture', rateLimit: () => ({ ok: true }) },
     '@/lib/risk/engine': { buildReport: async () => next },
     '@/lib/lists/server': { withPersonalMatches: async (_owner, checked) => checked },
     '@/lib/ofac/runtime': { refreshOfac: async () => 'fixture' },

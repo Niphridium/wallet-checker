@@ -72,7 +72,7 @@ export function monitorActionError(code: string, ru: boolean) {
     case "monitor_limit": return ru ? "Можно отслеживать до 5 активных адресов. Приостановите один, чтобы освободить место." : "You can monitor up to 5 active addresses. Pause one to free a slot.";
     case "invalid_address": return ru ? "Проверьте адрес основной сети TRON или BTC." : "Enter a valid TRON or BTC mainnet address.";
     case "provider_error": return ru ? "Источник данных не завершил проверку. Адрес не добавлен. Попробуйте позже." : "A data source failed to complete the check. The address was not added. Try again later.";
-    case "rate_limit": return ru ? "Слишком много запросов. Повторите через минуту." : "Too many requests. Try again in a minute.";
+    case "rate_limit": return ru ? "Дневной лимит проверок исчерпан. Новые проверки — после 00:00\u00a0UTC." : "The daily check limit is used up. New checks start after 00:00\u00a0UTC.";
     case "not_found": return ru ? "Адрес больше не доступен в списке." : "This address is no longer in the list.";
     default: return ru ? "Действие не выполнено. Попробуйте ещё раз." : "The action failed. Please try again.";
   }

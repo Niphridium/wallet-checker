@@ -3,8 +3,7 @@ import { z } from "zod";
 import { validateAddress } from "@/lib/chains/address";
 import { parsePersonalCsv } from "@/lib/lists/csv";
 import { personalCategories, personalLimits, type PersonalEntry } from "@/lib/lists/model";
-import { clientIp, rateLimit, LIMITS } from "@/lib/rate-limit";
-import { ownerRoute } from "@/lib/api/owner-route";
+import { ownerActionRoute, ownerRoute, parseJsonText } from "@/lib/api/owner-route";
 import { storageClient } from "@/lib/storage/server";
 
 const columns = "id,chain,address,category,label,reason,source,updated_at,valid_until";
@@ -68,26 +67,14 @@ async function readEntries(request: Request, owner: string) {
 }
 
 export async function POST(request: Request) {
-  const limit = rateLimit(`lists:${clientIp(request.headers)}`, LIMITS.personalLists);
-  if (!limit.ok) return response({ error: "rate_limit" }, 429, { "Retry-After": String(limit.retryAfter) });
-  // Read first: an import needs a fresher code than the other actions. A refusal is still answered only after sign-in.
-  const read = await readChange(request);
-  return ownerRoute(request, { path: "/api/lists", action: "input" in read ? read.input.action : undefined },
-    async owner => "input" in read ? changeEntries(read.input, owner) : read.reply);
+  // An import needs a fresher code than the other actions; the wrapper reads the action only after sign-in (L-1).
+  return ownerActionRoute(request, "/api/lists", 600_000, text => {
+    const parsed = bodyInput.safeParse(parseJsonText(text, 600_000));
+    return parsed.success ? parsed.data : response({ error: "invalid_input" }, 400);
+  }, changeEntries);
 }
 
-async function readChange(request: Request): Promise<{ input: z.infer<typeof bodyInput> } | { reply: Response }> {
-  if (Number(request.headers.get("content-length")) > 600_000) return { reply: response({ error: "too_large" }, 413) };
-  const text = await request.text();
-  if (Buffer.byteLength(text) > 600_000) return { reply: response({ error: "too_large" }, 413) };
-  let body: unknown;
-  try { body = JSON.parse(text); }
-  catch { return { reply: response({ error: "invalid_input" }, 400) }; }
-  const parsed = bodyInput.safeParse(body);
-  return parsed.success ? { input: parsed.data } : { reply: response({ error: "invalid_input" }, 400) };
-}
-
-async function changeEntries(input: z.infer<typeof bodyInput>, owner: string) {
+async function changeEntries(owner: string, input: z.infer<typeof bodyInput>) {
   const db = storageClient();
 
   if ("csv" in input) {

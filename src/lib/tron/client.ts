@@ -7,6 +7,7 @@ import { TRON_ADDRESS_RE } from "@/lib/chains/tron";
 import { createHash } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
+import { sourceHold, sourceSlot } from "@/shared/budget/pace";
 import { TransferObservations, USDT_CONTRACT } from "../risk/usdt";
 
 /**
@@ -76,7 +77,7 @@ const contractReply = z.object({
   constant_result: z.tuple([z.string().regex(/^[a-f\d]{1,64}$/i)]),
 });
 
-/* --- ограничитель частоты: разносим СТАРТ запросов, сами запросы идут параллельно --- */
+/* --- pacing: the STARTS of requests are spaced in one queue for the whole site; the requests run in parallel --- */
 const MIN_GAP_MS = API_KEY ? 70 : 340;
 /**
  * Without a key TronGrid allows 300 credits a second, and one TRC-20 history page costs 200
@@ -84,15 +85,13 @@ const MIN_GAP_MS = API_KEY ? 70 : 340;
  */
 const HISTORY_GAP_MS = API_KEY ? MIN_GAP_MS : 667;
 const gapAfter = (path: string) => path.includes("/transactions/trc20") ? HISTORY_GAP_MS : MIN_GAP_MS;
-let nextSlot = 0;
-/** No request starts before this time: TronGrid suspended the client (HTTP 429, or a 403 temporary block). */
-let suspendedUntil = 0;
 /**
- * Longest time one request waits for suspensions to end, its own and those other requests met; then it fails.
+ * Longest time one request waits for its start: the gaps of the requests ahead of it in the shared queue and the
+ * suspensions it or other requests met (TronGrid answered HTTP 429, or a 403 temporary block); then it fails.
  * Ceiling: each round of TronGrid requests that run one after another can wait this long. A report has at most
  * 10 rounds (5 history pages, event lookups, 2 TRX history pages, account with balance and blacklist,
  * counterparties); monitoring skips the TRX pages (8 rounds); a deep check over a period reads up to 6 history
- * pages (11 rounds). Suspension waits per report, by route (maxDuration in brackets):
+ * pages (11 rounds). Waits per report, by route (maxDuration in brackets):
  * - report page, /api/check (300 s) and /api/graph/[id]/neighbors (platform default): up to ~100 s.
  * - monitoring reports in /api/monitoring (120 s), the /api/account monitor start (platform default) and
  *   /api/batch-checks (300 s, one report per call): up to ~80 s.
@@ -102,27 +101,27 @@ let suspendedUntil = 0;
  *   (300 s each): up to ~110 s per job. Jobs keep checkpoints, and their cron resumes a stopped job.
  * Revisit if a route with a shorter maxDuration builds reports or more rounds are added.
  */
-const MAX_SUSPENSION_WAIT_MS = 10_000;
-/** Longest time one answer can hold the shared queue, so a bad Retry-After cannot block an instance for long. */
+const MAX_WAIT_MS = 10_000;
+/** Longest time one answer can hold the shared queue, so a bad Retry-After cannot block the site for long. */
 const MAX_QUEUE_HOLD_MS = 5 * 60_000;
 /** TronGrid names the suspension in a 429: "...and the query server is suspended for 4 s". */
 const SUSPENSION = /suspended for (\d+(?:\.\d+)?)\s*s/i;
 
 /**
- * Waits for the next start slot: the gap of the previous start (`gap` is this request's) and outside a suspension.
- * Returns how long suspensions held the request, or undefined when that would exceed `budget`.
+ * Waits for the next start in the queue every instance shares (src/shared/budget/pace.ts): after the previous start
+ * plus its gap (`gap` is this request's) and outside a suspension. Returns how long the request waited, or undefined
+ * when that would exceed `budget`.
  */
 async function startSlot(budget: number, gap: number, signal?: AbortSignal): Promise<number | undefined> {
-  let held = 0;
+  let waited = 0;
   for (;;) {
-    const now = Date.now();
-    held += Math.max(0, suspendedUntil - now);
-    if (held > budget) return undefined;
-    const slot = Math.max(now, nextSlot, suspendedUntil);
-    nextSlot = slot + gap;
-    if (slot > now) await sleep(slot - now, undefined, { signal });
+    const wait = await sourceSlot("tron", gap, budget - waited);
+    if (wait === null) return undefined;
+    if (wait === 0) return waited;
+    await sleep(wait, undefined, { signal });
+    waited += wait;
     // A suspension that began while the request waited moves it behind the suspension.
-    if (Date.now() >= suspendedUntil) return held;
+    if (await sourceHold("tron", 0) === 0) return waited;
   }
 }
 
@@ -150,11 +149,11 @@ function retryAfterSeconds(value: string | null): number | undefined {
 
 async function tronResponse(path: string, init?: RequestInit, retries = 3): Promise<Response> {
   const signal = init?.signal ?? undefined;
-  let budget = MAX_SUSPENSION_WAIT_MS;
+  let budget = MAX_WAIT_MS;
   for (let attempt = 0; ; attempt++) {
-    const held = await startSlot(budget, gapAfter(path), signal);
-    if (held === undefined) throw new Error(`TronGrid 429 ${path}`);
-    budget -= held;
+    const waited = await startSlot(budget, gapAfter(path), signal);
+    if (waited === undefined) throw new Error(`TronGrid 429 ${path}`);
+    budget -= waited;
     const res = await outboundFetch("trongrid", path, {
       ...init,
       headers: { "content-type": "application/json", ...init?.headers },
@@ -165,7 +164,7 @@ async function tronResponse(path: string, init?: RequestInit, retries = 3): Prom
     const wait = await suspension(res, attempt);
     // Hold the shared queue, also when this request gives up: requests sent during the suspension
     // would fail and could extend it.
-    if (wait !== undefined) suspendedUntil = Math.max(suspendedUntil, Date.now() + wait);
+    if (wait !== undefined) await sourceHold("tron", wait);
     // A 429 is retried up to `retries` times, a temporary 403 block once.
     const limit = res.status === 429 ? retries : Math.min(retries, 1);
     if (wait === undefined || attempt >= limit || wait > budget) throw new Error(`TronGrid ${res.status} ${path}`);

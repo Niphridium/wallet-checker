@@ -25,13 +25,12 @@ import { chainLabel } from "@/lib/chains/chain";
 import { fmtBalance, fmtDate, fmtDateTime, fmtUsdt, getDict, href, type Lang } from "@/lib/i18n";
 import { langFrom } from "@/lib/i18n/params";
 import { addressErrorText, adviceFor, findingsSummary, flagText, partialAdvice, reportPresentation, riskEvidenceItems, usdtTotalsAvailable, verdictText } from "@/lib/i18n/report";
-import { clientIp, LIMITS, rateLimit } from "@/lib/rate-limit";
 import { buildReport } from "@/lib/risk/engine";
 import { buildGraph } from "@/lib/risk/graph";
 import type { Counterparty, RiskFlag, RiskReport, Severity } from "@/lib/risk/types";
 import { isCheckId, readCheckSnapshot, storeCheckSnapshot } from "@/lib/storage/check-snapshots";
 import { storageConfigured } from "@/lib/storage/server";
-import { RetryButton } from "./RetryButton";
+import { reserveGuest, type BudgetRefusal } from "@/shared/budget/budget";
 
 // Страница отчёта всегда динамическая (адрес в URL): язык берём из params при запросе,
 // а сама проверка стримится внутри <Suspense>.
@@ -105,9 +104,6 @@ async function ReportContent({
   const d = getDict(lang);
   const { id } = await params;
   if (isCheckId(id)) {
-    // Each view is a database read; one client may not page through stored checks without limit.
-    const view = rateLimit(`view:${clientIp(await headers())}`, LIMITS.reportView);
-    if (!view.ok) return <RateLimited lang={lang} limit={LIMITS.reportView} retryAfter={view.retryAfter} />;
     const snapshot = await readCheckSnapshot(id).catch(() => undefined);
     if (snapshot) return <Report report={snapshot.report} lang={lang} />;
     return <ReportUnavailable lang={lang} missing={snapshot === null} />;
@@ -130,8 +126,10 @@ async function ReportContent({
         action={<a href={href(`/report/${encodeURIComponent(check.address)}`, lang)} className={buttonClass("primary")}>{d.report.startCheck}</a>} />
     );
   }
-  const rl = rateLimit(`check:${clientIp(requestHeaders)}`, LIMITS.check);
-  if (!rl.ok) return <RateLimited lang={lang} limit={LIMITS.check} retryAfter={rl.retryAfter} />;
+  // One unit of the guest pool before the sources run (C-11). A refusal stores nothing; saved reports still open above.
+  const refused = await reserveGuest(requestHeaders);
+  if (refused === "unavailable") return <ReportUnavailable lang={lang} missing={false} />;
+  if (refused) return <RateLimited lang={lang} reason={refused} />;
 
   const report = await buildReport(check.address, { fresh: fresh === "1" });
   const snapshot = await storeCheckSnapshot(report).catch(() => undefined);
@@ -147,14 +145,13 @@ function ReportUnavailable({ lang, missing }: { lang: Lang; missing: boolean }) 
   );
 }
 
-function RateLimited({ lang, limit, retryAfter }: { lang: Lang; limit: number; retryAfter: number }) {
+/** The daily limit is used up (C-11): new checks start after 00:00 UTC, so there is nothing to retry today. */
+function RateLimited({ lang, reason }: { lang: Lang; reason: Exclude<BudgetRefusal, "unavailable"> }) {
   const r = getDict(lang).report;
   return (
     <>
       <PageHeader title={r.rateLimitTitle} />
-      <Notice kind="warn" action={<RetryButton retryAfter={retryAfter} lang={lang} />}>
-        {r.rateLimitText(limit, retryAfter)}
-      </Notice>
+      <Notice kind="warn">{r.rateLimitText(reason)}</Notice>
     </>
   );
 }

@@ -1,7 +1,6 @@
 import { renderToBuffer } from "@react-pdf/renderer";
 import { DEFAULT_LANG, getDict, href, isLang } from "@/lib/i18n";
 import { ReportDocument } from "@/lib/pdf/ReportDocument";
-import { clientIp, LIMITS, rateLimit } from "@/lib/rate-limit";
 import { readCheckSnapshot } from "@/lib/storage/check-snapshots";
 
 /**
@@ -11,14 +10,6 @@ export async function GET(request: Request, ctx: RouteContext<"/[lang]/report/[i
   const { id, lang: rawLang } = await ctx.params;
   const lang = isLang(rawLang) ? rawLang : DEFAULT_LANG;
   const d = getDict(lang);
-
-  const rl = rateLimit(`pdf:${clientIp(request.headers)}`, LIMITS.file);
-  if (!rl.ok) {
-    return new Response(d.pdf.rateLimit(rl.retryAfter), {
-      status: 429,
-      headers: { "Retry-After": String(rl.retryAfter), "Content-Type": "text/plain; charset=utf-8" },
-    });
-  }
 
   const snapshot = await readCheckSnapshot(id).catch(() => undefined);
   const noStore = { "Cache-Control": "private, no-store" };

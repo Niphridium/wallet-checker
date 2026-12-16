@@ -6,9 +6,9 @@ import { withPersonalMatches } from "@/lib/lists/server";
 import { checkMonitorNow } from "@/lib/monitor/run-schedule";
 import { monitorLimitError, startMonitor } from "@/lib/monitor/server";
 import { buildReport } from "@/lib/risk/engine";
-import { rateLimit, LIMITS } from "@/lib/rate-limit";
 import { storageClient } from "@/lib/storage/server";
 import { withRiseSignals } from "@/programs/graph/radar/server";
+import { limitReply, reserveOwner } from "@/shared/budget/budget";
 
 export const maxDuration = 120;
 
@@ -48,7 +48,9 @@ export async function POST(request: Request) {
     const input = parsed.data;
     const db = storageClient();
     if (input.action === "check") {
-      if (!rateLimit(`monitor-check:${owner}`, LIMITS.monitorPerOwner).ok) return privateJson({ error: "rate_limit" }, 429);
+      // A check now builds a report from the sources: one unit of the owner pool (C-11, C-35).
+      const refused = await reserveOwner();
+      if (refused) return limitReply(refused);
       const result = await checkMonitorNow(owner, input.id, input.baseline, input.checkedAt);
       if (result === "stale") return privateJson({ error: "monitor_stale" }, 409);
       if (typeof result === "object") return privateJson({ error: "monitor_failed", reason: result.reason }, 503);
@@ -65,7 +67,8 @@ export async function POST(request: Request) {
         .select("id", { count: "exact", head: true }).eq("owner_id", owner).eq("active", true);
       if (countError) throw countError;
       if ((count ?? 0) >= 5 && !existing?.active) return privateJson({ error: "monitor_limit" }, 409);
-      if (!rateLimit(`monitor-add:${owner}`, LIMITS.monitorPerOwner).ok) return privateJson({ error: "rate_limit" }, 429);
+      const refused = await reserveOwner();
+      if (refused) return limitReply(refused);
 
       let report;
       try { report = await buildReport(wallet.address, { fresh: true, monitoring: true }); }

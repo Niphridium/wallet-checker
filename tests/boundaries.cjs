@@ -47,7 +47,6 @@ const TRANSITION = {
   'src/lib/zod.ts': 'shared',
   'src/lib/cron-auth.ts': 'shared',
   'src/lib/outbound.ts': 'shared', // the one module of outbound requests
-  'src/lib/rate-limit.ts': 'shared', // limits; S2 replaces it with src/shared/budget
   'src/lib/guides/': 'shared', // articles of the public site
   'src/components/SiteHeader.tsx': 'shared',
   'src/components/SiteFooter.tsx': 'shared',

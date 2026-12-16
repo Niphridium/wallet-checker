@@ -26,6 +26,8 @@ import { Field, Input } from "@/components/ui/Field";
 import { Notice } from "@/components/ui/Notice";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { AccountFactors } from "@/components/SecondFactor";
+import { SpaceLine } from "@/core/space/SpaceLine";
+import type { Space } from "@/core/space/model";
 type Saved = { id: string; address: string; chain: Chain; generated_at: string; digest: string; report: RiskReport };
 /** The overview lists only the verdict of each saved report; the opened one comes complete as requestedReport. */
 type SavedSummary = Omit<Saved, "report"> & { report: Pick<RiskReport, "verdict" | "level" | "score"> };
@@ -36,6 +38,7 @@ type AccountOverviewData = {
   newAlertCount?: number | null;
   ofac?: { fetched_at: string; last_error: string | null } | null;
   requestedReport?: Saved | null;
+  space?: Space | null;
 };
 export function Account({ url, publicKey, lang, reportId, personal, monitor, alert, alertStatus, next }: { url: string; publicKey: string; lang: Lang; reportId?: string; personal?: string; monitor?: string; alert?: string; alertStatus?: AlertStatus; next?: string }) {
   const ru = lang === "ru";
@@ -175,6 +178,7 @@ export function Account({ url, publicKey, lang, reportId, personal, monitor, ale
       </ul>}
     </section>
     <AccountFactors url={url} publicKey={publicKey} lang={lang} />
+    {data?.space && <SpaceLine space={data.space} lang={lang} />}
     {data?.ofac && <Disclosure tone="panel" summary={ru ? "Состояние базы OFAC" : "OFAC list status"}>
       <p className="text-sm text-ink-soft">{ru ? "Последнее успешное обновление" : "Last successful refresh"} · {fmtDateTime(data.ofac.fetched_at, lang)}&nbsp;UTC</p>
       {data.ofac.last_error && <div className="mt-3"><Notice kind="warn">{ru ? "При последнем обновлении произошла ошибка. Используется предыдущий список." : "The last refresh failed. The previous list is still in use."}</Notice></div>}

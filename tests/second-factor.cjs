@@ -40,8 +40,7 @@ function routes(user, { revoked = false } = {}) {
   const server = load('src/lib/storage/server.ts', name => name === 'server-only' ? {} : name === '@supabase/supabase-js' ? supabase
     : name === '@/lib/auth/second-factor' ? load('src/lib/auth/second-factor.ts', require) : require(name));
   const owner = load('src/lib/api/owner-route.ts', name => name === 'server-only' ? {} : name === '@/lib/storage/server' ? server
-    : name === '@/app/routes.manifest' ? load('src/app/routes.manifest.ts', require)
-      : name === '@/lib/rate-limit' ? { clientIp: () => '192.0.2.1', LIMITS: {}, rateLimit: () => ({ ok: true }) } : require(name));
+    : name === '@/app/routes.manifest' ? load('src/app/routes.manifest.ts', require) : require(name));
   /** Runs the wrapper; the answer, and whether the handler ran. */
   const call = async (token, route, method = 'GET') => {
     let ran = false;

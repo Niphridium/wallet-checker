@@ -18,7 +18,29 @@ const graphDeps = { './heuristics': heuristics, './graph-transfer-filter': load(
 const graphLib = load('src/lib/risk/graph.ts', name => graphDeps[name] ?? withUsdt(name));
 const tronFormat = load('src/lib/chains/tron.ts', require);
 const outbound = load('src/lib/outbound.ts', name => name === 'server-only' ? {} : require(name));
-const tronClient = () => load('src/lib/tron/client.ts', name => name === 'server-only' ? {} : name === '@/lib/chains/tron' ? tronFormat : name === '@/lib/outbound' ? outbound : withUsdt(name));
+/**
+ * The shared TronGrid queue as core_source_slot and core_source_hold keep it (tests/core-budget.cjs runs the SQL), in
+ * memory: one queue per client, as one database serves every instance.
+ */
+function memoryPace() {
+ let next = 0, heldUntil = 0;
+ return {
+  sourceSlot: async (source, gap, maxWait) => {
+   const now = Date.now(), start = Math.max(now, next, heldUntil);
+   if (start - now > maxWait) return null;
+   next = start + gap;
+   return start - now;
+  },
+  sourceHold: async (source, ms) => {
+   if (ms > 0) heldUntil = Math.max(heldUntil, Date.now() + Math.min(ms, 300_000));
+   return Math.max(0, Math.ceil(heldUntil - Date.now()));
+  },
+ };
+}
+const tronClient = () => {
+ const pace = memoryPace();
+ return load('src/lib/tron/client.ts', name => name === 'server-only' ? {} : name === '@/lib/chains/tron' ? tronFormat : name === '@/lib/outbound' ? outbound : name === '@/shared/budget/pace' ? pace : withUsdt(name));
+};
 /** Loads a source module with its real dependencies (one module graph per call). */
 function srcModule(file) {
  const root = path.join(__dirname, '..');

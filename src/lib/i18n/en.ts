@@ -339,10 +339,8 @@ export const en: Dict = {
     tag: { ofac: "US sanctions", frozen: "frozen" },
     sourcesTitle: "Sources",
     whatHint: "What does this mean",
-    rateLimitTitle: "Too many checks in a row",
-    rateLimitText: (limit, retry) => `To keep the service fast for everyone, one IP can run up to ${limit} checks per minute. Wait ${retry}\u00a0s.`,
-    retry: "Retry",
-    retryIn: (seconds) => `Retry in ${seconds}\u00a0s`,
+    rateLimitTitle: "Today's check limit is used up",
+    rateLimitText: (reason) => `${reason === "pool" ? "The site's shared daily check limit is used up." : "Your network has run many checks today."} New checks start after 00:00\u00a0UTC; saved reports still open as usual.`,
     tabTitle: (level, addr) => `${level}: ${addr}`,
     tabVerdict: { sanctioned: "Under US sanctions", sanctioned_intl: "On sanctions lists", frozen: "USDT frozen", insufficient: "Insufficient data" },
   },
@@ -371,11 +369,10 @@ export const en: Dict = {
     authTitle: "Report authenticity",
     authHash: "SHA-256 checksum of the snapshot data:",
     authLink: "Online report:",
-    rateLimit: (retry) => `Too many reports in a row. Try again in ${retry} s.`,
     fileName: "wallet-check",
   },
 
-  api: { rateLimit: (retry) => `Too many checks in a row. Try again in ${retry} s.`, badRequest: "Malformed request.", noAddress: "No address provided." },
+  api: { rateLimit: (reason) => en.report.rateLimitText(reason), badRequest: "Malformed request.", noAddress: "No address provided." },
 
   project: {
     metaTitle: "About the project",

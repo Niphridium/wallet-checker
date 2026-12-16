@@ -1,7 +1,7 @@
 import { currentPersonalLabelFilter } from "@/lib/lists/model";
 import { validateAddress } from "@/lib/chains/address";
 import { z } from "zod";
-import { ownerRoute, privateJson } from "@/lib/api/owner-route";
+import { ownerActionRoute, parseJsonText, privateJson } from "@/lib/api/owner-route";
 import { storageClient } from "@/lib/storage/server";
 import { namedCategories, namedWalletEntry } from "@/lib/lists/named";
 import { namedInput, normalizeEntry, parseNamedCsv } from "@/lib/lists/named-input";
@@ -20,23 +20,12 @@ const actions = z.discriminatedUnion("action", [
   z.object({ action: z.literal("delete"), list: z.uuid() }),
 ]);
 
-async function readAction(request: Request): Promise<{ input: z.infer<typeof actions> } | { reply: Response }> {
-  if (Number(request.headers.get("content-length")) > 600000) return { reply: privateJson({ error: "too_large" }, 413) };
-  const text = await request.text();
-  if (Buffer.byteLength(text) > 600000) return { reply: privateJson({ error: "too_large" }, 413) };
-  let body: unknown;
-  try { body = JSON.parse(text); }
-  catch { return { reply: privateJson({ error: "invalid_input" }, 400) }; }
-  const parsed = actions.safeParse(body);
-  return parsed.success ? { input: parsed.data } : { reply: privateJson({ error: "invalid_input" }, 400) };
-}
-
 export async function POST(request: Request) {
-  // Read first: an import needs a fresher code than the other actions. A refusal is still answered only after sign-in.
-  const read = await readAction(request);
-  return ownerRoute(request, { path: "/api/lists/named", action: "input" in read ? read.input.action : undefined }, async owner => {
-    if (!("input" in read)) return read.reply;
-    const { input } = read;
+  // An import needs a fresher code than the other actions; the wrapper reads the action only after sign-in (L-1).
+  return ownerActionRoute(request, "/api/lists/named", 600_000, text => {
+    const parsed = actions.safeParse(parseJsonText(text, 600_000));
+    return parsed.success ? parsed.data : privateJson({ error: "invalid_input" }, 400);
+  }, async (owner, input) => {
     const db = storageClient();
     if (input.action === "walletLists" || input.action === "walletStatus" || input.action === "walletEntry") {
       const wallet = await validateAddress(input.address);
