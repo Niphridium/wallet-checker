@@ -24,7 +24,7 @@ export default async function RadarPage({ params, searchParams }: Props) {
   const publicKey = process.env.SUPABASE_PUBLISHABLE_KEY;
   return <>
     <PageHeader title={ru ? "Радар" : "Radar"} tabs={<WorkspaceTabs lang={lang} item="radar" current="addresses" />}
-      purpose={ru ? "Раз в сутки проверяем до 5 адресов и сообщаем об изменениях риска." : "Once a day we check up to 5 addresses and report changes in risk."}
+      purpose={ru ? "Раз в сутки проверяем до 5 адресов и сообщаем, когда риск вырос." : "Once a day we check up to 5 addresses and tell you when the risk goes up."}
       action={url && publicKey && <OwnerOnly url={url} publicKey={publicKey}>
         <ButtonLink variant="primary" href={href("/radar", lang) + "#radar-add"}>{ru ? "Добавить адрес" : "Add address"}</ButtonLink>
       </OwnerOnly>} />
