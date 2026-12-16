@@ -139,7 +139,7 @@ test('engine 16: owner B with owner A\'s numbers reads nothing and changes nothi
   assert.equal(await call(db, 'flow_report', { p_owner: b, p_report: report }), null);
   assert.equal(await one(db, 'select public.flow_list_contains($1, $2::uuid[], $3, $4, $5)', [b, `{${list}}`, LIST, 'tron', ADDRESS]), null);
   assert.equal(await one(db, 'select public.flow_list_contains($1, null, $2, $3, $4)', [b, LIST, 'tron', ADDRESS]), null);
-  assert.deepEqual(await call(db, 'flow_subject_history', { p_owner: b, p_chain: 'tron', p_address: ADDRESS }), { closedCases: 0 });
+  assert.deepEqual(await call(db, 'flow_subject_history', { p_owner: b, p_chain: 'tron', p_address: ADDRESS }), { openCase: false, closedCases: 0 });
   assert.equal(await call(db, 'wallet_named_live', { p_owner: b, p_list: list }), false);
   assert.equal(await call(db, 'wallet_named_insert', { p_owner: b, p_list: list, p_rows: [], p_fresh: true }), -1);
   assert.equal(await call(db, 'wallet_named_expire', { p_owner: b, p_list: list, p_entry: entryId, p_fresh: true }), 'not_found');
@@ -210,9 +210,11 @@ test('release: the draft of the given edit is frozen; a stale edit, a missing li
     { state: 'rejected', n: 1 });
   const again = await request(2);
   assert.deepEqual([again.state, again.n], ['requested', 2]);
-  // The list was archived after the request: the version is not approved.
+  // The list was archived after the request, with the fresh code a list of a requested version takes (review F3): the
+  // version is not approved.
   const list = await one(db, 'select id from public.wallet_named_lists where owner_id = $1', [owner]);
-  assert.equal(await call(db, 'wallet_named_archive', { p_owner: owner, p_list: list, p_fresh: false }), 'saved');
+  assert.equal(await call(db, 'wallet_named_archive', { p_owner: owner, p_list: list, p_fresh: false }), 'fresh_required');
+  assert.equal(await call(db, 'wallet_named_archive', { p_owner: owner, p_list: list, p_fresh: true }), 'saved');
   assert.deepEqual(await call(db, 'flow_decide', { p_owner: owner, p_flow: created.id, p_n: 2, p_decision: 'approve', p_note: null }), { state: 'list_missing' });
   assert.deepEqual((await journal(db, owner)).map(row => row.action), ['list.change', 'flow.request', 'flow.reject', 'flow.request', 'list.change']);
   const [reject] = (await journal(db, owner)).filter(row => row.action === 'flow.reject');
@@ -380,7 +382,7 @@ test('engine 7: the named queries and the readers change no row of any table', {
     flagCodes: ['mixer', 'young'], highFlags: 2, counterparties: 2, coverage: 'partial', generatedAt: '2026-12-01T03:00:00.000Z' });
   assert.match(summary.sha256, /^[0-9a-f]{64}$/);
   assert.deepEqual(await one(db, 'select public.flow_list_contains($1, null, $2, $3, $4)', [owner, LIST, 'tron', ADDRESS]), { hit: false, listId: list });
-  assert.deepEqual(await call(db, 'flow_subject_history', { p_owner: owner, p_chain: 'tron', p_address: ADDRESS }), { closedCases: 0 });
+  assert.deepEqual(await call(db, 'flow_subject_history', { p_owner: owner, p_chain: 'tron', p_address: ADDRESS }), { openCase: false, closedCases: 0 });
   await call(db, 'flow_read', { p_owner: owner, p_flow: flow });
   await call(db, 'flow_version', { p_owner: owner, p_flow: flow, p_n: null });
   await call(db, 'flow_list', { p_owner: owner });
@@ -390,7 +392,7 @@ test('engine 7: the named queries and the readers change no row of any table', {
   await db.close();
 });
 
-test('subject.history: open and closed cases that name the wallet as a checked address', { timeout: 300_000 }, async () => {
+test('subject.history: whether a case about the wallet is open, never which one; closed cases as a count and the last code (review F1)', { timeout: 300_000 }, async () => {
   const db = await migrated();
   const owner = await user(db, 'owner@fixture.invalid');
   await db.exec('set role service_role');
@@ -400,13 +402,15 @@ test('subject.history: open and closed cases that name the wallet as a checked a
   for (const id of [open, closed]) assert.equal(await one(db, `select public.commit_wallet_case($1, 'owner', $2, 0, $3::jsonb)`, [owner, id, JSON.stringify(doc)]), 1);
   assert.equal(await one(db, `select public.transition_case($1, 'owner', $2, 0, 'close', $3::jsonb)`,
     [owner, closed, JSON.stringify({ disposition: 'suspicion', reason: 'Средства дошли до санкционного сервиса' })]), 'saved');
-  assert.deepEqual(await call(db, 'flow_subject_history', { p_owner: owner, p_chain: 'tron', p_address: ADDRESS }),
-    { openCaseId: open, closedCases: 1, lastDisposition: 'suspicion' });
-  assert.deepEqual(await call(db, 'flow_subject_history', { p_owner: owner, p_chain: 'tron', p_address: 'TOtherSyntheticAddressForTestsXXXX' }), { closedCases: 0 });
+  const history = await call(db, 'flow_subject_history', { p_owner: owner, p_chain: 'tron', p_address: ADDRESS });
+  assert.deepEqual(history, { openCase: true, closedCases: 1, lastDisposition: 'suspicion' });
+  for (const id of [open, closed]) assert.equal(JSON.stringify(history).includes(id), false, 'no id of a case');
+  assert.deepEqual(await call(db, 'flow_subject_history', { p_owner: owner, p_chain: 'tron', p_address: 'TOtherSyntheticAddressForTestsXXXX' }),
+    { openCase: false, closedCases: 0 });
   await db.close();
 });
 
-test('engine 25 (database): a list of a live version needs the fresh code; each write is one list.change row; removal is an expiry mark', { timeout: 300_000 }, async () => {
+test('engine 25 (database): a list of a live or requested version needs the fresh code; each write is one list.change row; removal is an expiry mark', { timeout: 300_000 }, async () => {
   const db = await migrated();
   const owner = await user(db, 'owner@fixture.invalid');
   await db.exec('set role service_role');
@@ -455,6 +459,25 @@ test('engine 25 (database): a list of a live version needs the fresh code; each 
   for (const row of (await journal(db, owner)).filter(item => item.action === 'list.change')) {
     assert.doesNotMatch(JSON.stringify(row.detail), /Свой|Прочие|доверенные|TDemo|trusted|custom/);
   }
+  // A list pinned by a version that waits for approval takes the fresh code as well: approval would make its entries
+  // live inputs at once, with no fresh code given for them (review F3). A rejected version pins nothing.
+  const waiting = (await call(db, 'wallet_named_create', { p_owner: owner, p_name: 'Ожидание', p_category: 'trusted' })).id;
+  const pending = await call(db, 'flow_create', { p_owner: owner, p_name: 'Б', p_draft: A1.replaceAll(`"${LIST}"`, '"Ожидание"') });
+  assert.equal((await call(db, 'flow_request_release', { p_owner: owner, p_flow: pending.id, p_rev: 1, p_gates: gates, p_lists: ['Ожидание'] })).state,
+    'requested');
+  assert.equal(await call(db, 'wallet_named_live', { p_owner: owner, p_list: waiting }), true);
+  const before = await changes();
+  assert.equal(await call(db, 'wallet_named_insert', { p_owner: owner, p_list: waiting, p_rows: rows1, p_fresh: false }), -2);
+  assert.equal(await one(db, 'select count(*)::int from public.wallet_named_entries where list_id = $1', [waiting]), 0);
+  assert.equal(await call(db, 'wallet_named_insert', { p_owner: owner, p_list: waiting, p_rows: rows1, p_fresh: true }), 1);
+  const pinned = await one(db, 'select id from public.wallet_named_entries where list_id = $1', [waiting]);
+  assert.equal(await call(db, 'wallet_named_expire', { p_owner: owner, p_list: waiting, p_entry: pinned, p_fresh: false }), 'fresh_required');
+  assert.equal(await call(db, 'wallet_named_archive', { p_owner: owner, p_list: waiting, p_fresh: false }), 'fresh_required');
+  assert.equal(await changes(), before + 1);
+  assert.equal((await call(db, 'flow_decide', { p_owner: owner, p_flow: pending.id, p_n: 1, p_decision: 'reject', p_note: 'Нет теста на список' })).state,
+    'rejected');
+  assert.equal(await call(db, 'wallet_named_live', { p_owner: owner, p_list: waiting }), false);
+  assert.equal(await call(db, 'wallet_named_expire', { p_owner: owner, p_list: waiting, p_entry: pinned, p_fresh: false }), 'saved');
   // Deleting rows is no longer possible for the server role (migration 2).
   await assert.rejects(db.query('delete from public.wallet_named_entries'), { code: '42501' });
   await assert.rejects(db.query('delete from public.wallet_named_lists'), { code: '42501' });

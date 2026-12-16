@@ -307,7 +307,7 @@
         "fields": [
           "level",
           "rule",
-          "past.openCaseId"
+          "past.openCase"
         ]
       }
     },
@@ -408,7 +408,7 @@
           "listId": "00000000-0000-4000-8000-00000000c001"
         },
         "past": {
-          "openCaseId": "00000000-0000-4000-8000-00000000ca01",
+          "openCase": true,
           "closedCases": "0"
         }
       },
@@ -418,7 +418,7 @@
         "fields": {
           "level": "sanctions",
           "rule": "r1",
-          "past.openCaseId": "00000000-0000-4000-8000-00000000ca01"
+          "past.openCase": true
         }
       }
     },

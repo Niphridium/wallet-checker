@@ -21,10 +21,13 @@ export const LOOKUPS = {
     args: { list: "listName", value: "wallet" },
     fields: { hit: "bool", listId: "str", entryId: "str" },
   },
-  /** Cases about the subject. */
+  /**
+   * Cases about the subject: whether one is open, how many are closed and the code of the last close. Never an id or a
+   * time of another case: the answer stays in the run's text, which a case package carries (D1a review, F1).
+   */
   "subject.history": {
     args: { subject: "subject" },
-    fields: { openCaseId: "str", closedCases: "num", lastDisposition: "str" },
+    fields: { openCase: "bool", closedCases: "num", lastDisposition: "str" },
   },
 } as const satisfies Record<string, Spec>;
 

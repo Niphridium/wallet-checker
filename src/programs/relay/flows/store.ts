@@ -76,7 +76,7 @@ export const listContains = (owner: string, lists: string[] | null, name: string
   answer<{ hit: boolean; listId: string; entryId?: string } | null>(db().rpc("flow_list_contains",
     { p_owner: owner, p_lists: lists, p_name: name, p_chain: chain, p_address: address }));
 export const subjectHistory = (owner: string, chain: string, address: string) =>
-  answer<{ openCaseId?: string; closedCases: number; lastDisposition?: string }>(db().rpc("flow_subject_history", { p_owner: owner, p_chain: chain, p_address: address }));
+  answer<{ openCase: boolean; closedCases: number; lastDisposition?: string }>(db().rpc("flow_subject_history", { p_owner: owner, p_chain: chain, p_address: address }));
 /** The list entries a run named, for the owner's own run page only: never stored in a run or an export (C-33). */
 export const namedEntries = (owner: string, entries: string[]) =>
   entries.length ? answer<NamedEntry[]>(db().rpc("flow_named_entries", { p_owner: owner, p_entries: entries })) : Promise.resolve([]);

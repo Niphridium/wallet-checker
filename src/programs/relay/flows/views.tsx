@@ -120,13 +120,26 @@ export function RunSums({ view, lang }: { view: RunView; lang: Lang }) {
   </div>;
 }
 
-/** The list entries a run named, read now for this page: the list, when the entry was added and its expiry mark (C-41). */
+/**
+ * The list entries a run named, read now for this page: the list, when the entry was added and its expiry mark (C-41).
+ * They show the list as it is today: an address added again keeps its entry, so its state today is not the state the
+ * run saw (review F4). What the run read is in its own text, under «Шаги и входы».
+ */
 export function RunEntries({ view, lang }: { view: RunView; lang: Lang }) {
   const ru = lang === "ru";
   if (!view.entries.length) return null;
   const today = new Date().toISOString().slice(0, 10);
-  return <ul className="space-y-1 text-sm">{view.entries.map(entry => <li key={entry.entryId}>
-    {entry.listName ?? (ru ? "Список удалён" : "List removed")} · {ru ? "добавлена" : "added"} {fmtDateTime(entry.addedAt, lang)} UTC
-    {entry.validUntil && ` · ${entry.validUntil < today ? (ru ? "срок закончился" : "ended") : (ru ? "до" : "until")} ${fmtDate(Date.parse(`${entry.validUntil}T00:00:00Z`), lang, "long")}`}
-  </li>)}</ul>;
+  const state = (until: string | null) => {
+    if (!until) return ru ? "действует" : "valid";
+    const date = fmtDate(Date.parse(`${until}T00:00:00Z`), lang, "long");
+    return until < today ? `${ru ? "срок закончился" : "ended"} ${date}` : `${ru ? "действует до" : "valid until"} ${date}`;
+  };
+  return <>
+    <p className="mb-2 text-sm text-ink-soft">{ru ? "Состояние на сегодня, а не на время запуска. Что прочитал запуск — в «Шагах и входах»."
+      : "Their state as of today, not at the time of the run. What the run read is under «Steps and inputs»."}</p>
+    <ul className="space-y-1 text-sm">{view.entries.map(entry => <li key={entry.entryId}>
+      {entry.listName ?? (ru ? "Список удалён" : "List removed")} · {ru ? "добавлена" : "added"} {fmtDateTime(entry.addedAt, lang)} UTC
+      {` · ${ru ? "на сегодня" : "as of today"}: ${state(entry.validUntil)}`}
+    </li>)}</ul>
+  </>;
 }

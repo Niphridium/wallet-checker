@@ -13,7 +13,7 @@
 -- 4. Functions with p_owner first. Each change writes its journal row in the same transaction (flow.*, run.decision).
 -- 5. Named queries of the engine: one saved report, one personal list, the cases about a wallet. Reads only.
 -- 6. Personal lists (C-41): creating, adding, expiring and archiving go through functions that write one 'list.change'
---    row each; a list that a live version reads needs the fresh code; «delete» becomes an expiry mark.
+--    row each; a list that a live or requested version reads needs the fresh code; «delete» becomes an expiry mark.
 -- 7. Space: the part 'flows' of 50 MiB next to C2's 'signals' of 30 MiB (00-security.md, section 8).
 -- No function here is SECURITY DEFINER; the browser roles get nothing.
 begin;
@@ -669,7 +669,9 @@ language sql stable security invoker set search_path = '' as $$
 $$;
 
 -- subject.history: the cases whose saved versions name the wallet as a checked address (wallet_address_mentions,
--- maintained by the case versions) with the header of C1.
+-- maintained by the case versions) with the header of C1. It answers whether one of them is open, never which: a run
+-- keeps its answer in its segment text, and a case package carries that text, so no id or time of another case may be
+-- in it (night rule; D1a review, F1). A page that wants to link the open case looks it up when it is read.
 create function public.flow_subject_history(p_owner uuid, p_chain text, p_address text) returns jsonb
 language sql stable security invoker set search_path = '' as $$
   with named as (
@@ -680,7 +682,7 @@ language sql stable security invoker set search_path = '' as $$
     where c.owner_id = p_owner
   )
   select jsonb_strip_nulls(jsonb_build_object(
-    'openCaseId', (select c.id from cases c where c.status = 'in_work' and not c.archived order by c.updated_at desc, c.id limit 1),
+    'openCase', exists (select 1 from cases c where c.status = 'in_work' and not c.archived),
     'closedCases', (select count(*) from cases c where c.status = 'closed'),
     'lastDisposition', (select c.disposition from cases c where c.status = 'closed' order by c.updated_at desc, c.id limit 1)))
 $$;
@@ -697,10 +699,11 @@ $$;
 
 -- 6. Personal lists (C-41) --------------------------------------------------------------------------------------
 
--- Whether a live version reads the list: then every write to it needs the fresh code.
+-- Whether a version reads the list, live or waiting for approval: then every write to it needs the fresh code. An
+-- approval makes the entries of a requested version live inputs at once, so they took the code before it (review F3).
 create function public.wallet_named_live(p_owner uuid, p_list uuid) returns boolean
 language sql stable security invoker set search_path = '' as $$
-  select exists (select 1 from public.flow_versions v where v.owner_id = p_owner and v.state = 'live' and p_list = any(v.lists))
+  select exists (select 1 from public.flow_versions v where v.owner_id = p_owner and v.state in ('requested', 'live') and p_list = any(v.lists))
 $$;
 
 -- An archived list leaves the summary and its name is free again; an entry past its expiry mark is not counted.

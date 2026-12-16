@@ -55,7 +55,8 @@ function Run({ id, token, lang, back }: { id: string; token: string; lang: Lang;
       {ru ? "Текст запуска или его версии изменился после записи. Запуск нельзя добавить в кейс." : "The run's text or its version changed after it was written. It cannot be added to a case."}</Notice>}
     {adding && <AddToCase token={token} lang={lang} run={view.run} />}
     <Panel title={ru ? "Итог" : "Outcome"}><RunSummary view={view} lang={lang} /></Panel>
-    {view.entries.length > 0 && <Panel title={ru ? "Записи личных списков" : "Personal list entries"}><RunEntries view={view} lang={lang} /></Panel>}
+    {view.entries.length > 0 && <Panel title={ru ? "Записи личных списков на сегодня" : "Personal list entries as of today"}>
+      <RunEntries view={view} lang={lang} /></Panel>}
     {body && <Disclosure tone="panel" summary={ru ? "Шаги и входы" : "Steps and inputs"}>
       <div className="pb-4"><RunSteps body={body} version={view.flow.body} lang={lang} /></div>
     </Disclosure>}

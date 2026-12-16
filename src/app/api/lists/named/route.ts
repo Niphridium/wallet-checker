@@ -22,8 +22,9 @@ const actions = z.discriminatedUnion("action", [
 
 /**
  * A write to a personal list goes through one SQL function that writes its 'list.change' journal row (C-41). A list that
- * a live scheme reads needs the fresh code: the function answers so at the owner level, and the write is repeated only
- * after the session shows a code of the last 15 minutes. «Remove» and «delete» leave the rows with an expiry mark.
+ * a scheme reads, live or waiting for approval, needs the fresh code: the function answers so at the owner level, and the
+ * write is repeated only after the session shows a code of the last 15 minutes. «Remove» and «delete» leave the rows with
+ * an expiry mark.
  */
 async function listWrite<T>(request: Request, write: (fresh: boolean) => Promise<T>, needsFresh: (result: T) => boolean): Promise<T | Response> {
   const first = await write(false);

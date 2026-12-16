@@ -29,6 +29,8 @@ export const FLOW_LIMITS = {
   runSteps: 200,
   segmentMs: 10_000,
   lookupBytes: 2048,
+  /** Named queries one run may ask: a cycle through a lookup step would ask the database again on every pass (review F2). */
+  lookupCalls: 20,
 } as const;
 
 const DENIED = new Set(["__proto__", "constructor", "prototype"]);

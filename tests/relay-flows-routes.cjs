@@ -82,9 +82,32 @@ function client(db, called) {
       return { data: null, error: { code: error.code, message: error.message } };
     }
   }
+  /* The tables read directly, as PostgREST serves them (select with aliases, eq, gt, maybeSingle; values as JSON): the
+     public report its snapshot (src/lib/storage/check-snapshots.ts), a case package its case and version
+     (src/lib/cases/server.ts, dossier-package.ts). The engine's routes read no table directly: any other table throws. */
+  const tables = new Set(['wallet_check_snapshots', 'wallet_cases', 'wallet_case_versions']);
+  function from(table) {
+    if (!tables.has(table)) throw new Error(`the engine's routes read no table directly (${table})`);
+    const where = [], values = [];
+    let columns = '*';
+    const query = {
+      select: list => { columns = list.split(',').map(item => item.replace(/^(\w+):(?!:)(.+)$/, '$2 as $1')).join(', '); return query; },
+      eq: (column, value) => { values.push(value); where.push(`${column} = $${values.length}`); return query; },
+      gt: (column, value) => { values.push(value); where.push(`${column} > $${values.length}`); return query; },
+      maybeSingle: async () => {
+        called.push(`from:${table}`);
+        const result = await db.transaction(async tx => {
+          await tx.exec('set local role service_role');
+          return tx.query(`select to_jsonb(r) as value from (select ${columns} from public.${table} where ${where.join(' and ')}) r`, values);
+        });
+        return { data: result.rows[0]?.value ?? null, error: null };
+      },
+    };
+    return query;
+  }
   return {
     rpc,
-    from: table => { throw new Error(`the engine's routes read no table directly (${table})`); },
+    from,
     auth: { getUser: async token => token.endsWith('.c2lnbmF0dXJl') ? { data: { user: OWNER_USER }, error: null }
       : { data: { user: null }, error: { status: 403, code: 'session_not_found' } } },
   };
@@ -272,6 +295,42 @@ test('engine 22: personal labels and list notes never reach the segment, its jou
   await db.close();
 });
 
+test('review F1: a run that saw another open case of its wallet keeps only that one is open; runs.json and the package of a case citing the run hold no id of that case', { timeout: 300_000 }, async () => {
+  const db = await migrated();
+  const app = site(db);
+  const commit = (id, document) => db.transaction(async tx => {
+    await tx.exec('set local role service_role');
+    return (await tx.query(`select public.commit_wallet_case($1, 'owner', $2, 0, $3::jsonb) as v`, [OWNER, id, JSON.stringify(document)])).rows[0].v;
+  });
+  // An open case of the owner names the wallet the scheme runs on.
+  const other = randomUUID();
+  assert.equal(await commit(other, { title: 'Другой кейс', addresses: [{ address: TRON, chain: 'tron' }], snapshots: [] }), 1);
+  const { flow } = await liveA1(app);
+  const started = await app.post('runs', FRESH(), { action: 'start', flow, report: await savedReport(db), key: randomUUID() });
+  assert.equal(started.status, 200, started.text);
+  const { run } = started.json;
+  const [stored] = await rows(db, 'select body from public.flow_runs where run_id = $1', [run]);
+  assert.deepEqual(JSON.parse(stored.body).doc.past, { openCase: true, closedCases: '0' });
+  assert.equal(stored.body.includes(other), false, 'the segment text names no other case');
+  // A second case cites the run, as «Добавить в кейс» saves it; its package carries the exact segment text in runs.json.
+  const item = await app.load('core/evidence/run-server.ts').runEvidence(OWNER, run);
+  assert.equal(item.id, run);
+  const cited = randomUUID();
+  assert.equal(await commit(cited, { title: 'Кейс с запуском', addresses: [], snapshots: [], evidence: [item] }), 1);
+  const view = await app.load('lib/cases/server.ts').readCase(OWNER, cited, 1, false);
+  const { caseDecision, caseHeader } = app.load('core/cases/decision.ts');
+  const dossier = app.load('lib/cases/dossier.ts').buildDossier(view, [], caseDecision(caseHeader(view.item)));
+  const { createCasePackage, readPackageProof } = app.load('lib/cases/dossier-package.ts');
+  const pkg = createCasePackage(view, dossier, new Uint8Array(Buffer.from('%PDF-fixture')), 'en', await readPackageProof(OWNER, view));
+  const files = require('fflate').unzipSync(new Uint8Array(pkg.bytes));
+  const proof = JSON.parse(Buffer.from(files['runs.json']).toString());
+  assert.deepEqual(proof.runs.map(entry => [entry.id, entry.segments.map(segment => segment.text)]), [[run, [stored.body]]]);
+  assert.deepEqual(JSON.parse(proof.runs[0].segments[0].text).doc.past, { openCase: true, closedCases: '0' });
+  for (const [name, bytes] of Object.entries(files)) assert.equal(Buffer.from(bytes).toString().includes(other), false, name);
+  assert.equal(Buffer.from(pkg.bytes).toString('latin1').includes(other), false, 'the ZIP');
+  await db.close();
+});
+
 test('engine 25: a list a live scheme reads takes the fresh code; each write is one list.change row; «remove» and «delete» leave marked rows; the old run still names its entry (C-41)', { timeout: 300_000 }, async () => {
   const db = await migrated();
   const app = site(db);
@@ -298,11 +357,28 @@ test('engine 25: a list a live scheme reads takes the fresh code; each write is 
   assert.equal(JSON.parse((await rows(db, 'select body from public.flow_runs where run_id = $1', [second]))[0].body).doc.trusted.hit, false);
   const old = (await app.get('runs', FRESH(), { id: first })).json.run;
   assert.deepEqual(old.entries.map(item => [item.entryId, item.listName, item.validUntil]), [[entry, LIST, yesterday]]);
+  // The run page shows an entry as the list holds it today. Added again, the address brings the same entry back, so the
+  // page of the old run says «на сегодня», not the state the run saw (review F4).
+  const { renderToStaticMarkup } = require('react-dom/server');
+  const { jsx } = require('react/jsx-runtime');
+  const { RunEntries } = app.load('programs/relay/flows/views.tsx');
+  const shown = (view, lang) => renderToStaticMarkup(jsx(RunEntries, { view, lang }));
+  assert.ok(shown(old, 'ru').includes('на сегодня: срок закончился'), shown(old, 'ru'));
+  assert.equal((await add(FRESH(), TRON)).status, 200);
+  const revived = (await app.get('runs', FRESH(), { id: first })).json.run;
+  assert.deepEqual(revived.entries.map(item => [item.entryId, item.validUntil]), [[entry, null]]);
+  for (const [lang, note, state] of [['ru', 'Состояние на сегодня, а не на время запуска', 'на сегодня: действует'],
+    ['en', 'Their state as of today, not at the time of the run', 'as of today: valid']]) {
+    const page = shown(revived, lang);
+    assert.ok(page.includes(note) && page.includes(state), page);
+  }
+  assert.equal(JSON.parse((await rows(db, 'select body from public.flow_runs where run_id = $1', [first]))[0].body).doc.trusted.hit, true,
+    'the run itself keeps what it read');
   // «Delete» archives the list: every row stays.
   assert.equal((await app.post('lists', STALE(), { action: 'delete', list })).status, 401);
   assert.equal((await app.post('lists', FRESH(), { action: 'delete', list })).status, 200);
   assert.deepEqual([await entries(), await one(db, 'select count(*)::int from public.wallet_named_lists')], [1, 1]);
-  assert.equal(await changes(), start + 3);
+  assert.equal(await changes(), start + 4);
   // A list no live scheme reads keeps the owner level.
   const spare = (await app.post('lists', STALE(), { action: 'create', name: 'Прочие', category: 'custom' })).json.id;
   assert.deepEqual(await add(STALE(), OTHER, spare).then(item => [item.status, item.json]), [200, { added: 1, duplicates: 0 }]);
@@ -323,7 +399,8 @@ test('engine 14, 15: the route answers 429 at the cap of the pool flows and 409 
   const original = await one(db, `select pg_get_functiondef('public.core_space_caps()'::regprocedure)`);
   await db.exec(`create or replace function public.core_space_caps() returns table(part text, cap bigint) language sql stable set search_path = '' as $$
     values ('database', ${400 * MiB}::bigint), ('reserve', ${450 * MiB}::bigint), ('guest_copies', ${60 * MiB}::bigint), ('cases', ${100 * MiB}::bigint),
-      ('cases_day', ${20 * MiB}::bigint), ('audit', ${20 * MiB}::bigint), ('flows', 1::bigint), ('other', ${60 * MiB}::bigint) $$;`);
+      ('cases_day', ${20 * MiB}::bigint), ('audit', ${20 * MiB}::bigint), ('signals', ${30 * MiB}::bigint), ('flows', 1::bigint),
+      ('other', ${60 * MiB}::bigint) $$;`);
   const space = await app.post('runs', FRESH(), { action: 'start', flow, report, key: randomUUID() });
   assert.deepEqual([space.status, space.json], [409, { error: 'flow_storage_limit' }]);
   assert.equal(await one(db, 'select count(*)::int from public.flow_runs'), 1);
@@ -362,6 +439,25 @@ test('engine 7: «Проверить на отчёте» through the route chang
   await db.close();
 });
 
+test('engine 1 (review F2): a dry run of a draft that loops through a lookup step asks the database 20 times, not until the step limit, and ends in `limit` (C-13)', { timeout: 300_000 }, async () => {
+  const db = await migrated();
+  const app = site(db);
+  const report = await savedReport(db);
+  // Release refuses the loop; «Проверить» runs any draft that parses. Five named queries on each pass.
+  const calls = Array.from({ length: 5 }, (_, i) => ({ as: `h${i}`, lookup: 'subject.history', args: { subject: { ref: 'input.subject' } }, onError: 'unknown' }));
+  const loop = { v: 1, name: 'Петля', trigger: { type: 'manual', subject: 'report' },
+    steps: [{ id: 'a1', type: 'start', name: 'Старт' }, { id: 'a2', type: 'lookup', name: 'История', config: { calls } }],
+    edges: [{ from: 'a1', port: 'next', to: 'a2' }, { from: 'a2', port: 'next', to: 'a2' }] };
+  app.called.length = 0;
+  const tested = await app.post('flows', FRESH(), { action: 'test', draft: JSON.stringify(loop), report });
+  assert.equal(tested.status, 200, tested.text);
+  const { plan } = tested.json;
+  assert.deepEqual([plan.state, plan.outcome, plan.fault.code, plan.fault.step], ['limit', null, 'limit', 'a2']);
+  assert.equal(app.called.filter(name => name === 'flow_subject_history').length, 20);
+  assert.equal(await one(db, `select coalesce(sum(used), 0)::int from public.core_budget where pool = 'owner'`), 1, 'one unit of the owner pool');
+  await db.close();
+});
+
 test('engine 21: nothing outside the core and Relay names a table, function or route of the engine, so the public report cannot read what a run writes (C-25)', () => {
   const allowed = ['src/core/', 'src/lib/cases/', 'src/programs/relay/', 'src/app/api/flows/', 'src/app/api/runs/',
     'src/app/[lang]/(workspace)/flows/', 'src/app/[lang]/(workspace)/runs/', 'src/app/routes.manifest.ts'];
@@ -379,6 +475,61 @@ test('engine 21: nothing outside the core and Relay names a table, function or r
   };
   walk(src);
   assert.deepEqual(found, []);
+});
+
+test('engine 21 (review F5): the public PDF, XLSX and JSON of a check are the same bytes before and after a live A1 run on its address (C-25)', { timeout: 300_000 }, async t => {
+  const db = await migrated();
+  const app = site(db);
+  // A public check of TRON, stored as the check stores it: the text, its sum and an expiry (src/lib/storage/check-snapshots.ts).
+  const id = randomUUID();
+  const time = Date.parse('2026-11-28T00:00:00Z');
+  const evidence = Array.from({ length: 3 }, (_, i) => ({ txId: String(i + 1).repeat(64), timestamp: time + 3_600_000 * i, direction: 'incoming',
+    amount: 2, asset: 'USDT', from: [OTHER], to: [TRON], attribution: 'direct' }));
+  const payload = JSON.stringify({ id, chain: 'tron', address: TRON, score: 12, level: 'low', verdict: 'low', methodologyVersion: 'tron-v2',
+    complete: true, generatedAt: '2026-12-01T03:00:00.000Z', flags: [{ code: 'SERVICE_MATCH', source: 'services', severity: 'info', params: { name: 'Fixture label' } }],
+    facts: { transfersAnalyzed: 3, windowFrom: time, windowTo: evidence.at(-1).timestamp, windowTruncated: false, historyStatus: 'checked', usdtIn: 6, usdtOut: 0 },
+    counterparties: [{ address: OTHER, inUsdt: 6, outUsdt: 0, txCount: 3, firstSeen: time, lastSeen: evidence.at(-1).timestamp, flags: [] }],
+    sources: [{ id: 'ofac_sdn', status: 'checked', note: { kind: 'ofac', publishDate: '2026-11-27', count: 50 } },
+      { id: 'onchain', status: 'checked', note: { kind: 'transfers', count: 3, truncated: false, from: time, to: evidence.at(-1).timestamp } }],
+    evidence });
+  await db.query(`insert into public.wallet_check_snapshots (id, payload, digest, expires_at) values ($1, $2, $3, now() + interval '7 days')`, [id, payload, sha(payload)]);
+  const routes = { pdf: app.load('app/[lang]/(report)/report/[id]/pdf/route.ts'), xlsx: app.load('app/[lang]/(report)/report/[id]/xlsx/route.ts') };
+  const { readCheckSnapshot } = app.load('lib/storage/check-snapshots.ts');
+  // Each format in both languages, at one fixed time: a file that prints its time gives the same bytes only then.
+  const fixed = Date.now();
+  async function render() {
+    app.called.length = 0;
+    t.mock.timers.enable({ apis: ['Date'], now: fixed });
+    try {
+      const files = {};
+      for (const lang of ['ru', 'en']) {
+        for (const [format, route] of Object.entries(routes)) {
+          const reply = await route.GET(new Request(`https://wallet.example/${lang}/report/${id}/${format}`), { params: Promise.resolve({ id, lang }) });
+          assert.equal(reply.status, 200, `${format} ${lang}`);
+          files[`${format} ${lang}`] = Buffer.from(await reply.arrayBuffer());
+        }
+      }
+      files.json = Buffer.from(JSON.stringify(await readCheckSnapshot(id)));
+      // The public report reads its snapshot and nothing else: no function of the engine, no table of a run.
+      assert.deepEqual([...new Set(app.called)], ['from:wallet_check_snapshots']);
+      return files;
+    } finally {
+      t.mock.timers.reset();
+    }
+  }
+  const before = await render();
+  assert.equal(before['pdf ru'].subarray(0, 5).toString(), '%PDF-');
+  assert.equal(JSON.parse(before.json).report.address, TRON);
+  // A1 goes live with TRON in «доверенные» and runs on a saved report of the same address.
+  const { flow, list } = await liveA1(app);
+  assert.equal((await app.post('lists', FRESH(), { action: 'add', list, entry: { value: TRON, reason: 'Свой кошелёк' } })).status, 200);
+  const started = await app.post('runs', FRESH(), { action: 'start', flow, report: await savedReport(db), key: randomUUID() });
+  assert.equal(started.status, 200, started.text);
+  assert.equal(JSON.parse((await rows(db, 'select body from public.flow_runs where run_id = $1', [started.json.run]))[0].body).doc.trusted.hit, true);
+  const after = await render();
+  assert.deepEqual(Object.keys(after), Object.keys(before));
+  for (const [name, bytes] of Object.entries(before)) assert.ok(after[name].equals(bytes), `${name}: the same bytes`);
+  await db.close();
 });
 
 test('engine 27: no code of the site writes to Supabase Auth user data; the personal risk profile is gone (C-25)', () => {

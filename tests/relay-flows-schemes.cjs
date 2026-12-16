@@ -168,7 +168,7 @@ test('engine 8: one file per release check is refused with its own reason; a fil
     // Циклы
     'a cycle': [doc => { without(doc, 'a4', 'default'); doc.edges.push(edge('a4', 'default', 'a3')); }, 'cycles', 'cycle'],
     // Типы
-    'a ref to a name no step declares': [doc => { step(doc, 'a4').config.branches[0].when = { op: 'known', a: ref('past.openCaseId') }; }, 'types', 'undeclared_ref'],
+    'a ref to a name no step declares': [doc => { step(doc, 'a4').config.branches[0].when = { op: 'known', a: ref('past.openCase') }; }, 'types', 'undeclared_ref'],
     'a ref to a name declared only later': [doc => { step(doc, 'a3').config.rows[0].when = { op: '=', a: ref('level'), b: lit('x') }; }, 'types', 'undeclared_ref'],
     'a field the lookup does not return': [doc => { step(doc, 'a3').config.rows[0].when = { op: '>=', a: ref('report.secret'), b: lit(1) }; }, 'types', 'unknown_field'],
     'an operation for another type': [doc => { step(doc, 'a3').config.rows[0].when = { op: '>', a: ref('report.verdict'), b: lit(1) }; }, 'types', 'type_mismatch'],

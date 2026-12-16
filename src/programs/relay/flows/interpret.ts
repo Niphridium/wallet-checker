@@ -94,11 +94,15 @@ export async function interpret(doc: FlowDoc, input: unknown, ports: Ports, opti
   const exits = new Map<string, string[]>();
   for (const edge of doc.edges) exits.set(`${edge.from}:${edge.port}`, [...(exits.get(`${edge.from}:${edge.port}`) ?? []), edge.to]);
   const overdue = () => clock() - began > FLOW_LIMITS.segmentMs;
+  let asked = 0;
 
   async function lookups(step: StepOf<"lookup">, entry: TraceEntry): Promise<string> {
     const reads: Read[] = [];
     entry.read = reads;
     for (const call of step.config.calls) {
+      // Every call counts, whatever it answers: a run asks at most FLOW_LIMITS.lookupCalls named queries (C-13; review F2).
+      asked += 1;
+      if (asked > FLOW_LIMITS.lookupCalls) throw new FlowFault("limit", `the run asked more than ${FLOW_LIMITS.lookupCalls} named queries`);
       const failed = (code: string) => {
         reads.push({ as: call.as, lookup: call.lookup, ok: false, code });
         quality = "partial";
