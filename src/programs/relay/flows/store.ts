@@ -49,11 +49,14 @@ export const flowTakeOffline = (owner: string, flow: string, reason: string) =>
   answer<State<"retired", { n: number }> | State<"not_live" | "not_found">>(db().rpc("flow_take_offline", { p_owner: owner, p_flow: flow, p_reason: reason }));
 export const flowArchive = (owner: string, flow: string) =>
   answer<State<"archived", { versions: number }> | State<"not_found" | "live" | "pending">>(db().rpc("flow_archive", { p_owner: owner, p_flow: flow }));
-/** Writes the journal row of an export first; the text comes back only when it still gives its sum. */
-export const flowExport = (owner: string, flow: string, n: number | null) =>
-  answer<State<"ok", { n: number; sha256: string; body: string; approval: "self" | null; versionState: VersionState; decidedAt: string | null;
-    name: string; head: { seq: number; hash: string } }> | State<"mismatch", { n: number; sha256: string }> | State<"not_found">>(db().rpc("flow_log_export",
-    { p_owner: owner, p_flow: flow, p_n: n }));
+/**
+ * The journal row of one export, written after the file is built (C-23, as log_case_export): `ok` and a 'flow.export'
+ * row with the file's sum while the version's text gives its stored sum; otherwise `mismatch` and an 'evidence.mismatch'
+ * row, and the file is not given out. `file` is null when the text was not built into a file because it lost its sum.
+ */
+export const flowLogExport = (owner: string, flow: string, n: number, file: { fileSha256: string } | null) =>
+  answer<State<"ok" | "mismatch", { n: number; sha256: string }> | State<"not_found">>(db().rpc("flow_log_export",
+    { p_owner: owner, p_flow: flow, p_n: n, p_files: file }));
 
 export const commitSegment = (owner: string, run: string, flow: string, n: number, body: string) =>
   answer<Committed>(db().rpc("flow_commit_segment", { p_owner: owner, p_run: run, p_seg: 0, p_flow: flow, p_n: n, p_body: body }));

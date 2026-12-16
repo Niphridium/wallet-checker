@@ -1,9 +1,10 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { ownerActionRoute, ownerRoute, parseJsonText, privateJson } from "@/lib/api/owner-route";
-import { APPROVAL_LABEL } from "@/core/codes";
+import { APPROVAL_LABEL, reasonHasControl } from "@/core/codes";
 import { DRAFT_BYTES, importedDraft, listNames, SAVE_BODY_BYTES, type Gates } from "@/programs/relay/flows/model";
-import { flowArchive, flowCreate, flowDecide, flowExport, flowList, flowRead, flowRequest, flowSave, flowTakeOffline,
-  flowVersion } from "@/programs/relay/flows/store";
+import { flowArchive, flowCreate, flowDecide, flowList, flowLogExport, flowRead, flowRequest, flowSave, flowTakeOffline,
+  flowVersion, type Version } from "@/programs/relay/flows/store";
 import { checkRelease } from "@/programs/relay/flows/validate";
 import { dryRun } from "@/programs/relay/runs/dry-run";
 
@@ -16,7 +17,9 @@ import { dryRun } from "@/programs/relay/runs/dry-run";
 const id = z.uuid();
 const n = z.int().min(1).max(200);
 const name = z.string().trim().min(1).max(120).refine(value => !/[\u0000-\u001f\u007f]/.test(value), "a name without control characters");
-const note = z.string().trim().min(1).max(2000);
+// A comment of a rejection or a reason of taking a version offline: as flow_reason_fits, no control character but the
+// line feed (C1 security review, F8).
+const note = z.string().trim().min(1).max(2000).refine(value => !reasonHasControl(value), "no control characters");
 const command = z.discriminatedUnion("action", [
   z.object({ action: z.literal("create"), file: z.string().min(1) }),
   z.object({ action: z.literal("save"), id, rev: z.int().min(1), name, draft: z.string() }),
@@ -56,22 +59,30 @@ export async function GET(request: Request) {
       const record = await flowRead(owner, flow);
       return record ? privateJson({ flow: record }) : privateJson({ error: "not_found" }, 404);
     }
-    // The file of one version (the live one without `n`). Its journal row comes first; a text that no longer gives its
-    // sum is not given out (C-23). The text goes into the file exactly as stored, so its sum can be checked.
-    const exported = await flowExport(owner, flow, number ?? null);
-    if (exported.state === "not_found") return privateJson({ error: "not_found" }, 404);
-    if (exported.state === "mismatch") return privateJson({ error: "evidence_mismatch" }, 409);
-    const release = {
-      name: exported.name, n: exported.n, sha256: exported.sha256, state: exported.versionState, approval: exported.approval,
-      approvalLabel: exported.approval === "self" ? APPROVAL_LABEL[lang] : null, decidedAt: exported.decidedAt,
-      exportedAt: new Date().toISOString(), journal: exported.head,
-      note: lang === "ru" ? "sha256 — сумма текста поля flow ровно в том виде, как он стоит в этом файле."
-        : "sha256 is the sum of the text of the field flow exactly as it stands in this file.",
-    };
-    const text = `{"flow":${exported.body},\n"release":${JSON.stringify(release, null, 2)}}\n`;
-    return new Response(text, { headers: { "Cache-Control": "private, no-store", "Content-Type": "application/json; charset=utf-8",
-      "Content-Disposition": `attachment; filename="flow-${flow.slice(0, 8)}-v${exported.n}.json"` } });
+    // The file of one version (the live one without `n`), built first; its journal row comes after the build and holds
+    // the file's sum, and a text that no longer gives its sum is not given out (C-23, as log_case_export).
+    const version = await flowVersion(owner, flow, number ?? null);
+    if (!version) return privateJson({ error: "not_found" }, 404);
+    const file = version.intact && version.body !== null ? flowFile(version, version.body, lang) : null;
+    const logged = await flowLogExport(owner, flow, version.n,
+      file === null ? null : { fileSha256: createHash("sha256").update(file).digest("hex") });
+    if (logged.state === "not_found") return privateJson({ error: "not_found" }, 404);
+    if (logged.state !== "ok" || file === null) return privateJson({ error: "evidence_mismatch" }, 409);
+    return new Response(file, { headers: { "Cache-Control": "private, no-store", "Content-Type": "application/json; charset=utf-8",
+      "Content-Disposition": `attachment; filename="flow-${flow.slice(0, 8)}-v${version.n}.json"` } });
   });
+}
+
+/** The wrapper {flow, release}: the text of the version exactly as stored, so its sum can be checked, and its release. */
+function flowFile(version: Version, body: string, lang: "ru" | "en") {
+  const release = {
+    name: version.name, n: version.n, sha256: version.sha256, state: version.state, approval: version.approval,
+    approvalLabel: version.approval === "self" ? APPROVAL_LABEL[lang] : null, decidedAt: version.decidedAt,
+    exportedAt: new Date().toISOString(),
+    note: lang === "ru" ? "sha256 — сумма текста поля flow ровно в том виде, как он стоит в этом файле."
+      : "sha256 is the sum of the text of the field flow exactly as it stands in this file.",
+  };
+  return `{"flow":${body},\n"release":${JSON.stringify(release, null, 2)}}\n`;
 }
 
 export async function POST(request: Request) {

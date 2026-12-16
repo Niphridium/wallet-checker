@@ -3,7 +3,8 @@
 -- New next to old: nothing here changes what the previous release reads or writes. Migration 2 (20261217040100)
 -- takes away the deletion of personal list rows after the deploy.
 --
--- 1. Journal: the actions of schemes, runs and personal lists, and their objects.
+-- 1. Journal: the actions of schemes, runs and personal lists, and their objects, each named by its uuid. The rows are
+--    held to C1's rules: an owner row names the owner as its author, and the daily cap of 2,000 counts them too.
 -- 2. Budget: the daily pool 'flows' (300 runs a day; cap 0 stops every new run).
 -- 3. Three tables. flow_defs: the draft of a scheme. flow_versions: the frozen text of each release, its sum, its state
 --    and the personal lists it reads; the text never changes and the state moves only by the allowed transitions.
@@ -25,6 +26,9 @@ alter table public.core_audit_log add constraint core_audit_log_action_check che
 alter table public.core_audit_log drop constraint core_audit_log_object_check;
 alter table public.core_audit_log add constraint core_audit_log_object_check
   check (object_kind in ('case', 'evidence', 'flow', 'run', 'list'));
+-- A scheme, a run and a list are named by their number in the form uuid::text prints it, as a case is (C1 review, F3).
+alter table public.core_audit_log add constraint core_audit_log_engine_object_check check (object_kind not in ('flow', 'run', 'list')
+  or object_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$');
 
 -- 2. Budget -----------------------------------------------------------------------------------------------------
 alter table public.core_budget drop constraint core_budget_pool_check;
@@ -365,6 +369,15 @@ begin
 end;
 $$;
 
+-- A comment of a rejection or a reason of taking a version offline: 1 to 2,000 characters without the white space around
+-- them, at most 6,000 bytes, no control character but the line feed, so its journal row stays within 8 KiB (as
+-- transition_case after the security review of C1, F8).
+create function public.flow_reason_fits(p_text text) returns boolean
+language sql immutable security invoker set search_path = '' as $$
+  select p_text is not null and pg_catalog.char_length(pg_catalog.btrim(p_text)) between 1 and 2000
+    and pg_catalog.octet_length(p_text) <= 6000 and p_text !~ '[\u0001-\u0009\u000b-\u001f\u007f-\u009f]';
+$$;
+
 -- Approve: the requested version becomes live at once and the live one retires; approval 'self'. Reject: a comment is
 -- required. A version whose personal list was archived since the request is not approved.
 create function public.flow_decide(p_owner uuid, p_flow uuid, p_n integer, p_decision text, p_note text) returns jsonb
@@ -374,7 +387,7 @@ declare
   replaced integer;
 begin
   if p_owner is null or p_flow is null or p_n is null or p_decision is null or p_decision not in ('approve', 'reject')
-      or (p_decision = 'reject' and (p_note is null or char_length(trim(p_note)) not between 1 and 2000)) then
+      or (p_decision = 'reject' and not public.flow_reason_fits(p_note)) then
     raise exception using errcode = '22023', message = 'flow_decide: invalid arguments';
   end if;
   perform pg_advisory_xact_lock(hashtextextended('flows:' || p_owner::text, 0));
@@ -408,7 +421,7 @@ language plpgsql security invoker set search_path = '' as $$
 declare
   v public.flow_versions%rowtype;
 begin
-  if p_owner is null or p_flow is null or p_reason is null or char_length(trim(p_reason)) not between 1 and 2000 then
+  if p_owner is null or p_flow is null or not public.flow_reason_fits(p_reason) then
     raise exception using errcode = '22023', message = 'flow_take_offline: a reason is required';
   end if;
   perform pg_advisory_xact_lock(hashtextextended('flows:' || p_owner::text, 0));
@@ -452,28 +465,34 @@ begin
 end;
 $$;
 
--- One row per export of a version: 'flow.export' when its text still gives its sum, otherwise 'evidence.mismatch' and
--- no text. p_n null: the live version.
-create function public.flow_log_export(p_owner uuid, p_flow uuid, p_n integer) returns jsonb
+-- One row per export of a version (C-23), written after the file is built, as log_case_export: 'flow.export' with the
+-- sum of the file given out when the version's text still gives its stored sum; otherwise 'evidence.mismatch', and the
+-- file is not given out (p_files may then be null: a text that does not give its sum is not built into a file).
+create function public.flow_log_export(p_owner uuid, p_flow uuid, p_n integer, p_files jsonb) returns jsonb
 language plpgsql security invoker set search_path = '' as $$
 declare
   v public.flow_versions%rowtype;
   computed text;
-  written public.core_audit_log%rowtype;
 begin
-  select * into v from public.flow_versions x where x.owner_id = p_owner and x.flow_id = p_flow
-    and (case when p_n is null then x.state = 'live' else x.n = p_n end);
+  if p_owner is null or p_flow is null or p_n is null then
+    raise exception using errcode = '22023', message = 'flow_log_export: missing arguments';
+  end if;
+  select * into v from public.flow_versions x where x.owner_id = p_owner and x.flow_id = p_flow and x.n = p_n;
   if not found then return jsonb_build_object('state', 'not_found'); end if;
   computed := public.core_sha256(v.body);
   if computed <> v.sha256 then
-    written := public.core_audit(p_owner, 'owner', 'evidence.mismatch', 'flow', p_flow::text,
+    perform public.core_audit(p_owner, 'owner', 'evidence.mismatch', 'flow', p_flow::text,
       jsonb_build_object('n', v.n, 'sha256', v.sha256, 'computed', computed));
     return jsonb_build_object('state', 'mismatch', 'n', v.n, 'sha256', v.sha256);
   end if;
-  written := public.core_audit(p_owner, 'owner', 'flow.export', 'flow', p_flow::text, jsonb_build_object('n', v.n, 'sha256', v.sha256));
-  return jsonb_build_object('state', 'ok', 'n', v.n, 'sha256', v.sha256, 'body', v.body, 'approval', v.approval,
-    'versionState', v.state, 'decidedAt', v.decided_at, 'name', (select d.name from public.flow_defs d where d.id = p_flow),
-    'head', jsonb_build_object('seq', written.seq, 'hash', written.hash));
+  if jsonb_typeof(p_files) is distinct from 'object'
+      or (select array_agg(k order by k) from jsonb_object_keys(p_files) k) is distinct from array['fileSha256']
+      or jsonb_typeof(p_files->'fileSha256') is distinct from 'string' or coalesce(p_files->>'fileSha256', '') !~ '^[0-9a-f]{64}$' then
+    raise exception using errcode = '22023', message = 'flow_log_export: invalid file sum';
+  end if;
+  perform public.core_audit(p_owner, 'owner', 'flow.export', 'flow', p_flow::text,
+    jsonb_build_object('n', v.n, 'sha256', v.sha256) || p_files);
+  return jsonb_build_object('state', 'ok', 'n', v.n, 'sha256', v.sha256);
 end;
 $$;
 
@@ -847,8 +866,8 @@ $$;
 revoke all on function public.flow_append_only(), public.flow_versions_guard(), public.flow_runs_derive(),
   public.flow_list(uuid), public.flow_read(uuid, uuid), public.flow_version(uuid, uuid, integer),
   public.flow_create(uuid, text, text), public.flow_save_draft(uuid, uuid, integer, text, text),
-  public.flow_request_release(uuid, uuid, integer, jsonb, jsonb), public.flow_decide(uuid, uuid, integer, text, text),
-  public.flow_take_offline(uuid, uuid, text), public.flow_archive(uuid, uuid), public.flow_log_export(uuid, uuid, integer),
+  public.flow_request_release(uuid, uuid, integer, jsonb, jsonb), public.flow_reason_fits(text), public.flow_decide(uuid, uuid, integer, text, text),
+  public.flow_take_offline(uuid, uuid, text), public.flow_archive(uuid, uuid), public.flow_log_export(uuid, uuid, integer, jsonb),
   public.flow_commit_segment(uuid, uuid, integer, uuid, integer, text), public.flow_run_read(uuid, uuid, boolean),
   public.flow_run_list(uuid, uuid, timestamptz, integer), public.flow_report(uuid, uuid),
   public.flow_list_contains(uuid, uuid[], text, text, text), public.flow_subject_history(uuid, text, text),
@@ -858,8 +877,8 @@ revoke all on function public.flow_append_only(), public.flow_versions_guard(), 
 revoke all on function public.flow_append_only(), public.flow_versions_guard(), public.flow_runs_derive() from service_role;
 grant execute on function public.flow_list(uuid), public.flow_read(uuid, uuid), public.flow_version(uuid, uuid, integer),
   public.flow_create(uuid, text, text), public.flow_save_draft(uuid, uuid, integer, text, text),
-  public.flow_request_release(uuid, uuid, integer, jsonb, jsonb), public.flow_decide(uuid, uuid, integer, text, text),
-  public.flow_take_offline(uuid, uuid, text), public.flow_archive(uuid, uuid), public.flow_log_export(uuid, uuid, integer),
+  public.flow_request_release(uuid, uuid, integer, jsonb, jsonb), public.flow_reason_fits(text), public.flow_decide(uuid, uuid, integer, text, text),
+  public.flow_take_offline(uuid, uuid, text), public.flow_archive(uuid, uuid), public.flow_log_export(uuid, uuid, integer, jsonb),
   public.flow_commit_segment(uuid, uuid, integer, uuid, integer, text), public.flow_run_read(uuid, uuid, boolean),
   public.flow_run_list(uuid, uuid, timestamptz, integer), public.flow_report(uuid, uuid),
   public.flow_list_contains(uuid, uuid[], text, text, text), public.flow_subject_history(uuid, text, text),

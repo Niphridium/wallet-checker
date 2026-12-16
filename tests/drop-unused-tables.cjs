@@ -319,7 +319,7 @@ test('drop of unused tables: every function the site calls with rpc() still runs
   assert.equal((await one('flow_list', { p_owner: owner })).length, 1);
   assert.equal((await one('flow_read', { p_owner: owner, p_flow: flow })).versions.length, 1);
   assert.equal((await one('flow_version', { p_owner: owner, p_flow: flow, p_n: null })).body, draft);
-  assert.equal((await one('flow_log_export', { p_owner: owner, p_flow: flow, p_n: 1 })).state, 'ok');
+  assert.equal((await one('flow_log_export', { p_owner: owner, p_flow: flow, p_n: 1, p_files: { fileSha256: 'a'.repeat(64) } })).state, 'ok');
   const saved = (await db.query('select id from public.wallet_reports where owner_id = $1 order by created_at limit 1', [owner])).rows[0].id;
   assert.equal((await one('flow_report', { p_owner: owner, p_report: saved })).id, saved);
   assert.deepEqual(await one('flow_list_contains', { p_owner: owner, p_lists: `{${trusted}}`, p_name: 'доверенные', p_chain: 'tron', p_address: tron }),

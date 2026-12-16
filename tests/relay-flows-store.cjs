@@ -127,7 +127,8 @@ test('engine 16: owner B with owner A\'s numbers reads nothing and changes nothi
   }
   assert.deepEqual(await call(db, 'flow_take_offline', { p_owner: b, p_flow: flow, p_reason: 'B' }), { state: 'not_found' });
   assert.deepEqual(await call(db, 'flow_archive', { p_owner: b, p_flow: flow }), { state: 'not_found' });
-  assert.deepEqual(await call(db, 'flow_log_export', { p_owner: b, p_flow: flow, p_n: 1 }), { state: 'not_found' });
+  assert.deepEqual(await call(db, 'flow_log_export', { p_owner: b, p_flow: flow, p_n: 1, p_files: { fileSha256: sha('file') } }),
+    { state: 'not_found' });
   assert.deepEqual(await commit(db, b, flow, run), { state: 'not_found' });
   assert.deepEqual(await commit(db, b, flow, segment({ flow, versionSha: sha256 })), { state: 'not_found' });
   assert.equal(await call(db, 'flow_run_read', { p_owner: b, p_run: run.run, p_with_version: true }), null);
@@ -226,13 +227,27 @@ test('engine 19 (database): request and approve by one person give approval self
   const { flow, list, sha256 } = await liveA1(db, owner);
   const versions = (await call(db, 'flow_read', { p_owner: owner, p_flow: flow })).versions;
   assert.deepEqual(versions.map(v => [v.n, v.state, v.approval, v.intact, v.lists]), [[1, 'live', 'self', true, [list]]]);
-  const exported = await call(db, 'flow_log_export', { p_owner: owner, p_flow: flow, p_n: null });
-  assert.deepEqual([exported.state, exported.n, exported.sha256, exported.approval, exported.body === A1], ['ok', 1, sha256, 'self', true]);
+  // The export row comes after the file is built and holds the file's sum (C-23, as log_case_export); a missing or
+  // malformed sum is refused and writes no row.
+  const exportOf = files => call(db, 'flow_log_export', { p_owner: owner, p_flow: flow, p_n: 1, p_files: files });
+  for (const files of [null, {}, { fileSha256: 'A'.repeat(64) }, { fileSha256: sha('file'), extra: sha('file') }, { fileSha256: 7 }, [sha('file')]]) {
+    await assert.rejects(exportOf(files), { code: '22023' });
+  }
+  assert.deepEqual(await exportOf({ fileSha256: sha('file') }), { state: 'ok', n: 1, sha256 });
   assert.deepEqual((await journal(db, owner)).map(row => [row.action, row.object_kind]),
     [['list.change', 'list'], ['flow.request', 'flow'], ['flow.approve', 'flow'], ['flow.export', 'flow']]);
   const approve = (await journal(db, owner))[2];
   assert.deepEqual(approve.detail, { n: 1, sha256, approval: 'self' });
-  assert.deepEqual((await journal(db, owner))[3].detail, { n: 1, sha256 });
+  assert.deepEqual((await journal(db, owner))[3].detail, { n: 1, sha256, fileSha256: sha('file') });
+  // A comment or reason with a control character other than the line feed, or over 6,000 bytes, is refused (C1 F8).
+  for (const reason of ['Причина\u0007', 'Причина\u001b[31m', 'Я'.repeat(1999) + '\u0085', 'x'.repeat(2001), '\u{1F600}'.repeat(1501)]) {
+    await assert.rejects(call(db, 'flow_take_offline', { p_owner: owner, p_flow: flow, p_reason: reason }), { code: '22023' });
+  }
+  assert.equal((await journal(db, owner)).length, 4);
+  // A row about a scheme, a run or a list names it by its uuid, as a case row does (C1 review, F3).
+  for (const kind of ['flow', 'run', 'list']) {
+    await assert.rejects(rows(db, `select public.core_audit($1, 'owner', 'flow.export', $2, 'А1', '{}'::jsonb)`, [owner, kind]), { code: '23514' });
+  }
   assert.equal((await rows(db, 'select public.verify_core_audit($1, 1) as v', [owner]))[0].v.ok, true);
   await db.close();
 });
@@ -333,7 +348,7 @@ test('engine 24: a change of any stored text is found by flow_run_read, with or 
   assert.deepEqual([second.intact, second.segments[0].intact], [false, false]);
   assert.deepEqual([third.intact, third.flow.intact, third.flow.body], [false, false, null]);
   // The export of the changed version is refused and leaves its own row.
-  assert.deepEqual(await call(db, 'flow_log_export', { p_owner: owner, p_flow: flow, p_n: 1 }), { state: 'mismatch', n: 1, sha256 });
+  assert.deepEqual(await call(db, 'flow_log_export', { p_owner: owner, p_flow: flow, p_n: 1, p_files: null }), { state: 'mismatch', n: 1, sha256 });
   assert.equal((await journal(db, owner)).at(-1).action, 'evidence.mismatch');
   await db.close();
 });
