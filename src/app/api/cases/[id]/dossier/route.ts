@@ -11,10 +11,13 @@ import { graphXlsx, GRAPH_XLSX_TYPE } from "@/lib/risk/graph-xlsx";
 import { logCaseExport, readAudit, type ExportSums } from "@/core/audit/server";
 import { caseDecision, caseHeader, decisionRows } from "@/core/cases/decision";
 import { nodeMarkSheet } from "@/core/cases/desk-sheet";
+import { GRAPH_REPORT_FORMAT, graphReportFilename } from "@/core/cases/graph-report";
+import { graphReportContent, GraphReportDocument } from "@/core/cases/GraphReportDocument";
 
 const query = z.object({
   version: z.string().regex(/^[1-9][0-9]{0,9}$/).transform(Number).pipe(z.number().max(2_147_483_647)),
-  format: z.enum(DOSSIER_FORMATS),
+  // GRAPH_REPORT_FORMAT: the report inside the graph (wave G2, ADR-046), a PDF of one saved version at the owner level.
+  format: z.union([z.enum(DOSSIER_FORMATS), z.literal(GRAPH_REPORT_FORMAT)]),
   lang: z.enum(["ru", "en"]).catch("en"),
 });
 
@@ -38,7 +41,10 @@ async function exportDossier(request: Request, { params }: { params: Promise<{ i
     const [close] = header.status === "closed" ? await readAudit(owner, { object: { kind: "case", id }, action: "case.close", limit: 1 }) : [];
     const decision = caseDecision(header, close);
     let built: Built;
-    if (format === "zip") {
+    if (format === GRAPH_REPORT_FORMAT) {
+      // Built from the version text alone: no collections are read, so no personal list match can reach it (TA-3).
+      built = file(new Uint8Array(await renderToBuffer(GraphReportDocument({ content: graphReportContent(view, lang, decision) }))), "application/pdf");
+    } else if (format === "zip") {
       try {
         const dossier = buildDossier(view, await readDossierCollections(owner, view), decision);
         const proof = await readPackageProof(owner, view, close);
@@ -71,7 +77,7 @@ async function exportDossier(request: Request, { params }: { params: Promise<{ i
     if (log.state === "not_found") return privateJson({ error: "not_found" }, 404);
     if (log.state === "mismatch") return privateJson({ error: "evidence_mismatch" }, 409);
     return new Response(built.bytes, { headers: { "Cache-Control": "private, no-store",
-      "Content-Disposition": `attachment; filename="${dossierFilename(id, version, format)}"`, "Content-Type": built.type, ...built.headers } });
+      "Content-Disposition": `attachment; filename="${format === GRAPH_REPORT_FORMAT ? graphReportFilename(id, version) : dossierFilename(id, version, format)}"`, "Content-Type": built.type, ...built.headers } });
   });
 }
 

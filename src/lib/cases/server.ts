@@ -11,6 +11,7 @@ import { normalizeTransactionHash } from "@/lib/transactions/model";
 import { needsSnapshotBalances, type SnapshotBalanceSource, buildCaseGraph, placeCaseSnapshotTransfers, CASE_COORDINATE_LIMIT, CASE_LIMITS, type CaseAddress, type CaseDocument, type CaseListItem, type CaseView } from "./model";
 import { colorsOnGraph, connectionColorsSchema } from "./connection-colors";
 import { caseNodeColors, caseNodeGroups, marksOnGraph } from "@/core/cases/desk-fields";
+import { caseGraphReport, reportOnGraph, type CaseGraphReport } from "@/core/cases/graph-report";
 import { caseAnnotations } from "./annotations";
 import { savedRiskProfile } from "./risk-preview";
 import { caseGraphView } from "./graph-view";
@@ -93,6 +94,7 @@ export const updateCaseInput = z.object({
   annotations: caseAnnotations.optional(),
   riskProfile: savedRiskProfile.optional(),
   graphView: caseGraphView.nullable().optional(),
+  graphReport: caseGraphReport.optional(),
 });
 
 const CASE_MAX_BYTES = 3 * 1024 * 1024;
@@ -182,7 +184,8 @@ export async function readCaseReportSnapshot(owner: string, source: CaseReportSo
   return { id: source.id, chain: report.chain, address: report.address, checkedAt: report.generatedAt, graph: buildCaseReportGraph(report) };
 }
 
-export async function createGraphDocument(owner: string, document: CaseDocument, graph: NonNullable<z.infer<typeof createCaseInput>["graph"]>, copySource?: CaseDocument) {
+export async function createGraphDocument(owner: string, document: CaseDocument,
+  graph: NonNullable<z.infer<typeof createCaseInput>["graph"]> & { graphReport?: CaseGraphReport }, copySource?: CaseDocument) {
   const addresses = new Map(document.addresses.map(entry => [entry.address, entry]));
   const ids = new Set(graph.snapshotIds);
   const attached = graph.reportSource ?? (graph.attachId ? { kind: "check", id: graph.attachId } as const : undefined);
@@ -223,6 +226,9 @@ export async function createGraphDocument(owner: string, document: CaseDocument,
   else delete draft.groups;
   if (marks.nodeColors) draft.nodeColors = marks.nodeColors;
   else delete draft.nodeColors;
+  const report = reportOnGraph(graph.graphReport ?? draft.graphReport, included);
+  if (report) draft.graphReport = report;
+  else delete draft.graphReport;
   draft.positions = Object.fromEntries(Object.entries(graph.positions).filter(([id]) => included.has(id)));
   const nodeViews = Object.entries(graph.nodeViews ?? draft.nodeViews ?? {}).flatMap(([id, view]) => {
     if (!included.has(id) || (!view.label && !view.note && !view.pinned && !view.hidden)) return [];
@@ -260,5 +266,5 @@ export async function updateDocument(owner: string, previous: CaseDocument, inpu
     ...previous, title: input.title, notes: input.notes, addresses: [...addresses.values()],
   }, { positions: input.positions, snapshotIds: input.snapshotIds, attachId: input.snapshotId, routes: input.routes,
     connectionColors: input.connectionColors, groups: input.groups, nodeColors: input.nodeColors, nodeViews: input.nodeViews,
-    annotations: input.annotations, graphView: input.graphView, riskProfile: input.riskProfile });
+    annotations: input.annotations, graphView: input.graphView, riskProfile: input.riskProfile, graphReport: input.graphReport });
 }
