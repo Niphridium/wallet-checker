@@ -114,7 +114,7 @@ test('Bitcoin OFAC evidence follows attributed flows and excludes ambiguous inpu
   [{ kind: 'ofac', uid: 11, address: 'self', publishDate: '2026-10-09' }]);
 });
 test('Monitoring remains quiet for unchanged data and detects risk and new transactions',()=>{
- const {reportChanges}=load('src/lib/storage/changes.ts');const report={flags:[],verdict:'clean',level:'low',score:5,evidence:[{txId:'old'}]};assert.deepEqual(reportChanges(report,{...report,generatedAt:'later'}),{});
+ const {reportChanges}=load('src/programs/graph/radar/changes.ts',n=>n==='./rise'?load('src/programs/graph/radar/rise.ts'):require(n));const report={flags:[],verdict:'clean',level:'low',score:5,evidence:[{txId:'old'}]};assert.deepEqual(reportChanges(report,{...report,generatedAt:'later'}),{});
  const changed=reportChanges(report,{...report,level:'high',score:90,verdict:'service',flags:[{code:'SERVICE_MATCH',severity:'high',params:{name:'fixture'}}],evidence:[{txId:'new'},{txId:'old'}]});assert.equal(changed.risk.after,'high');assert.deepEqual(changed.transactions,['new']);
 });
 
@@ -265,7 +265,7 @@ test('radar compares saved observations as of the latest report, including zero 
  }
 });
 test('monitor retains score changes in the same risk band only across comparable complete reports',()=>{
- const {reportChanges}=load('src/lib/storage/changes.ts');
+ const {reportChanges}=load('src/programs/graph/radar/changes.ts',n=>n==='./rise'?load('src/programs/graph/radar/rise.ts'):require(n));
  const report={flags:[],verdict:'clean',level:'low',score:5,complete:true,coverage:'monitoring_ofac_onchain',methodologyVersion:'v1'};
  assert.deepEqual(reportChanges(report,{...report,score:8}).risk,{before:'low',after:'low',previousScore:5,score:8});
  for(const patch of [{complete:false},{methodologyVersion:'v2'},{coverage:'other'}])assert.equal(reportChanges(report,{...report,score:8,...patch}).risk,undefined);

@@ -139,7 +139,7 @@ test('failed TRON and BTC checks keep reports and retry only due failures or aba
       if (address === 'btc') throw new Error('Fixture BTC provider failure');
       return { sources: [{id:'tether_blacklist',status:'error'}], complete: address !== 'tron' || Clock.now() >= Date.parse('2026-11-30T15:00:00Z') };
     } },
-    '@/lib/storage/changes': { reportChanges: () => ({}) },
+    '@/programs/graph/radar/server': { monitorChanges: async () => ({}) },
     './failure': failure,
     '@/lib/monitor/schedule': schedule,
   }, Clock, env);
