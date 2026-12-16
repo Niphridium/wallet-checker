@@ -11,7 +11,8 @@ import { useBrowserSession } from "@/lib/storage/use-session";
 import { ReadRiskSnapshot } from "./SavedRiskReports";
 import { ownerFetch } from "@/lib/api/client";
 import { Button, ButtonLink } from "@/components/ui/Button";
-import { Input, Select } from "@/components/ui/Field";
+import { Input, Select, Field } from "@/components/ui/Field";
+import { SignInPrompt } from "@/components/ui/EmptyState";
 
 export function SourceAnalysis({ url, publicKey, lang, mode }: { url: string; publicKey: string; lang: Lang; mode: SnapshotMode }) {
   const session = useBrowserSession(url, publicKey);
@@ -20,22 +21,19 @@ export function SourceAnalysis({ url, publicKey, lang, mode }: { url: string; pu
   const ru = lang === "ru";
   if (session === undefined) return <p role="status">{ru ? "Проверяем вход…" : "Checking your session…"}</p>;
   if (!session) {
-    const next = href(fundSourcePath(location), lang);
-    return <ButtonLink size="sm" href={href("/account", lang) + "?" + new URLSearchParams({ next })}>
-      {ru ? "Войти, чтобы открыть сохранённые отчёты" : "Sign in to open saved reports"}
-    </ButtonLink>;
+    return <SignInPrompt lang={lang} next={fundSourcePath(location)} what={ru ? "Сохранённые отчёты" : "Saved reports"} />;
   }
   const key = session.user.id + fundSourcePath(location);
   if (location.report) return <ReadRiskSnapshot key={key} id={location.report} token={session.access_token} lang={lang}
     mode={mode} sourcesBack={href(fundSourcePath({ ...location, report: undefined }), lang)} />;
   return <div className="space-y-4">
     <Form key={key} action={href(fundSourcePath({ chain: "tron", address: "", page: 0, mode }), lang)} className="rounded-md border border-rule bg-surface grid gap-3 p-5 text-sm sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-end">
-      <label>{ru ? "Сеть" : "Network"}<Select className="mt-1 block w-full" name="chain" defaultValue={location.chain}>
-        {mode !== "coinjoin" && <option value="tron">TRON</option>}<option value="bitcoin">BTC</option>
-      </Select></label>
-      <label>{ru ? "Адрес кошелька" : "Wallet address"}
-        <Input mono className="mt-1 block w-full" name="address" defaultValue={location.address} required maxLength={100} spellCheck={false} autoComplete="off" /></label>
-      <Button type="submit" size="sm">{ru ? "Найти снимки" : "Find snapshots"}</Button>
+      <Field label={ru ? "Сеть" : "Network"}><Select className="w-full" name="chain" defaultValue={location.chain}>
+        {mode !== "coinjoin" && <option value="tron">TRON</option>}<option value="bitcoin">Bitcoin</option>
+      </Select></Field>
+      <Field label={ru ? "Адрес" : "Address"} required>
+        <Input mono className="w-full" name="address" defaultValue={location.address} maxLength={100} spellCheck={false} autoComplete="off" /></Field>
+      <Button type="submit" size="sm">{ru ? "Найти отчёты" : "Find reports"}</Button>
     </Form>
     {location.address && <SourceMatches key={key} location={location} token={session.access_token} lang={lang} />}
   </div>;
@@ -62,15 +60,15 @@ function SourceMatches({ location, token, lang }: { location: SourceLocation; to
   }, [token, chain, address, page, attempt]);
   if (error) return <div role="alert" className="space-y-2 text-sm">
     <p>{error === "address" ? (ru ? "Проверьте адрес и выбранную сеть." : "Check the address and selected network.")
-      : (ru ? "Не удалось загрузить снимки." : "Could not load snapshots.")}</p>
+      : (ru ? "Не удалось загрузить сохранённые отчёты." : "Could not load saved reports.")}</p>
     {error !== "address" && <Button size="sm" onClick={() => { setError(""); setAttempt(n => n + 1); }}>{ru ? "Повторить" : "Retry"}</Button>}
   </div>;
-  if (!data) return <p role="status">{ru ? "Ищем сохранённые снимки…" : "Finding saved snapshots…"}</p>;
+  if (!data) return <p role="status">{ru ? "Ищем сохранённые отчёты…" : "Finding saved reports…"}</p>;
   return <section className="rounded-md border border-rule bg-surface space-y-3 p-5">
-    <h2 className="text-lg font-semibold">{ru ? "Сохранённые снимки" : "Saved snapshots"}</h2>
-    {!data.reports.length && <p>{page > 0 ? (ru ? "На этой странице снимков нет." : "No snapshots on this page.")
-      : (ru ? "Для этого адреса в вашем кабинете нет сохранённых отчётов." : "Your account has no saved reports for this address.")}</p>}
-    {!data.reports.length && page === 0 && <Link className="inline-block text-sm text-brand underline"
+    <h2 className="text-lg font-semibold">{ru ? "Сохранённые отчёты" : "Saved reports"}</h2>
+    {!data.reports.length && <p>{page > 0 ? (ru ? "На этой странице отчётов нет." : "No reports on this page.")
+      : (ru ? "Сохранённых отчётов по этому адресу нет. Сначала проверьте адрес и сохраните отчёт." : "There are no saved reports for this address. Check the address and save a report first.")}</p>}
+    {!data.reports.length && page === 0 && <Link className="link inline-block text-sm"
       href={href("/analysis/wallet?" + new URLSearchParams({ address }), lang)}>
       {ru ? "Открыть форму проверки" : "Open wallet check form"}
     </Link>}

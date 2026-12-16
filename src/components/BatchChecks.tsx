@@ -8,7 +8,10 @@ import { fmtDateTime, getDict, href, type Lang } from "@/lib/i18n";
 import { useBrowserSession } from "@/lib/storage/use-session";
 import { downloadBlob } from "@/lib/browser/download";
 import { ownerFetch } from "@/lib/api/client";
-import { Button, ButtonLink } from "@/components/ui/Button";
+import { Button } from "@/components/ui/Button";
+import { SignInPrompt } from "@/components/ui/EmptyState";
+import { Field, Input } from "@/components/ui/Field";
+import { Notice } from "@/components/ui/Notice";
 
 const endpoint = "/api/batch-checks";
 const batchPath = (id?: string) => id ? `/analysis/batch?batch=${id}` : "/analysis/batch";
@@ -56,8 +59,7 @@ export function BatchChecks({ url, publicKey, lang, id }: { url: string; publicK
   const ru = lang === "ru";
   if (session === undefined) return <p role="status">{ru ? "Проверяем вход…" : "Checking your session…"}</p>;
   if (!session) {
-    const next = new URLSearchParams({ next: href(batchPath(id), lang) });
-    return <ButtonLink size="sm" href={`${href("/account", lang)}?${next}`}>{ru ? "Войти через кабинет" : "Sign in through your account"}</ButtonLink>;
+    return <SignInPrompt lang={lang} next={batchPath(id)} what={ru ? "Несколько адресов" : "Several addresses"} />;
   }
   return id ? <BatchDetail key={`${session.user.id}:${id}`} id={id} lang={lang} token={session.access_token} />
     : <BatchList key={session.user.id} lang={lang} token={session.access_token} />;
@@ -103,30 +105,29 @@ function BatchList({ lang, token }: { lang: Lang; token: string }) {
 
   return <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
     <form className="rounded-md border border-rule bg-surface space-y-4 p-5" onSubmit={create}>
-      <p className="text-sm text-ink-soft">{ru
+      <Field label={ru ? "Файл CSV" : "CSV file"} hint={ru
         ? `До ${BATCH_ROW_LIMIT} строк. Обязательный столбец address, необязательный chain (TRON или BTC). Кодировка UTF-8.`
-        : `Up to ${BATCH_ROW_LIMIT} rows. Required column: address. Optional column: chain (TRON or BTC). Use UTF-8.`}</p>
-      <label className="block text-sm font-medium">{ru ? "Файл CSV" : "CSV file"}
-        <input className="mt-2 block w-full min-w-0 rounded-lg border border-rule p-2 text-sm file:mr-2 file:rounded file:border-0 file:bg-surface-2 file:px-2 file:py-1 file:text-ink"
+        : `Up to ${BATCH_ROW_LIMIT} rows. Required column: address. Optional column: chain (TRON or BTC). Use UTF-8.`}>
+        <Input className="w-full min-w-0 text-sm file:mr-2 file:rounded file:border-0 file:bg-surface-2 file:px-2 file:py-1 file:text-ink"
           type="file" accept=".csv,text/csv" disabled={busy} onChange={event => {
             setFile(event.target.files?.[0]); setError(""); id.current = undefined;
           }} />
-      </label>
+      </Field>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" variant="primary" size="sm" disabled={busy || !file}>{busy ? (ru ? "Готовим…" : "Preparing…") : (ru ? "Подготовить пакет" : "Prepare batch")}</Button>
         <Button size="sm" onClick={() => downloadBlob(new Blob(["\uFEFFaddress,chain\r\n"], { type: "text/csv;charset=utf-8" }), "wallet-batch-template.csv")}>
           {ru ? "Скачать шаблон" : "Download template"}
         </Button>
       </div>
-      {error && <p role="alert" className="text-sm text-warn-text">{message(error, ru)}</p>}
+      {error && <Notice kind="error" live>{message(error, ru)}</Notice>}
     </form>
     <section className="rounded-md border border-rule bg-surface p-5">
       <h2 className="font-semibold">{ru ? "Последние пакеты" : "Recent batches"}</h2>
-      {listError ? <p className="mt-2 text-sm text-warn-text">{ru ? "Не удалось загрузить пакеты." : "Could not load batches."}</p>
+      {listError ? <div className="mt-2"><Notice kind="error">{ru ? "Не удалось загрузить пакеты." : "Could not load batches."}</Notice></div>
         : batches === undefined ? <p role="status" className="mt-2 text-sm text-ink-soft">{ru ? "Загрузка…" : "Loading…"}</p>
           : batches.length ? <ul className="mt-2 max-h-96 divide-y divide-rule overflow-auto">
             {batches.map(batch => <li key={batch.id} className="py-2">
-              <Link className="text-sm text-brand underline" href={href(batchPath(batch.id), lang)}>
+              <Link className="link text-sm" href={href(batchPath(batch.id), lang)}>
                 {fmtDateTime(batch.created_at, lang, true)} UTC
               </Link>
               <p className="text-xs text-ink-soft">{ru ? "Строк" : "Rows"} · {batch.row_count}</p>
@@ -206,8 +207,8 @@ function BatchDetail({ id, lang, token }: { id: string; lang: Lang; token: strin
   }
 
   return <div className="space-y-4">
-    <Link className="inline-block text-sm text-brand underline" href={href(batchPath(), lang)}>{ru ? "Все пакеты" : "All batches"}</Link>
-    {error && <p role="alert" className="text-sm text-warn-text">{message(error, ru)}</p>}
+    <Link className="link inline-block text-sm" href={href(batchPath(), lang)}>{ru ? "Все пакеты" : "All batches"}</Link>
+    {error && <Notice kind="error" live>{message(error, ru)}</Notice>}
     {!batch ? !error && <p role="status">{ru ? "Открываем пакет…" : "Opening batch…"}</p> : <>
       <section className="rounded-md border border-rule bg-surface space-y-3 p-4">
         <p role="status" className="font-medium">{ru ? "Готово" : "Finished"} · {finishedCount}/{batch.row_count}</p>
@@ -234,7 +235,7 @@ function BatchDetail({ id, lang, token }: { id: string; lang: Lang; token: strin
             {result.error_code && <p className="mt-1 text-xs text-ink-soft">{rowErrors[result.error_code][lang]}</p>}
             {result.score !== null && result.level && <p className="mt-1 text-xs">{getDict(lang).level[result.level]} · {result.score}/100</p>}
           </div>
-          {result.report_id && <Link className="text-sm text-brand underline sm:justify-self-end" href={openBatchReport(result.report_id, lang)}>
+          {result.report_id && <Link className="link text-sm sm:justify-self-end" href={openBatchReport(result.report_id, lang)}>
             {ru ? "Открыть отчёт" : "Open report"}
           </Link>}
         </li>)}

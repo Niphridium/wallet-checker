@@ -1,5 +1,6 @@
 import { GraphImportAddressError } from "@/lib/cases/graph-import";
 import { href, type Lang } from "@/lib/i18n";
+import { BRAND } from "@/lib/site/config";
 
 export function statusText(error: unknown, ru: boolean): string {
   if (error instanceof GraphImportAddressError) {
@@ -37,7 +38,7 @@ export function statusText(error: unknown, ru: boolean): string {
     case "invalid_hash":
       return ru ? "Введите полный хеш транзакции из 64 шестнадцатеричных символов." : "Enter the full 64-character hexadecimal transaction hash.";
     case "import_format":
-      return ru ? "Выберите JSON-досье или файл черновика Wallet Checker." : "Choose a Wallet Checker JSON dossier or draft file.";
+      return ru ? `Выберите JSON-досье или файл черновика ${BRAND.name.ru}.` : `Choose a ${BRAND.name.en} JSON dossier or draft file.`;
     case "import_size":
       return ru ? "JSON-файл должен быть не больше 8 МБ." : "The JSON file must be at most 8 MB.";
     case "case_limit":

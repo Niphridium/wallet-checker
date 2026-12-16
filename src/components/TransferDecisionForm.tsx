@@ -5,6 +5,9 @@ import type { TransferDecision } from "@/lib/cases/model";
 import { caseVersionPath } from "@/lib/cases/assistant-location";
 import { href, fmtDateTime, type Lang } from "@/lib/i18n";
 import { formatTransactionAmount } from "@/lib/transactions/model";
+import { Button } from "@/components/ui/Button";
+import { Field, Select, Textarea } from "@/components/ui/Field";
+import { Notice } from "@/components/ui/Notice";
 
 export type TransferDecisionInput = Pick<TransferDecision, "txId" | "eventIndex" | "mode" | "note">;
 
@@ -18,11 +21,11 @@ export function TransferDecisionForm({ txId, eventIndex, lang, decision, onSave,
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   return <div className="mt-3 space-y-2">
-    {decision && <div className="rounded-lg border border-rule p-3" role="status">
+    {decision && <div className="rounded-md border border-rule p-3" role="status">
       <strong>{decision.match ? (ru ? "Квитанция подтверждает перевод" : "Transfer matched the receipt") : (ru ? "Требует проверки" : "Follow-up needed")}</strong>
       {decision.match && <p className="break-all">{formatTransactionAmount(decision.match.observation.amountUnits, "USDT", lang)} · {ru ? "блок" : "block"} {decision.match.block}<br/>{decision.match.observation.from} → {decision.match.observation.to}</p>}
       <p className="whitespace-pre-wrap break-words">{decision.note}</p>
-      <p className="text-xs text-ink-soft">{ru ? "Версия" : "Version"} {decision.version} {decision.sourceCaseId && <a className="text-brand underline" href={href(caseVersionPath(decision.sourceCaseId, decision.version), lang)}>{ru ? "Открыть исходный кейс" : "Open source case"}</a>} · {fmtDateTime(decision.savedAt, lang, true)} UTC</p>
+      <p className="text-xs text-ink-soft">{ru ? "Версия" : "Version"} {decision.version} {decision.sourceCaseId && <a className="link" href={href(caseVersionPath(decision.sourceCaseId, decision.version), lang)}>{ru ? "Открыть исходный кейс" : "Open source case"}</a>} · {fmtDateTime(decision.savedAt, lang, true)} UTC</p>
     </div>}
     {onSave && <form className="grid gap-2" onSubmit={async e => {
       e.preventDefault();
@@ -33,14 +36,15 @@ export function TransferDecisionForm({ txId, eventIndex, lang, decision, onSave,
       catch (failure) { setError(failure instanceof Error ? failure.message : ru ? "Не удалось сохранить решение." : "Could not save the decision."); }
       finally { setPending(false); }
     }}>
-      <label>{ru ? "Решение аналитика" : "Analyst decision"}
-        <select className="ml-2 rounded border border-rule bg-surface p-1" value={mode} onChange={e => setMode(e.target.value as TransferDecision["mode"])}>
+      <Field label={ru ? "Решение аналитика" : "Analyst decision"}>
+        <Select className="w-full" value={mode} onChange={e => setMode(e.target.value as TransferDecision["mode"])}>
           <option value="verify">{ru ? "Сверить с квитанцией" : "Match against receipt"}</option>
           <option value="follow_up">{ru ? "Оставить на проверке" : "Flag for follow-up"}</option>
-        </select></label>
-      <label>{ru ? "Обоснование" : "Reason"}<textarea className="mt-1 block w-full rounded border border-rule bg-transparent p-2" required maxLength={1000} value={note} onChange={e => setNote(e.target.value)} disabled={pending}/></label>
-      <button type="submit" className="justify-self-start rounded border border-rule px-3 py-2 disabled:opacity-50" disabled={disabled || pending || !note.trim()}>{pending ? (ru ? "Сохраняем…" : "Saving…") : (ru ? "Сохранить решение в кейсе" : "Save decision to case")}</button>
-      {error && <p role="alert" className="text-warn-text">{error}</p>}
+        </Select>
+      </Field>
+      <Field label={ru ? "Обоснование" : "Reason"} required><Textarea className="w-full" maxLength={1000} value={note} onChange={e => setNote(e.target.value)} disabled={pending} /></Field>
+      <div><Button type="submit" size="sm" loading={pending} loadingLabel={ru ? "Сохраняем…" : "Saving…"} disabled={disabled || !note.trim()}>{ru ? "Сохранить решение в кейсе" : "Save decision to case"}</Button></div>
+      {error && <Notice kind="error" live>{error}</Notice>}
     </form>}
   </div>;
 }

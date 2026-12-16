@@ -1,6 +1,8 @@
 import { Suspense } from "react";
 import { z } from "zod";
 import { SavedRiskReports } from "@/components/SavedRiskReports";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { StorageNotice, WorkspaceTabs } from "@/components/WorkspacePage";
 import { langFrom } from "@/lib/i18n/params";
 import type { Lang } from "@/lib/i18n";
 import type { Chain } from "@/lib/risk/types";
@@ -12,15 +14,13 @@ export default async function RiskReportsPage({ params, searchParams }: { params
   const lang = await langFrom(params);
   const url = process.env.SUPABASE_URL;
   const publicKey = process.env.SUPABASE_PUBLISHABLE_KEY;
-  return <main className="mx-auto w-full max-w-5xl flex-1 px-5 py-10 sm:px-7">
-    <h1 className="mb-3 mt-3 text-3xl font-semibold">{lang === "ru" ? "Отчёт о риске" : "Risk report"}</h1>
-    <p className="mb-6 text-sm text-ink-soft">{lang === "ru"
-      ? "Поиск по вашим сохранённым отчётам и транзакциям внутри них."
-      : "Search your saved reports and the transactions they contain."}</p>
+  return <>
+    <PageHeader title={lang === "ru" ? "Отчёты" : "Reports"} tabs={<WorkspaceTabs lang={lang} item="reports" current="saved" />}
+      purpose={lang === "ru" ? "Поиск по вашим сохранённым отчётам и транзакциям внутри них." : "Search your saved reports and the transactions they contain."} />
     {url && publicKey
       ? <Suspense><ReportSearchPage url={url} publicKey={publicKey} lang={lang} searchParams={searchParams} /></Suspense>
-      : <p>{lang === "ru" ? "Хранилище отчётов не подключено." : "Report storage is not connected."}</p>}
-  </main>;
+      : <StorageNotice lang={lang} />}
+  </>;
 }
 
 async function ReportSearchPage({ url, publicKey, lang, searchParams }: {

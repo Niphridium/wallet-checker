@@ -12,7 +12,9 @@ import { caseEvidenceAnchor, caseEvidenceItems, caseEvidenceTransfers, casePathA
 import { fmtDateTime, href, type Lang } from "@/lib/i18n";
 import { transactionUrl } from "@/lib/risk/evidence";
 import { chainLabel } from "@/lib/chains/chain";
-import { Input, Select } from "@/components/ui/Field";
+import { Input, Select, Field } from "@/components/ui/Field";
+import { Button } from "@/components/ui/Button";
+import { Disclosure } from "@/components/ui/Disclosure";
 
 const pageSize = 10;
 
@@ -74,32 +76,31 @@ export function CaseEvidence({ view, lang, initialSearch = "", threadId }: { thr
           : `Saved version ${version} · ${fmtDateTime(view.versionCreatedAt, lang)} UTC`}
       </p>
     </div>
-    {bookmarks.length > 0 && <details className="text-sm">
-      <summary className="cursor-pointer">{ru ? "Адресные закладки без результата" : "Bookmarked addresses without a result"} · {bookmarks.length}</summary>
+    {bookmarks.length > 0 && <div className="text-sm"><Disclosure summary={ru ? "Адресные закладки без результата" : "Bookmarked addresses without a result"} count={bookmarks.length}>
       <ul>{bookmarks.map(entry => <li className="break-all" key={entry.chain + entry.address}>{chainLabel(entry.chain)} · {entry.address}</li>)}</ul>
-    </details>}
+    </Disclosure></div>}
     {(document.notes.trim() || document.monitorAlert) && <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
       {document.notes.trim() && <li><a className="link" href={`${base}#case-saved-notes`}>{ru ? "Заметки аналитика" : "Analyst notes"}</a></li>}
-      {document.monitorAlert && <li><a className="link" href={href(`/monitoring/alerts?alert=${document.monitorAlert.id}`, lang)}>{ru ? "Связанный алерт и история решений" : "Linked alert and decision history"}</a></li>}
+      {document.monitorAlert && <li><a className="link" href={href(`/monitoring/alerts?alert=${document.monitorAlert.id}`, lang)}>{ru ? "Связанный сигнал и история решений" : "Linked signal and decision history"}</a></li>}
     </ul>}
     {items.length > 0 || transfers.length > 0 ? <>
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
-        <label className="text-sm">{ru ? "Адрес, хеш или номер доказательства" : "Address, hash or evidence reference"}
-          <Input type="search" className="mt-1 w-full" value={search} maxLength={130} onChange={event => {
+        <Field label={ru ? "Адрес, хеш или номер доказательства" : "Address, hash or evidence reference"}>
+          <Input type="search" className="w-full" value={search} maxLength={130} autoComplete="off" spellCheck={false} onChange={event => {
             setSearch(event.target.value);
             setLimit(pageSize);
           }} />
-        </label>
-        <label className="text-sm">{ru ? "Сеть" : "Network"}
-          <Select className="mt-1 w-full" value={chain} onChange={event => {
+        </Field>
+        <Field label={ru ? "Сеть" : "Network"}>
+          <Select className="w-full" value={chain} onChange={event => {
             setChain(event.target.value as typeof chain);
             setLimit(pageSize);
           }}>
             <option value="all">{ru ? "Все сети" : "All networks"}</option>
             <option value="tron">TRON</option>
-            <option value="bitcoin">BTC</option>
+            <option value="bitcoin">Bitcoin</option>
           </Select>
-        </label>
+        </Field>
       </div>
       {visibleItems.length > 0 && <ul className="divide-y divide-rule border-y border-rule">
         {visibleItems.map(entry => {
@@ -116,11 +117,10 @@ export function CaseEvidence({ view, lang, initialSearch = "", threadId }: { thr
             </p>
             {entry.address && <p className="break-all font-mono text-xs">{entry.address}{entry.destination && ` → ${entry.destination}`}</p>}
             <p className="text-xs text-ink-soft">{fmtDateTime(entry.at, lang, true)} UTC</p>
-            {(report || snapshot) && <details className="text-sm">
-              <summary className="cursor-pointer text-brand">{ru ? "Охват и сверка" : "Coverage and reconciliation"}</summary>
+            {(report || snapshot) && <div className="text-sm"><Disclosure summary={ru ? "Охват и сверка" : "Coverage and reconciliation"}>
               <ul>{qualityLines(quality, entry.chain, document.receiptReviews?.find(review => review.runId === entry.id), lang,
                 document.tronReceipts?.filter(r => r.runId === entry.id).length).map(line => <li key={line}>{line}</li>)}</ul>
-            </details>}
+            </Disclosure></div>}
             {snapshot ? <AttachedEvidence snapshot={snapshot} lang={lang} />
               : <a className="link inline-block text-sm" href={`${base}#${entry.type === "deep_check" ? `deep-check-${entry.id}` : casePathAnchor(entry.id)}`}>
                 {entry.type === "deep_check" ? (ru ? "Открыть проверку" : "Open check") : (ru ? "Открыть путь" : "Open path")}
@@ -131,9 +131,9 @@ export function CaseEvidence({ view, lang, initialSearch = "", threadId }: { thr
       {visibleTransfers.length > 0 && <section aria-labelledby="case-evidence-transfers">
         <h4 id="case-evidence-transfers" className="font-semibold">{ru ? "Переводы на связях" : "Transfers on graph connections"}</h4>
         <ul className="mt-1 divide-y divide-rule"><TransferRows transfers={visibleTransfers.slice(0, limit)} lang={lang} /></ul>
-        {visibleTransfers.length > limit && <button type="button" className="link mt-2 text-sm" onClick={() => setLimit(limit + pageSize)}>
+        {visibleTransfers.length > limit && <Button variant="quiet" size="sm" className="mt-2" onClick={() => setLimit(limit + pageSize)}>
           {ru ? "Показать ещё переводы" : "Show more transfers"}
-        </button>}
+        </Button>}
       </section>}
       {!visibleItems.length && !visibleTransfers.length && <p role="status" className="text-sm text-ink-soft">{ru ? "Совпадений в этой версии нет." : "No matches in this version."}</p>}
     </> : <p className="text-sm text-ink-soft">{ru ? "В этой версии пока нет проверок, путей или переводов." : "This version has no checks, paths or transfers yet."}</p>}
@@ -146,14 +146,14 @@ function AttachedEvidence({ snapshot, lang }: { snapshot: CaseSnapshot; lang: La
   const transfers = useMemo(() => opened ? caseEvidenceTransfers(snapshot.graph) : [], [opened, snapshot.graph]);
   const [limit, setLimit] = useState(pageSize);
   return <details className="text-sm" onToggle={event => setOpened(event.currentTarget.open)}>
-    <summary className="link cursor-pointer">{ru ? "Открыть снимок в кейсе" : "Open snapshot in case"}</summary>
+    <summary className="link flex min-h-11 cursor-pointer items-center">{ru ? "Переводы из этого отчёта" : "Transfers from this report"}</summary>
     {opened && <div className="mt-2 border-l border-rule pl-3">
       <p className="break-all font-mono text-xs text-ink-soft">{snapshot.id}</p>
       {transfers.length ? <ul className="divide-y divide-rule"><TransferRows transfers={transfers.slice(0, limit)} lang={lang} /></ul>
-        : <p className="mt-1 text-xs text-ink-soft">{ru ? "В этом снимке нет переводов с хешем." : "This snapshot has no transfers with a hash."}</p>}
-      {transfers.length > limit && <button type="button" className="link" onClick={() => setLimit(limit + pageSize)}>
-        {ru ? "Ещё из снимка" : "More from this snapshot"}
-      </button>}
+        : <p className="mt-1 text-xs text-ink-soft">{ru ? "В этом отчёте нет переводов с хешем." : "This report has no transfers with a hash."}</p>}
+      {transfers.length > limit && <Button variant="quiet" size="sm" onClick={() => setLimit(limit + pageSize)}>
+        {ru ? "Ещё переводы из отчёта" : "More transfers from this report"}
+      </Button>}
     </div>}
   </details>;
 }

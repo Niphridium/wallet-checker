@@ -6,6 +6,9 @@ import type { RiskReport } from "@/lib/risk/types";
 import { ownProfile, type ProfileAccount } from "@/lib/risk/personal-profile";
 import type { Lang } from "@/lib/i18n";
 import { CaseRiskPreview } from "./CaseRiskPreview";
+import { Button } from "@/components/ui/Button";
+import { Notice } from "@/components/ui/Notice";
+import { ChevronRight } from "lucide-react";
 
 export function SnapshotRiskProfile({ account, token, report, lang }: {
   account: ProfileAccount; token: string; report: RiskReport; lang: Lang;
@@ -35,18 +38,19 @@ export function SnapshotRiskProfile({ account, token, report, lang }: {
     } catch { setStatus("error"); }
   }
 
-  return <section className="rounded-xl border border-rule p-4">
-    <button type="button" className="font-semibold text-brand" aria-expanded={open}
+  return <section className="rounded-md border border-rule bg-surface px-4 py-2 sm:px-5">
+    <Button variant="quiet" className="-ml-3" aria-expanded={open}
+      icon={<ChevronRight aria-hidden className={`size-4 transition-transform duration-150${open ? " rotate-90" : ""}`} />}
       disabled={status === "saving"} onClick={() => { setStatus("loading"); setOpen(!open); }}>
       {ru ? "Личный профиль риска" : "Personal risk profile"}
-    </button>
-    {open && <div className="mt-3 space-y-2">
-      <p className="text-sm text-ink-soft">{ru ? "Сохранённые настройки применяются в предпросмотре отчётов TRON и BTC этого аккаунта."
-        : "Saved settings apply to previews of TRON and BTC reports in this account."}</p>
-      {status === "error" && <p role="alert" className="text-sm text-warn-text">
-        {ru ? "Не удалось подтвердить настройки аккаунта." : "Could not confirm your account settings."}{" "}
-        <button type="button" className="underline" onClick={() => { setStatus("loading"); setReload(value => value + 1); }}>{ru ? "Загрузить заново" : "Reload settings"}</button>
-      </p>}
+    </Button>
+    {open && <div className="space-y-2 pb-3">
+      <p className="text-sm text-ink-soft">{ru ? "Сохранённые настройки применяются в предпросмотре отчётов TRON и Bitcoin этого аккаунта."
+        : "Saved settings apply to previews of TRON and Bitcoin reports in this account."}</p>
+      {status === "error" && <Notice kind="error" live
+        action={<Button size="sm" onClick={() => { setStatus("loading"); setReload(value => value + 1); }}>{ru ? "Загрузить заново" : "Reload settings"}</Button>}>
+        {ru ? "Не удалось подтвердить настройки аккаунта." : "Could not confirm your account settings."}
+      </Notice>}
       <p role="status" className="text-sm">{status === "loading" ? (ru ? "Загружаем настройки…" : "Loading settings…")
         : status === "saving" ? (ru ? "Сохраняем…" : "Saving…")
         : status === "saved" ? (ru ? "Профиль сохранён в аккаунте." : "Profile saved to your account.") : null}</p>

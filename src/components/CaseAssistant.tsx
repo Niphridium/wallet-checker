@@ -11,7 +11,8 @@ import { fmtDateTime, getDict, href, type Lang } from "@/lib/i18n";
 import { flagText, reportPresentation } from "@/lib/i18n/report";
 import { transactionUrl } from "@/lib/risk/evidence";
 import { chainLabel } from "@/lib/chains/chain";
-import { Input, Select } from "@/components/ui/Field";
+import { Input, Select, Field } from "@/components/ui/Field";
+import { Button } from "@/components/ui/Button";
 
 export const questions: Record<CaseQuestionKind, Record<Lang, string>> = {
   overview: { ru: "Что есть в кейсе?", en: "What is in this case?" },
@@ -48,7 +49,7 @@ export function CaseAssistant({ view, lang, standalone = false, threadId, onQues
 
   return <section id="case-assistant" aria-labelledby="case-assistant-title" className="rounded-md border border-rule bg-surface min-w-0 scroll-mt-24 space-y-4 p-4 sm:p-5">
     <div>
-      {!standalone && <Link className="float-right text-sm text-brand underline" href={href(assistantPath({ id: view.item.id, version: view.version, thread: threadId }, view.item.archived), lang)}>
+      {!standalone && <Link className="link float-right text-sm" href={href(assistantPath({ id: view.item.id, version: view.version, thread: threadId }, view.item.archived), lang)}>
         {ru ? "Открыть помощника" : "Open assistant"}
       </Link>}
       <h3 id="case-assistant-title" className="text-lg font-semibold">{ru ? "Помощник по кейсу" : "Case assistant"}</h3>
@@ -56,8 +57,8 @@ export function CaseAssistant({ view, lang, standalone = false, threadId, onQues
     </div>
     {standalone && <p className="text-sm text-ink-soft">{ru ? "Заданные вопросы сохраняются в вашей личной истории этой версии." : "Questions are saved to your private history for this version."}</p>}
     <form className="space-y-3" onSubmit={ask}>
-      <label className="block text-sm">{ru ? "Вопрос" : "Question"}
-        <Select className="mt-1 block w-full min-w-0" value={kind} onChange={event => {
+      <Field label={ru ? "Вопрос" : "Question"}>
+        <Select className="w-full min-w-0" value={kind} onChange={event => {
           const next = event.target.value as CaseQuestionKind;
           setKind(next);
           setLookup(next === "transfer" || next === "overview" ? "" : firstAddress);
@@ -65,32 +66,32 @@ export function CaseAssistant({ view, lang, standalone = false, threadId, onQues
         }}>
           {caseQuestionKinds.map(option => <option key={option} value={option}>{questions[option][lang]}</option>)}
         </Select>
-      </label>
+      </Field>
       {kind !== "overview" && <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-        <label className="min-w-0 text-sm">{kind === "path" ? (ru ? "Отправитель" : "Sender")
-          : kind === "transfer" ? (ru ? "Адрес или хеш" : "Address or hash") : (ru ? "Адрес" : "Address")}
-          <Input mono className="mt-1 block w-full min-w-0" list={listId} value={lookup} maxLength={100} required
+        <div className="min-w-0"><Field label={kind === "path" ? (ru ? "Отправитель" : "Sender")
+          : kind === "transfer" ? (ru ? "Адрес или хеш" : "Address or hash") : (ru ? "Адрес" : "Address")} required>
+          <Input mono className="w-full min-w-0" list={listId} value={lookup} maxLength={100} spellCheck={false} autoComplete="off"
             onChange={event => { setLookup(event.target.value); setAnswer(undefined); }} />
-        </label>
+        </Field></div>
         <datalist id={listId}>{view.document.addresses.map(address => <option key={address.address} value={address.address} />)}</datalist>
-        {kind === "path" && <label className="min-w-0 text-sm">{ru ? "Получатель" : "Recipient"}
-          <Input mono className="mt-1 block w-full min-w-0" list={listId} value={recipient} maxLength={100} required
+        {kind === "path" && <div className="min-w-0"><Field label={ru ? "Получатель" : "Recipient"} required>
+          <Input mono className="w-full min-w-0" list={listId} value={recipient} maxLength={100} spellCheck={false} autoComplete="off"
             onChange={event => { setRecipient(event.target.value); setAnswer(undefined); }} />
-        </label>}
-        {kind === "transfer" && !isCaseTransactionHash(value) && <label className="min-w-0 text-sm">{ru ? "Направление" : "Direction"}
-          <Select className="mt-1 block w-full min-w-0" value={direction} onChange={event => { setDirection(event.target.value as TransferDirection); setAnswer(undefined); }}>
+        </Field></div>}
+        {kind === "transfer" && !isCaseTransactionHash(value) && <div className="min-w-0"><Field label={ru ? "Направление" : "Direction"}>
+          <Select className="w-full min-w-0" value={direction} onChange={event => { setDirection(event.target.value as TransferDirection); setAnswer(undefined); }}>
             <option value="all">{ru ? "Все" : "All"}</option>
             <option value="incoming">{ru ? "Входящие" : "Incoming"}</option>
             <option value="outgoing">{ru ? "Исходящие" : "Outgoing"}</option>
           </Select>
-        </label>}
+        </Field></div>}
       </div>}
-      <button type="submit" disabled={!ready || saving} className="min-h-10 rounded-lg bg-brand px-3 py-2 text-sm font-semibold text-brand-ink disabled:opacity-50">
+      <Button type="submit" size="sm" disabled={!ready || saving}>
         {ru ? "Ответить по кейсу" : "Answer from case"}
-      </button>
+      </Button>
     </form>
     <div aria-live="polite">
-      {answer && <div className="rounded-lg border border-rule bg-paper/40 p-3 text-sm">
+      {answer && <div className="rounded-md border border-rule bg-paper/40 p-3 text-sm">
         <AssistantAnswer answer={answer} base={base} lang={lang} />
       </div>}
     </div>
@@ -113,7 +114,7 @@ export function AssistantAnswer({ answer, base, lang }: { answer: Answer; base: 
     case "overview": return <div className="space-y-2">
       <p>{answer.networks.map(({ chain, count }) => `${chainLabel(chain)} · ${count}`).join(" / ")} {ru ? "адресов в кейсе" : "addresses in the case"}</p>
       <ul className="space-y-1">
-        <li>{ru ? "Прикреплённые снимки" : "Attached snapshots"} · {answer.snapshots}</li>
+        <li>{ru ? "Прикреплённые отчёты" : "Attached reports"} · {answer.snapshots}</li>
         <li>{ru ? "Глубокие проверки" : "Deep checks"} · {answer.checks}</li>
         <li>{ru ? "Проверки с неполным результатом" : "Checks with gaps"} · {answer.partialChecks}</li>
         <li>{ru ? "Сохранённые пути" : "Saved paths"} · {answer.paths}</li>

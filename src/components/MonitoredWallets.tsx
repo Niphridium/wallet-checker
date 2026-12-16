@@ -9,11 +9,17 @@ import { monitorWindow } from "@/lib/monitor/schedule";
 import { useBrowserSession } from "@/lib/storage/use-session";
 import { chainLabel } from "@/lib/chains/chain";
 import { ownerFetch } from "@/lib/api/client";
-import { Button, buttonClass } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Field";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { MoreMenu } from "@/components/MoreMenu";
+import { AddressText } from "@/components/ui/AddressText";
+import { Button, ButtonLink } from "@/components/ui/Button";
+import { Disclosure } from "@/components/ui/Disclosure";
+import { SignInPrompt } from "@/components/ui/EmptyState";
+import { Field, Input, Select } from "@/components/ui/Field";
+import { Notice } from "@/components/ui/Notice";
 
 const filters = {
-  all: { ru: "Все", en: "All" }, alerts: { ru: "С новыми алертами", en: "New alerts" },
+  all: { ru: "Все", en: "All" }, alerts: { ru: "С новыми сигналами", en: "New signals" },
   error: { ru: "С ошибкой", en: "With errors" }, paused: { ru: "На паузе", en: "Paused" },
 } as const;
 const riskLabels = { low: { ru: "Низкий", en: "Low" }, medium: { ru: "Средний", en: "Medium" }, high: { ru: "Высокий", en: "High" } };
@@ -27,11 +33,9 @@ type Action = { action: "add"; address: string; label: string }
 export function MonitoredWallets({ url, publicKey, lang, selected, focusAddress }: { url: string; publicKey: string; lang: Lang; selected?: string; focusAddress?: string }) {
   const session = useBrowserSession(url, publicKey);
   const ru = lang === "ru";
-  if (session === undefined) return <p role="status">{ru ? "Проверяем вход…" : "Checking your session…"}</p>;
-  const account = href("/account", lang);
-  const destination = selected ? `/radar?wallet=${selected}` : focusAddress ? monitorAddressPath(focusAddress) : undefined;
-  const next = destination ? `?${new URLSearchParams({ next: href(destination, lang) })}` : "";
-  if (!session) return <a className={buttonClass("secondary", "sm")} href={account + next}>{ru ? "Войти через кабинет" : "Sign in through your account"}</a>;
+  if (session === undefined) return <p role="status" className="text-ink-soft">{ru ? "Проверяем вход…" : "Checking your session…"}</p>;
+  const destination = selected ? `/radar?wallet=${selected}` : focusAddress ? monitorAddressPath(focusAddress) : "/radar";
+  if (!session) return <SignInPrompt lang={lang} next={destination} what={ru ? "Радар" : "Radar"} />;
   return <WalletList key={`${session.user.id}:${selected ?? focusAddress ?? ""}`} token={session.access_token} lang={lang} selected={selected} focusAddress={focusAddress} />;
 }
 
@@ -39,7 +43,6 @@ function WalletList({ token, lang, selected, focusAddress }: { token: string; la
   const ru = lang === "ru";
   const [wallets, setWallets] = useState<MonitoredWallet[]>();
   const [filter, setFilter] = useState<Filter>("all");
-  const [adding, setAdding] = useState(false);
   const [address, setAddress] = useState(focusAddress ?? "");
   const [label, setLabel] = useState("");
   const [editing, setEditing] = useState<{ id: string; label: string }>();
@@ -87,11 +90,11 @@ function WalletList({ token, lang, selected, focusAddress }: { token: string; la
         const { changed } = await response.json();
         window.dispatchEvent(new Event("wallet-alerts-changed"));
         setFeedback({ id: body.id, text: changed
-          ? (ru ? "Обнаружены изменения. Создан новый алерт." : "Changes detected. New alert created.")
-          : (ru ? "Проверка завершена. Новых алертов нет." : "Check complete. No new alerts.") });
+          ? (ru ? "Есть изменения: создан новый сигнал." : "Changes detected. New signal created.")
+          : (ru ? "Проверка завершена. Новых сигналов нет." : "Check complete. No new signals.") });
         setFilter("all");
       }
-      if (body.action === "add") { setAdding(false); setAddress(focusAddress ?? ""); setWallets(undefined); setLabel(""); setFilter("all"); }
+      if (body.action === "add") { setAddress(focusAddress ?? ""); setWallets(undefined); setLabel(""); setFilter("all"); }
       setEditing(undefined);
       setConfirm(undefined);
       setRevision(value => value + 1);
@@ -107,55 +110,47 @@ function WalletList({ token, lang, selected, focusAddress }: { token: string; la
     void act({ action: "add", address, label });
   }
 
-  async function copy(address: string) {
-    try {
-      await navigator.clipboard.writeText(address);
-      setMessage(ru ? "Адрес скопирован." : "Address copied.");
-    } catch { setMessage(ru ? "Не удалось скопировать адрес." : "Could not copy the address."); }
-  }
-
   const date = (value: string | null) => value ? `${fmtDateTime(value, lang)} UTC` : "—";
   const rows = wallets?.filter(wallet => selected ? wallet.id === selected
     : focusAddress ? wallet.address === focusAddress : filter === "all" || (filter === "alerts" ? wallet.new_alerts > 0 : filter === "error" ? wallet.last_error : !wallet.active));
 
   const targetMissing = Boolean(focusAddress && wallets && !readError && !rows?.length);
-  return <div className="space-y-5">
-    <section className="rounded-md border border-rule bg-surface p-5"><MonitoringCoverage lang={lang} /></section>
-    {selected || focusAddress ? <a className={buttonClass("secondary", "sm")} href={href("/radar", lang)}>{ru ? "Все кошельки" : "All wallets"}</a>
-      : <div className="flex flex-wrap items-center justify-between gap-3">
-      <div role="group" aria-label={ru ? "Фильтр кошельков" : "Wallet filter"} className="flex flex-wrap gap-2">
-        {wallets && wallets.length > 0 && (Object.keys(filters) as Filter[]).map(value =>
-          <Button key={value} size="sm" aria-pressed={filter === value}
-            className="aria-pressed:border-brand aria-pressed:text-brand" onClick={() => setFilter(value)}>
-            {filters[value][lang]}
-          </Button>)}
+  const removing = wallets?.find(wallet => wallet.id === confirm);
+  return <section aria-labelledby="radar-watched" className="space-y-5">
+    <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+      <h2 id="radar-watched" className="type-h2">{ru ? "Адреса под наблюдением" : "Watched addresses"}</h2>
+      {wallets && <p className="text-sm text-ink-soft tabular-nums">{ru ? "Активных" : "Active"} · {wallets.filter(wallet => wallet.active).length} {ru ? "из" : "of"} 5</p>}
+    </div>
+    {selected || focusAddress ? <ButtonLink size="sm" href={href("/radar", lang)}>{ru ? "Все адреса" : "All addresses"}</ButtonLink>
+      : wallets && wallets.length > 0 && <div className="max-w-xs">
+        <Field label={ru ? "Показать" : "Show"}>
+          <Select value={filter} onChange={event => setFilter(event.target.value as Filter)}>
+            {(Object.keys(filters) as Filter[]).map(value => <option key={value} value={value}>{filters[value][lang]}</option>)}
+          </Select>
+        </Field>
+      </div>}
+    {((!selected && !focusAddress) || targetMissing) && <form id="radar-add" className="scroll-mt-24 space-y-4 rounded-md border border-rule bg-surface p-5" onSubmit={submit}>
+      <h3 className="type-h3">{ru ? "Добавить адрес" : "Add an address"}</h3>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label={ru ? "Адрес TRON или Bitcoin" : "TRON or Bitcoin address"}>
+          <Input mono required readOnly={Boolean(focusAddress)} maxLength={100} autoComplete="off" spellCheck={false} value={address} onChange={event => setAddress(event.target.value)} />
+        </Field>
+        <Field label={ru ? "Подпись" : "Label"} optionalLabel={ru ? "необязательно" : "optional"}>
+          <Input maxLength={60} value={label} onChange={event => setLabel(event.target.value)} />
+        </Field>
       </div>
-      {!adding && wallets && wallets.length > 0 &&
-        <Button size="sm" onClick={() => { setAdding(true); setMessage(""); }}>{ru ? "Добавить адрес" : "Add address"}</Button>}
-    </div>}
-    {(adding || targetMissing) && <form className="rounded-md border border-rule bg-surface space-y-3 p-5" onSubmit={submit}>
-      <label className="block text-sm">{ru ? "Адрес TRON или BTC" : "TRON or BTC address"}
-        <Input mono className="mt-1 w-full" required readOnly={Boolean(focusAddress)} maxLength={100} value={address} onChange={event => setAddress(event.target.value)} />
-      </label>
-      <label className="block text-sm">{ru ? "Подпись (необязательно)" : "Label (optional)"}
-        <Input className="mt-1 w-full" maxLength={60} value={label} onChange={event => setLabel(event.target.value)} />
-      </label>
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" size="sm" disabled={busy || !address.trim()}>{ru ? "Начать мониторинг" : "Start monitoring"}</Button>
-        {!focusAddress && <Button size="sm" disabled={busy} onClick={() => setAdding(false)}>{ru ? "Отмена" : "Cancel"}</Button>}
-      </div>
+      <Button type="submit" disabled={!address.trim()} loading={busy} loadingLabel={ru ? "Добавляем…" : "Adding…"}>{ru ? "Добавить в радар" : "Add to the radar"}</Button>
     </form>}
     {message && <p role="status" className="text-sm text-ink-soft">{message}</p>}
-    {readError ? <div className="space-y-2">
-      <p role="status">{ru ? "Не удалось загрузить кошельки." : "Could not load monitored wallets."}</p>
-      <Button size="sm" onClick={() => setRevision(value => value + 1)}>{ru ? "Повторить" : "Retry"}</Button>
-    </div> : !wallets ? <p role="status">{ru ? "Загружаем кошельки…" : "Loading wallets…"}</p>
-      : targetMissing ? null : selected && !rows?.length ? <p role="status">{ru ? "Кошелёк недоступен." : "Wallet is unavailable."}</p>
-      : !wallets.length && !adding ? <section className="rounded-md border border-rule bg-surface space-y-3 p-5">
-        <p>{ru ? "Добавьте адрес TRON или BTC, чтобы получать алерты об изменениях." : "Add a TRON or BTC address to receive alerts when it changes."}</p>
-        <Button size="sm" onClick={() => setAdding(true)}>{ru ? "Добавить адрес" : "Add address"}</Button>
-      </section> : !rows?.length && !adding && <p>{ru ? "По этому фильтру кошельков нет." : "No wallets match this filter."}</p>}
-    {rows?.length ? <ul className="rounded-md border border-rule bg-surface divide-y divide-rule">
+    {readError ? <Notice kind="error" live title={ru ? "Адреса не загрузились" : "Addresses did not load"}
+      action={<Button size="sm" onClick={() => setRevision(value => value + 1)}>{ru ? "Повторить" : "Retry"}</Button>}>
+      {ru ? "Список под наблюдением не изменился. Повторите загрузку." : "Your watch list is unchanged. Try loading again."}
+    </Notice> : !wallets ? <p role="status" className="text-ink-soft">{ru ? "Загружаем адреса…" : "Loading addresses…"}</p>
+      : targetMissing ? null : selected && !rows?.length ? <Notice kind="warn" live>{ru ? "Этот адрес недоступен." : "This address is unavailable."}</Notice>
+      : !wallets.length ? <p className="text-ink-soft">{ru ? "Под наблюдением нет адресов. Добавьте адрес — проверим его в ближайшее ежедневное окно и сообщим об изменениях."
+        : "No addresses are watched yet. Add one and we will check it in the next daily window and report any changes."}</p>
+      : !rows?.length && <p>{ru ? "По этому фильтру адресов нет." : "No addresses match this filter."}</p>}
+    {rows?.length ? <ul className="divide-y divide-rule rounded-md border border-rule bg-surface">
       {rows.map(wallet => {
         const baseline = wallet.report_id, checkedAt = wallet.last_checked_at;
         const eligibleAt = Date.parse(wallet.next_check_at ?? "");
@@ -164,12 +159,9 @@ function WalletList({ token, lang, selected, focusAddress }: { token: string; la
         return <li key={wallet.id} className="min-w-0 space-y-3 p-4 sm:p-5">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <p className="font-medium">{chainLabel(wallet.chain)}{wallet.label ? ` · ${wallet.label}` : ""}</p>
-          {!wallet.active ? <span className="text-sm text-ink-soft">{filters.paused[lang]}</span> : focusAddress && <span className="text-sm text-brand">{ru ? "Отслеживается" : "Monitoring active"}</span>}
+          {!wallet.active ? <span className="text-sm text-ink-soft">{filters.paused[lang]}</span> : focusAddress && <span className="text-sm text-safe-text">{ru ? "Под наблюдением" : "Watched"}</span>}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="break-all font-mono text-sm">{wallet.address}</span>
-          <Button size="sm" onClick={() => void copy(wallet.address)}>{ru ? "Копировать" : "Copy"}</Button>
-        </div>
+        <AddressText value={wallet.address} copy lang={lang} />
         <dl className="grid gap-3 text-sm sm:grid-cols-3">
           <div><dt className="text-ink-soft">{ru ? "Уровень и балл" : "Risk and score"}</dt>
             <dd>{wallet.score !== null && wallet.level ? `${riskLabels[wallet.level][lang]} · ${wallet.score}/100` : "—"}</dd></div>
@@ -177,50 +169,52 @@ function WalletList({ token, lang, selected, focusAddress }: { token: string; la
           <div><dt className="text-ink-soft">{wallet.active && wallet.last_error
             ? (ru ? "Окно повтора" : "Retry window") : (ru ? "Следующее окно проверки" : "Next check window")}</dt>
             <dd>{scheduled && start
-              ? <time dateTime={start}>{fmtDate(scheduled.start, lang)} · {utcHour.format(scheduled.start)}–{utcHour.format(scheduled.end)} UTC</time> : "—"}</dd></div>
+              ? <time dateTime={start}>{fmtDate(scheduled.start, lang)} · {utcHour.format(scheduled.start)}–{utcHour.format(scheduled.end)}&nbsp;UTC</time> : "—"}</dd></div>
         </dl>
         {wallet.last_error && !(feedback?.id === wallet.id && feedback.text === failureText(wallet.last_error, ru)) &&
-          <p className="text-sm text-warn-text">{failureText(wallet.last_error, ru)}</p>}
-        <p className="text-sm">{ru ? "Новые алерты" : "New alerts"} · {wallet.new_alerts}
+          <Notice kind="warn">{failureText(wallet.last_error, ru)}</Notice>}
+        <p className="text-sm">{ru ? "Новые сигналы" : "New signals"} · {wallet.new_alerts}
           {wallet.latest_alert && ` · ${ru ? "Последний" : "Latest"} ${ALERT_LABELS[wallet.latest_alert.status][lang]} · ${date(wallet.latest_alert.created_at)}`}
         </p>
-        {wallet.cases.length > 0 && <ul className="flex flex-wrap gap-2">
-          {wallet.cases.map(item => <li key={item.id} className="min-w-0"><a className="break-words text-sm text-brand underline" href={href(`/cases/${item.id}`, lang)}>{item.title}</a></li>)}
+        {wallet.cases.length > 0 && <ul className="flex flex-wrap gap-x-4 gap-y-1">
+          {wallet.cases.map(item => <li key={item.id} className="min-w-0"><a className="link break-words text-sm" href={href(`/cases/${item.id}`, lang)}>{item.title}</a></li>)}
         </ul>}
         <div className="flex flex-wrap gap-2">
           {wallet.active && baseline && checkedAt && <Button size="sm" disabled={busy || readError}
             onClick={() => void act({ action: "check", id: wallet.id, baseline, checkedAt })}>
             {checking === wallet.id ? (ru ? "Проверяем…" : "Checking…") : (ru ? "Проверить сейчас" : "Check now")}
           </Button>}
-          {wallet.report_id && <a className={buttonClass("secondary", "sm")} href={`${href("/account", lang)}?report=${wallet.report_id}#saved-report`}>{ru ? "Последний отчёт" : "Latest report"}</a>}
-          <a className={buttonClass("secondary", "sm")} href={`${href("/monitoring/alerts", lang)}?monitor=${wallet.id}&status=${wallet.new_alerts ? "new" : wallet.latest_alert?.status ?? "new"}`}>{ru ? "Алерты" : "Alerts"}</a>
-          <Button size="sm" disabled={busy} onClick={() => setEditing({ id: wallet.id, label: wallet.label ?? "" })}>{ru ? "Изменить подпись" : "Edit label"}</Button>
-          <Button size="sm" disabled={busy} onClick={() => void act({ action: wallet.active ? "pause" : "resume", id: wallet.id })}>
-            {wallet.active ? (ru ? "Приостановить" : "Pause") : (ru ? "Возобновить" : "Resume")}
-          </Button>
-          <Button size="sm" disabled={busy} onClick={() => setConfirm(wallet.id)}>{ru ? "Удалить" : "Remove"}</Button>
+          <ButtonLink size="sm" href={`${href("/monitoring/alerts", lang)}?monitor=${wallet.id}&status=${wallet.new_alerts ? "new" : wallet.latest_alert?.status ?? "new"}`}>{ru ? "Сигналы" : "Signals"}</ButtonLink>
+          <MoreMenu label={ru ? "Ещё" : "More"}>
+            {wallet.report_id && <ButtonLink variant="quiet" size="sm" href={`${href("/account", lang)}?report=${wallet.report_id}#saved-report`}>{ru ? "Последний отчёт" : "Latest report"}</ButtonLink>}
+            <Button variant="quiet" size="sm" disabled={busy} onClick={() => setEditing({ id: wallet.id, label: wallet.label ?? "" })}>{ru ? "Изменить подпись" : "Edit label"}</Button>
+            <Button variant="quiet" size="sm" disabled={busy} onClick={() => void act({ action: wallet.active ? "pause" : "resume", id: wallet.id })}>
+              {wallet.active ? (ru ? "Приостановить" : "Pause") : (ru ? "Возобновить" : "Resume")}
+            </Button>
+            <Button variant="quiet" size="sm" className="text-danger-text" disabled={busy} onClick={() => setConfirm(wallet.id)}>{ru ? "Убрать из радара…" : "Remove from the radar…"}</Button>
+          </MoreMenu>
         </div>
-        {feedback?.id === wallet.id && <p role="status" className="text-sm">{feedback.text}
-          {" "}<button type="button" disabled={busy} className="text-brand underline" onClick={() => setRevision(value => value + 1)}>{ru ? "Обновить данные" : "Refresh wallet"}</button>
-        </p>}
+        {feedback?.id === wallet.id && <div role="status" className="flex flex-wrap items-center gap-3 text-sm"><p>{feedback.text}</p>
+          <Button variant="quiet" size="sm" disabled={busy} onClick={() => setRevision(value => value + 1)}>{ru ? "Обновить данные" : "Refresh wallet"}</Button>
+        </div>}
         {editing?.id === wallet.id && <form className="flex flex-wrap items-end gap-2" onSubmit={event => {
           event.preventDefault(); void act({ action: "rename", id: wallet.id, label: editing.label });
         }}>
-          <label className="text-sm">{ru ? "Подпись" : "Label"}
-            <Input className="mt-1 w-full" maxLength={60} value={editing.label} onChange={event => setEditing({ id: wallet.id, label: event.target.value })} />
-          </label>
-          <Button type="submit" size="sm" disabled={busy}>{ru ? "Сохранить" : "Save"}</Button>
-          <Button size="sm" disabled={busy} onClick={() => setEditing(undefined)}>{ru ? "Отмена" : "Cancel"}</Button>
+          <Field label={ru ? "Подпись" : "Label"}>
+            <Input maxLength={60} value={editing.label} onChange={event => setEditing({ id: wallet.id, label: event.target.value })} />
+          </Field>
+          <Button type="submit" size="sm" disabled={busy}>{ru ? "Сохранить подпись" : "Save label"}</Button>
+          <Button variant="quiet" size="sm" disabled={busy} onClick={() => setEditing(undefined)}>{ru ? "Отмена" : "Cancel"}</Button>
         </form>}
-        {confirm === wallet.id && <div className="space-y-2 rounded-lg border border-rule p-3">
-          <p className="text-sm">{ru ? "Удалить адрес из мониторинга? Алерты, кейсы и отчёты сохранятся." : "Remove this address from monitoring? Alerts, cases and reports will be retained."}</p>
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" disabled={busy} onClick={() => void act({ action: "archive", id: wallet.id })}>{ru ? "Подтвердить удаление" : "Confirm removal"}</Button>
-            <Button size="sm" disabled={busy} onClick={() => setConfirm(undefined)}>{ru ? "Отмена" : "Cancel"}</Button>
-          </div>
-        </div>}
       </li>;
       })}
     </ul> : null}
-  </div>;
+    <ConfirmDialog open={!!removing} busy={busy} title={ru ? `Убрать ${removing?.label || "адрес"} из радара?` : `Remove ${removing?.label || "this address"} from the radar?`}
+      confirmLabel={ru ? "Убрать из радара" : "Remove from the radar"} cancelLabel={ru ? "Отмена" : "Cancel"}
+      onConfirm={() => removing && void act({ action: "archive", id: removing.id })} onCancel={() => setConfirm(undefined)}>
+      {removing && <p className="break-all font-mono text-sm" translate="no">{removing.address}</p>}
+      <p className="mt-2">{ru ? "Сигналы, кейсы и отчёты сохранятся." : "Signals, cases and reports are kept."}</p>
+    </ConfirmDialog>
+    <Disclosure tone="panel" summary={ru ? "Что проверяем каждый день" : "What we check every day"}><MonitoringCoverage lang={lang} /></Disclosure>
+  </section>;
 }

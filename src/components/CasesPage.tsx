@@ -3,11 +3,16 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { graphCopySource } from "@/lib/cases/graph-import";
 import { CasesWorkspace } from "@/components/CasesWorkspace";
+import { OwnerOnly } from "@/components/OwnerOnly";
+import { ButtonLink } from "@/components/ui/Button";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { StorageNotice } from "@/components/WorkspacePage";
 import { href } from "@/lib/i18n";
 import { langFrom } from "@/lib/i18n/params";
 import { parseCaseReportSource, parseGraphLibraryFocus } from "@/lib/cases/server";
 import { parseThreadId } from "@/lib/cases/assistant-location";
-import { readGraphSearch } from "@/lib/cases/graph-library";
+import { readGraphSearch, withGraphReturn } from "@/lib/cases/graph-library";
+import { reportSourceQuery } from "@/lib/cases/report-source";
 
 /** What Next gives to the four pages that show this component. */
 export type CasesRouteProps = {
@@ -21,13 +26,14 @@ export type CasesRouteProps = {
 /** Set by the page files, never by the address bar. */
 type CasesPageProps = CasesRouteProps & { graphLibrary?: boolean; detail?: boolean; newGraph?: boolean };
 
+/** Кейс и новый граф — во всю ширину (data-wide расширяет колонку WorkspaceShell); заголовок кейса рисует CasesWorkspace. */
 export function CasesPage(props: CasesPageProps) {
   return (
-    <main className={`mx-auto w-full flex-1 px-4 py-6 sm:px-7 ${props.detail ? "max-w-[1600px]" : "max-w-6xl"}`}>
+    <div data-wide={props.detail ? "" : undefined}>
       <Suspense>
         <CasesContent {...props} />
       </Suspense>
-    </main>
+    </div>
   );
 }
 
@@ -44,27 +50,34 @@ async function CasesContent({ params, searchParams, graphLibrary, detail, newGra
     ? await validateAddress(address) : undefined;
   const fromReport = !detail && !graphLibrary ? source : undefined;
   const ru = lang === "ru";
-  const title = graphLibrary ? (ru ? "Графы расследований" : "Investigation graphs")
-    : newGraph ? (importGraph ? (ru ? "Импорт графа" : "Import graph") : (ru ? "Новый граф" : "New graph"))
-    : fromReport ? (ru ? "Добавить отчёт в кейс" : "Add report to a case")
-    : (ru ? "Расследования" : "Investigations");
+  const librarySearch = graphLibrary || query.from === "graphs" ? readGraphSearch(query) : undefined;
   const selectedVersion = typeof version === "string" && /^[1-9][0-9]{0,9}$/.test(version) && Number(version) <= 2_147_483_647 ? Number(version) : undefined;
   const focus = id && selectedVersion ? await parseGraphLibraryFocus(address, tx, node) : undefined;
   const url = process.env.SUPABASE_URL;
   const publicKey = process.env.SUPABASE_PUBLISHABLE_KEY;
+  const header = detail ? null : graphLibrary ? <PageHeader title={ru ? "Расследования" : "Investigations"}
+    purpose={ru ? "Сохранённые графы: найдите нужный или начните новый с адреса." : "Saved graphs: find one or start a new graph from an address."}
+    action={url && publicKey && <OwnerOnly url={url} publicKey={publicKey}>
+      <ButtonLink variant="primary" href={withGraphReturn(href(`/graphs/new${source ? `?${reportSourceQuery(source)}` : ""}`, lang), librarySearch)}>{ru ? "Новый граф" : "New graph"}</ButtonLink>
+    </OwnerOnly>}
+    secondary={url && publicKey && <OwnerOnly url={url} publicKey={publicKey}>
+      <ButtonLink href={withGraphReturn(href("/graphs/new?import=1", lang), librarySearch)}>{ru ? "Импорт из файла" : "Import from file"}</ButtonLink>
+    </OwnerOnly>} />
+    : fromReport ? <PageHeader title={ru ? "Добавить отчёт в кейс" : "Add the report to a case"}
+      back={{ href: href(fromReport.kind === "check" ? `/report/${fromReport.id}` : `/risk-reports?report=${fromReport.id}`, lang), label: ru ? "К отчёту" : "Back to the report" }}
+      purpose={ru ? "Выберите кейс или создайте новый: в него попадут адрес и переводы из отчёта." : "Choose a case or create one: it will get the address and transfers from the report."} />
+    : <PageHeader title={ru ? "Кейсы" : "Cases"} purpose={ru ? "Кейс хранит адреса, связи, доказательства и вывод." : "A case keeps addresses, links, evidence and the conclusion."}
+      action={url && publicKey && <OwnerOnly url={url} publicKey={publicKey}>
+        <ButtonLink variant="primary" href="#case-new">{ru ? "Новый кейс" : "New case"}</ButtonLink>
+      </OwnerOnly>} />;
   return (
     <>
-      {fromReport && <a className="mb-3 inline-block text-sm text-brand underline" href={href(
-        fromReport.kind === "check" ? `/report/${fromReport.id}` : `/risk-reports?report=${fromReport.id}`, lang,
-      )}>
-        {ru ? "Вернуться к отчёту" : "Back to report"}
-      </a>}
-      <h1 className={detail ? "sr-only" : "mb-6 text-3xl font-semibold"}>{title}</h1>
+      {header}
       {url && publicKey
         ? <CasesWorkspace initialWallet={initial?.ok ? { chain: initial.chain, address: initial.address } : undefined} url={url} publicKey={publicKey} lang={lang} id={id} newGraph={newGraph} importGraph={importGraph} copyFrom={copyFrom}
-          librarySearch={graphLibrary || query.from === "graphs" ? readGraphSearch(query) : undefined}
+          librarySearch={librarySearch}
           graphLibrary={graphLibrary} threadId={detail && selectedVersion ? parseThreadId(query.thread) : undefined} initialVersion={selectedVersion} showInitialPath={trace === "1"} source={source} focus={focus} />
-        : <p>{lang === "ru" ? "Хранилище кейсов ещё не подключено." : "Case storage is not connected yet."}</p>}
+        : <>{detail && <PageHeader title={newGraph ? (ru ? "Новый граф" : "New graph") : (ru ? "Кейс" : "Case")} />}<StorageNotice lang={lang} /></>}
     </>
   );
 }

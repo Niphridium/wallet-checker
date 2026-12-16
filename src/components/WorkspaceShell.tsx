@@ -1,99 +1,132 @@
 "use client";
 
 import Link from "next/link";
-import { useSelectedLayoutSegments } from "next/navigation";
-import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
-  ArrowUpRight, Bell, ClipboardList, FileSearch, FolderOpen, History, LayoutDashboard,
-  ArrowLeftRight, Radar, MessagesSquare, Layers, List, Menu, Network, Plus, ScanSearch, ShieldCheck, X,
+  ArrowUpRight, FileText, FolderOpen, ListChecks, LogOut, Menu, MessagesSquare, Network, Radar, ScanSearch, X, type LucideIcon,
 } from "lucide-react";
-import { BrandMark } from "@/components/ui/Brand";
-import { ButtonLink } from "@/components/ui/Button";
+import { BrandMark, BrandName } from "@/components/ui/Brand";
+import { Button } from "@/components/ui/Button";
 import { LangSwitch } from "@/components/ui/LangSwitch";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { MoreMenu } from "@/components/MoreMenu";
+import { WorkspaceAlerts } from "@/components/WorkspaceAlerts";
 import { WorkspaceSearchLink } from "@/components/WorkspaceSearch";
+import { WORKSPACE_HOME, WORKSPACE_NAV, workspaceLocation, type WorkspaceIcon, type WorkspaceLocation, type WorkspaceProgram } from "@/components/workspace-nav";
+import { ownerCaseDraftKeys } from "@/lib/cases/browser-draft";
 import { href, type Lang } from "@/lib/i18n";
+import { browserStorage } from "@/lib/storage/browser";
+import { useBrowserSession } from "@/lib/storage/use-session";
 
-const sections = [
-  { title: { ru: "Анализ", en: "Analysis" }, items: [
-    { path: "/assistant", key: "assistant", title: { ru: "Помощник", en: "Assistant" }, icon: MessagesSquare },
-    { path: "/analysis/wallet", key: "analysis", title: { ru: "Проверка кошелька", en: "Wallet check" }, icon: ScanSearch },
-    { path: "/analysis/transaction", key: "analysis/transaction", title: { ru: "Анализ транзакции", en: "Transaction analysis" }, icon: ArrowLeftRight },
-    { path: "/analysis/batch", key: "analysis/batch", title: { ru: "Пакетная проверка", en: "Batch checks" }, icon: Layers },
-    { path: "/analysis/history", key: "analysis/history", title: { ru: "История анализов", en: "Analysis history" }, icon: History },
-    { path: "/risk-reports", key: "risk-reports", title: { ru: "Отчёты о риске", en: "Risk reports" }, icon: FileSearch },
-    { path: "/address-history", key: "address-history", title: { ru: "Поиск упоминаний", en: "Address mentions" }, icon: ClipboardList },
-  ] },
-  { title: { ru: "Расследования", en: "Investigations" }, items: [
-    { path: "/graphs/new", key: "graphs/new", title: { ru: "Графы", en: "Graphs" }, icon: Network },
-    { path: "/graphs", key: "graphs", title: { ru: "Сохранённые графы", en: "Saved graphs" }, icon: FolderOpen },
-    { path: "/cases", key: "cases", title: { ru: "Кейсы", en: "Cases" }, icon: FolderOpen },
-  ] },
-  { title: { ru: "Контроль", en: "Compliance" }, items: [
-    { path: "/radar", key: "radar", title: { ru: "Радар кошельков", en: "Wallet radar" }, icon: Radar },
-    { path: "/monitoring/alerts", key: "monitoring/alerts", title: { ru: "Алерты", en: "Alerts" }, icon: Bell },
-    { path: "/entities", key: "entities", title: { ru: "Метки адресов", en: "Address labels" }, icon: ShieldCheck },
-    { path: "/lists", key: "lists", title: { ru: "Личные списки", en: "Personal lists" }, icon: List },
-  ] },
-];
+const ICONS: Record<WorkspaceIcon, LucideIcon> = {
+  check: ScanSearch, investigations: Network, radar: Radar, reports: FileText, lists: ListChecks, cases: FolderOpen, assistant: MessagesSquare,
+};
 
-const itemClass = "flex min-h-10 min-w-0 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium outline-offset-2 focus-visible:outline-2 focus-visible:outline-brand";
+type Located = (location: WorkspaceLocation, home: boolean) => ReactNode;
 
-function WorkspaceMenu({ lang, active, close }: { lang: Lang; active?: string; close?: () => void }) {
-  const ru = lang === "ru";
-  function classes(key: string) {
-    return `${itemClass} ${key === active ? "bg-brand-tint text-brand" : "text-ink-soft hover:bg-surface-2 hover:text-ink"}`;
-  }
-  return <nav aria-label={ru ? "Разделы кабинета" : "Workspace navigation"} className="space-y-5">
-    <Link href={href("/account", lang)} className={classes("account")} aria-current={active === "account" ? "page" : undefined} onClick={close}>
-      <LayoutDashboard size={17} aria-hidden />{ru ? "Обзор" : "Overview"}
-    </Link>
-    {sections.map(section => {
-      const primary = ["analysis", "risk-reports", "graphs/new", "cases", "radar", "monitoring/alerts"];
-      const main = section.items.filter(item => primary.includes(item.key));
-      const more = section.items.filter(item => !primary.includes(item.key));
-      const itemLink = ({ path, key, title, icon: Icon }: typeof main[number]) => <li key={path}>
-        <Link href={href(path, lang)} className={classes(key)} aria-current={active === key ? "page" : undefined} onClick={close}>
-          <Icon className="shrink-0" size={17} aria-hidden />{title[lang]}
-        </Link>
-      </li>;
-      return <div key={section.title.en}>
-        <p className="px-3 pb-1 text-xs font-semibold text-ink-soft">{section.title[lang]}</p>
-        <ul>{main.map(itemLink)}</ul>
-        <details key={active} open={more.some(item => item.key === active)}>
-          <summary className="cursor-pointer rounded-lg py-2 pl-3 text-xs text-ink-soft hover:text-ink"
-            aria-label={(ru ? "Ещё в разделе " : "More in ") + section.title[lang]}>{ru ? "Ещё" : "More"}</summary>
-          <ul>{more.map(itemLink)}</ul>
-        </details>
-      </div>;
-    })}
-    <Link href={href("/", lang)} className={`${itemClass} border-t border-rule text-ink-soft hover:text-ink`} onClick={close}>
-      <ArrowUpRight size={17} aria-hidden />{ru ? "Публичный сайт" : "Public site"}
-    </Link>
+const noSubscription = () => () => {};
+/** До гидрации вход считается «проверяется»: разметка сервера не зависит от того, были ли ключи Supabase при сборке. */
+function useHydrated() {
+  return useSyncExternalStore(noSubscription, () => true, () => false);
+}
+
+/** Программа и пункт по адресу. Адрес страницы с неизвестным при сборке параметром читается после загрузки, поэтому Suspense. */
+function Location({ render }: { render: Located }) {
+  return <Suspense fallback={render({}, false)}><PathLocation render={render} /></Suspense>;
+}
+
+function PathLocation({ render }: { render: Located }) {
+  const pathname = usePathname();
+  const location = workspaceLocation(pathname);
+  if (location.item?.id === "cases" && !/\/cases\/?$/.test(pathname)) return <GraphCaseLocation pathname={pathname} render={render} />;
+  return render(location, /^\/(?:ru|en)\/account\/?$/.test(pathname));
+}
+
+/** Кейс, открытый из «Расследований» (`from=graphs`), остаётся в программе «Граф». */
+function GraphCaseLocation({ pathname, render }: { pathname: string; render: Located }) {
+  return render(workspaceLocation(pathname, useSearchParams().get("from")), false);
+}
+
+const sideItem = "flex min-h-11 items-center gap-3 rounded px-3 text-sm font-medium transition-colors duration-150";
+const sideState = (current: boolean) => current ? "bg-brand-tint text-ink shadow-[inset_2px_0_0_var(--accent)]" : "text-ink-soft hover:bg-surface-2 hover:text-ink";
+
+function ProgramItems({ program, location, lang, onNavigate, heading }: {
+  program: WorkspaceProgram; location: WorkspaceLocation; lang: Lang; onNavigate?: () => void; heading: boolean;
+}) {
+  return <div>
+    {heading && <p className="type-kicker px-3 pb-2">{program.label[lang]}</p>}
+    <ul className="space-y-1">
+      {program.items.map(item => {
+        const Icon = ICONS[item.icon];
+        const current = location.item?.id === item.id;
+        return <li key={item.id}>
+          <Link href={href(item.href, lang)} aria-current={current ? "page" : undefined} onClick={onNavigate} className={`${sideItem} ${sideState(current)}`}>
+            <Icon aria-hidden className="size-5 shrink-0" />{item.label[lang]}
+          </Link>
+        </li>;
+      })}
+    </ul>
+  </div>;
+}
+
+/** Пункты текущей программы; на «Сегодня» и в поиске программы нет — тогда обе программы с заголовками. */
+function SectionNav({ location, lang, onNavigate }: { location: WorkspaceLocation; lang: Lang; onNavigate?: () => void }) {
+  const programs = location.program ? [location.program] : WORKSPACE_NAV;
+  return <nav aria-label={lang === "ru" ? "Разделы" : "Sections"} className="space-y-6">
+    {programs.map(program => <ProgramItems key={program.id} program={program} location={location} lang={lang} onNavigate={onNavigate} heading />)}
   </nav>;
 }
 
-function ActiveWorkspaceMenu({ lang, close }: { lang: Lang; close?: () => void }) {
-  const [section, subsection] = useSelectedLayoutSegments();
-  const active = section === "report" ? "risk-reports"
-    : (section === "graphs" && subsection === "new") || (section === "settings" && subsection === "risk") || (section === "monitoring" && subsection === "alerts")
-      || (section === "analysis" && (subsection === "transaction" || subsection === "history" || subsection === "batch"))
-      ? `${section}/${subsection}` : section;
-  return <WorkspaceMenu lang={lang} active={active} close={close} />;
+function ProgramSwitcher({ location, lang, onNavigate, phone }: { location: WorkspaceLocation; lang: Lang; onNavigate?: () => void; phone?: boolean }) {
+  return <nav aria-label={lang === "ru" ? "Программы" : "Programs"}>
+    <ul className={phone ? "grid grid-cols-2 gap-2" : "flex h-16 items-stretch"}>
+      {WORKSPACE_NAV.map(program => {
+        const current = location.program?.id === program.id;
+        return <li key={program.id} className="flex">
+          <Link href={href(program.items[0].href, lang)} aria-current={current ? "page" : undefined} onClick={onNavigate}
+            className={phone
+              ? `flex min-h-11 flex-1 items-center justify-center rounded border text-sm font-semibold transition-colors duration-150 ${current ? "border-accent bg-brand-tint text-ink" : "border-control text-ink-soft hover:bg-surface-2 hover:text-ink"}`
+              : `inline-flex items-center border-b-2 px-3 font-medium transition-colors duration-150 ${current ? "border-accent text-ink" : "border-transparent text-ink-soft hover:text-ink"}`}>
+            {program.label[lang]}
+          </Link>
+        </li>;
+      })}
+    </ul>
+  </nav>;
 }
 
-function NewAnalysisLink({ lang }: { lang: Lang }) {
-  const [section] = useSelectedLayoutSegments();
-  if (section === "account" || section === "analysis") return null;
-  return <ButtonLink size="sm" href={href("/analysis/wallet", lang)} className="max-sm:hidden">
-    <Plus size={16} aria-hidden />{lang === "ru" ? "Новый анализ" : "New analysis"}
-  </ButtonLink>;
+/** Несохранённые черновики кейсов хранят заметки и адреса: после выхода они не остаются на общем компьютере. */
+function useSignOut(url: string | undefined, publicKey: string | undefined, owner: string | undefined) {
+  const [drafts, setDrafts] = useState<Array<readonly [Storage, string]>>();
+  const [busy, setBusy] = useState(false);
+  async function finish(keys: Array<readonly [Storage, string]>) {
+    if (!url || !publicKey) return;
+    setBusy(true);
+    for (const [storage, key] of keys) storage.removeItem(key);
+    await browserStorage(url, publicKey).auth.signOut();
+    setBusy(false);
+    setDrafts(undefined);
+  }
+  function start() {
+    if (!owner) return;
+    const keys = [localStorage, sessionStorage].flatMap(storage => ownerCaseDraftKeys(owner, storage).map(key => [storage, key] as const));
+    if (keys.length) setDrafts(keys);
+    else void finish(keys);
+  }
+  return { start, busy, pending: drafts, confirm: () => drafts && void finish(drafts), cancel: () => setDrafts(undefined) };
 }
 
-export function WorkspaceShell({ children, lang, alerts }: { alerts?: ReactNode; children: ReactNode; lang: Lang }) {
+export function WorkspaceShell({ children, lang, url, publicKey }: { children: ReactNode; lang: Lang; url?: string; publicKey?: string }) {
+  const hydrated = useHydrated();
+  const session = useBrowserSession(url, publicKey);
   const [dialog, setDialog] = useState<HTMLDialogElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const signOut = useSignOut(url, publicKey, session?.user.id);
   const ru = lang === "ru";
-  const home = href("/account", lang);
+  const owner = !hydrated || session !== null;
+  const home = href(WORKSPACE_HOME.href, lang);
+  const close = () => dialog?.close();
 
   useEffect(() => {
     const desktop = window.matchMedia("(min-width: 64rem)");
@@ -102,50 +135,76 @@ export function WorkspaceShell({ children, lang, alerts }: { alerts?: ReactNode;
     return () => desktop.removeEventListener("change", closeOnDesktop);
   }, [dialog]);
 
-  function openMenu() {
-    if (!dialog || dialog.open) return;
-    dialog.showModal();
-    setMenuOpen(true);
-  }
+  const brand = (current: boolean) => <Link href={home} aria-current={current ? "page" : undefined} title={WORKSPACE_HOME.label[lang]}
+    className="flex min-h-11 min-w-0 items-center gap-2 font-semibold text-ink" translate="no">
+    <BrandMark /><BrandName lang={lang} /><span className="sr-only"> — {WORKSPACE_HOME.label[lang]}</span>
+  </Link>;
+  const signOutButton = <Button variant="quiet" size="sm" icon={<LogOut aria-hidden className="size-4" />} onClick={() => { close(); signOut.start(); }}>
+    {ru ? "Выйти" : "Sign out"}
+  </Button>;
+  const publicSite = <Link href={href("/", lang)} className="link inline-flex min-h-11 items-center gap-2 px-3 text-sm" onClick={close}>
+    <ArrowUpRight aria-hidden className="size-4" />{ru ? "Публичный сайт" : "Public site"}
+  </Link>;
 
-  return <div className="flex flex-1 flex-col lg:grid lg:grid-cols-[15.5rem_minmax(0,1fr)] lg:items-start">
-    <a href="#workspace-content" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-brand focus:p-3 focus:text-brand-ink">
+  return <div className="flex flex-1 flex-col">
+    <a href="#workspace-content" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded focus:bg-brand focus:p-3 focus:text-brand-ink">
       {ru ? "К содержимому" : "Skip to content"}
     </a>
-    <aside className="sticky top-0 hidden h-dvh overflow-y-auto border-r border-rule bg-surface px-3 pb-4 lg:block">
-      <Link href={home} className="flex h-16 items-center gap-2.5 px-3 text-base font-semibold">
-        <BrandMark />Wallet Checker
-      </Link>
-      <Suspense fallback={<WorkspaceMenu lang={lang} />}><ActiveWorkspaceMenu lang={lang} /></Suspense>
-    </aside>
-    <div className="flex min-w-0 flex-1 flex-col self-stretch">
-      <header className="sticky top-0 z-30 flex min-h-16 items-center justify-between gap-2 border-b border-rule bg-paper px-3 sm:px-7 lg:justify-start">
-        <div className="flex min-w-0 items-center gap-2 lg:hidden">
-          <button type="button" aria-label={ru ? "Открыть меню кабинета" : "Open workspace menu"} aria-controls="workspace-menu" aria-expanded={menuOpen} disabled={!dialog}
-            onClick={openMenu} className="grid size-11 shrink-0 place-items-center rounded-lg border border-rule hover:bg-surface-2 disabled:opacity-50">
-            <Menu size={20} aria-hidden />
-          </button>
-          <Link href={home} className="flex min-w-0 items-center gap-2 text-sm font-semibold"><BrandMark size={18} /><span className="truncate">Wallet Checker</span></Link>
+    <header className="sticky top-0 z-30 border-b border-rule bg-surface">
+      <div className="flex h-16 items-center gap-3 px-4 sm:px-6">
+        {owner && <Button size="sm" className="lg:hidden" icon={<Menu aria-hidden className="size-5" />} aria-controls="workspace-menu" aria-expanded={menuOpen}
+          disabled={!dialog} onClick={() => { if (dialog && !dialog.open) { dialog.showModal(); setMenuOpen(true); } }}>{ru ? "Меню" : "Menu"}</Button>}
+        <Location render={(_, current) => brand(current)} />
+        {owner && <div className="ml-4 hidden lg:block"><Location render={location => <ProgramSwitcher location={location} lang={lang} />} /></div>}
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          {owner && <div className="hidden sm:block"><WorkspaceSearchLink lang={lang} /></div>}
+          {session && url && publicKey ? <WorkspaceAlerts url={url} publicKey={publicKey} lang={lang} /> : owner && <span aria-hidden className="size-11" />}
+          <div className={owner ? "hidden sm:block" : undefined}><LangSwitch lang={lang} /></div>
+          {session && <div className="hidden lg:block">
+            <MoreMenu label={ru ? "Аккаунт" : "Account"}>
+              <p className="truncate px-3 py-2 text-sm text-ink-soft" title={session.user.email}>{session.user.email}</p>
+              {publicSite}
+              {signOutButton}
+            </MoreMenu>
+          </div>}
         </div>
-        <WorkspaceSearchLink lang={lang} />
-        <div className="flex shrink-0 items-center gap-2 lg:ml-auto">
-          <Suspense><NewAnalysisLink lang={lang} /></Suspense>
-          {alerts}
-          <LangSwitch lang={lang} />
-        </div>
-      </header>
-      <div id="workspace-content" tabIndex={-1} className="flex min-w-0 flex-1 scroll-mt-16 flex-col outline-none">{children}</div>
-    </div>
-    <dialog ref={setDialog} id="workspace-menu" aria-labelledby="workspace-menu-title" onClose={() => setMenuOpen(false)}
-      className="fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-[min(20rem,calc(100%-2rem))] max-w-none overflow-y-auto border-r border-rule bg-surface px-4 pb-5 text-ink backdrop:bg-black/60">
-      <div className="flex min-h-16 items-center justify-between gap-2">
-        <h2 id="workspace-menu-title" className="font-semibold">{ru ? "Кабинет" : "Workspace"}</h2>
-        <button type="button" aria-label={ru ? "Закрыть меню кабинета" : "Close workspace menu"}
-          onClick={() => dialog?.close()} className="grid size-11 place-items-center rounded-lg border border-rule hover:bg-surface-2"><X size={18} aria-hidden /></button>
       </div>
-      <Suspense fallback={<WorkspaceMenu lang={lang} close={() => dialog?.close()} />}>
-        <ActiveWorkspaceMenu lang={lang} close={() => dialog?.close()} />
-      </Suspense>
-    </dialog>
+    </header>
+    <div className="flex flex-1">
+      {owner && <aside className="sticky top-16 hidden h-[calc(100dvh-4rem)] w-60 shrink-0 overflow-y-auto border-r border-rule bg-surface px-3 py-6 lg:block">
+        <Location render={location => <SectionNav location={location} lang={lang} />} />
+      </aside>}
+      <main id="workspace-content" tabIndex={-1}
+        className={`mx-auto w-full min-w-0 max-w-6xl flex-1 scroll-mt-16 px-4 py-8 sm:px-8 has-[[data-wide]]:max-w-wide${owner ? " lg:mx-0" : ""}`}>
+        {children}
+      </main>
+    </div>
+    {owner && <dialog ref={setDialog} id="workspace-menu" aria-labelledby="workspace-menu-title" onClose={() => setMenuOpen(false)}
+      className="fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-[min(20rem,calc(100%-2rem))] max-w-none overflow-y-auto overscroll-contain border-r border-rule bg-surface p-4 text-ink backdrop:bg-ink/40">
+      <div className="mb-4 flex items-center justify-between gap-2">
+        <h2 id="workspace-menu-title" className="type-h3">{ru ? "Меню" : "Menu"}</h2>
+        <Button size="sm" aria-label={ru ? "Закрыть меню" : "Close menu"} title={ru ? "Закрыть меню" : "Close menu"} onClick={close}><X aria-hidden className="size-5" /></Button>
+      </div>
+      <Location render={location => <div className="space-y-6">
+        <ProgramSwitcher location={location} lang={lang} onNavigate={close} phone />
+        <SectionNav location={location} lang={lang} onNavigate={close} />
+      </div>} />
+      <div className="mt-6 flex flex-wrap items-center gap-2 border-t border-rule pt-4 sm:hidden">
+        <WorkspaceSearchLink lang={lang} /><LangSwitch lang={lang} />
+      </div>
+      <div className="mt-6 space-y-1 border-t border-rule pt-4">
+        <Location render={(_, current) => <Link href={home} aria-current={current ? "page" : undefined} onClick={close} className={`${sideItem} ${sideState(current)}`}>
+          {WORKSPACE_HOME.label[lang]}
+        </Link>} />
+        {session && <p className="truncate px-3 py-2 text-sm text-ink-soft" title={session.user.email}>{session.user.email}</p>}
+        {publicSite}
+        {session && signOutButton}
+      </div>
+    </dialog>}
+    <ConfirmDialog open={!!signOut.pending} busy={signOut.busy} title={ru ? "Выйти и удалить черновики?" : "Sign out and delete drafts?"}
+      confirmLabel={ru ? "Выйти и удалить" : "Sign out and delete"} cancelLabel={ru ? "Остаться" : "Stay signed in"}
+      onConfirm={signOut.confirm} onCancel={signOut.cancel}>
+      {ru ? `Несохранённые черновики кейсов на этом устройстве (${signOut.pending?.length ?? 0}) будут удалены.` : `Unsaved case drafts on this device (${signOut.pending?.length ?? 0}) will be deleted.`}
+    </ConfirmDialog>
   </div>;
 }

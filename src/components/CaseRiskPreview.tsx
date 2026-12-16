@@ -10,7 +10,7 @@ import { fmtDateTime, type Lang } from "@/lib/i18n";
 import { transactionUrl } from "@/lib/risk/evidence";
 import { chainLabel } from "@/lib/chains/chain";
 import { Button } from "@/components/ui/Button";
-import { Input, Select } from "@/components/ui/Field";
+import { Input, Select, Field } from "@/components/ui/Field";
 
 type CaseProps = {
   loadPersonal?: () => Promise<SavedRiskProfile | undefined>;
@@ -87,32 +87,32 @@ export function CaseRiskPreview(props: CaseProps | SnapshotProps) {
   return <details open={document ? undefined : true} id={document ? "case-risk-profile" : "report-risk-profile"} className="rounded-md border border-rule bg-surface space-y-4 p-5">
     <summary className="cursor-pointer text-lg font-semibold">{report ? (ru ? "Предпросмотр профиля риска" : "Risk profile preview") : (ru ? "Параметры расчёта" : "Scoring parameters")}</summary>
     {report && <p className="text-sm text-ink-soft">
-      {!document ? (ru ? "Расчёт использует факторы и прямые переводы выбранного снимка. Пути через посредника учитываются в кейсах." : "Calculated from factors and direct transfers in this snapshot. Intermediary paths are evaluated in cases.")
+      {!document ? (ru ? "Расчёт использует факторы и прямые переводы выбранного отчёта. Пути через посредника учитываются в кейсах." : "Calculated from factors and direct transfers in this report. Intermediary paths are evaluated in cases.")
         : ru ? "Предпросмотр использует проверки и пути этой версии кейса. Исходный балл отчёта показан отдельно."
         : "This preview uses checks and paths from this case version. The original report score is shown separately."}
     </p>}
     {"loadPersonal" in props && props.loadPersonal && <div className="space-y-1 text-sm">
-      <button type="button" className="rounded-lg border border-rule px-3 py-2" disabled={disabled || importStatus === "busy"}
-        onClick={() => void importPersonal()}>{ru ? "Загрузить личный профиль" : "Load personal profile"}</button>
-      <p role="status">{importStatus === "empty" ? (ru ? "Сохраните личный профиль в отчёте о риске." : "Save your personal profile in a risk report.")
+      <Button size="sm" loading={importStatus === "busy"} disabled={disabled}
+        onClick={() => void importPersonal()}>{ru ? "Загрузить личный профиль" : "Load personal profile"}</Button>
+      <p role="status">{importStatus === "empty" ? (ru ? "Сначала сохраните личный профиль в отчёте." : "Save your personal profile in a report first.")
         : importStatus === "loaded" ? (ru ? "Настройки загружены в предпросмотр." : "Settings loaded into the preview.")
         : importStatus === "error" ? (ru ? "Не удалось загрузить личный профиль." : "Could not load your personal profile.") : null}</p>
     </div>}
-    {document && report && <label className="block min-w-0 text-sm">
-      {ru ? "Сохранённая глубокая проверка" : "Saved deep check"}
-      <Select className="mt-1 block w-full" value={report.id} onChange={event => setReportId(event.target.value)}>
+    {document && report && <div className="min-w-0"><Field label={ru ? "Сохранённая глубокая проверка" : "Saved deep check"}>
+      <Select className="w-full" value={report.id} onChange={event => setReportId(event.target.value)}>
         {[...reports].reverse().map(item => <option key={item.id} value={item.id}>
           {chainLabel(item.chain)} · {item.address} · {fmtDateTime(item.generatedAt, lang)} UTC
         </option>)}
       </Select>
-    </label>}
+    </Field></div>}
     <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-      {parameters.map(({ key, label, max, step }) => <label key={key} className="block min-w-0 text-sm">
-        {key === "ofacWeight" && activeTiers ? (ru ? "Вес санкционного совпадения или связи с OFAC" : "Sanctions match or OFAC exposure weight") : label}
-        <Input className="mt-1 block w-full" type="number" min={key === "medium" || key === "high" ? 1 : 0} max={max}
-          step={step} value={input[key] ?? baseline[key]}
-          onChange={event => setInput({ ...input, [key]: event.target.value })} />
-      </label>)}
+      {parameters.map(({ key, label, max, step }) => <div key={key} className="min-w-0">
+        <Field label={key === "ofacWeight" && activeTiers ? (ru ? "Вес санкционного совпадения или связи с OFAC" : "Sanctions match or OFAC exposure weight") : label}>
+          <Input className="w-full" type="number" min={key === "medium" || key === "high" ? 1 : 0} max={max}
+            step={step} value={input[key] ?? baseline[key]}
+            onChange={event => setInput({ ...input, [key]: event.target.value })} />
+        </Field>
+      </div>)}
     </div>
     <label className="flex items-center gap-2 text-sm">
       <input type="checkbox" checked={Boolean(activeTiers)} onChange={event => {
@@ -124,28 +124,26 @@ export function CaseRiskPreview(props: CaseProps | SnapshotProps) {
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={extendedText != null}
         onChange={event => setInput({ ...input, extended: event.target.checked ? String(Math.max(0, Math.min(Number.isFinite(profile.intermediary) ? profile.intermediary : 0, 0.15))) : null })} />
         {ru ? "Учитывать пути через двух и более посредников в кейсе" : "Include case paths via two or more intermediaries"}</label>
-      {extendedText != null && <label className="block max-w-sm text-sm">{ru ? "Коэффициент длинного пути" : "Extended path coefficient"}
-        <Input className="mt-1 block w-full" type="number" min={0} max={profile.intermediary} step="any" value={extendedText}
-          onChange={event => setInput({ ...input, extended: event.target.value })} /></label>}
+      {extendedText != null && <div className="max-w-sm"><Field label={ru ? "Коэффициент длинного пути" : "Extended path coefficient"}>
+        <Input className="w-full" type="number" min={0} max={profile.intermediary} step="any" value={extendedText}
+          onChange={event => setInput({ ...input, extended: event.target.value })} /></Field></div>}
     </div>}
     {activeTiers && <fieldset className="grid gap-3 sm:grid-cols-3">
-      {(["high", "medium", "low"] as const).map(key => <label key={key} className="block text-sm">
-        {ru ? { high: "Высокий вес", medium: "Средний вес", low: "Низкий вес" }[key]
-          : { high: "High weight", medium: "Medium weight", low: "Low weight" }[key]}
-        <Input className="mt-1 block w-full" type="number" min={0} max={100} step="any" value={activeTiers[key]} onChange={e =>
+      {(["high", "medium", "low"] as const).map(key => <Field key={key} label={ru ? { high: "Высокий вес", medium: "Средний вес", low: "Низкий вес" }[key]
+        : { high: "High weight", medium: "Medium weight", low: "Low weight" }[key]}>
+        <Input className="w-full" type="number" min={0} max={100} step="any" value={activeTiers[key]} onChange={e =>
           setTiers({ high: String(activeTiers.high), medium: String(activeTiers.medium), low: String(activeTiers.low), [key]: e.target.value })} />
-      </label>)}
+      </Field>)}
     </fieldset>}
     <label className="flex items-center gap-2 text-sm">
       <input type="checkbox" className="size-4 accent-brand" checked={fourLevels}
         onChange={event => setInput({ ...input, critical: event.target.checked ? String(nextCritical) : null })} />
       {ru ? "Использовать критический уровень" : "Use a critical risk level"}
     </label>
-    {fourLevels && <label className="block max-w-sm text-sm">
-      {ru ? "Критический риск от" : "Critical risk starts at"}
-      <Input className="mt-1 block w-full" type="number" min={1} max={100} step="1"
+    {fourLevels && <div className="max-w-sm"><Field label={ru ? "Критический риск от" : "Critical risk starts at"}>
+      <Input className="w-full" type="number" min={1} max={100} step="1"
         value={criticalText} onChange={event => setInput({ ...input, critical: event.target.value })} />
-    </label>}
+    </Field></div>}
     {valid && <p className="text-sm text-ink-soft">{[
       [levels.low, 0, profile.medium - 1], [levels.medium, profile.medium, profile.high - 1],
       [levels.high, profile.high, profile.critical === undefined ? 100 : profile.critical - 1],
@@ -157,11 +155,11 @@ export function CaseRiskPreview(props: CaseProps | SnapshotProps) {
       {ru ? "Сбросить правки формы" : "Discard form edits"}
     </Button>}
     {(!("readOnly" in props) || !props.readOnly) && <div className="flex flex-wrap items-center gap-2 text-sm">
-      {changed ? <button type="button" className="rounded-lg bg-brand px-4 py-2 font-semibold text-brand-ink disabled:opacity-50" disabled={disabled || !valid}
+      {changed ? <Button size="sm" disabled={disabled || !valid}
         onClick={() => { onApply(method); if (document) { setInput({}); setTiers(undefined); } }}>
         {!document ? (ru ? "Сохранить личный профиль" : "Save personal profile") : ru ? "Применить к черновику кейса" : "Apply to case draft"}
-      </button> : "dirty" in props && props.dirty && <button type="button" className="rounded-lg bg-brand px-4 py-2 font-semibold text-brand-ink disabled:opacity-50"
-        disabled={disabled} onClick={props.saveVersion}>{ru ? "Сохранить версию кейса" : "Save case version"}</button>}
+      </Button> : "dirty" in props && props.dirty && <Button size="sm"
+        disabled={disabled} onClick={props.saveVersion}>{ru ? "Сохранить версию кейса" : "Save case version"}</Button>}
       <span className="text-ink-soft">{changed ? (ru ? "Изменения только в предпросмотре" : "Preview edits only")
         : !document && saved ? (ru ? "Личный профиль" : "Personal profile") : document?.riskProfile ? (ru ? "Применён профиль кейса" : "Case profile applied") : (ru ? "Стандартный профиль" : "Default profile")}</span>
     </div>}
@@ -170,7 +168,7 @@ export function CaseRiskPreview(props: CaseProps | SnapshotProps) {
       {ru ? "Вес от 0 до 100. Коэффициент посредника от 0 до коэффициента прямой связи (максимум 1). Пороги — целые числа: 1 ≤ средний < высокий ≤ 100. Если включён критический порог, он должен быть выше высокого и не больше 100."
         : "Weight: 0–100. The intermediary coefficient is between 0 and the direct coefficient (up to 1). Use whole thresholds: 1 ≤ medium < high ≤ 100. When enabled, the critical threshold must exceed high and be at most 100."}
     </p> : result && report && <>
-      <dl className="grid gap-3 rounded-lg border border-rule p-3 text-sm sm:grid-cols-2" aria-live="polite">
+      <dl className="grid gap-3 rounded-md border border-rule p-3 text-sm sm:grid-cols-2" aria-live="polite">
         <div><dt className="text-ink-soft">{ru ? "Сохранённый отчёт" : "Saved report"}</dt>
           <dd className="font-semibold">{insufficient ? (ru ? "Недостаточно данных" : "Insufficient data") : `${report.score}/100 · ${levels[report.level]}`}</dd></div>
         <div><dt className="text-ink-soft">{ru ? "Предпросмотр" : "Preview"} · {method.version}</dt>
@@ -189,7 +187,7 @@ export function CaseRiskPreview(props: CaseProps | SnapshotProps) {
         : ru ? "В итог входит самый сильный вклад связи с OFAC. Остальные факторы учитываются по методике отчёта."
         : "The strongest OFAC exposure contributes to the score. Other factors use the report scoring rules."}</p>
       {result.retainedWeight > 0 && <p className="text-sm text-ink-soft">{ru
-        ? "Ранее сохранённый вес прямой связи учтён: в снимке не хватает транзакций для пересчёта."
+        ? "Ранее сохранённый вес прямой связи учтён: в отчёте не хватает транзакций для пересчёта."
         : "The saved direct exposure weight is retained because its transaction evidence is missing."}</p>}
       {result.contributions.length === 0 ? <p className="text-sm text-ink-soft">{ru
         ? "В сохранённых данных нет связей с адресами OFAC, которые можно пересчитать."
@@ -200,9 +198,9 @@ export function CaseRiskPreview(props: CaseProps | SnapshotProps) {
             <p className="font-medium">{item.kind === "direct" ? (ru ? "Прямая связь" : "Direct exposure")
               : item.kind === "extended" ? (ru ? "Посредников" : "Intermediaries") + " · " + (item.path.length - 2) + " · " + item.asset : (ru ? "Через посредника" : "Via intermediary")} · {points.format(item.points)} {ru ? "балла по фактору" : "factor points"}</p>
             <p className="break-all font-mono">{item.path.length ? item.path.join(" → ") : item.address}</p>
-            {url && <a className="text-brand underline" target="_blank" rel="noreferrer" href={url}>OFAC SDN · {item.uid}</a>}
+            {url && <a className="link" target="_blank" rel="noreferrer" href={url}>OFAC SDN · {item.uid}</a>}
             <ul className="space-y-1">{item.txIds.map(txId => <li key={txId}>
-              <a className="break-all font-mono text-brand underline" target="_blank" rel="noreferrer" href={transactionUrl({ asset, txId })}>{txId}</a>
+              <a className="link break-all font-mono" target="_blank" rel="noreferrer" href={transactionUrl({ asset, txId })}>{txId}</a>
             </li>)}</ul>
           </li>;
         })}

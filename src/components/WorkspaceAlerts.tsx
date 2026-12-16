@@ -45,13 +45,13 @@ export function WorkspaceAlerts({ url, publicKey, lang }: { url: string; publicK
       document.removeEventListener("visibilitychange", refresh);
     };
   }, [url, publicKey]);
-  if (count === undefined) return null;
-  const label = count === null ? (lang === "ru" ? "Алерты · счётчик недоступен" : "Alerts · count unavailable")
-    : (lang === "ru" ? "Новые алерты · " : "New alerts · ") + count;
+  if (count === undefined) return <span aria-hidden className="size-11 shrink-0" />;
+  const label = count === null ? (lang === "ru" ? "Сигналы · счётчик недоступен" : "Signals · count unavailable")
+    : (lang === "ru" ? "Новые сигналы · " : "New signals · ") + count;
   return <Link href={href("/monitoring/alerts", lang)} aria-label={label} title={label}
-    className="relative grid size-11 shrink-0 place-items-center rounded-lg border border-rule hover:border-brand">
+    className="relative grid size-11 shrink-0 place-items-center rounded border border-control text-ink-soft transition-colors duration-150 hover:border-ink hover:bg-surface-2 hover:text-ink">
     <Bell size={19} aria-hidden />
-    {count !== 0 && <span aria-hidden className="absolute -right-1 -top-1 min-w-5 rounded-full bg-brand px-1 text-center text-xs font-bold leading-5 text-brand-ink">
+    {count !== 0 && <span aria-hidden className="absolute -right-1 -top-1 min-w-5 rounded-full bg-brand px-1 text-center text-xs font-bold leading-5 text-brand-ink tabular-nums">
       {count === null ? "?" : count > 99 ? "99+" : count}
     </span>}
   </Link>;

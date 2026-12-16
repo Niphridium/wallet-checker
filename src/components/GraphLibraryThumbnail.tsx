@@ -4,7 +4,7 @@ export function GraphLibraryThumbnail({ preview, ru }: { preview?: GraphPreview;
   const empty = !preview || (!preview.points.length && !preview.notes.length);
   const label = empty ? (ru ? "Нет видимых узлов" : "No visible nodes")
     : preview.partial ? (ru ? "Фрагмент графа" : "Partial graph preview") : (ru ? "Обзор связей" : "Connection overview");
-  return <svg viewBox="0 0 112 68" role="img" aria-label={label} className="w-full rounded-lg border border-rule bg-paper">
+  return <svg viewBox="0 0 112 68" role="img" aria-label={label} className="w-full rounded-md border border-rule bg-paper">
     <title>{label}</title>
     {empty ? <text x="56" y="38" textAnchor="middle" className="fill-ink-soft text-xs">{ru ? "Нет узлов" : "No nodes"}</text> : <>
       {preview.lines.map(([from, to], index) => <line key={index} className="stroke-ink-soft" opacity=".6"

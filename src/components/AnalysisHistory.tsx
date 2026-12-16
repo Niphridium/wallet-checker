@@ -9,7 +9,9 @@ import { useBrowserSession } from "@/lib/storage/use-session";
 import { chainLabel } from "@/lib/chains/chain";
 import { ownerFetch } from "@/lib/api/client";
 import { Button, ButtonLink } from "@/components/ui/Button";
-import { Input, Select } from "@/components/ui/Field";
+import { Field, Input, Select } from "@/components/ui/Field";
+import { EmptyState, SignInPrompt } from "@/components/ui/EmptyState";
+import { Notice } from "@/components/ui/Notice";
 
 const labels = {
   confirmed: ["Подтверждена", "Confirmed"], pending: ["Ожидает подтверждения", "Awaiting confirmation"],
@@ -25,10 +27,7 @@ export function AnalysisHistory({ lang, url, publicKey }: { lang: Lang; url: str
   const path = historyPath(kind, search);
   if (session === undefined) return <p role="status" className="text-sm text-ink-soft">{ru ? "Проверяем вход…" : "Checking your session…"}</p>;
   if (!session) {
-    const next = href(path, lang);
-    return <ButtonLink size="sm" href={`${href("/account", lang)}?${new URLSearchParams({ next })}`}>
-      {ru ? "Войти, чтобы открыть историю" : "Sign in to view your history"}
-    </ButtonLink>;
+    return <SignInPrompt lang={lang} next={path} what={ru ? "История проверок" : "Check history"} />;
   }
   return <HistoryList key={session.user.id + path} kind={kind} lang={lang} token={session.access_token} initial={search} />;
 }
@@ -72,52 +71,60 @@ function HistoryList({ kind, lang, token, initial }: { kind: HistoryKind; lang: 
           {tab === "wallet" ? (ru ? "Кошельки" : "Wallets") : (ru ? "Транзакции" : "Transactions")}
         </ButtonLink>)}
       </nav>
-      <Link href={href(`/analysis/${kind}`, lang)} className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-brand-ink">
-        {ru ? "Новый анализ" : "New analysis"}
-      </Link>
+      <ButtonLink size="sm" href={href(`/analysis/${kind}`, lang)}>
+        {kind === "wallet" ? (ru ? "Проверить адрес" : "Check an address") : (ru ? "Проверить транзакцию" : "Check a transaction")}
+      </ButtonLink>
     </div>
     <form className="rounded-md border border-rule bg-surface grid grid-cols-2 items-end gap-3 p-4 xl:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto]"
       onSubmit={event => { event.preventDefault(); navigate({ ...filters, page: 0, size: search.size }); }}>
-      <label className="col-span-2 min-w-0 text-sm xl:col-span-1">{kind === "wallet" ? (ru ? "Адрес или название кейса" : "Address or case title") : (ru ? "Хеш транзакции" : "Transaction hash")}
-        <Input className="mt-1 block w-full" value={filters.q} maxLength={100} onChange={event => setFilters({ ...filters, q: event.target.value })} />
-      </label>
-      <label className="min-w-0 text-sm">{ru ? "Сеть" : "Network"}
-        <Select className="mt-1 block w-full" value={filters.chain} onChange={event => setFilters({ ...filters, chain: event.target.value })}>
-          <option value="all">{ru ? "Все сети" : "All networks"}</option>
-          <option value="tron">TRON</option><option value="bitcoin">BTC</option>
-        </Select>
-      </label>
-      <label className="min-w-0 text-sm">{kind === "wallet" ? (ru ? "Риск или статус" : "Risk or status") : (ru ? "Статус" : "Status")}
-        <Select className="mt-1 block w-full" value={filters.filter} onChange={event => setFilters({ ...filters, filter: event.target.value })}>
-          <option value="all">{ru ? "Все" : "All"}</option>
-          {(kind === "wallet" ? walletFilters : transactionFilters).map(value => <option value={value} key={value}>{filterLabel(value)}</option>)}
-        </Select>
-      </label>
-      <label className="min-w-0 text-sm">{ru ? "Период" : "Period"}
-        <Select className="mt-1 block w-full" value={filters.period} onChange={event => setFilters({ ...filters, period: event.target.value })}>
-          {historyPeriods.map(period => <option key={period} value={period}>{period === "all"
-            ? (ru ? "За всё время" : "All time") : (ru ? `Последние ${period} дней` : `Last ${period} days`)}</option>)}
-        </Select>
-      </label>
+      <div className="col-span-2 min-w-0 xl:col-span-1">
+        <Field label={kind === "wallet" ? (ru ? "Адрес или название кейса" : "Address or case title") : (ru ? "Хеш транзакции" : "Transaction hash")}>
+          <Input className="w-full" value={filters.q} maxLength={100} autoComplete="off" spellCheck={false} onChange={event => setFilters({ ...filters, q: event.target.value })} />
+        </Field>
+      </div>
+      <div className="min-w-0">
+        <Field label={ru ? "Сеть" : "Network"}>
+          <Select className="w-full" value={filters.chain} onChange={event => setFilters({ ...filters, chain: event.target.value })}>
+            <option value="all">{ru ? "Все сети" : "All networks"}</option>
+            <option value="tron">TRON</option><option value="bitcoin">Bitcoin</option>
+          </Select>
+        </Field>
+      </div>
+      <div className="min-w-0">
+        <Field label={kind === "wallet" ? (ru ? "Риск или статус" : "Risk or status") : (ru ? "Статус" : "Status")}>
+          <Select className="w-full" value={filters.filter} onChange={event => setFilters({ ...filters, filter: event.target.value })}>
+            <option value="all">{ru ? "Все" : "All"}</option>
+            {(kind === "wallet" ? walletFilters : transactionFilters).map(value => <option value={value} key={value}>{filterLabel(value)}</option>)}
+          </Select>
+        </Field>
+      </div>
+      <div className="min-w-0">
+        <Field label={ru ? "Период" : "Period"}>
+          <Select className="w-full" value={filters.period} onChange={event => setFilters({ ...filters, period: event.target.value })}>
+            {historyPeriods.map(period => <option key={period} value={period}>{period === "all"
+              ? (ru ? "За всё время" : "All time") : (ru ? `Последние ${period} дней` : `Last ${period} days`)}</option>)}
+          </Select>
+        </Field>
+      </div>
       <Button type="submit" size="sm" disabled={loading && !filtersChanged}>{ru ? "Найти" : "Search"}</Button>
     </form>
     {loading && <p role="status" className="text-sm text-ink-soft">{ru ? "Загружаем историю…" : "Loading history…"}</p>}
-    {!loading && !data && <p role="alert" className="text-sm text-warn-text">{ru ? "Не удалось загрузить историю. Повторите поиск." : "Could not load history. Try searching again."}</p>}
-    {data && !data.entries.length && <p className="rounded-md border border-rule bg-surface p-4 text-sm text-ink-soft">
-      {search.page > 0 ? (ru ? "На этой странице записей нет." : "There are no entries on this page.")
-        : filtered ? (ru ? "По этим условиям записей нет." : "No entries match these filters.")
-        : (ru ? "Здесь появятся ваши сохранённые проверки." : "Your saved checks will appear here.")}
-    </p>}
-    {filtered && <Link className="text-sm text-brand underline" href={href(`/analysis/history?kind=${kind}`, lang)}>
+    {!loading && !data && <Notice kind="error" live title={ru ? "История не загрузилась" : "History did not load"}>
+      {ru ? "Сохранённые проверки не изменились. Повторите поиск." : "Your saved checks are unchanged. Try searching again."}
+    </Notice>}
+    {data && !data.entries.length && <EmptyState title={ru ? "Записей нет" : "No entries"}
+      text={search.page > 0 ? (ru ? "На этой странице записей нет." : "There are no entries on this page.")
+        : filtered ? (ru ? "По этим условиям записей нет. Измените условия или сбросьте фильтры." : "No entries match these filters. Change them or clear the filters.")
+        : (ru ? "Здесь появятся ваши сохранённые проверки." : "Your saved checks will appear here.")} />}
+    {filtered && <Link className="link text-sm" href={href(`/analysis/history?kind=${kind}`, lang)}>
       {ru ? "Сбросить фильтры" : "Clear filters"}
     </Link>}
     {data && data.entries.length > 0 && <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-ink-soft">
       <span>{ru ? "Найдено" : "Found"} · {data.total}</span>
       <label className="flex items-center gap-2">{ru ? "На странице" : "Per page"}
-        <select className="rounded-lg border border-rule bg-paper px-2 py-1 text-ink" value={search.size}
-          onChange={event => navigate({ ...search, page: 0, size: event.target.value })}>
+        <Select value={search.size} onChange={event => navigate({ ...search, page: 0, size: event.target.value })}>
           {historyPageSizes.map(size => <option key={size} value={size}>{size}</option>)}
-        </select>
+        </Select>
       </label>
     </div>}
     {data && data.entries.length > 0 && <ul className="rounded-md border border-rule bg-surface divide-y divide-rule px-4">

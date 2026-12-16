@@ -13,7 +13,10 @@ import type { Chain } from "@/lib/risk/types";
 import { useBrowserSession } from "@/lib/storage/use-session";
 import { formatTransactionAmount, parseTransactionLookup, transactionHistoryPath, transactionSearchQuery, type LiveTransactionAnalysis, type TransactionAnalysis, type TransactionLookup, type TransactionSnapshot } from "@/lib/transactions/model";
 import { ownerFetch } from "@/lib/api/client";
-import { Input, Select } from "@/components/ui/Field";
+import { Input, Select, Field } from "@/components/ui/Field";
+import { Button } from "@/components/ui/Button";
+import { Notice } from "@/components/ui/Notice";
+import { SignInPrompt } from "@/components/ui/EmptyState";
 
 const panel = "rounded-md border border-rule bg-surface min-w-0 p-4 sm:p-5";
 
@@ -36,9 +39,9 @@ const copy = {
     publishedAt: "Дата списка", source: "Источники", more: "Показать ещё",
     history: "История транзакций", findInHistory: "Найти этот хеш в истории", save: "Сохранить в историю", saved: "Сохранено", saving: "Сохраняем…",
     saveError: "Не удалось сохранить результат. Попробуйте ещё раз.", saveLimit: "В истории уже 1000 результатов.",
-    saveExpired: "Время сохранения истекло. Повторите поиск, чтобы получить новый снимок.",
-    signInToSave: "Для сохранения результатов войдите в кабинет в отдельной вкладке.",
-    savedResult: "Сохранённый результат", signInForSaved: "Войдите, чтобы открыть сохранённый результат",
+    saveExpired: "Время сохранения истекло. Повторите поиск, чтобы получить свежий результат.",
+    signInToSave: "Чтобы сохранить результат, войдите в рабочее место в отдельной вкладке.",
+    savedResult: "Сохранённый результат",
     savedMissing: "Сохранённый результат недоступен.", newSearch: "Найти другую транзакцию",
   },
   en: {
@@ -59,9 +62,9 @@ const copy = {
     publishedAt: "List publication date", source: "Sources", more: "Show more",
     history: "Transaction history", findInHistory: "Find this hash in history", save: "Save to history", saved: "Saved", saving: "Saving…",
     saveError: "Could not save the result. Try again.", saveLimit: "Your history already contains 1,000 results.",
-    saveExpired: "This result has expired for saving. Run a new lookup to get a fresh snapshot.",
-    signInToSave: "Sign in to your account in a separate tab to save results.",
-    savedResult: "Saved result", signInForSaved: "Sign in to open the saved result",
+    saveExpired: "This result has expired for saving. Run a new lookup to get a fresh result.",
+    signInToSave: "Sign in to the workspace in a separate tab to save the result.",
+    savedResult: "Saved result",
     savedMissing: "Saved result is unavailable.", newSearch: "Find another transaction",
   },
 };
@@ -104,17 +107,17 @@ export function TransactionAnalysisForm({ lang, url, publicKey, initial }: {
     <Link className="link inline-block text-sm" href={href(transactionHistoryPath(), lang)}>{t.history}</Link>
     <form className={panel} onSubmit={event => void submit(event)}>
       <fieldset disabled={busy} className="grid min-w-0 items-end gap-3 sm:grid-cols-[8rem_minmax(0,1fr)_auto]">
-        <label className="text-sm">{t.network}<Select className="mt-1 block w-full" value={network} onChange={event => setNetwork(event.target.value === "bitcoin" ? "bitcoin" : "tron")}>
-          <option value="tron">TRON</option><option value="bitcoin">BTC</option>
-        </Select></label>
-        <label className="min-w-0 text-sm">{t.hash}<Input mono className="mt-1 block w-full" value={hash} onChange={event => setHash(event.target.value)} required maxLength={80} spellCheck={false} autoComplete="off" /></label>
-        <button type="submit" className="rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-brand-ink disabled:opacity-50">{t.submit}</button>
+        <Field label={t.network}><Select className="w-full" value={network} onChange={event => setNetwork(event.target.value === "bitcoin" ? "bitcoin" : "tron")}>
+          <option value="tron">TRON</option><option value="bitcoin">Bitcoin</option>
+        </Select></Field>
+        <div className="min-w-0"><Field label={t.hash} required><Input mono className="w-full" value={hash} onChange={event => setHash(event.target.value)} maxLength={80} spellCheck={false} autoComplete="off" /></Field></div>
+        <Button type="submit" variant="primary">{t.submit}</Button>
       </fieldset>
       {lookup && url && publicKey && <Link className="link mt-3 inline-block text-sm" prefetch={false}
         href={href(transactionHistoryPath(lookup), lang)}>{t.findInHistory}</Link>}
     </form>
     {busy && <p role="status" className="text-sm text-ink-soft">{t.loading}</p>}
-    {error && <p role="alert" className="text-sm text-warn-text">{t[error]}</p>}
+    {error && <Notice kind="warn" live>{t[error]}</Notice>}
     {result && <TransactionResult token={session?.access_token} key={`${result.transaction.chain}:${result.transaction.txId}`} result={result} lang={lang} action={
       result.saveKey && session ? <SaveAnalysis key={`${session.user.id}:${result.saveKey.id}`} analysis={result} token={session.access_token} lang={lang} />
         : result.saveKey && session === null ? <a className="link" href={href("/account", lang)} target="_blank" rel="noreferrer">{t.signInToSave}</a> : undefined
@@ -152,7 +155,7 @@ function SaveAnalysis({ analysis, token, lang }: { analysis: LiveTransactionAnal
   }
   if (saved) return <Link className="link" href={href(`/analysis/transaction?saved=${saved}`, lang)}>{t.saved}</Link>;
   return <div>
-    <button className="link disabled:opacity-50" type="button" disabled={saving} onClick={() => void save()}>{saving ? t.saving : t.save}</button>
+    <Button variant="quiet" size="sm" loading={saving} loadingLabel={t.saving} onClick={() => void save()}>{t.save}</Button>
     {error && <p role="alert" className="mt-1 text-warn-text">{error}</p>}
   </div>;
 }
@@ -162,8 +165,7 @@ export function SavedTransactionAnalysis({ id, lang, url, publicKey }: { id: str
   const t = copy[lang];
   if (session === undefined) return <p role="status">{lang === "ru" ? "Проверяем вход…" : "Checking your session…"}</p>;
   if (!session) {
-    const next = href(`/analysis/transaction?saved=${id}`, lang);
-    return <Link className="link" href={`${href("/account", lang)}?${new URLSearchParams({ next })}`}>{t.signInForSaved}</Link>;
+    return <SignInPrompt lang={lang} next={`/analysis/transaction?saved=${id}`} what={t.savedResult} />;
   }
   return <ReadTransactionSnapshot key={`${session.user.id}:${id}`} id={id} token={session.access_token} lang={lang} />;
 }
@@ -186,7 +188,7 @@ function ReadTransactionSnapshot({ id, token, lang }: { id: string; token: strin
       <Link className="link" href={href("/analysis/transaction", lang)}>{t.newSearch}</Link>
     </nav>
     {snapshot === undefined ? <p role="status">{lang === "ru" ? "Открываем сохранённый результат…" : "Opening saved result…"}</p>
-      : snapshot === null ? <p role="alert" className="text-warn-text">{t.savedMissing}</p>
+      : snapshot === null ? <Notice kind="error" live>{t.savedMissing}</Notice>
         : <>
           <p className="text-sm text-ink-soft">{t.savedResult} · {fmtDateTime(snapshot.observedAt, lang)} UTC</p>
           <TransactionResult token={token} result={snapshot.result} lang={lang} />
@@ -266,9 +268,9 @@ function TransactionAddress({ address, lang, token }: AddressProps) {
   if (!address) return <span>{copy[lang].unknownAddress}</span>;
   const query = new URLSearchParams({ address });
   return <details className="min-w-0" onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary className="cursor-pointer break-all py-2 font-mono text-xs text-brand underline underline-offset-2"
+    <summary className="link cursor-pointer break-all py-2 font-mono text-xs underline-offset-2"
       title={ru ? "Действия с адресом" : "Address actions"}>{address}</summary>
-    {open && <div className="grid min-w-0 gap-2 rounded-lg border border-rule bg-paper p-2 text-sm">
+    {open && <div className="grid min-w-0 gap-2 rounded-md border border-rule bg-paper p-2 text-sm">
       <GraphAddressCopy address={address} ru={ru} />
       <a className="link" href={href("/graphs/new?" + query, lang)} target="_blank" rel="noopener noreferrer">
         {ru ? "Открыть адрес на новом графе ↗" : "Open address in new graph ↗"}</a>
@@ -295,6 +297,6 @@ function TransactionRows<Row>({ title, rows, render, more, empty }: {
     <h2 className="text-lg font-semibold">{title} <span className="text-sm font-normal text-ink-soft">· {rows.length}</span></h2>
     {!rows.length && empty && <p className="mt-2 text-sm text-ink-soft">{empty}</p>}
     <ol className="mt-2 divide-y divide-rule">{rows.slice(0, limit).map((row, index) => <li key={index} className="py-2 text-sm">{render(row)}</li>)}</ol>
-    {rows.length > limit && <button type="button" onClick={() => setLimit(limit + 20)} className="link mt-2 text-sm">{more}</button>}
+    {rows.length > limit && <Button variant="quiet" size="sm" className="mt-2" onClick={() => setLimit(limit + 20)}>{more}</Button>}
   </section>;
 }

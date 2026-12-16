@@ -11,8 +11,15 @@ import { normalizeTransactionHash } from "@/lib/transactions/model";
 import { transactionUrl } from "@/lib/risk/evidence";
 import { chainLabel } from "@/lib/chains/chain";
 import { ownerFetch } from "@/lib/api/client";
-import { Button, buttonClass } from "@/components/ui/Button";
-import { Select } from "@/components/ui/Field";
+import { Button, ButtonLink } from "@/components/ui/Button";
+import { Field, Select, Textarea } from "@/components/ui/Field";
+import { Notice } from "@/components/ui/Notice";
+import { Tabs } from "@/components/ui/Tabs";
+import { Disclosure } from "@/components/ui/Disclosure";
+
+const filterLabels: Record<AlertStatus, Record<Lang, string>> = {
+  new: { ru: "Новые", en: "New" }, in_progress: { ru: "В работе", en: "In progress" }, closed: { ru: "Закрытые", en: "Closed" },
+};
 
 function alertTransferPath(caseId: string, hash: string) {
   // The alert's report is attached when open_wallet_monitor_case creates version 1.
@@ -85,19 +92,21 @@ export function MonitorAlerts({ token, lang, monitor, alert, initialStatus = "ne
   }
 
   return <section id="monitoring-alerts" className="rounded-md border border-rule bg-surface scroll-mt-24 p-5">
-    <h2 className="text-xl font-semibold">{ru ? "Очередь мониторинга" : "Monitoring alerts"}</h2>
-    {monitor && <p className="mt-2 text-sm text-ink-soft">{ru ? "Алерты выбранного адреса." : "Alerts for the selected address."}{" "}
-      <a className="text-brand underline" href={href("/monitoring/alerts", lang)}>{ru ? "Показать все адреса" : "Show all addresses"}</a></p>}
-    {alert && <p className="mt-2 text-sm"><a className="text-brand underline" href={href("/monitoring/alerts", lang)}>{ru ? "Вся очередь алертов" : "All monitoring alerts"}</a></p>}
-    {!alert && <div role="group" aria-label={ru ? "Фильтр по статусу" : "Filter by status"} className="mt-3 flex flex-wrap gap-2">
-      {ALERT_STATUSES.map(value => <Button key={value} size="sm" aria-pressed={status === value}
-        className="aria-pressed:border-brand aria-pressed:text-brand" disabled={busy}
-        onClick={() => { setStatus(value); setPage(0); setMessage(""); setStale(false); setUpdatedAlert(undefined); setClosing(undefined); }}>{label(value)}</Button>)}
-    </div>}
+    <h2 className="text-xl font-semibold">{ru ? "Очередь сигналов" : "Signal queue"}</h2>
+    {monitor && <p className="mt-2 text-sm text-ink-soft">{ru ? "Сигналы выбранного адреса." : "Signals for the selected address."}{" "}
+      <a className="link" href={href("/monitoring/alerts", lang)}>{ru ? "Показать все адреса" : "Show all addresses"}</a></p>}
+    {alert && <p className="mt-2 text-sm"><a className="link" href={href("/monitoring/alerts", lang)}>{ru ? "Все сигналы" : "All signals"}</a></p>}
+    {!alert && <div className="mt-3"><Tabs label={ru ? "Состояние сигналов" : "Signal status"} current={status}
+      items={ALERT_STATUSES.map(value => ({ id: value, label: filterLabels[value][lang] }))}
+      onSelect={id => {
+        const value = ALERT_STATUSES.find(item => item === id);
+        if (busy || !value) return;
+        setStatus(value); setPage(0); setMessage(""); setStale(false); setUpdatedAlert(undefined); setClosing(undefined);
+      }} /></div>}
     {message && <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
       <p role="status" className={stale ? "text-warn-text" : "text-ink-soft"}>{message}</p>
-      {!alert && updatedAlert && <a className="text-brand underline" href={href(`/monitoring/alerts?alert=${updatedAlert}#monitoring-alerts`, lang)}>
-        {ru ? "Открыть алерт" : "Open alert"}
+      {!alert && updatedAlert && <a className="link" href={href(`/monitoring/alerts?alert=${updatedAlert}#monitoring-alerts`, lang)}>
+        {ru ? "Открыть сигнал" : "Open signal"}
       </a>}
       {stale && <Button size="sm" onClick={() => {
         setStale(false);
@@ -105,11 +114,10 @@ export function MonitorAlerts({ token, lang, monitor, alert, initialStatus = "ne
         setRevision(value => value + 1);
       }}>{ru ? "Обновить очередь" : "Refresh queue"}</Button>}
     </div>}
-    {errorKey === queryKey ? <div className="mt-3 flex flex-wrap items-center gap-3">
-      <p role="status" className="text-sm text-warn-text">{ru ? "Не удалось загрузить очередь." : "Could not load alerts."}</p>
-      <Button size="sm" onClick={() => setRevision(value => value + 1)}>{ru ? "Повторить" : "Retry"}</Button>
-    </div> : !current ? <p className="mt-3 text-sm text-ink-soft" role="status">{ru ? "Загружаем алерты…" : "Loading alerts…"}</p>
-      : current.alerts.length === 0 && <p className="mt-3 text-sm text-ink-soft">{alert ? (ru ? "Алерт недоступен в этом аккаунте." : "This alert is unavailable in this account.") : (ru ? "Алертов с этим статусом пока нет." : "No alerts with this status yet.")}</p>}
+    {errorKey === queryKey ? <div className="mt-3"><Notice kind="error" live action={<Button size="sm" onClick={() => setRevision(value => value + 1)}>{ru ? "Повторить" : "Retry"}</Button>}>
+      {ru ? "Не удалось загрузить сигналы." : "Could not load signals."}
+    </Notice></div> : !current ? <p className="mt-3 text-sm text-ink-soft" role="status">{ru ? "Загружаем сигналы…" : "Loading signals…"}</p>
+      : current.alerts.length === 0 && <p className="mt-3 text-sm text-ink-soft">{alert ? (ru ? "Сигнал недоступен в этом аккаунте." : "This signal is unavailable in this account.") : (ru ? "Сигналов в этом состоянии нет." : "No signals in this state.")}</p>}
     <ul className="mt-2 divide-y divide-rule">
       {current?.alerts.map(alert => <li key={alert.id} className="space-y-3 py-4">
         <div>
@@ -119,22 +127,21 @@ export function MonitorAlerts({ token, lang, monitor, alert, initialStatus = "ne
         <div className="space-y-1 text-sm">
           {alert.changes.risk && <p>{ru ? "Изменение риска" : "Risk change"} · {alert.changes.risk.before} → {alert.changes.risk.after}{alert.changes.risk.previousScore != null && alert.changes.risk.score != null && <> · {alert.changes.risk.previousScore} → {alert.changes.risk.score}</>}</p>}
           {alert.changes.personalLists && <p>{ru ? "Совпадения с личными списками" : "Personal list matches"} · {alert.changes.personalLists.before} → {alert.changes.personalLists.after}</p>}
-          {!!alert.changes.transactions?.length && <details>
-            <summary className="cursor-pointer">{ru ? "Новые транзакции" : "New transactions"} · {alert.changes.transactions.length}</summary>
-            <ul className="mt-2 space-y-2">{alert.changes.transactions.map(txId => {
+          {!!alert.changes.transactions?.length && <Disclosure summary={ru ? "Новые транзакции" : "New transactions"} count={alert.changes.transactions.length}>
+            <ul className="space-y-2">{alert.changes.transactions.map(txId => {
               const hash = normalizeTransactionHash(txId);
               return <li key={txId} className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                <a className="break-all font-mono text-brand underline" href={transactionUrl({ txId, asset: alert.monitor.chain === "bitcoin" ? "BTC" : "USDT" })} target="_blank" rel="noreferrer">{txId}</a>
-                {hash && (alert.case_id ? <a className="text-brand underline" href={href(alertTransferPath(alert.case_id, hash), lang)}>
+                <a className="link break-all font-mono" href={transactionUrl({ txId, asset: alert.monitor.chain === "bitcoin" ? "BTC" : "USDT" })} target="_blank" rel="noreferrer">{txId}</a>
+                {hash && (alert.case_id ? <a className="link" href={href(alertTransferPath(alert.case_id, hash), lang)}>
                   {ru ? "Найти на графе кейса" : "Find on case graph"}</a>
                   : <Button size="sm" disabled={busy} onClick={() => void act(alert, { transferHash: hash })}>
                     {ru ? "Создать кейс и найти перевод" : "Create case and find transfer"}</Button>)}
               </li>;
             })}</ul>
-          </details>}
+          </Disclosure>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Select aria-label={ru ? "Статус алерта" : "Alert status"}
+          <Select aria-label={ru ? "Состояние сигнала" : "Signal state"}
             value={alert.status} disabled={busy || stale}
             onChange={event => {
               const next = event.target.value as AlertStatus;
@@ -147,28 +154,28 @@ export function MonitorAlerts({ token, lang, monitor, alert, initialStatus = "ne
             }}>
             {ALERT_STATUSES.map(value => <option key={value} value={value}>{label(value)}</option>)}
           </Select>
-          {alert.report_id && <a className={buttonClass("secondary", "sm")} href={href(`/account?report=${alert.report_id}#saved-report`, lang)}>
-            {ru ? "Отчёт на момент алерта" : "Report at alert time"}
-          </a>}
+          {alert.report_id && <ButtonLink size="sm" href={href(`/account?report=${alert.report_id}#saved-report`, lang)}>
+            {ru ? "Отчёт на момент сигнала" : "Report at signal time"}
+          </ButtonLink>}
           {alert.case_id
-            ? <a className={buttonClass("secondary", "sm")} href={href(`/cases/${alert.case_id}`, lang)}>{ru ? "Открыть кейс" : "Open case"}</a>
+            ? <ButtonLink size="sm" href={href(`/cases/${alert.case_id}`, lang)}>{ru ? "Открыть кейс" : "Open case"}</ButtonLink>
             : <Button size="sm" disabled={busy} onClick={() => void act(alert)}>{ru ? "Создать кейс" : "Create case"}</Button>}
         </div>
         {alert.status === "closed" && alert.close_reason && <p className="whitespace-pre-wrap break-words text-sm">
           <span className="font-medium">{ru ? "Причина закрытия" : "Closure reason"}</span>{" · "}{alert.close_reason}
         </p>}
-        {closing?.id === alert.id && alert.status !== "closed" && <form className="space-y-2 rounded-lg border border-rule p-3" onSubmit={event => {
+        {closing?.id === alert.id && alert.status !== "closed" && <form className="space-y-2 rounded-md border border-rule p-3" onSubmit={event => {
           event.preventDefault();
           if (closing.reason.trim()) void act(alert, { next: "closed", reason: closing.reason.trim() });
         }}>
-          <label className="block text-sm">{ru ? "Причина закрытия" : "Closure reason"}
-            <textarea className="mt-1 block w-full rounded-lg border border-rule bg-paper px-3 py-2" rows={2} required maxLength={ALERT_CLOSE_REASON_MAX}
+          <Field label={ru ? "Причина закрытия" : "Closure reason"} required>
+            <Textarea className="w-full" rows={2} maxLength={ALERT_CLOSE_REASON_MAX}
               autoFocus value={closing.reason} disabled={busy}
               onChange={event => setClosing({ id: alert.id, reason: event.target.value })} />
-          </label>
+          </Field>
           <div className="flex flex-wrap gap-2">
             <Button type="submit" variant="primary" size="sm" disabled={busy || stale || !closing.reason.trim()}>
-              {ru ? "Закрыть алерт" : "Close alert"}
+              {ru ? "Закрыть сигнал" : "Close signal"}
             </Button>
             <Button size="sm" disabled={busy} onClick={() => setClosing(undefined)}>{ru ? "Отмена" : "Cancel"}</Button>
           </div>

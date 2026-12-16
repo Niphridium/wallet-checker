@@ -1,7 +1,11 @@
 import { validateAddress } from "@/lib/chains/address";
 import { z } from "zod";
 import { MonitoredWallets } from "@/components/MonitoredWallets";
+import { OwnerOnly } from "@/components/OwnerOnly";
 import { WalletRadar } from "@/components/WalletRadar";
+import { ButtonLink } from "@/components/ui/Button";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { StorageNotice, WorkspaceTabs } from "@/components/WorkspacePage";
 import { href } from "@/lib/i18n";
 import { langFrom } from "@/lib/i18n/params";
 
@@ -9,7 +13,7 @@ export const instant = false;
 
 type Props = { params: Promise<{ lang: string }>; searchParams: Promise<{ wallet?: string | string[]; address?: string | string[] }> };
 
-/** Радар кошельков: отдельный раздел вместо мониторинга. Сверху — карта и изменения риска, ниже — управление адресами. */
+/** Радар: изменения риска по вашим кошелькам, ниже — адреса под ежедневной проверкой. */
 export default async function RadarPage({ params, searchParams }: Props) {
   const lang = await langFrom(params);
   const ru = lang === "ru";
@@ -18,16 +22,15 @@ export default async function RadarPage({ params, searchParams }: Props) {
   const target = !selected && typeof query.address === "string" && query.address.length <= 100 ? await validateAddress(query.address) : undefined;
   const url = process.env.SUPABASE_URL;
   const publicKey = process.env.SUPABASE_PUBLISHABLE_KEY;
-  if (!url || !publicKey) return <main className="mx-auto w-full max-w-6xl px-5 py-8"><p>{ru ? "Хранилище недоступно." : "Storage is unavailable."}</p></main>;
-  return <main className="mx-auto w-full max-w-6xl space-y-8 px-5 py-8 sm:px-7">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <h1 className="text-3xl font-semibold">{ru ? "Радар кошельков" : "Wallet radar"}</h1>
-      <a className="text-sm text-brand underline" href={href("/monitoring/alerts", lang)}>{ru ? "Алерты" : "Alerts"}</a>
-    </div>
-    <WalletRadar url={url} publicKey={publicKey} lang={lang} />
-    <section id="radar-wallets" className="scroll-mt-20 space-y-4 border-t border-rule pt-8">
-      <h2 className="text-xl font-semibold">{ru ? "Адреса в радаре" : "Addresses on the radar"}</h2>
+  return <>
+    <PageHeader title={ru ? "Радар" : "Radar"} tabs={<WorkspaceTabs lang={lang} item="radar" current="addresses" />}
+      purpose={ru ? "Раз в сутки проверяем до 5 адресов и сообщаем об изменениях риска." : "Once a day we check up to 5 addresses and report changes in risk."}
+      action={url && publicKey && <OwnerOnly url={url} publicKey={publicKey}>
+        <ButtonLink variant="primary" href={href("/radar", lang) + "#radar-add"}>{ru ? "Добавить адрес" : "Add address"}</ButtonLink>
+      </OwnerOnly>} />
+    {url && publicKey ? <div className="space-y-10">
+      <WalletRadar url={url} publicKey={publicKey} lang={lang} />
       <MonitoredWallets url={url} publicKey={publicKey} lang={lang} selected={selected} focusAddress={target?.ok ? target.address : undefined} />
-    </section>
-  </main>;
+    </div> : <StorageNotice lang={lang} />}
+  </>;
 }

@@ -1,6 +1,8 @@
 import { graphCopyPath, graphCopySource } from "@/lib/cases/graph-import";
 import { z } from "zod";
 import { Account } from "@/components/Account";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { StorageNotice } from "@/components/WorkspacePage";
 import { langFrom } from "@/lib/i18n/params";
 import { href, type Lang } from "@/lib/i18n";
 import { validateAddress } from "@/lib/chains/address";
@@ -30,11 +32,8 @@ export default async function AccountPage({ params, searchParams }: Props) {
   const url = process.env.SUPABASE_URL;
   const publicKey = process.env.SUPABASE_PUBLISHABLE_KEY;
   const ru = lang === "ru";
-  return <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-7 sm:py-8">
-    <h1 className="mb-6 text-3xl font-semibold">{ru ? "Обзор" : "Overview"}</h1>
-    {url && publicKey ? <Account url={url} publicKey={publicKey} lang={lang} reportId={report} personal={personal} monitor={monitor} alert={alert} alertStatus={alertStatus} next={next} />
-      : <p>{ru ? "База ещё не подключена." : "Storage is not connected yet."}</p>}
-  </main>;
+  return url && publicKey ? <Account url={url} publicKey={publicKey} lang={lang} reportId={report} personal={personal} monitor={monitor} alert={alert} alertStatus={alertStatus} next={next} />
+    : <><PageHeader title={ru ? "Вход для владельца" : "Owner sign-in"} /><StorageNotice lang={lang} /></>;
 }
 
 async function requestedPage(next: string, lang: Lang): Promise<string | undefined> {
@@ -90,7 +89,8 @@ async function requestedPage(next: string, lang: Lang): Promise<string | undefin
       const wallet = z.uuid().safeParse(returnParams.get("wallet")).data;
       if (wallet) return href(`/radar?wallet=${wallet}`, lang);
       const address = returnParams.get("address");
-      const target = address && address.length <= 100 ? await validateAddress(address) : undefined;
+      if (address === null) return href("/radar", lang);
+      const target = address.length <= 100 ? await validateAddress(address) : undefined;
       return target?.ok ? href(monitorAddressPath(target.address), lang) : undefined;
     }
     case "lists": {
@@ -113,6 +113,7 @@ async function requestedPage(next: string, lang: Lang): Promise<string | undefin
         const wallet = raw.length <= 100 && await validateAddress(raw);
         if (wallet && wallet.ok) return href(withGraphReturn("/graphs/new?address=" + encodeURIComponent(wallet.address), search), lang);
       }
+      if (destination === "cases" && !returnParams.has("checkId") && !returnParams.has("reportId")) return href("/cases", lang);
       return source || destination === "graphs/new" ? href(withGraphReturn(`/${destination}${source ? "?" + reportSourceQuery(source) : ""}`, search), lang) : undefined;
     }
     case "risk-reports": {

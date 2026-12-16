@@ -49,8 +49,17 @@ import { fmtDateTime, href, type Lang } from "@/lib/i18n";
 import { useBrowserSession } from "@/lib/storage/use-session";
 import { downloadBlob } from "@/lib/browser/download";
 import { chainLabel } from "@/lib/chains/chain";
-import { Button, buttonClass } from "@/components/ui/Button";
-import { Input, Select, Textarea } from "@/components/ui/Field";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { MoreMenu } from "@/components/MoreMenu";
+import { Badge } from "@/components/ui/Badge";
+import { Button, ButtonLink } from "@/components/ui/Button";
+import { Disclosure } from "@/components/ui/Disclosure";
+import { SignInPrompt } from "@/components/ui/EmptyState";
+import { Field, Input, Select, Textarea } from "@/components/ui/Field";
+import { Notice } from "@/components/ui/Notice";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { Tabs } from "@/components/ui/Tabs";
+import { BRAND } from "@/lib/site/config";
 import { casePath, confirmedSaveText, lifecycleHistory, lifecycleLabels, savedGraphPath, statusText } from "@/lib/cases/workspace-text";
 import { CaseList, type SignedProps } from "@/components/CaseList";
 
@@ -60,7 +69,8 @@ export function CasesWorkspace({ initialWallet, url, publicKey, lang, id, source
   const session = useBrowserSession(url, publicKey);
   const ru = lang === "ru";
 
-  if (session === undefined) return <p role="status">{ru ? "Проверяем вход…" : "Checking your session…"}</p>;
+  const header = id || newGraph ? <PageHeader title={id ? (ru ? "Кейс" : "Case") : importGraph ? (ru ? "Импорт графа" : "Import graph") : (ru ? "Новый граф" : "New graph")} /> : null;
+  if (session === undefined) return <>{header}<p role="status" className="text-ink-soft">{ru ? "Проверяем вход…" : "Checking your session…"}</p></>;
   if (!session) {
     const fragment = caseFocusHash(window.location.hash);
     const next = id && initialVersion ? withGraphReturn(`${href(caseVersionPath(id, initialVersion, threadId), lang)}${showInitialPath ? "&trace=1" : ""}${focus ? `&${graphLibraryFocusQuery(focus)}` : ""}${fragment || (showInitialPath ? "#deep-check" : "#case-graph")}`, librarySearch)
@@ -68,9 +78,8 @@ export function CasesWorkspace({ initialWallet, url, publicKey, lang, id, source
       : graphLibrary ? href(graphListPath(librarySearch ?? readGraphSearch({}), source && reportSourceQuery(source)), lang)
       : newGraph ? withGraphReturn(href(copyFrom ? graphCopyPath(copyFrom) : "/graphs/new" + (importGraph ? "?import=1" : source ? "?" + reportSourceQuery(source) : initialWallet ? "?address=" + initialWallet.address : ""), lang), librarySearch)
       : source && !id ? href(`/cases?${reportSourceQuery(source)}`, lang) : undefined;
-    return <a className={buttonClass("secondary", "sm")} href={`${href("/account", lang)}${next ? `?next=${encodeURIComponent(next)}` : ""}`}>
-      {ru ? "Войти через личный кабинет" : "Sign in through your account"}
-    </a>;
+    const what = id ? (ru ? "Кейс" : "The case") : graphLibrary || newGraph ? (ru ? "Расследования" : "Investigations") : (ru ? "Кейсы" : "Cases");
+    return <>{header}<SignInPrompt lang={lang} what={what} next={(next ?? href("/cases", lang)).replace(/^\/(?:ru|en)(?=\/|$)/, "") || "/"} /></>;
   }
 
   if (newGraph) return <CaseEditor account={{ url, publicKey, owner: session.user.id }} initialWallet={initialWallet} key={`${session.user.id}:new-graph:${copyFrom ? graphCopyPath(copyFrom) : importGraph ? "import" : source ? reportSourceQuery(source) : initialWallet?.address ?? ""}`}
@@ -113,6 +122,7 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
   const locked = Boolean(current?.item.closed || current?.item.archived);
   const preview = requestedPreview ?? (locked ? current : undefined);
   const [lifecycleError, setLifecycleError] = useState("");
+  const [confirmLifecycle, setConfirmLifecycle] = useState<"close" | "archive">();
   const [searchPreview, setSearchPreview] = useState<{ scope: string; focus: GraphLibraryFocus }>();
   const [peerPreview, setPeerPreview] = useState<{ scope: string; choice: SnapshotPeer }>();
   const [pathSelection, setPathSelection] = useState<{ scope: string; id?: string }>();
@@ -1015,7 +1025,7 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
       if (code === "path_missing" && draftRouteList.current) {
         draftRouteList.current.open = true;
         draftRouteList.current.scrollIntoView({ block: "center" });
-        setMessage(ru ? "В выбранных снимках отсутствует один из переводов. Уберите устаревший путь и сохраните граф снова."
+        setMessage(ru ? "В выбранных отчётах нет одного из переводов. Уберите устаревший путь и сохраните граф снова."
           : "A selected transfer is missing from the snapshots. Remove the outdated path and save again.");
         return;
       }
@@ -1030,15 +1040,17 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
     }
   }
 
-  const backLink = (
-    <a className="text-sm text-brand underline" href={librarySearch ? href(graphListPath(librarySearch, source && reportSourceQuery(source)), lang) : id ? casePath(lang) : href("/graphs", lang)}>{librarySearch ? (ru ? "Вернуться к графам" : "Back to graphs") : id ? (ru ? "Все кейсы" : "All cases") : (ru ? "Сохранённые графы" : "Saved graphs")}</a>
-  );
+  const back = {
+    href: librarySearch ? href(graphListPath(librarySearch, source && reportSourceQuery(source)), lang) : id ? casePath(lang) : href("/graphs", lang),
+    label: librarySearch || !id ? (ru ? "Расследования" : "Investigations") : (ru ? "Кейсы" : "Cases"),
+  };
+  const fallbackTitle = id ? (ru ? "Кейс" : "Case") : importGraph ? (ru ? "Импорт графа" : "Import graph") : (ru ? "Новый граф" : "New graph");
   if ((id && !current) || !document || !graph || !draft) {
     const loadingText = id ? (ru ? "Загружаем кейс…" : "Loading the case…")
-      : (ru ? "Загружаем снимок…" : "Loading the snapshot…");
+      : (ru ? "Загружаем отчёт…" : "Loading the report…");
     return <div className="space-y-3">
-      <p role="status">{message || loadingText}</p>
-      {loadFailed && backLink}
+      <PageHeader back={back} title={fallbackTitle} />
+      <p role="status" className="text-ink-soft">{message || loadingText}</p>
       {loadFailed && <div className="flex flex-wrap gap-2">
         <Button size="sm" onClick={() => { setMessage(""); setLoadFailed(false); setLoadRevision(value => value + 1); }}>
           {ru ? "Загрузить заново" : "Retry loading"}
@@ -1175,47 +1187,75 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
 
   return (
     <div className="space-y-3 sm:[&_[id]]:scroll-mt-32">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h2 className="break-words text-2xl font-semibold">{document.title || (importGraph
-          ? (ru ? "Импорт графа" : "Import graph") : (ru ? "Новый граф" : "New graph"))}</h2>
-        {current && <label className="flex items-center gap-2 text-sm text-ink-soft sm:ml-auto">
-          {ru ? "Раздел кейса" : "Case section"}
-          <select id={`case-tab-${section}`} className="min-h-10 rounded-lg border border-rule bg-paper px-2 text-ink" value={section}
-            onChange={event => { window.location.hash = "case-tab-" + event.target.value; }}>
-            {(Object.keys(caseSections) as CaseSection[]).map(key =>
-              <option key={key} value={key}>{caseSections[key][ru ? 0 : 1]}</option>)}
-          </select>
-        </label>}
-        <span className="text-xs text-ink-soft">{displayed ? `${ru ? "Версия" : "Version"} ${displayed}` : (ru ? "Черновик" : "Draft")}</span>
-        <span className="ml-auto">{backLink}</span>
-      </div>
-      {document.importedFrom && <a className="inline-block text-sm text-brand underline"
+      <PageHeader back={back} title={document.title || fallbackTitle}
+        purpose={id ? undefined : importGraph ? (ru ? "Загрузите JSON-досье или файл черновика: адреса и раскладка появятся на графе." : "Load a JSON dossier or draft file: its addresses and layout appear on the graph.")
+          : (ru ? "Вставьте адрес TRON или Bitcoin — связи по переводам появятся на графе." : "Paste a TRON or Bitcoin address: links from its transfers appear on the graph.")}
+        action={!preview && (id || (!naming && document.addresses.length > 0)) ? <Button variant="primary"
+          disabled={busy || Boolean(checkingAddress) || conflict || Boolean(createdElsewhere) || (id ? !needsRetry && (!dirty || !draft.title.trim()) : !document.addresses.length)}
+          icon={needsRetry ? <RotateCw aria-hidden className="size-4" /> : <Save aria-hidden className="size-4" />}
+          onClick={() => { if (id) void save(); else setNaming(true); }}>
+          {id ? (needsRetry ? (ru ? "Повторить сохранение" : "Retry save") : (ru ? "Сохранить версию" : "Save version")) : (ru ? "Сохранить граф" : "Save graph")}
+        </Button> : undefined}
+        secondary={id && current ? <>
+          <Button disabled={Boolean(exporting) || busy} loading={exporting === "pdf"} loadingLabel={ru ? "Готовим PDF…" : "Preparing PDF…"}
+            onClick={() => void downloadDossier("pdf")}>{ru ? "Скачать PDF" : "Download PDF"}</Button>
+          <MoreMenu label={ru ? "Ещё" : "More"}>
+            <Button variant="quiet" size="sm" disabled={Boolean(exporting) || busy} onClick={() => void downloadDossier("json")}>
+              {exporting === "json" ? "JSON…" : (ru ? "Скачать JSON" : "Download JSON")}</Button>
+            {!requestedPreview && (current.item.archived ? ["restore"] as const : [current.item.closed ? "reopen" : "close", "archive"] as const).map(action =>
+              <Button key={action} variant="quiet" size="sm" className={action === "close" ? "text-danger-text" : undefined}
+                disabled={busy || Boolean(checkingAddress) || (!locked && (meaningfulDraft || conflict))}
+                onClick={() => action === "close" || action === "archive" ? setConfirmLifecycle(action) : void transition(action)}>
+                {lifecycleLabels[action][ru ? 0 : 1]}{action === "close" || action === "archive" ? "…" : ""}</Button>)}
+          </MoreMenu>
+        </> : undefined}
+        tabs={<div className="space-y-4">
+          <p className="flex flex-wrap gap-2">
+            <Badge tone="neutral">{displayed ? `${ru ? "Версия" : "Version"} ${displayed}` : (ru ? "Черновик" : "Draft")}</Badge>
+            {current && <Badge tone={current.item.archived || current.item.closed ? "neutral" : "safe"}>{current.item.archived
+              ? (ru ? "В архиве" : "Archived") : current.item.closed ? (ru ? "Закрыт" : "Closed") : (ru ? "Открыт" : "Open")}</Badge>}
+          </p>
+          {current && <Tabs label={ru ? "Разделы кейса" : "Case sections"} current={section}
+            items={(Object.keys(caseSections) as CaseSection[]).map(key => ({ id: key, label: caseSections[key][ru ? 0 : 1] }))}
+            onSelect={key => { window.location.hash = "case-tab-" + key; }} />}
+        </div>} />
+      {lifecycleError && <Notice kind="error" live>{lifecycleError}</Notice>}
+      {current && !requestedPreview && !locked && (meaningfulDraft || conflict) && <p className="text-sm text-ink-soft">{ru
+        ? "Закрыть кейс или отправить его в архив можно после сохранения или разбора правок черновика." : "Close or archive the case once draft changes are saved or resolved."}</p>}
+      <ConfirmDialog open={Boolean(confirmLifecycle)} busy={busy} cancelLabel={ru ? "Отмена" : "Cancel"}
+        title={confirmLifecycle === "archive" ? (ru ? `Отправить в архив «${document.title}»?` : `Archive “${document.title}”?`) : (ru ? `Закрыть кейс «${document.title}»?` : `Close “${document.title}”?`)}
+        confirmLabel={confirmLifecycle ? lifecycleLabels[confirmLifecycle][ru ? 0 : 1] : ""}
+        onCancel={() => setConfirmLifecycle(undefined)}
+        onConfirm={() => { const action = confirmLifecycle; setConfirmLifecycle(undefined); if (action) void transition(action); }}>
+        {ru ? "Кейс станет доступен только для чтения. Вернуть его можно в меню «Ещё»." : "The case becomes read-only. You can undo this from the More menu."}
+      </ConfirmDialog>
+      {document.importedFrom && <a className="link inline-block text-sm"
         href={withGraphReturn(savedGraphPath(lang, document.importedFrom.caseId, document.importedFrom.version), librarySearch)}>
         {ru ? `Исходный граф · версия ${document.importedFrom.version}` : `Source graph · version ${document.importedFrom.version}`}
       </a>}
       {importGraph && !meaningfulDraft && <div className="rounded-md border border-rule bg-surface p-4">
-        <label className="block text-sm font-medium">{ru ? "JSON-файл Wallet Checker" : "Wallet Checker JSON file"}
-          <Input className="mt-2 block w-full" type="file" accept=".json,application/json" disabled={busy || Boolean(checkingAddress)}
+        <Field label={ru ? `JSON-файл ${BRAND.name[lang]}` : `${BRAND.name[lang]} JSON file`}
+          hint={ru ? "Сохранённое досье или скачанный черновик, до 8\u00a0МБ." : "A saved dossier or a downloaded draft, up to 8\u00a0MB."}>
+          <Input type="file" accept=".json,application/json" disabled={busy || Boolean(checkingAddress)}
             onChange={event => {
               const file = event.currentTarget.files?.[0];
               event.currentTarget.value = "";
               if (file) void previewGraphFile(file);
             }} />
-        </label>
-        <p className="mt-2 text-sm text-ink-soft">{ru ? "Выберите сохранённое досье или скачанный черновик, до 8 МБ." : "Choose a saved dossier or downloaded draft, up to 8 MB."}</p>
+        </Field>
         {importPreview && <section aria-label={ru ? "Предпросмотр импорта" : "Import preview"} className="mt-3 space-y-2 border-t border-rule pt-3">
           <h3 className="break-all font-medium">{importPreview.name}</h3>
           <p className="text-sm">{importPreview.source
             ? (ru ? `JSON-досье · версия ${importPreview.source.version}` : `JSON dossier · version ${importPreview.source.version}`)
             : (ru ? "JSON-черновик" : "JSON draft")}</p>
           <p className="text-sm text-ink-soft">{ru ? "Адреса" : "Addresses"} · {importPreview.document.addresses.length}
-            {" · "}{ru ? "Снимки" : "Snapshots"} · {importPreview.document.snapshots.length}
+            {" · "}{ru ? "Отчёты" : "Reports"} · {importPreview.document.snapshots.length}
             {" · "}{ru ? "Аннотации" : "Annotations"} · {importPreview.document.annotations?.length ?? 0}</p>
           {Boolean(importPreview.document.transferDecisions?.length || importPreview.document.receiptReviews?.length) &&
             <p className="text-sm text-ink-soft">{ru ? "Решения по событиям" : "Event decisions"} · {importPreview.document.transferDecisions?.length ?? 0}
               {" · "}{ru ? "Сверки переводов" : "Transfer reviews"} · {importPreview.document.receiptReviews?.length ?? 0}</p>}
           {importPreview.source && <p className="text-sm">{importPreview.document.importedFrom
-            ? (ru ? "Снимки взяты из доступной вам версии кейса." : "Snapshots come from the case version you can access.")
+            ? (ru ? "Отчёты взяты из доступной вам версии кейса." : "Reports come from the case version you can access.")
             : (ru ? "Исходная версия недоступна. Будет импортирована раскладка из файла." : "The source version is unavailable. The layout will be imported from the file.")}</p>}
           <div className="flex flex-wrap gap-2">
             <Button variant="primary" size="sm" disabled={busy || Boolean(checkingAddress)} onClick={() => {
@@ -1232,9 +1272,9 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
         : (ru ? "Из файла загружены адреса и раскладка. Чтобы добавить переводы, постройте связи по адресу."
           : "Addresses and layout were loaded from the file. Build from an address to add transfers.")}</p>}
       {message && section !== "graph" && <p role="status" className="text-sm text-ink-soft">{message}</p>}
-      {document.travelRuleDemo && <p className="text-sm text-warn-text">{ru ? "Синтетические данные." : "Synthetic data."}</p>}
+      {document.travelRuleDemo && <Notice kind="warn">{ru ? "Синтетические данные." : "Synthetic data."}</Notice>}
       {document.monitorAlert && <p className="text-sm text-ink-soft">
-        <a className="text-brand underline" href={href(`/monitoring/alerts?alert=${document.monitorAlert.id}`, lang)}>{ru ? "Алерт мониторинга" : "Monitoring alert"}</a>
+        <a className="link" href={href(`/monitoring/alerts?alert=${document.monitorAlert.id}`, lang)}>{ru ? "Сигнал радара" : "Radar signal"}</a>
         {" · "}{fmtDateTime(document.monitorAlert.at, lang)} UTC
       </p>}
       {!preview && comparison && merged && <CaseDraftComparison ru={ru} base={comparison.base.version} version={comparison.latest.version}
@@ -1245,19 +1285,19 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
         <section ref={graphSection} id="case-graph" tabIndex={-1} onKeyDown={graphShortcut}
           className="min-w-0 scroll-mt-20 space-y-3 outline-none" aria-labelledby="case-graph-title">
           <h3 id="case-graph-title" className="sr-only">{ru ? "Граф кейса" : "Case graph"}</h3>
-          {!preview && draft?.pendingRoutes && draft.pendingRoutes.length > 0 && <details ref={draftRouteList} className="rounded-lg border border-rule p-2 text-sm">
-            <summary className="cursor-pointer">{id ? (ru ? "Пути к сохранению" : "Paths to save") : (ru ? "Пути в первой версии" : "Paths in first version")} · {draft.pendingRoutes.length}</summary>
+          {!preview && draft?.pendingRoutes && draft.pendingRoutes.length > 0 && <details ref={draftRouteList} className="rounded-md border border-rule px-3 text-sm">
+            <summary className="flex min-h-11 cursor-pointer items-center font-medium">{id ? (ru ? "Пути к сохранению" : "Paths to save") : (ru ? "Пути в первой версии" : "Paths in first version")} · {draft.pendingRoutes.length}</summary>
             <ul className="mt-2 space-y-2">{draft.pendingRoutes.map(route => <li key={graphRouteKey(route)} className="break-all">
               <span>{[route.hops[0].from, ...route.hops.map(h => h.to)].join(" → ")} · {route.asset}</span>
               <span className="block font-mono text-xs text-ink-soft">{route.hops.map(h => h.txId).join(" → ")}</span>
-              <button type="button" disabled={graphEditingBlocked} className="text-brand underline" onClick={() => toggleDraftRoute(route)}>
-                {ru ? "Убрать" : "Remove"}</button>
+              <Button variant="quiet" size="sm" disabled={graphEditingBlocked} onClick={() => toggleDraftRoute(route)}>
+                {ru ? "Убрать путь" : "Remove path"}</Button>
             </li>)}</ul>
           </details>}
           {needsBalances && balanceSource?.scope === balanceScope && balanceSource?.partial && <p role="status" className="text-sm text-ink-soft">
-            {ru ? "Не удалось загрузить все балансы из исходных снимков." : "Some original balances could not be loaded."}{" "}
-            <button type="button" className="text-brand underline" onClick={() => setBalanceAttempt(n => n + 1)}>
-              {ru ? "Повторить" : "Retry"}</button>
+            {ru ? "Не удалось загрузить все балансы из исходных отчётов." : "Some original balances could not be loaded."}{" "}
+            <Button variant="quiet" size="sm" onClick={() => setBalanceAttempt(n => n + 1)}>
+              {ru ? "Повторить" : "Retry"}</Button>
           </p>}
           <RelationGraph key={preview?.version ?? "editing"} graph={graph} lang={lang} workspace monitorAccess={{ token }}
             pngSource={{
@@ -1269,13 +1309,13 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
             renderSnapshotPeers={root => {
               const peers = savedBitcoinPeers(document, root);
               if (!peers.length) return null;
-              return <label className="mb-3 block text-sm">{ru ? "Другие BTC-контрагенты в снимке" : "Other BTC counterparties in snapshot"} · {peers.length}
-                <Select className="mt-2 block w-full min-w-0" value={selectedPeer?.root === root ? selectedPeer.peer : ""}
+              return <div className="mb-3"><Field label={`${ru ? "Другие контрагенты Bitcoin в отчёте" : "Other Bitcoin counterparties in the report"} · ${peers.length}`}>
+                <Select className="w-full min-w-0" value={selectedPeer?.root === root ? selectedPeer.peer : ""}
                   onChange={event => setPeerPreview(event.target.value ? { scope: peerScope, choice: { root, peer: event.target.value } } : undefined)}>
                   <option value="">{ru ? "Начальный граф" : "Initial graph"}</option>
                   {peers.map(peer => <option key={peer} value={peer}>{peer}</option>)}
                 </Select>
-              </label>;
+              </Field></div>;
             }}
             renderTransferDecision={event => <TransferDecisionForm txId={event.txId} eventIndex={event.eventIndex} lang={lang}
               decision={document.transferDecisions?.find(row => row.txId === event.txId && row.eventIndex === event.eventIndex)}
@@ -1289,7 +1329,7 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
             onRestorePath={selectPath}
             pathAction={selection => {
               const saved = document.paths?.find(path => matchesGraphRoute(path, selection));
-              if (saved) return id ? <a className="text-brand underline" href={`#saved-path-${saved.id}`}>
+              if (saved) return id ? <a className="link" href={`#saved-path-${saved.id}`}>
                 {ru ? "Открыть сохранённый путь" : "Open saved path"}</a> : <span>{ru ? "Путь включён в копию" : "Path included in copy"}</span>;
               if (preview) return null;
               if (!id || dirty) {
@@ -1358,37 +1398,34 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
                 {olderDraft && <p role="alert" className="text-warn-text">{ru
                   ? `Черновик сделан на основе версии ${olderDraft.baseVersion}. Последняя версия кейса уже обновилась.`
                   : `The draft is based on version ${olderDraft.baseVersion}. The case has since been updated.`}</p>}
-                {olderDraft && <Button variant="primary" size="sm" disabled={busy || Boolean(comparison)} onClick={() => void compareDraft()}>
+                {olderDraft && <Button size="sm" disabled={busy || Boolean(comparison)} onClick={() => void compareDraft()}>
                   {ru ? "Сравнить версии" : "Compare versions"}
                 </Button>}
               </div>}
               {!preview && conflict && !olderDraft && <Button size="sm" disabled={busy} onClick={() => void showVersion()}>
                 {ru ? "Загрузить последнюю версию" : "Load the latest version"}
               </Button>}
-              {!preview && olderDraft && mergeAddressText !== undefined && <label className="block text-sm">
-                {ru ? "Исправьте адреса в черновике перед сравнением" : "Fix the draft addresses before comparing"}
-                <Textarea className="mt-2 block w-full font-mono" rows={3} maxLength={100_000} disabled={busy} value={mergeAddressText}
+              {!preview && olderDraft && mergeAddressText !== undefined && <Field label={ru ? "Исправьте адреса в черновике перед сравнением" : "Fix the draft addresses before comparing"}>
+                <Textarea className="w-full font-mono" rows={3} maxLength={100_000} disabled={busy} value={mergeAddressText} spellCheck={false}
                   onChange={event => setMergeAddressText(event.target.value)} />
-              </label>}
-              {!preview && olderDraft && mergeAttachmentText !== undefined && <label className="block text-sm">
-                {ru ? "Исправьте ссылку на проверку или очистите поле" : "Fix the check link or clear the field"}
-                <Input className="mt-2 block w-full" maxLength={350} disabled={busy} value={mergeAttachmentText}
+              </Field>}
+              {!preview && olderDraft && mergeAttachmentText !== undefined && <Field label={ru ? "Исправьте ссылку на проверку или очистите поле" : "Fix the check link or clear the field"}>
+                <Input className="w-full" maxLength={350} disabled={busy} value={mergeAttachmentText} spellCheck={false}
                   onChange={event => setMergeAttachmentText(event.target.value)} />
-              </label>}
+              </Field>}
               {createdElsewhere && <div className="flex flex-wrap gap-2 text-sm">
-                <a className={buttonClass("secondary", "sm")} href={withGraphReturn(casePath(lang, createdElsewhere), librarySearch)}>{ru ? "Открыть сохранённый кейс" : "Open saved case"}</a>
+                <ButtonLink size="sm" href={withGraphReturn(casePath(lang, createdElsewhere), librarySearch)}>{ru ? "Открыть сохранённый кейс" : "Open saved case"}</ButtonLink>
                 <Button size="sm" disabled={busy || Boolean(checkingAddress) || !draft.title.trim() || !document.addresses.length}
                   onClick={() => void save(true)}>{ru ? "Сохранить правки как отдельный граф" : "Save edits as a separate graph"}</Button>
               </div>}
-              {directLinks && document.addresses.length > 1 && <details className="rounded-lg border border-rule px-3 py-2 text-sm">
-                <summary className="cursor-pointer">{ru ? "Связи между адресами кейса" : "Connections between case addresses"} · {directLinks.connections.length}</summary>
-                {directLinks.connections.length > 0 && <ul className="mt-2 max-h-48 space-y-1 overflow-auto">
-                  {directLinks.connections.map(edge => <li key={edge.id}><button type="button" onClick={() => showConnection(edge)}
-                    className="min-h-9 break-words text-left text-brand underline">
+              {directLinks && document.addresses.length > 1 && <div className="text-sm"><Disclosure tone="panel" summary={ru ? "Связи между адресами кейса" : "Connections between case addresses"} count={directLinks.connections.length}>
+                {directLinks.connections.length > 0 && <ul className="max-h-48 space-y-1 overflow-auto">
+                  {directLinks.connections.map(edge => <li key={edge.id}><Button variant="quiet" size="sm" onClick={() => showConnection(edge)}
+                    className="h-auto justify-start break-words text-left">
                     <span className="font-mono" title={edge.source.slice(2)}>{shortAddr(edge.source.slice(2))}</span> → {" "}
                     <span className="font-mono" title={edge.target.slice(2)}>{shortAddr(edge.target.slice(2))}</span>
                     {" · "}{edgeAmount(edge, ru ? "ru-RU" : "en-US")} {edge.asset} · {ru ? "Хешей" : "Hashes"}: {edge.transactions?.length ?? 0}
-                  </button></li>)}
+                  </Button></li>)}
                 </ul>}
                 {!directLinks.connections.length && <p className="mt-2 text-ink-soft">{!directLinks.paired
                   ? (ru ? "Для поиска нужны два адреса одной сети." : "Place two addresses on the same network to look for transfers.")
@@ -1397,15 +1434,16 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
                   <Button size="sm" disabled={graphEditingBlocked || !directLinks.capacity || Boolean(checkRetryAt)} onClick={() => void connectPlacedAddresses()}>
                     {ru ? "Найти переводы между адресами" : "Find transfers between addresses"}</Button>
                   <span className="text-xs text-ink-soft">{ru ? "Адресов без проверки" : "Addresses without a check"} · {directLinks.missing.length}
-                    {directLinks.missing.length > directLinks.capacity && " · " + (ru ? "Свободно мест для снимков" : "Snapshot slots available") + " · " + directLinks.capacity}</span>
+                    {directLinks.missing.length > directLinks.capacity && " · " + (ru ? "Свободно мест для отчётов" : "Report slots available") + " · " + directLinks.capacity}</span>
                 </div>}
 
-              </details>}
+              </Disclosure></div>}
               {!preview && <div className="flex min-w-0 items-end gap-2">
                 <form className="flex min-w-0 flex-1 items-end gap-2"
                   onSubmit={event => { event.preventDefault(); void buildAtAddress(newAddress, "add"); }}>
-                  <label className="min-w-0 flex-1 text-sm">{ru ? "Адрес TRON или BTC" : "TRON or BTC address"}
-                    <Input mono value={newAddress} maxLength={GRAPH_ADDRESS_INPUT_LIMIT} disabled={graphEditingBlocked} className="mt-2 block w-full" placeholder={ru ? "Вставьте адрес" : "Paste an address"}
+                  <div className="min-w-0 flex-1"><Field label={ru ? "Адрес TRON или Bitcoin" : "TRON or Bitcoin address"}>
+                    <Input mono value={newAddress} maxLength={GRAPH_ADDRESS_INPUT_LIMIT} disabled={graphEditingBlocked} className="w-full" placeholder={ru ? "Вставьте адрес…" : "Paste an address…"}
+                      autoComplete="off" spellCheck={false}
                       onPaste={event => {
                         const pasted = event.clipboardData.getData("text/plain");
                         const field = event.currentTarget;
@@ -1421,36 +1459,29 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
                         }
                       }}
                       onChange={event => setNewAddress(event.target.value)} />
-                  </label>
-                  <Button type="submit" variant="primary" size="sm" aria-label={ru ? "Добавить адрес" : "Add address"} title={ru ? "Добавить адрес" : "Add address"} className="shrink-0 max-sm:size-11 max-sm:p-0" disabled={graphEditingBlocked || !newAddress.trim()}>
+                  </Field></div>
+                  <Button type="submit" size="sm" aria-label={ru ? "Добавить адрес" : "Add address"} title={ru ? "Добавить адрес" : "Add address"} className="shrink-0 max-sm:size-11 max-sm:p-0" disabled={graphEditingBlocked || !newAddress.trim()}>
                     <Plus size={20} aria-hidden="true" className="sm:hidden" /><span className="hidden sm:inline">{ru ? "Добавить адрес" : "Add address"}</span>
                   </Button>
                 </form>
-                {(id || (!naming && document.addresses.length > 0)) && <Button size="sm" className="shrink-0 max-sm:px-2 max-[380px]:size-11" aria-label={id ? (needsRetry ? (ru ? "Повторить сохранение" : "Retry save") : (ru ? "Сохранить версию" : "Save version")) : (ru ? "Сохранить граф" : "Save graph")}
-                  disabled={busy || Boolean(checkingAddress) || conflict || Boolean(createdElsewhere) || (id ? !needsRetry && (!dirty || !draft.title.trim()) : !document.addresses.length)}
-                  onClick={() => { if (id) void save(); else setNaming(true); }}>
-                  <span aria-hidden="true" className="hidden max-[380px]:inline-flex">{needsRetry ? <RotateCw size={18} /> : <Save size={18} />}</span>
-                  <span className="max-[380px]:hidden sm:hidden">{needsRetry ? (ru ? "Повторить" : "Retry") : (ru ? "Сохранить" : "Save")}</span>
-                  <span className="hidden sm:inline">{id ? (needsRetry ? (ru ? "Повторить сохранение" : "Retry save") : (ru ? "Сохранить версию" : "Save version")) : (ru ? "Сохранить граф" : "Save graph")}</span>
-                </Button>}
               </div>}
               {!preview && toolsOpen && <GraphEntityPicker token={token} lang={lang} chain={document.addresses.at(-1)?.chain}
                 pick={{ disabled: graphEditingBlocked, placed: new Set(document.addresses.map(entry => entry.address)),
                   select: address => { void buildAtAddress(address, "add"); } }} />}
               {!id && naming && <form className="flex flex-wrap items-end gap-2 border-t border-rule pt-2"
                 onSubmit={event => { event.preventDefault(); void save(); }}>
-                <label className="min-w-0 flex-1 basis-64 text-sm">{ru ? "Название графа" : "Graph name"}
-                  <Input autoFocus className="mt-2 block w-full" value={draft.title} maxLength={CASE_LIMITS.title} required disabled={busy}
+                <div className="min-w-0 flex-1 basis-64"><Field label={ru ? "Название графа" : "Graph name"} required>
+                  <Input autoFocus className="w-full" value={draft.title} maxLength={CASE_LIMITS.title} disabled={busy}
                     onChange={event => updateGraphHistory({ type: "caseText", field: "title", text: event.target.value })} />
-                </label>
+                </Field></div>
                 <Button type="submit" variant="primary" size="sm" disabled={busy || Boolean(checkingAddress) || Boolean(createdElsewhere) || !draft.title.trim() || !document.addresses.length}>{ru ? "Сохранить версию 1" : "Save version 1"}</Button>
               </form>}
               {toolsOpen && document.addresses.length > 0 && <ul className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto" aria-label={ru ? "Адреса кейса" : "Case addresses"}>
-                {document.addresses.map(entry => <li key={entry.address} className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-rule pl-2 text-xs" title={entry.address}>
+                {document.addresses.map(entry => <li key={entry.address} className="inline-flex shrink-0 items-center gap-1 rounded-md border border-rule pl-2 text-sm" title={entry.address}>
                   <span className="font-mono">{chainLabel(entry.chain)} · {shortAddr(entry.address)}</span>
-                  {!preview && <button type="button" className="grid size-11 place-items-center rounded-lg text-lg text-ink-soft hover:bg-surface-2 hover:text-danger-text disabled:opacity-40"
+                  {!preview && <Button variant="quiet" size="sm" className="size-11 p-0 text-lg text-ink-soft hover:text-danger-text"
                     disabled={busy || Boolean(checkingAddress) || conflict} onClick={() => removeGraphAddress(entry.address)}
-                    aria-label={`${ru ? "Убрать адрес" : "Remove address"} ${entry.address}`}>×</button>}
+                    aria-label={`${ru ? "Убрать адрес" : "Remove address"} ${entry.address}`} title={ru ? "Убрать адрес" : "Remove address"}>×</Button>}
                 </li>)}
               </ul>}
               {checkRetryAt && !preview && <p role="status" className="text-sm text-ink-soft">
@@ -1501,24 +1532,25 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
         ) : (
           <form id="case-saved-notes" className="rounded-md border border-rule bg-surface scroll-mt-24 space-y-4 p-5" onSubmit={event => { event.preventDefault(); void save(); }}>
             <fieldset disabled={graphEditingBlocked} className="space-y-4">
-              <label className="block text-sm">{ru ? "Название" : "Title"}
-                <Input className="mt-2 block w-full" value={draft.title} maxLength={CASE_LIMITS.title}
-                  onChange={event => updateGraphHistory({ type: "caseText", field: "title", text: event.target.value })} required />
-              </label>
-              <label className="block text-sm">{ru ? "Адреса TRON и BTC, по одному на строку" : "TRON and BTC addresses, one per line"}
-                <Textarea className="mt-2 block w-full font-mono" value={addresses} rows={4} onBlur={finishGraphText} onChange={event => {
+              <Field label={ru ? "Название" : "Title"} required>
+                <Input className="w-full" value={draft.title} maxLength={CASE_LIMITS.title}
+                  onChange={event => updateGraphHistory({ type: "caseText", field: "title", text: event.target.value })} />
+              </Field>
+              <Field label={ru ? "Адреса TRON и Bitcoin, по одному в строке" : "TRON and Bitcoin addresses, one per line"}>
+                <Textarea className="w-full font-mono" value={addresses} rows={4} spellCheck={false} onBlur={finishGraphText} onChange={event => {
                   const addressText = event.target.value;
                   updateGraphHistory({ type: "edit", group: "addressText", apply: before => ({ ...before, addressText }) });
                 }} />
-              </label>
-              <label className="block text-sm">{ru ? "Заметки" : "Notes"}
-                <Textarea className="mt-2 block w-full" value={draft.notes} maxLength={CASE_LIMITS.notes} rows={4}
+              </Field>
+              <Field label={ru ? "Заметки" : "Notes"}>
+                <Textarea className="w-full" value={draft.notes} maxLength={CASE_LIMITS.notes} rows={4}
                   onChange={event => updateGraphHistory({ type: "caseText", field: "notes", text: event.target.value })} />
-              </label>
-              <label className="block text-sm">{ru ? "Ссылка или ID проверки для добавления графа" : "Check URL or ID to attach its graph"}
-                <Input className="mt-2 block w-full" value={snapshot} maxLength={350} onChange={event => setSnapshot(event.target.value)} />
-              </label>
-              <Button type="submit" variant="primary" size="sm" formNoValidate={needsRetry} disabled={!needsRetry && !draft.title.trim() || conflict}>{needsRetry ? (ru ? "Повторить сохранение" : "Retry save") : (ru ? "Сохранить версию" : "Save version")}</Button>
+              </Field>
+              <Field label={ru ? "Ссылка или ID проверки" : "Check URL or ID"}
+                hint={ru ? "Граф этой проверки добавится в кейс." : "The graph of this check is added to the case."}>
+                <Input className="w-full" value={snapshot} maxLength={350} spellCheck={false} onChange={event => setSnapshot(event.target.value)} />
+              </Field>
+              <Button type="submit" size="sm" formNoValidate={needsRetry} disabled={!needsRetry && !draft.title.trim() || conflict}>{needsRetry ? (ru ? "Повторить сохранение" : "Retry save") : (ru ? "Сохранить версию" : "Save version")}</Button>
             </fieldset>
           </form>
         )}
@@ -1530,35 +1562,25 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
           }} />
       </div>
       <div hidden={section !== "versions"} className="space-y-5">
-        {id && displayed > 0 && (preview ?? current)?.document.addresses.length ? <a className={buttonClass("secondary", "sm")}
+        {id && displayed > 0 && (preview ?? current)?.document.addresses.length ? <ButtonLink size="sm"
           href={withGraphReturn(href(graphCopyPath({ caseId: id, version: displayed }), lang), librarySearch)}>
           {ru ? `Копировать граф из версии ${displayed}` : `Copy graph from version ${displayed}`}
-        </a> : null}
-      {current && !requestedPreview && <details className="rounded-xl border border-rule px-4 py-2 text-sm">
-        <summary className="cursor-pointer font-medium">{ru ? "Статус кейса" : "Case status"} · {current.item.archived
-          ? (ru ? "В архиве" : "Archived") : current.item.closed ? (ru ? "Закрыт" : "Closed") : (ru ? "Открыт" : "Open")}</summary>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {(current.item.archived ? ["restore"] as const : [current.item.closed ? "reopen" : "close", "archive"] as const).map(action =>
-            <Button key={action} size="sm" disabled={busy || Boolean(checkingAddress) || (!locked && (meaningfulDraft || conflict))}
-              onClick={() => void transition(action)}>{lifecycleLabels[action][ru ? 0 : 1]}</Button>)}
-        </div>
-        {!locked && (meaningfulDraft || conflict) && <p className="mt-1 text-ink-soft">{ru ? "Сначала сохраните или разберите правки черновика." : "Save or resolve draft changes first."}</p>}
-        {lifecycleError && <p role="alert" className="mt-2 text-warn-text">{lifecycleError}</p>}
-      </details>}
+        </ButtonLink> : null}
         <aside className="rounded-md border border-rule bg-surface h-fit p-5">
           <h3 className="font-semibold">{ru ? "История версий" : "Version history"}</h3>
-          {current.version > 1 && <a className="text-sm text-brand underline" href="#case-version-changes" onClick={() => {
+          {current.version > 1 && <a className="link text-sm" href="#case-version-changes" onClick={() => {
             const panel = window.document.querySelector<HTMLDetailsElement>("#case-version-changes");
             if (panel) panel.open = true;
           }}>{ru ? "Сравнить сохранённые версии" : "Compare saved versions"}</a>}
           <ul className="mt-3 divide-y divide-rule">
             {current.history.map(entry => (
               <li key={entry.version} className="py-2">
-                <button type="button" className="text-brand underline disabled:no-underline disabled:opacity-60" disabled={busy || Boolean(checkingAddress) || displayed === entry.version} onClick={() => void showVersion(entry.version)}>
-                  {ru ? "Версия" : "Version"} {entry.version}
-                </button>
-                {entry.lifecycle_action && <span className="ml-2 text-xs">{lifecycleHistory[entry.lifecycle_action][ru ? 0 : 1]}</span>}
-                <p className="text-xs text-ink-soft">{fmtDateTime(entry.created_at, lang)} UTC</p>
+                <Button variant="quiet" size="sm" className="-ml-3" aria-current={displayed === entry.version || undefined}
+                  disabled={busy || Boolean(checkingAddress) || displayed === entry.version} onClick={() => void showVersion(entry.version)}>
+                  {ru ? "Открыть версию" : "Open version"} {entry.version}
+                </Button>
+                {entry.lifecycle_action && <span className="ml-2 text-sm">{lifecycleHistory[entry.lifecycle_action][ru ? 0 : 1]}</span>}
+                <p className="text-sm text-ink-soft">{fmtDateTime(entry.created_at, lang)}&nbsp;UTC</p>
               </li>
             ))}
           </ul>
@@ -1576,18 +1598,19 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
           <div className="flex flex-wrap gap-2">
             {DOSSIER_FORMATS.map(format => <Button key={format} size="sm"
               disabled={Boolean(exporting) || busy || (format === "xlsx" && !preview && dirty)}
-              onClick={() => void downloadDossier(format)}>{exporting === format ? `${format.toUpperCase()}…` : format.toUpperCase()}</Button>)}
+              onClick={() => void downloadDossier(format)}>{exporting === format ? `${format.toUpperCase()}…` : (ru ? "Скачать " : "Download ") + format.toUpperCase()}</Button>)}
           </div>
-          <details className="text-sm text-ink-soft" open={receipt?.scope === `${id}/${displayed}/${lang}` || undefined}>
-            <summary className="cursor-pointer">{ru ? "Как проверить ZIP без сети" : "How to verify the ZIP offline"}</summary>
-            <p className="mt-2">{ru ? "Скачайте ZIP, квитанцию и файл проверки. Откройте файл проверки в браузере и выберите в нём ZIP и квитанцию." : "Download the ZIP, checksum receipt and verifier. Open the verifier in your browser and select the ZIP and receipt."}</p>
-            <a href={`/verify-case.html?lang=${lang}`} download="wallet-checker-verify.html" className="text-brand underline">{ru ? "Скачать файл проверки" : "Download offline verifier"}</a>
+          <Disclosure defaultOpen={receipt?.scope === `${id}/${displayed}/${lang}` || undefined} summary={ru ? "Как проверить ZIP без сети" : "How to verify the ZIP offline"}>
+            <div className="text-sm text-ink-soft">
+            <p>{ru ? "Скачайте ZIP, квитанцию и файл проверки. Откройте файл проверки в браузере и выберите в нём ZIP и квитанцию." : "Download the ZIP, checksum receipt and verifier. Open the verifier in your browser and select the ZIP and receipt."}</p>
+            <a href={`/verify-case.html?lang=${lang}`} download="wallet-checker-verify.html" className="link">{ru ? "Скачать файл проверки" : "Download offline verifier"}</a>
             {receipt?.scope === `${id}/${displayed}/${lang}` && <p className="mt-2 break-all">SHA-256 {ru ? "описи" : "of manifest"} · <code>{receipt.manifest}</code><br />
-              <a className="text-brand underline" download={`wallet-case-${id}-v${displayed}-${lang}-receipt.json`}
+              <a className="link" download={`wallet-case-${id}-v${displayed}-${lang}-receipt.json`}
                 href={`data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify({caseId:id,version:displayed,lang,
                   manifest_sha256:receipt.manifest, archive_sha256:receipt.archive}))}`}>{ru ? "Скачать квитанцию" : "Download checksum receipt"}</a>
             </p>}
-          </details>
+            </div>
+          </Disclosure>
         </section>
       </div>
       <div hidden={section !== "assistant"} className="space-y-5">

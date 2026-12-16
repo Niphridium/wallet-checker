@@ -19,8 +19,10 @@ import { useBrowserSession } from "@/lib/storage/use-session";
 import { transactionSearchQuery } from "@/lib/transactions/model";
 import { chainLabel } from "@/lib/chains/chain";
 import { ownerFetch } from "@/lib/api/client";
-import { Button, buttonClass } from "@/components/ui/Button";
+import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/Field";
+import { SignInPrompt } from "@/components/ui/EmptyState";
+import { Notice } from "@/components/ui/Notice";
 
 const directionLabel = {
   all: { ru: "Все", en: "All" },
@@ -38,9 +40,9 @@ export function SavedRiskReports({ url, publicKey, lang, initial, reportId }: {
   const session = useBrowserSession(url, publicKey);
   if (session === undefined) return <p role="status">{lang === "ru" ? "Проверяем вход…" : "Checking your session…"}</p>;
   if (!session) {
-    const path = href(reportId ? `/risk-reports?report=${reportId}${initial ? `&${transactionSearchQuery(initial.chain, initial.hash)}` : ""}`
-      : initial ? `/risk-reports?${transactionSearchQuery(initial.chain, initial.hash)}` : "/risk-reports", lang);
-    return <a className={buttonClass("secondary", "sm")} href={`${href("/account", lang)}?${new URLSearchParams({ next: path })}`}>{lang === "ru" ? "Войти через кабинет" : "Sign in through your account"}</a>;
+    const path = reportId ? `/risk-reports?report=${reportId}${initial ? `&${transactionSearchQuery(initial.chain, initial.hash)}` : ""}`
+      : initial ? `/risk-reports?${transactionSearchQuery(initial.chain, initial.hash)}` : "/risk-reports";
+    return <SignInPrompt lang={lang} next={path} what={lang === "ru" ? "Сохранённые отчёты" : "Saved reports"} />;
   }
   const account = { url, publicKey, owner: session.user.id };
   if (reportId) return <ReadRiskSnapshot account={account} key={`${session.user.id}:${reportId}`} id={reportId} token={session.access_token} lang={lang} transaction={initial} />;
@@ -61,13 +63,13 @@ export function ReadRiskSnapshot({ account, id, token, lang, transaction, source
     return () => controller.abort();
   }, [id, token]);
   return <div className="space-y-3">
-    <Link className="text-sm text-brand underline" href={sourcesBack ?? href("/analysis/history", lang)}>{sourcesBack
-      ? (ru ? "К выбору снимка" : "Choose another snapshot") : (ru ? "История анализов" : "Analysis history")}</Link>
-    {snapshot === undefined ? <p role="status">{ru ? "Открываем снимок…" : "Opening snapshot…"}</p>
+    <Link className="link text-sm" href={sourcesBack ?? href("/analysis/history", lang)}>{sourcesBack
+      ? (ru ? "К выбору отчёта" : "Choose another report") : (ru ? "История проверок" : "Check history")}</Link>
+    {snapshot === undefined ? <p role="status">{ru ? "Открываем сохранённый отчёт…" : "Opening saved report…"}</p>
       : snapshot && sourcesBack ? <SourceSnapshot token={token} snapshot={snapshot} lang={lang} mode={mode} />
       : snapshot ? <Snapshot account={account} token={token} snapshot={snapshot} direction="all" lang={lang}
         txId={transaction?.chain === snapshot.report.chain ? transaction.hash : undefined} />
-        : <p role="alert" className="text-warn-text">{ru ? "Сохранённый отчёт недоступен." : "Saved report is unavailable."}</p>}
+        : <Notice kind="error" live>{ru ? "Сохранённый отчёт недоступен." : "Saved report is unavailable."}</Notice>}
   </div>;
 }
 
@@ -80,11 +82,11 @@ function SourceSnapshot({ token, snapshot, lang, mode }: { token: string; snapsh
       : (lang === "ru" ? "Охват не указан" : "Coverage unrecorded")} · {view.historyWindow}</p>
     <p className="break-all text-xs text-ink-soft">{lang === "ru" ? "Номер отчёта" : "Report ID"} · {snapshot.id}</p>
     {mode === "coinjoin" ? report.chain === "bitcoin" ? <BitcoinWalletPatterns report={report} lang={lang} />
-      : <p>{lang === "ru" ? "Для этого разбора нужен снимок Bitcoin." : "This review requires a Bitcoin snapshot."}</p>
+      : <p>{lang === "ru" ? "Для этого разбора нужен сохранённый отчёт Bitcoin." : "This review requires a saved Bitcoin report."}</p>
       : <FundSources report={report} lang={lang} showHeading={false} outgoing={mode === "fund-destinations"} />}
     {mode !== "fund-sources" && <ReportInvestigationLinks lang={lang} source={{ kind: "saved", id: snapshot.id }} />}
     <WalletBlockAction key={snapshot.id} token={token} address={report.address} lang={lang} />
-    <Link className="inline-block text-sm text-brand underline" href={href(`/risk-reports?report=${snapshot.id}`, lang)}>
+    <Link className="link inline-block text-sm" href={href(`/risk-reports?report=${snapshot.id}`, lang)}>
       {lang === "ru" ? "Открыть полный отчёт" : "Open full report"}
     </Link>
   </section>;
@@ -133,7 +135,7 @@ function ReportSearch({ account, token, lang, initial }: { account: ProfileAccou
     try {
       setSnapshot((await request<{ snapshot: SavedRiskSnapshot }>(new URLSearchParams({ id }))).snapshot);
     } catch {
-      setMessage(ru ? "Не удалось открыть сохранённый снимок." : "Could not open the saved snapshot.");
+      setMessage(ru ? "Не удалось открыть сохранённый отчёт." : "Could not open the saved report.");
     } finally { setBusy(false); }
   }
 
@@ -178,7 +180,7 @@ function ReportSearch({ account, token, lang, initial }: { account: ProfileAccou
             <p className="text-sm text-ink-soft">{fmtDateTime(report.generated_at, lang)} UTC · {report.level && report.score !== null
               ? `${d.level[report.level]} · ${report.score}/100` : (ru ? "Недостаточно данных" : "Insufficient data")}</p>
           </div>
-          <Button size="sm" disabled={busy} onClick={() => void open(report.id)}>{ru ? "Открыть снимок" : "Open snapshot"}</Button>
+          <Button size="sm" disabled={busy} onClick={() => void open(report.id)}>{ru ? "Открыть" : "Open"}</Button>
         </li>)}
       </ul>
       {query && (query.page > 0 || matches.more) && <div className="mt-2 flex gap-2">
@@ -200,7 +202,7 @@ function Snapshot({ account, token, snapshot, direction, txId, lang }: {
   const transactions = savedTransactions(report, direction, txId ?? undefined);
   return <section className="rounded-md border border-rule bg-surface space-y-4 p-5">
     <div>
-      <h2 className="text-xl font-semibold">{ru ? "Снимок отчёта" : "Report snapshot"}</h2>
+      <h2 className="text-xl font-semibold">{ru ? "Сохранённый отчёт" : "Saved report"}</h2>
       <p className="mt-1 break-all font-mono text-sm">{summary.network} · {report.address}</p>
       <p className="mt-1 text-sm text-ink-soft">{ru ? "Номер отчёта" : "Report ID"} · <code className="break-all">{snapshot.id}</code></p>
       <p className="mt-1 text-sm text-ink-soft">{fmtDateTime(snapshot.generated_at, lang)} UTC · {summary.methodology}</p>
@@ -221,9 +223,9 @@ function Snapshot({ account, token, snapshot, direction, txId, lang }: {
       })}</ul>
     </section>}
     <FundSources report={report} lang={lang} />
-    {report.chain === "bitcoin" && <Link className="block text-sm text-brand underline" href={href(fundSourcePath({ chain: report.chain,
+    {report.chain === "bitcoin" && <Link className="link block text-sm" href={href(fundSourcePath({ chain: report.chain,
       address: report.address, report: snapshot.id, page: 0, mode: "coinjoin" }), lang)}>{ru ? "Признаки CoinJoin" : "CoinJoin patterns"}</Link>}
-    <Link className="inline-block text-sm text-brand underline" href={href(fundSourcePath({ chain: report.chain,
+    <Link className="link inline-block text-sm" href={href(fundSourcePath({ chain: report.chain,
       address: report.address, report: snapshot.id, page: 0, mode: "fund-destinations" }), lang)}>
       {ru ? "Куда ушли средства" : "Fund destinations"}
     </Link>
@@ -231,10 +233,10 @@ function Snapshot({ account, token, snapshot, direction, txId, lang }: {
       <h3 className="font-semibold">{ru ? "Транзакции" : "Transactions"} · {directionLabel[direction][lang]}</h3>
       {report.chain === "tron" ? <TronReportTransfers key={snapshot.id} lang={lang} address={report.address} evidence={report.evidence ?? []}
         native={report.nativeTrxHistory} conflicts={report.tronTransferConflicts} usdtUnavailable={report.facts.historyStatus === "error"} direction={direction} hash={txId ?? undefined} /> : <>
-      {!transactions.length && <p className="mt-2 text-sm text-ink-soft">{ru ? "В снимке нет транзакций для этого фильтра." : "No transactions in this snapshot match the filter."}</p>}
+      {!transactions.length && <p className="mt-2 text-sm text-ink-soft">{ru ? "В отчёте нет транзакций для этого фильтра." : "No transactions in this report match the filter."}</p>}
       <ul className="mt-1 divide-y divide-rule">
         {transactions.map((tx, index) => <li key={`${tx.txId}:${index}`} className="py-2 text-sm">
-          <a className="break-all font-mono text-brand underline" href={transactionUrl(tx)} target="_blank" rel="noreferrer">{tx.txId}</a>
+          <a className="link break-all font-mono" href={transactionUrl(tx)} target="_blank" rel="noreferrer">{tx.txId}</a>
           <p className="text-ink-soft">
             {directionLabel[tx.direction]?.[lang] ?? "—"} · {tx.amount} {tx.asset}
             {tx.timestamp ? ` · ${fmtDateTime(new Date(tx.timestamp).toISOString(), lang)} UTC` : ""}
@@ -243,8 +245,8 @@ function Snapshot({ account, token, snapshot, direction, txId, lang }: {
       </ul>
       </>}
     </section>
-    <a className="text-sm text-brand underline" href={`${href("/account", lang)}?report=${snapshot.id}#saved-report`}>
-      {ru ? "Открыть снимок в кабинете" : "Open snapshot in account"}
+    <a className="link text-sm" href={`${href("/account", lang)}?report=${snapshot.id}#saved-report`}>
+      {ru ? "Открыть на странице «Сегодня»" : "Open on the Today page"}
     </a>
   </section>;
 }

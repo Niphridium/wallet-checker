@@ -8,7 +8,7 @@ import { personalSourceUrl } from "@/lib/entities/model";
 import { namedWalletPath, type NamedList } from "@/lib/lists/named";
 import { useBrowserSession } from "@/lib/storage/use-session";
 import { Button } from "@/components/ui/Button";
-import { Input, Select } from "@/components/ui/Field";
+import { Input, Select, Field } from "@/components/ui/Field";
 
 type Options = {
   personal: Pick<PersonalEntry, "id" | "category" | "label" | "valid_until"> | null;
@@ -69,12 +69,12 @@ function BlockDialog({ token, address, lang }: Required<Pick<Props, "token" | "a
     <dialog ref={dialog} aria-labelledby={heading} onClose={() => setOpen(false)}
       onCancel={event => { if (busy) event.preventDefault(); }}
       onKeyDown={event => event.stopPropagation()}
-      className="fixed inset-0 m-auto max-h-[90dvh] w-[min(28rem,94vw)] overflow-y-auto overscroll-contain rounded-xl border border-rule bg-paper p-5 text-left text-sm text-ink shadow-xl backdrop:bg-black/65">
+      className="fixed inset-0 m-auto max-h-[90dvh] w-[min(28rem,94vw)] overflow-y-auto overscroll-contain rounded-md border border-rule bg-paper p-5 text-left text-sm text-ink shadow-xl backdrop:bg-black/65">
       <div className="flex items-center justify-between gap-3">
         <h2 id={heading} className="text-lg font-semibold">{ru ? "Добавить в блок-лист" : "Add to blocklist"}</h2>
         <Button size="sm" disabled={busy} aria-label={ru ? "Закрыть" : "Close"} onClick={() => dialog.current?.close()}>×</Button>
       </div>
-      <p className="my-3 break-all rounded-lg bg-surface-2 p-3 font-mono text-xs">{address}</p>
+      <p className="my-3 break-all rounded-md bg-surface-2 p-3 font-mono text-xs">{address}</p>
       {saved ? <div className="space-y-3">
         <p role="status" className="text-brand">{ru ? "Адрес добавлен в блок-лист." : "Address added to blocklist."}</p>
         <div className="flex flex-wrap items-center gap-3">
@@ -123,12 +123,12 @@ function BlockDialog({ token, address, lang }: Required<Pick<Props, "token" | "a
               {row.valid_until && " · " + row.valid_until + " UTC"}
             </p>;
           })}
-          <label className="block">{ru ? "Блок-лист" : "Blocklist"}
-            <Select className="mt-1 block w-full min-w-0" value={target} onChange={event => { setTarget(event.target.value); setError(""); }}>
+          <Field label={ru ? "Чёрный список" : "Blocklist"}>
+            <Select className="w-full min-w-0" value={target} onChange={event => { setTarget(event.target.value); setError(""); }}>
               <option value="">{ru ? "Основной чёрный список" : "Default blocklist"}</option>
               {blocklists.map(list => <option key={list.id} value={list.id}>{list.name}</option>)}
             </Select>
-          </label>
+          </Field>
           {existing ? <div className="space-y-2">
             <p role="status">{existing.valid_until && existing.valid_until < today
               ? (ru ? "Срок записи истёк. Откройте список для изменения." : "This entry has expired. Open the list to change it.")
@@ -137,14 +137,14 @@ function BlockDialog({ token, address, lang }: Required<Pick<Props, "token" | "a
                 : (ru ? "Адрес уже в этом списке." : "This address is already in this list.")}</p>
             {openLink(target ? listPath(target) : defaultPath(options.personal!.id))}
           </div> : <>
-            {!target && <label className="block">{ru ? "Метка" : "Label"}
-              <Input className="mt-1 block w-full min-w-0" name="label" maxLength={120} placeholder={personalCategoryLabel.blacklist[lang]} />
-            </label>}
-            <label className="block">{ru ? "Причина" : "Reason"}<Input className="mt-1 block w-full min-w-0" name="reason" maxLength={500} /></label>
-            <label className="block">{ru ? "Действует по дату включительно (UTC)" : "Valid through (UTC, inclusive)"}
-              <Input type="date" name="expiry" className="mt-1 block w-full min-w-0" min={today} />
-            </label>
-            <button type="submit" className="min-h-11 rounded-lg bg-brand px-4 py-2 font-semibold text-brand-ink disabled:opacity-50">{ru ? "Добавить" : "Add"}</button>
+            {!target && <Field label={ru ? "Метка" : "Label"} optionalLabel={ru ? "необязательно" : "optional"}>
+              <Input className="w-full min-w-0" name="label" maxLength={120} placeholder={personalCategoryLabel.blacklist[lang]} />
+            </Field>}
+            <Field label={ru ? "Причина" : "Reason"} optionalLabel={ru ? "необязательно" : "optional"}><Input className="w-full min-w-0" name="reason" maxLength={500} /></Field>
+            <Field label={ru ? "Действует по дату включительно (UTC)" : "Valid through (UTC, inclusive)"} optionalLabel={ru ? "необязательно" : "optional"}>
+              <Input type="date" name="expiry" className="w-full min-w-0" min={today} />
+            </Field>
+            <Button type="submit" size="sm">{ru ? "Добавить в список" : "Add to list"}</Button>
           </>}
         </fieldset>
       </form> : !error && <p role="status">{ru ? "Загружаем списки…" : "Loading lists…"}</p>}
@@ -213,8 +213,8 @@ function LiveWalletStatus({ address, lang, token }: Required<Pick<Props, "addres
   return <section aria-label={title} aria-live="polite" className="my-2 space-y-1.5 text-xs">
     <h4 className="font-medium text-ink-soft">{title}</h4>
     {matches === undefined ? <p>{ru ? "Сверяем адрес…" : "Checking address…"}</p>
-      : matches === null ? <p className="text-warn-text">{ru ? "Списки недоступны. " : "Lists unavailable. "}
-        <button type="button" className="underline" onClick={() => setRetry(n => n + 1)}>{ru ? "Повторить" : "Retry"}</button></p>
+      : matches === null ? <p className="text-warn-text">{ru ? "Списки недоступны." : "Lists unavailable."}{" "}
+        <Button variant="quiet" size="sm" onClick={() => setRetry(n => n + 1)}>{ru ? "Повторить" : "Retry"}</Button></p>
       : !matches.length ? <p className="text-ink-soft">{ru ? "Нет действующих меток" : "No active labels"}</p>
       : <>
         {conflict && <p className="font-semibold text-warn-text">{ru ? "Адрес одновременно в чёрном списке и в доверенных." : "Address is both blocked and trusted."}</p>}
@@ -227,7 +227,7 @@ function LiveWalletStatus({ address, lang, token }: Required<Pick<Props, "addres
           {m.reason && <p className="mt-1 text-ink-soft">{m.reason}</p>}
           {m.source?.trim() && <ListEntrySource source={m.source} ru={ru} />}
         </li>)}</ul>
-        <p className="text-ink-soft">{ru ? "Личные метки не меняют балл и сохранённый снимок." : "Personal labels leave the score and saved snapshot unchanged."}</p>
+        <p className="text-ink-soft">{ru ? "Личные метки не меняют балл и сохранённый отчёт." : "Personal labels leave the score and saved report unchanged."}</p>
       </>}
   </section>;
 }

@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { Suspense } from "react";
 import { PersonalListsPanel } from "@/components/PersonalListsPanel";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { StorageNotice, WorkspaceTabs } from "@/components/WorkspacePage";
 import { validateAddress } from "@/lib/chains/address";
 import type { Lang } from "@/lib/i18n";
 import { langFrom } from "@/lib/i18n/params";
@@ -12,10 +14,11 @@ export default async function ListsPage({ params, searchParams }: {
   searchParams: SearchParams;
 }) {
   const lang = await langFrom(params);
-  return <main className="mx-auto w-full max-w-7xl flex-1 space-y-5 px-4 py-6 sm:px-7 sm:py-8">
-    <h1 className="text-3xl font-semibold">{lang === "ru" ? "Личные списки" : "Personal lists"}</h1>
+  return <>
+    <PageHeader title={lang === "ru" ? "Списки и метки" : "Lists and labels"} tabs={<WorkspaceTabs lang={lang} item="lists" current="lists" />}
+      purpose={lang === "ru" ? "Ваши адреса с метками. Они видны только вам и не меняют публичный балл." : "Your own labelled addresses. Only you see them, and they do not change the public score."} />
     <Suspense><ListsContent lang={lang} searchParams={searchParams} /></Suspense>
-  </main>;
+  </>;
 }
 
 async function ListsContent({ lang, searchParams }: { lang: Lang; searchParams: SearchParams }) {
@@ -25,5 +28,5 @@ async function ListsContent({ lang, searchParams }: { lang: Lang; searchParams: 
   const url = process.env.SUPABASE_URL;
   const publicKey = process.env.SUPABASE_PUBLISHABLE_KEY;
   return url && publicKey ? <PersonalListsPanel url={url} publicKey={publicKey} lang={lang} entryId={entry} initialAddress={wallet?.ok ? wallet.address : undefined} />
-    : <p>{lang === "ru" ? "Хранилище не подключено." : "Storage is not connected."}</p>;
+    : <StorageNotice lang={lang} />;
 }
