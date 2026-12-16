@@ -7,7 +7,8 @@ import { NewAnalysisForm } from "@/components/NewAnalysisForm";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StorageNotice, WorkspaceTabs } from "@/components/WorkspacePage";
 import { graphNav } from "@/programs/graph/nav";
-import { navItem } from "@/shared/nav";
+import { navItem, navTitle } from "@/shared/nav";
+import type { Metadata } from "next";
 import { SavedTransactionAnalysis, TransactionAnalysisForm } from "@/components/TransactionAnalysisForm";
 import { validateAddress } from "@/lib/chains/address";
 import { analysisModes, analysisPurpose, reportModes } from "@/lib/analysis/modes";
@@ -20,6 +21,13 @@ type AnalysisContentProps = { lang: Lang; url?: string; publicKey?: string; sear
 
 export function generateStaticParams() {
   return analysisModes.map(mode => ({ mode }));
+}
+
+export async function generateMetadata({ params }: { params: Promise<{ lang: string; mode: string }> }): Promise<Metadata> {
+  const [{ mode }, lang] = await Promise.all([params, langFrom(params)]);
+  const selected = analysisModes.find(value => value === mode);
+  if (!selected) return {};
+  return { title: navTitle(navItem(graphNav, (reportModes as readonly string[]).includes(selected) ? "reports" : "check"), lang, selected) };
 }
 
 export default async function AnalysisModePage({ params, searchParams }: { params: Promise<{ lang: string; mode: string }>; searchParams: SearchParams }) {

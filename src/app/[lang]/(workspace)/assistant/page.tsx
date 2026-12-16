@@ -1,8 +1,15 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AssistantWorkspace } from "@/components/AssistantWorkspace";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StorageNotice } from "@/components/WorkspacePage";
 import { langFrom } from "@/lib/i18n/params";
+import { relayNav } from "@/programs/relay/nav";
+import { navItem, navTitle } from "@/shared/nav";
+
+export async function generateMetadata({ params }: { params: Promise<{ lang: string }> }): Promise<Metadata> {
+  return { title: navTitle(navItem(relayNav, "assistant"), await langFrom(params)) };
+}
 
 export default async function AssistantPage({ params }: { params: Promise<{ lang: string }> }) {
   const lang = await langFrom(params);

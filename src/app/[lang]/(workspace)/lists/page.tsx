@@ -4,12 +4,17 @@ import { PersonalListsPanel } from "@/components/PersonalListsPanel";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StorageNotice, WorkspaceTabs } from "@/components/WorkspacePage";
 import { graphNav } from "@/programs/graph/nav";
-import { navItem } from "@/shared/nav";
+import { navItem, navTitle } from "@/shared/nav";
+import type { Metadata } from "next";
 import { validateAddress } from "@/lib/chains/address";
 import type { Lang } from "@/lib/i18n";
 import { langFrom } from "@/lib/i18n/params";
 
 type SearchParams = Promise<{ entry?: string | string[]; address?: string | string[] }>;
+
+export async function generateMetadata({ params }: { params: Promise<{ lang: string }> }): Promise<Metadata> {
+  return { title: navTitle(navItem(graphNav, "lists"), await langFrom(params), "lists") };
+}
 
 export default async function ListsPage({ params, searchParams }: {
   params: Promise<{ lang: string }>;

@@ -25,6 +25,13 @@ export type NavItem = {
 /** Меню одной программы — её файл `src/programs/<p>/nav.ts` (05-app.md §б). Первый пункт открывает программу. */
 export type ProgramNav = { readonly id: string; readonly label: NavLabel; readonly items: readonly NavItem[] };
 
+/** Заголовок вкладки браузера для страницы пункта: «Пункт», а на любой вкладке, кроме первой, — «Пункт · Вкладка». */
+export function navTitle(item: NavItem, lang: Lang, tab?: string): string {
+  const tabs = item.tabs ?? [];
+  const index = tab === undefined ? -1 : tabs.findIndex(entry => entry.id === tab);
+  return index > 0 ? `${item.label[lang]} · ${tabs[index].label[lang]}` : item.label[lang];
+}
+
 /** Пункт программы по id: заголовок и вкладки его страниц. Неизвестный id — ошибка в коде, а не в данных. */
 export function navItem<P extends ProgramNav>(program: P, id: P["items"][number]["id"]): P["items"][number] {
   const item = program.items.find(entry => entry.id === id);

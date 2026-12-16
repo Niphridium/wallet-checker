@@ -7,7 +7,8 @@ import { ButtonLink } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StorageNotice, WorkspaceTabs } from "@/components/WorkspacePage";
 import { graphNav } from "@/programs/graph/nav";
-import { navItem } from "@/shared/nav";
+import { navItem, navTitle } from "@/shared/nav";
+import type { Metadata } from "next";
 import { href } from "@/lib/i18n";
 import { langFrom } from "@/lib/i18n/params";
 
@@ -16,6 +17,10 @@ export const instant = false;
 type Props = { params: Promise<{ lang: string }>; searchParams: Promise<{ wallet?: string | string[]; address?: string | string[] }> };
 
 /** Радар: изменения риска по вашим кошелькам, ниже — адреса под ежедневной проверкой. */
+export async function generateMetadata({ params }: { params: Promise<{ lang: string }> }): Promise<Metadata> {
+  return { title: navTitle(navItem(graphNav, "radar"), await langFrom(params), "addresses") };
+}
+
 export default async function RadarPage({ params, searchParams }: Props) {
   const lang = await langFrom(params);
   const ru = lang === "ru";

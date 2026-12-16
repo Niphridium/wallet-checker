@@ -4,13 +4,18 @@ import { SavedRiskReports } from "@/components/SavedRiskReports";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StorageNotice, WorkspaceTabs } from "@/components/WorkspacePage";
 import { graphNav } from "@/programs/graph/nav";
-import { navItem } from "@/shared/nav";
+import { navItem, navTitle } from "@/shared/nav";
+import type { Metadata } from "next";
 import { langFrom } from "@/lib/i18n/params";
 import type { Lang } from "@/lib/i18n";
 import type { Chain } from "@/lib/risk/types";
 import { normalizeTransactionHash } from "@/lib/transactions/model";
 
 type SearchParams = Promise<{ chain?: string | string[]; tx?: string | string[]; report?: string | string[] }>;
+
+export async function generateMetadata({ params }: { params: Promise<{ lang: string }> }): Promise<Metadata> {
+  return { title: navTitle(navItem(graphNav, "reports"), await langFrom(params), "saved") };
+}
 
 export default async function RiskReportsPage({ params, searchParams }: { params: Promise<{ lang: string }>; searchParams: SearchParams }) {
   const lang = await langFrom(params);

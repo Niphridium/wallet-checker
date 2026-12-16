@@ -2,12 +2,17 @@ import { AddressEntities } from "@/components/AddressEntities";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StorageNotice, WorkspaceTabs } from "@/components/WorkspacePage";
 import { graphNav } from "@/programs/graph/nav";
-import { navItem } from "@/shared/nav";
+import { navItem, navTitle } from "@/shared/nav";
+import type { Metadata } from "next";
 import { langFrom } from "@/lib/i18n/params";
 
 export const instant = false;
 
 type Props = { params: Promise<{ lang: string }>; searchParams: Promise<{ address?: string | string[] }> };
+
+export async function generateMetadata({ params }: { params: Promise<{ lang: string }> }): Promise<Metadata> {
+  return { title: navTitle(navItem(graphNav, "lists"), await langFrom(params), "labels") };
+}
 
 export default async function EntitiesPage({ params, searchParams }: Props) {
   const lang = await langFrom(params);
