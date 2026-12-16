@@ -1,4 +1,5 @@
 import type { Chain } from "@/lib/risk/types";
+import { ownerFetch } from "@/lib/api/client";
 
 export type HistoryPeriod = { from: string; to: string };
 
@@ -31,11 +32,7 @@ export function activeDeepCheck(job: DeepCheckJob) {
 }
 
 export async function requestDeepChecks(endpoint: string, token: string, runs?: DeepCheckRun[], signal?: AbortSignal) {
-  const reply = await fetch(endpoint, {
-    method: runs ? "POST" : "GET", cache: "no-store", signal,
-    headers: { Authorization: `Bearer ${token}`, ...(runs && { "Content-Type": "application/json" }) },
-    body: runs && JSON.stringify({ runs }),
-  });
+  const reply = await ownerFetch(endpoint, token, { method: runs ? "POST" : "GET", signal, json: runs && { runs } });
   const data = await reply.json();
   if (!reply.ok) throw new Error(data.error ?? "unavailable");
   return data.jobs as DeepCheckJob[];

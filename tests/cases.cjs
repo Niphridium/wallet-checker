@@ -12,10 +12,10 @@ const party = 'TA9pkx4DFxrEw8JZzUtyDrh2uAat1LDuJL';
 const btc = '1BoatSLRHtKNngkdXEeobR76b53LETtpyT';
 const stamp = '2026-11-29T00:00:00Z';
 
-function mockDatabase({ reviewInboxRows = [], integrationRpc, lifecycleRpc, graphVersionMatches = [], graphNameMatches = [] } = {}) {
+function mockDatabase({ lifecycleRpc, graphVersionMatches = [], graphNameMatches = [] } = {}) {
   const packages = [];
   const jobs = [];
-  const leases = [];
+  const jobStates = [];
   const cases = [];
   const versions = [];
   const mentions = [];
@@ -24,13 +24,110 @@ function mockDatabase({ reviewInboxRows = [], integrationRpc, lifecycleRpc, grap
   const reports = [];
   const reviews = [];
   const searches = [];
-  const reviewInboxQueries = [];
   let raced = false;
+  let storageFull = false;
+  function commitCase(p_owner, p_case, p_base, p_document) {
+    const item = cases.find(row => row.id === p_case);
+    if (item && item.owner_id !== p_owner) return 0;
+    if (p_base === 0) {
+      if (item) return item.current_version;
+      cases.push({ archived: false, closed: false, id: p_case, owner_id: p_owner, title: p_document.title, current_version: 1, updated_at: stamp });
+    } else {
+      if (!item) return 0;
+      if (raced || item.current_version !== p_base) return -(item.current_version + Number(raced));
+      item.current_version++;
+      item.title = p_document.title;
+    }
+    const version = p_base + 1;
+    versions.push({ case_id: p_case, version, document: structuredClone(p_document), created_at: stamp });
+    return version;
+  }
+  // Deep-check job RPCs, following 20261201113000_wallet_deep_check_jobs.sql and 20261202161234_wallet_deep_check_period.sql.
+  const activeStates = ['queued', 'collect', 'analyze', 'save'];
+  const now = () => new Date().toISOString();
+  const currentDocument = item => versions.find(row => row.case_id === item.id && row.version === item.current_version).document;
+  function enqueueDeepChecks({ p_owner, p_case, p_runs }) {
+    const item = cases.find(row => row.id === p_case && row.owner_id === p_owner);
+    if (!item) return { data: { error: 'not_found' } };
+    const document = currentDocument(item);
+    const ids = [], additions = [];
+    for (const run of p_runs) {
+      const existing = jobs.find(job => job.id === run.id);
+      if (existing) {
+        if (existing.case_id !== p_case || existing.address !== run.address) return { data: { error: 'invalid_address' } };
+        if (JSON.stringify(existing.history_period ?? null) !== JSON.stringify(run.period ?? null)) return { data: { error: 'invalid_period' } };
+        ids.push(existing.id);
+        continue;
+      }
+      const chain = document.addresses.find(entry => entry.address === run.address)?.chain;
+      if (!chain) return { data: { error: 'invalid_address' } };
+      if (jobs.some(job => job.case_id === p_case && job.address === run.address && activeStates.includes(job.state))) return { data: { error: 'deep_check_active' } };
+      ids.push(run.id);
+      const cutoff = run.period ? Math.min(Date.now(), Date.parse(run.period.to + 'T23:59:59.999Z')) : Date.now();
+      additions.push({ id: run.id, case_id: p_case, owner_id: p_owner, address: run.address, chain, history_period: run.period ?? null,
+        history_cutoff: new Date(cutoff).toISOString(), state: 'queued', attempts: 0, checkpoint_step: 0, checkpoint_rows: [],
+        lease_id: null, lease_until: null, created_at: now(), updated_at: now() });
+    }
+    if (additions.length) {
+      const active = jobs.filter(job => job.case_id === p_case && activeStates.includes(job.state)).length;
+      if ((document.deepChecks?.length ?? 0) + active + additions.length > 20) return { data: { error: 'deep_check_limit' } };
+      if (jobs.filter(job => job.owner_id === p_owner && activeStates.includes(job.state)).length + additions.length > 4) return { data: { error: 'jobs_limit' } };
+      // guard_wallet_case_job (20261201192000_wallet_case_lifecycle.sql) refuses new jobs on a closed or archived case.
+      if (item.closed || item.archived) return { error: { code: 'WC423', message: 'case_locked' } };
+      jobs.push(...additions);
+    }
+    return { data: { ids } };
+  }
+  function claimDeepCheck({ p_id }) {
+    const job = jobs.find(row => row.id === p_id && activeStates.includes(row.state) && !(row.lease_until > now()));
+    if (!job) return { data: null };
+    if (job.attempts >= 2) {
+      Object.assign(job, { state: 'failed', error_code: 'timeout', lease_id: null, lease_until: null, updated_at: now() });
+      return { data: null };
+    }
+    Object.assign(job, { state: 'collect', attempts: job.attempts + 1, lease_id: crypto.randomUUID(),
+      lease_until: new Date(Date.now() + 6 * 60_000).toISOString(), updated_at: now() });
+    jobStates.push([job.id, job.state]);
+    return { data: structuredClone(job) };
+  }
+  function finishDeepCheck({ p_id, p_lease, p_report, p_error }) {
+    const job = jobs.find(row => row.id === p_id && row.lease_id === p_lease && row.lease_until > now());
+    if (!job) return { data: false };
+    let outcome = p_error, saved = null, partial = null;
+    if (!outcome) {
+      assert.ok(p_report.id === job.id && p_report.address === job.address && p_report.chain === job.chain
+        && typeof p_report.complete === 'boolean', 'Invalid deep check result');
+      const item = cases.find(row => row.id === job.case_id && row.owner_id === job.owner_id);
+      if (!item) return { data: false };
+      const document = currentDocument(item);
+      const checks = document.deepChecks ?? [];
+      const old = checks.find(check => check.id === job.id);
+      if (old) {
+        saved = item.current_version;
+        partial = !old.complete;
+      } else if (!document.addresses.some(entry => entry.address === job.address && entry.chain === job.chain)) outcome = 'invalid_address';
+      else if (checks.length >= 20) outcome = 'deep_check_limit';
+      else {
+        const next = { ...document, deepChecks: [...checks, p_report] };
+        if (JSON.stringify(next).length > 3 * 1024 * 1024) outcome = 'case_size';
+        else {
+          saved = commitCase(job.owner_id, job.case_id, item.current_version, next);
+          assert.ok(saved > 0, 'Deep check case changed while locked');
+          partial = !p_report.complete;
+        }
+      }
+    }
+    Object.assign(job, { state: outcome ? 'failed' : 'saved', error_code: outcome ?? null, version: saved, partial,
+      lease_id: null, lease_until: null, updated_at: now() });
+    jobStates.push([job.id, job.state]);
+    return { data: true };
+  }
   return {
-    packages, jobs, cases, versions, mentions, transactionAnalyses, personalLabels, reports, reviews, searches, reviewInboxQueries, race: () => { raced = true; },
+    fillStorage: () => { storageFull = true; },
+    packages, jobs, jobStates, cases, versions, mentions, transactionAnalyses, personalLabels, reports, reviews, searches, race: () => { raced = true; },
     storageClient: () => ({
       from(table) {
-        const rows = { wallet_case_packages: packages, wallet_deep_check_jobs: jobs, wallet_case_stream_leases: leases, wallet_cases: cases, wallet_case_versions: versions, wallet_address_mentions: mentions, wallet_transaction_analyses: transactionAnalyses,
+        const rows = { wallet_case_packages: packages, wallet_deep_check_jobs: jobs, wallet_cases: cases, wallet_case_versions: versions, wallet_address_mentions: mentions, wallet_transaction_analyses: transactionAnalyses,
           wallet_personal_addresses: personalLabels, wallet_reports: reports, wallet_case_reviews: reviews }[table];
         let filtered = rows.slice();
         let columns;
@@ -38,6 +135,7 @@ function mockDatabase({ reviewInboxRows = [], integrationRpc, lifecycleRpc, grap
         let wantsCount = false;
         let limit;
         let deleting = false;
+        let patch;
         function selection() {
           return { ...(wantsCount && { count: filtered.length }), data: filtered.slice(0, limit).map(row => structuredClone(Object.fromEntries(columns.map(key => [key, row[key]])))) };
         }
@@ -46,10 +144,15 @@ function mockDatabase({ reviewInboxRows = [], integrationRpc, lifecycleRpc, grap
             if (table === 'wallet_case_packages' && rows.some(row => ['case_id','version','lang'].every(key => row[key] === value[key]))) {
               return Promise.resolve({ error: { code: '23505' } });
             }
+            // The case storage budget trigger (20261216120100_case_storage_budget.sql) refuses the row.
+            if (storageFull && (table === 'wallet_case_packages' || table === 'wallet_case_versions')) {
+              return Promise.resolve({ error: { code: 'WC413', message: 'case_storage_limit' } });
+            }
             rows.push(value); return Promise.resolve({ error: null });
           },
           match(criteria) { for (const [key, value] of Object.entries(criteria)) this.eq(key, value); return this; },
           delete() { deleting = true; return this; },
+          update(value) { patch = value; return this; },
           select(value, options) { columns = value.split(','); wantsCount = options?.count === 'exact'; return this; },
           eq(key, value) { filtered = filtered.filter(row => row[key] === value); return this; },
           contains(key, expected) {
@@ -65,6 +168,7 @@ function mockDatabase({ reviewInboxRows = [], integrationRpc, lifecycleRpc, grap
             return this;
           },
           in(key, values) { filtered = filtered.filter(row => values.includes(row[key])); return this; },
+          gt(key, value) { filtered = filtered.filter(row => row[key] > value); return this; },
           gte(key, value) { filtered = filtered.filter(row => row[key] >= value); return this; },
           lte(key, value) { filtered = filtered.filter(row => row[key] <= value); return this; },
           order(key, { ascending = true } = {}) {
@@ -92,15 +196,12 @@ function mockDatabase({ reviewInboxRows = [], integrationRpc, lifecycleRpc, grap
           single() { return Promise.resolve({ data: selection().data[0] }); },
           limit(value) { limit = value; return Promise.resolve(selection()); },
           maybeSingle() { return Promise.resolve({ data: selection().data[0] ?? null }); },
-          then(resolve) { if (deleting) { for (const row of filtered) rows.splice(rows.indexOf(row), 1); return Promise.resolve({error:null}).then(resolve); } return Promise.resolve(selection()).then(resolve); },
+          then(resolve) { if (patch) { for (const row of filtered) { Object.assign(row, patch); if (table === 'wallet_deep_check_jobs' && patch.state) jobStates.push([row.id, patch.state]); } return Promise.resolve({error:null}).then(resolve); } if (deleting) { for (const row of filtered) rows.splice(rows.indexOf(row), 1); return Promise.resolve({error:null}).then(resolve); } return Promise.resolve(selection()).then(resolve); },
         };
       },
       async rpc(name, args) {
         const { p_owner, p_case, p_base, p_document } = args;
         if (name === 'transition_wallet_case') return { data: lifecycleRpc(args) };
-        if (integrationRpc && ['create_wallet_report_api_key', 'revoke_wallet_report_api_key', 'read_wallet_report_with_key'].includes(name)) {
-          return { data: integrationRpc(name, args) };
-        }
         if (name === 'search_wallet_workspace') {
           searches.push(args);
           return { data: [] };
@@ -114,10 +215,6 @@ function mockDatabase({ reviewInboxRows = [], integrationRpc, lifecycleRpc, grap
           return { data: args.p_owner === 'alice'
             ? graphNameMatches.filter(item => args.p_kind === 'auto' || item.match_kind === args.p_kind) : [] };
         }
-        if (name === 'list_wallet_case_review_inbox') {
-          reviewInboxQueries.push(args);
-          return { data: reviewInboxRows };
-        }
         if (name === 'search_wallet_risk_reports') {
           const { p_address, p_chain, p_tx_id, p_direction, p_offset } = args;
           const data = reports.filter(row => row.owner_id === p_owner && row.chain === p_chain
@@ -126,29 +223,21 @@ function mockDatabase({ reviewInboxRows = [], integrationRpc, lifecycleRpc, grap
               (!p_tx_id || tx.txId.toLowerCase() === p_tx_id) && (p_direction === 'all' || tx.direction === p_direction))));
           return { data: data.slice(p_offset, p_offset + 21) };
         }
+        if (name === 'enqueue_wallet_deep_checks') return enqueueDeepChecks(args);
+        if (name === 'claim_wallet_deep_check') return claimDeepCheck(args);
+        if (name === 'save_wallet_history_page') return { data: jobs.some(job => job.id === args.p_id && job.lease_id === args.p_lease) };
+        if (name === 'finish_wallet_deep_check') return finishDeepCheck(args);
         assert.equal(name, 'commit_wallet_case');
-        const item = cases.find(row => row.id === p_case);
-        if (item && item.owner_id !== p_owner) return { data: 0 };
-        if (p_base === 0) {
-          if (item) return { data: item.current_version };
-          cases.push({ archived: false, closed: false, id: p_case, owner_id: p_owner, title: p_document.title, current_version: 1, updated_at: stamp });
-        } else {
-          if (!item) return { data: 0 };
-          if (raced || item.current_version !== p_base) return { data: -(item.current_version + Number(raced)) };
-          item.current_version++;
-          item.title = p_document.title;
-        }
-        const version = p_base + 1;
-        versions.push({ case_id: p_case, version, document: structuredClone(p_document), created_at: stamp });
-        return { data: version };
+        return { data: commitCase(p_owner, p_case, p_base, p_document) };
       },
     }),
   };
 }
 
-function loadApp(db, { fetchSolidReceipt, waitForTron, bitcoinOutage, tronHistory, bitcoinHistory, historyCalls = [], renderer, onDossierDocument, monitorAlerts, monitoredWallets, ofacByChain = {}, checkReports = {}, reviewUsers = {} } = {}) {
+function loadApp(db, { fetchSolidReceipt, waitForTron, bitcoinOutage, tronHistory, bitcoinHistory, historyCalls = [], renderer, onDossierDocument, monitorAlerts, monitoredWallets, ofacByChain = {}, checkReports = {} } = {}) {
   const root = path.join(__dirname, '..', 'src');
   const modules = new Map();
+  const afterTasks = [];
   const source = {
     id: checkId, chain: 'tron', address: tron, score: 0, level: 'low', verdict: 'clean', flags: [], generatedAt: stamp,
     counterparties: [{ address: party, inUsdt: 0, outUsdt: 50, flags: [] }],
@@ -156,6 +245,7 @@ function loadApp(db, { fetchSolidReceipt, waitForTron, bitcoinOutage, tronHistor
   };
   const stubs = {
     'server-only': {},
+    'next/server': { after: task => afterTasks.push(task) },
     ...(renderer ? {
       '@react-pdf/renderer': {
         ...renderer,
@@ -169,7 +259,7 @@ function loadApp(db, { fetchSolidReceipt, waitForTron, bitcoinOutage, tronHistor
       storageConfigured: () => true,
       requestOwner: async request => {
         const token = request.headers.get('authorization');
-        return token ? (reviewUsers[token] ?? { id: token }) : null;
+        return token ? { id: token } : null;
       },
       storageClient: db.storageClient,
       reportDigest: () => "fixture-digest",
@@ -216,7 +306,7 @@ function loadApp(db, { fetchSolidReceipt, waitForTron, bitcoinOutage, tronHistor
         }];
       },
     },
-    '@/lib/rate-limit': { clientIp: () => 'fixture', rateLimit: () => ({ ok: true }) },
+    '@/lib/rate-limit': { LIMITS: {}, clientIp: () => 'fixture', rateLimit: () => ({ ok: true }) },
   };
   function resolve(file) {
     const target = [file, file + '.ts', file + '.tsx', path.join(file, 'index.ts')].find(candidate => fs.existsSync(candidate) && fs.statSync(candidate).isFile());
@@ -240,10 +330,6 @@ function loadApp(db, { fetchSolidReceipt, waitForTron, bitcoinOutage, tronHistor
     collection: resolve(path.join(root, 'app/api/cases/route')),
     reportGraph: resolve(path.join(root, 'app/api/cases/report/route')),
     attachReport: resolve(path.join(root, 'app/api/cases/[id]/report/route')),
-    travelCase: resolve(path.join(root, 'app/api/travel-rule/case/route')),
-    travelWorkspace: resolve(path.join(root, 'app/api/travel-rule/workspace/route')),
-    travelSync: resolve(path.join(root, 'lib/travel-rule/sync')),
-    travelDemo: resolve(path.join(root, 'lib/travel-rule/demo')),
     validateAddress: resolve(path.join(root, 'lib/chains/address')).validateAddress,
     graphSvg: renderer && resolve(path.join(root, 'lib/pdf/ReportDocument')).GraphSvg,
     graphOverview: resolve(path.join(root, 'app/api/graphs/overview/route')),
@@ -265,8 +351,6 @@ function loadApp(db, { fetchSolidReceipt, waitForTron, bitcoinOutage, tronHistor
     workspaceLinks: resolve(path.join(root, 'lib/analysis/workspace-search')),
     riskReports: resolve(path.join(root, 'app/api/risk-reports/route')),
     savedRisk: resolve(path.join(root, 'lib/reports/saved-risk')),
-    reportApiKeys: resolve(path.join(root, 'app/api/integrations/keys/route')),
-    reportIntegration: resolve(path.join(root, 'app/api/v1/reports/[id]/route')),
     fundSources: resolve(path.join(root, 'lib/reports/fund-sources')),
     entities: resolve(path.join(root, 'app/api/entities/route')),
     entityLinks: resolve(path.join(root, 'lib/entities/model')),
@@ -275,23 +359,17 @@ function loadApp(db, { fetchSolidReceipt, waitForTron, bitcoinOutage, tronHistor
     transferReview: resolve(path.join(root, 'app/api/cases/[id]/transfer-review/route')),
     receipts: resolve(path.join(root, 'app/api/cases/[id]/receipts/route')),
     dossier: renderer ? resolve(path.join(root, 'app/api/cases/[id]/dossier/route')) : undefined,
-    handoff: renderer ? resolve(path.join(root, 'app/api/case-review/[id]/handoff/route')) : undefined,
     csvCells: resolve(path.join(root, 'lib/lists/csv')).csvCells,
     detail: resolve(path.join(root, 'app/api/cases/[id]/route')),
     lifecycle: resolve(path.join(root, 'app/api/cases/[id]/lifecycle/route')),
     conclusion: resolve(path.join(root, 'app/api/cases/[id]/conclusion/route')),
-    caseReview: resolve(path.join(root, 'lib/cases/review-server')),
-    reviewMaterials: resolve(path.join(root, 'app/api/case-review/[id]/route')),
-    reviewInbox: resolve(path.join(root, 'app/api/case-review/inbox/route')),
-    reviewInboxLinks: resolve(path.join(root, 'lib/cases/review-inbox')),
-    buildReviewGraph: resolve(path.join(root, 'lib/cases/review-graph')).buildReviewGraph,
     formatEvidenceAmount: resolve(path.join(root, 'lib/cases/evidence')).formatEvidenceAmount,
-    deepCheck: resolve(path.join(root, 'app/api/cases/[id]/deep-check/route')),
+    deepCheckJobs: resolve(path.join(root, 'app/api/cases/[id]/deep-check/jobs/route')),
+    afterTasks,
     paths: resolve(path.join(root, 'app/api/cases/[id]/paths/route')),
     ...resolve(path.join(root, 'lib/cases/paths')),
     ...resolve(path.join(root, 'lib/cases/risk-preview')),
     answerCaseQuestion: resolve(path.join(root, 'lib/cases/assistant')).answerCaseQuestion,
-    readStream: resolve(path.join(root, 'lib/cases/deep-check-stream')).readDeepCheckStream,
     buildCaseCanvas: resolve(path.join(root, 'lib/cases/graph-layout')).buildCaseCanvas,
     savedBitcoinPeers: resolve(path.join(root, 'lib/cases/graph-layout')).savedBitcoinPeers,
     caseBranchAction: resolve(path.join(root, 'lib/cases/graph-layout')).caseBranchAction,
@@ -309,6 +387,18 @@ function send(handler, { method = 'GET', body, owner = 'alice', version, caseId 
     method, headers, body: body === undefined ? undefined : JSON.stringify(body),
   }), { params: Promise.resolve({ id: caseId }) });
 }
+
+// Starts deep checks through the jobs route, then runs the work the route schedules after its response.
+async function startDeepChecks(app, runs, owner = 'alice') {
+  const response = await send(app.deepCheckJobs.POST, { method: 'POST', owner, body: { runs } });
+  for (const task of app.afterTasks.splice(0)) await task();
+  return response;
+}
+
+const deepCheckJob = (db, runId) => {
+  const { state, version, partial, error_code } = db.jobs.find(job => job.id === runId);
+  return { state, version, partial, error_code };
+};
 
 test('case status endpoint binds the signed-in owner and preserves conflict reasons', async () => {
   let outcome = 'collection_active';
@@ -342,9 +432,10 @@ test('locked TRON and BTC cases retain their snapshot and deny edits and new col
     const original = (await (await send(app.detail.GET)).json()).document;
     for (const flags of [{ archived: false, closed: true }, { archived: true, closed: false }]) {
       Object.assign(db.cases[0], flags);
-      const result = await send(app.deepCheck.POST, { method: 'POST', body: { runId: checkId, address } });
+      const result = await startDeepChecks(app, [{ runId: checkId, address }]);
       assert.equal(result.status, 409);
       assert.deepEqual(await result.json(), { error: 'case_locked' });
+      assert.deepEqual(db.jobs, []);
       const edit = await send(app.detail.PUT, { method: 'PUT', body: {
         baseVersion: 1, title: 'New', notes: '', addresses: [address], positions: {},
       } });
@@ -708,70 +799,6 @@ test('placing a BTC peer after attaching the report exposes only its proven tran
   assert.deepEqual(historyCalls, []);
 });
 
-test('saved report API exchanges a scoped key for the original snapshot and excludes private annotations', async () => {
-  const { createHash } = require('node:crypto');
-  const snapshotIds = { tron: id, bitcoin: checkId };
-  const stored = {};
-  const historyCalls = [];
-  let key;
-  for (const [chain, address, asset] of [['tron', tron, 'USDT'], ['bitcoin', btc, 'BTC']]) {
-    stored[snapshotIds[chain]] = { id: snapshotIds[chain], generated_at: stamp, digest: 'original-digest', report: {
-      chain, address, score: 24, level: 'low', verdict: chain === 'tron' ? 'clean' : 'insufficient',
-      complete: chain === 'tron', methodologyVersion: '2026-fixture',
-      facts: { transfersAnalyzed: 1, windowTruncated: false, historyStatus: 'checked' },
-      flags: [{ code: 'SERVICE_MATCH', source: 'services', severity: 'info', params: { name: 'Private label' } }],
-      sources: [{ id: 'onchain', status: 'checked' }],
-      personalMatches: [{ address, label: 'Private wallet', reason: 'Private notes' }],
-      evidence: [{ txId: 'e'.repeat(64), timestamp: Date.parse(stamp), direction: 'outgoing',
-        asset, amount: 12, from: [address], to: [party], attribution: chain === 'tron' ? 'direct' : 'utxo',
-      }],
-    } };
-  }
-  const db = mockDatabase({ integrationRpc: (name, args) => {
-    if (name === 'create_wallet_report_api_key') { key = { ...args }; return 'created'; }
-    if (name === 'revoke_wallet_report_api_key') {
-      if (args.p_owner !== key.p_owner || args.p_key !== key.p_key) return false;
-      key.revoked = true;
-      return true;
-    }
-    return key.revoked || args.p_hash !== key.p_hash ? { status: 'unauthorized' }
-      : stored[args.p_report] ? { status: 'found', snapshot: stored[args.p_report] } : { status: 'not_found' };
-  } });
-  const { reportApiKeys, reportIntegration } = loadApp(db, { historyCalls });
-  const body = { label: ' Analyst export ', days: 30 };
-  const created = await send(reportApiKeys.POST, { method: 'POST', body });
-  assert.equal(created.status, 201);
-  assert.equal(created.headers.get('Cache-Control'), 'private, no-store');
-  const { id: keyId, secret } = await created.json();
-  assert.match(secret, /^wc_[A-Za-z0-9_-]{43}$/);
-  assert.deepEqual(key, { p_owner: 'alice', p_key: keyId, p_label: 'Analyst export',
-    p_hash: createHash('sha256').update(secret).digest('hex'), p_days: 30, p_scope: 'reports:read' });
-  const get = (reportId, token = secret) => reportIntegration.GET(new Request(`https://wallet.example/api/v1/reports/${reportId}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  }), { params: Promise.resolve({ id: reportId }) });
-  for (const chain of ['tron', 'bitcoin']) {
-    const snapshotId = snapshotIds[chain];
-    const response = await get(snapshotId);
-    assert.equal(response.status, 200);
-    assert.equal(response.headers.get('Cache-Control'), 'private, no-store');
-    const report = await response.json();
-    assert.equal(report.chain, chain);
-    assert.equal(report.snapshotId, snapshotId);
-    assert.equal(report.generatedAt, stamp);
-    assert.equal(report.risk.score, chain === 'tron' ? 24 : null);
-    assert.equal(report.coverage.historyStatus, 'checked');
-    assert.equal(report.transactions[0].txId, 'e'.repeat(64));
-    assert.ok(!JSON.stringify(report).includes('Private'));
-  }
-  assert.equal((await get('c4bd34cd-cd40-4507-973c-4f21adaf888c')).status, 404);
-  assert.equal((await get(id, 'browser-session')).status, 401);
-  assert.equal((await get(id, 'wc_' + 'a'.repeat(43))).status, 401);
-  assert.equal((await send(reportApiKeys.PATCH, { method: 'PATCH', owner: 'bob', body: { id: keyId } })).status, 404);
-  assert.equal((await send(reportApiKeys.PATCH, { method: 'PATCH', body: { id: keyId } })).status, 200);
-  assert.equal((await get(id)).status, 401);
-  assert.deepEqual(historyCalls, []);
-});
-
 test('case saves multiple networks, notes and graph positions across a new request context', async () => {
   const db = mockDatabase();
   const app = loadApp(db);
@@ -831,7 +858,7 @@ test('owner boundaries, invalid address, and concurrent revisions preserve the s
   assert.equal(db.versions.length, 2);
 });
 
-test('deep check streams actual engine phases, preserves concurrent edits and reopens both networks', async () => {
+test('deep check job records engine phases, preserves concurrent edits and reopens both networks', async () => {
   const db = mockDatabase();
   const historyCalls = [];
   const gate = Promise.withResolvers();
@@ -840,33 +867,35 @@ test('deep check streams actual engine phases, preserves concurrent edits and re
   const edits = { baseVersion: 1, title: 'Case', notes: '', addresses: [tron, btc], positions: {} };
   await send(app.detail.PUT, { method: 'PUT', body: edits });
 
-  const run = (runId, address, owner = 'alice') => send(app.deepCheck.POST, {
-    method: 'POST', body: { runId, address }, owner,
+  const run = (runId, address, owner = 'alice') => send(app.deepCheckJobs.POST, {
+    method: 'POST', body: { runs: [{ runId, address }] }, owner,
   });
   assert.equal((await run(id, tron, 'bob')).status, 404);
   assert.equal((await run(id, party)).status, 400);
+  assert.deepEqual(db.jobs, []);
   assert.deepEqual(historyCalls, []);
 
   const response = await run(id, tron);
-  assert.match(response.headers.get('content-type'), /text\/event-stream/);
+  assert.equal(response.status, 202);
   assert.match(response.headers.get('cache-control'), /private, no-store/);
-  const steps = [];
-  const started = Promise.withResolvers();
-  const done = app.readStream(response, event => {
-    steps.push(event.step);
-    if (event.step === 'collect') started.resolve();
-  });
-  await started.promise;
-  assert.deepEqual(steps, ['collect']);
+  assert.deepEqual((await response.json()).jobs.map(job => [job.id, job.state]), [[id, 'queued']]);
+  const [task] = app.afterTasks.splice(0);
+  const done = task();
+  while (!historyCalls.length) await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(db.jobStates, [[id, 'collect']]);
   assert.equal((await send(app.detail.PUT, { method: 'PUT', body: { ...edits, baseVersion: 2, notes: 'Another tab added a note' } })).status, 200);
   gate.resolve();
-  assert.deepEqual(await done, { step: 'saved', version: 4, partial: false });
+  await done;
+  assert.deepEqual(deepCheckJob(db, id), { state: 'saved', version: 4, partial: false, error_code: null });
+  const steps = db.jobStates.map(([, state]) => state);
   assert.deepEqual(steps, ['collect', 'analyze', 'save', 'saved']);
-  assert.equal((await app.readStream(await run(id, tron), () => {})).version, 4);
+  const repeated = await startDeepChecks(app, [{ runId: id, address: tron }]);
+  assert.deepEqual((await repeated.json()).jobs.map(job => [job.id, job.state, job.version]), [[id, 'saved', 4]]);
+  assert.equal(db.jobStates.length, 4);
   assert.equal((await run(id, btc)).status, 400);
-  const btcSteps = [];
-  await app.readStream(await run(checkId, btc), event => btcSteps.push(event.step));
-  assert.deepEqual(btcSteps, steps);
+  await startDeepChecks(app, [{ runId: checkId, address: btc }]);
+  assert.deepEqual(db.jobStates.filter(([job]) => job === checkId).map(([, state]) => state), steps);
+  assert.deepEqual(deepCheckJob(db, checkId), { state: 'saved', version: 5, partial: false, error_code: null });
   assert.deepEqual(historyCalls, [['tron', tron, 800], ['bitcoin', btc, 4]]);
 
   const reopened = loadApp(db);
@@ -880,28 +909,13 @@ test('deep check streams actual engine phases, preserves concurrent edits and re
   assert.deepEqual((await saved.json()).document.deepChecks.map(report => report.id), [id, checkId]);
 });
 
-test('deep check parser accepts split frames and reports an interrupted stream', async () => {
-  const { readStream } = loadApp(mockDatabase());
-  const encoder = new TextEncoder();
-  const body = new ReadableStream({
-    start(controller) {
-      for (const part of [': ping\n\ndata: {"step":"col', 'lect"}\n\ndata: {"step":"save"}\n', '\n']) {
-        controller.enqueue(encoder.encode(part));
-      }
-      controller.close();
-    },
-  });
-  const seen = [];
-  await assert.rejects(readStream(new Response(body, { headers: { 'Content-Type': 'text/event-stream' } }), event => seen.push(event.step)), /stream_interrupted/);
-  assert.deepEqual(seen, ['collect', 'save']);
-});
-
-test('deep check saves a provider outage with explicit incomplete history', async () => {
-  const app = loadApp(mockDatabase(), { bitcoinOutage: true });
+test('deep check job saves a provider outage with explicit incomplete history', async () => {
+  const db = mockDatabase();
+  const app = loadApp(db, { bitcoinOutage: true });
   await send(app.collection.POST, { method: 'POST', body: { id, title: 'Case' } });
   await send(app.detail.PUT, { method: 'PUT', body: { baseVersion: 1, title: 'Case', notes: '', addresses: [btc], positions: {} } });
-  const response = await send(app.deepCheck.POST, { method: 'POST', body: { runId: checkId, address: btc } });
-  assert.deepEqual(await app.readStream(response, () => {}), { step: 'saved', version: 3, partial: true });
+  assert.equal((await startDeepChecks(app, [{ runId: checkId, address: btc }])).status, 202);
+  assert.deepEqual(deepCheckJob(db, checkId), { state: 'saved', version: 3, partial: true, error_code: null });
   const saved = (await (await send(app.detail.GET)).json()).document.deepChecks[0];
   assert.equal(saved.facts.historyStatus, 'error');
   assert.equal(saved.complete, false);
@@ -922,9 +936,8 @@ test('TRON traces a chronological path and saves transaction evidence without do
   await send(app.collection.POST, { method: 'POST', body: { id, title: 'Trace' } });
   const edits = { baseVersion: 1, title: 'Trace', notes: 'Keep this note', addresses: [tron, end, btc], positions: {} };
   await send(app.detail.PUT, { method: 'PUT', body: edits });
-  for (const [address, runId] of [[tron, id], [end, checkId]]) {
-    await app.readStream(await send(app.deepCheck.POST, { method: 'POST', body: { address, runId } }), () => {});
-  }
+  assert.equal((await startDeepChecks(app, [{ address: tron, runId: id }, { address: end, runId: checkId }])).status, 202);
+  assert.deepEqual([deepCheckJob(db, id), deepCheckJob(db, checkId)].map(job => [job.state, job.version]), [['saved', 3], ['saved', 4]]);
   const view = await (await send(app.detail.GET)).json();
   const graph = app.buildCaseGraph(view.document);
   const directEdge = graph.edges.find(edge => edge.source === `a:${tron}` && edge.target === `a:${end}`);
@@ -1002,9 +1015,8 @@ test('BTC path survives reopening and excludes change, ambiguous inputs and unor
   const app = loadApp(db, { bitcoinHistory: history });
   await send(app.collection.POST, { method: 'POST', body: { id, title: 'BTC trace' } });
   await send(app.detail.PUT, { method: 'PUT', body: { baseVersion: 1, title: 'BTC trace', notes: '', addresses: [btc, end], positions: {} } });
-  for (const [address, runId] of [[btc, id], [end, checkId]]) {
-    await app.readStream(await send(app.deepCheck.POST, { method: 'POST', body: { address, runId } }), () => {});
-  }
+  assert.equal((await startDeepChecks(app, [{ address: btc, runId: id }, { address: end, runId: checkId }])).status, 202);
+  assert.deepEqual([deepCheckJob(db, id), deepCheckJob(db, checkId)].map(job => [job.state, job.version]), [['saved', 3], ['saved', 4]]);
   const view = await (await send(app.detail.GET)).json();
   assert.ok(!app.buildCaseGraph(view.document).edges.some(edge => edge.source === `a:${btc}` && edge.target === `a:${middle}`));
   const oracle = structuredClone(view.document);
@@ -1189,6 +1201,67 @@ test('case ZIP is pinned, owner-only and stable across concurrent requests, retr
   assert.equal((await download()).status,503);
 });
 
+test('a full case storage budget still serves the dossier ZIP without storing it', async () => {
+  const db = mockDatabase();
+  const app = loadApp(db, { renderer: await import('@react-pdf/renderer') });
+  const { createHash } = require('node:crypto');
+  const { unzipSync } = require('fflate');
+  await send(app.collection.POST, { method: 'POST', body: { id, title: 'Full budget' } });
+  db.fillStorage();
+  const response = await app.dossier.POST(new Request('https://wallet.example/api/cases/' + id + '/dossier?version=1&format=zip&lang=en',
+    { method: 'POST', headers: { authorization: 'alice' } }), { params: Promise.resolve({ id }) });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'application/zip');
+  const bytes = Buffer.from(await response.arrayBuffer());
+  assert.equal(response.headers.get('x-archive-sha256'), createHash('sha256').update(bytes).digest('hex'));
+  assert.equal(JSON.parse(Buffer.from(unzipSync(bytes)['manifest.json'])).caseId, id);
+  assert.equal(db.packages.length, 0);
+});
+
+test('an old case version with legacy review data still opens and its pinned ZIP verifies offline with unchanged hashes', async () => {
+  const vm = require('node:vm');
+  const { webcrypto, createHash } = require('node:crypto');
+  const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+  const html = fs.readFileSync(path.join(__dirname, '../assets/verify-case.html'), 'utf8');
+  const context = vm.createContext({
+    matchTronReceipt: require('../src/lib/tron/receipt-proof.cjs').matchTronReceipt, fflate: require('fflate'), Blob, Uint8Array,
+    crypto: webcrypto, URLSearchParams, location: { search: '?lang=en' }, navigator: { language: 'en' },
+    document: { documentElement: {}, getElementById: () => ({ textContent: '' }) },
+  });
+  const offline = vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1] + '\n({verify,unpack})', context);
+  const db = mockDatabase();
+  const app = loadApp(db, { renderer: await import('@react-pdf/renderer') });
+  const download = () => app.dossier.POST(new Request('https://wallet.example/api/cases/' + id + '/dossier?version=2&format=zip&lang=en',
+    { method: 'POST', headers: { authorization: 'alice' } }), { params: Promise.resolve({ id }) });
+  assert.equal((await send(app.collection.POST, { method: 'POST', body: { id, title: 'Reviewed earlier' } })).status, 201);
+  assert.equal((await send(app.detail.PUT, { method: 'PUT', body: { baseVersion: 1, title: 'Reviewed earlier', notes: 'Approved by a reviewer',
+    addresses: [tron, btc], positions: { ['a:' + btc]: { x: 120, y: -80 } } } })).status, 200);
+  const before = await download();
+  assert.equal(before.status, 200);
+  const bytes = Buffer.from(await before.arrayBuffer());
+  const manifestHash = before.headers.get('x-manifest-sha256');
+  assert.equal((await send(app.detail.PUT, { method: 'PUT', body: { baseVersion: 2, title: 'Later', notes: '', addresses: [tron], positions: {} } })).status, 200);
+  const stored = structuredClone(db.versions.find(row => row.case_id === id && row.version === 2).document);
+  // Rows written by the removed case review feature stay in the database; reading a version must not depend on them.
+  db.reviews.push({ id: checkId, case_id: id, owner_id: 'alice', case_version: 2, status: 'approved', reviewer_email: 'reviewer@example.test',
+    reviewer_id: 'bob', decision_note: 'Approved', created_at: stamp, decided_at: stamp, revoked_at: null });
+  const opened = await send(app.detail.GET, { version: 2 });
+  assert.equal(opened.status, 200);
+  const view = await opened.json();
+  assert.equal(view.version, 2);
+  assert.equal(view.document.addresses.length, 2);
+  assert.deepEqual(view.document, stored);
+  assert.ok(!JSON.stringify(view).includes('reviewer@example.test'));
+  const again = await download();
+  assert.equal(again.status, 200);
+  assert.equal(again.headers.get('x-manifest-sha256'), manifestHash);
+  assert.deepEqual(Buffer.from(await again.arrayBuffer()), bytes);
+  assert.equal(sha(require('fflate').unzipSync(bytes)['manifest.json']), manifestHash);
+  const lines = [];
+  await offline.verify(offline.unpack(new Uint8Array(bytes)), manifestHash, line => lines.push(line));
+  assert.match(lines[0], /Integrity matches/);
+});
+
 test('PDF, CSV and JSON export the same historical TRON/BTC case version and preserve clickable evidence', async () => {
   const renderer = await import('@react-pdf/renderer');
   const pdfDocuments = [];
@@ -1337,244 +1410,6 @@ test('analyst conclusion pins both networks to the cited version, handles retrie
   const { unzipSync } = require(require.resolve('fflate', { paths: [require.resolve('write-excel-file/node')] }));
   const worksheets = Object.values(unzipSync(new Uint8Array(await excel.arrayBuffer()))).map(xml => Buffer.from(xml).toString()).join('');
   for (const value of [body.text, 'Вывод аналитика', 'case-evidence-E1', 'case-evidence-E2']) assert.ok(worksheets.includes(value));
-  assert.deepEqual(historyCalls, []);
-});
-
-test('review inbox uses authenticated identity, validates filters and bounds each page', async () => {
-  const rows = Array.from({ length: 21 }, (_, i) => ({
-    id: String(i), title: 'Pinned title', case_version: 2, status: 'pending',
-    chains: ['bitcoin', 'tron'], created_at: stamp, decided_at: null,
-  }));
-  const db = mockDatabase({ reviewInboxRows: rows });
-  const { reviewInbox } = loadApp(db, { reviewUsers: {
-    reviewer: { id: 'reviewer', email: 'Reviewer@Example.Test', email_confirmed_at: stamp },
-    unverified: { id: 'unverified', email: 'Reviewer@Example.Test' },
-  } });
-  const list = (actor, query = '') => reviewInbox.GET(new Request(`https://wallet.example/api/case-review/inbox?${query}`, {
-    headers: actor ? { authorization: actor } : {},
-  }));
-  assert.equal((await list()).status, 401);
-  assert.equal((await list('reviewer', 'page=-1')).status, 400);
-  assert.equal((await list('reviewer', 'status=revoked')).status, 400);
-  assert.equal(db.reviewInboxQueries.length, 0);
-  const response = await list('reviewer', 'status=all&q=%20Pinned%20&page=2&actor=other&email=other');
-  assert.equal(response.headers.get('Cache-Control'), 'private, no-store');
-  assert.deepEqual(await response.json(), { entries: rows.slice(0, 20), more: true });
-  assert.deepEqual(db.reviewInboxQueries[0], {
-    p_actor: 'reviewer', p_email: 'reviewer@example.test', p_status: null, p_query: 'Pinned', p_offset: 40,
-  });
-  await list('unverified', 'email=reviewer%40example.test');
-  assert.deepEqual(db.reviewInboxQueries[1], {
-    p_actor: 'unverified', p_email: null, p_status: 'pending', p_query: null, p_offset: 0,
-  });
-  assert.equal((await (await list('reviewer', 'page=1000')).json()).more, false);
-});
-
-test('assigned graphs keep status, title search and page while reusing the review inbox filters', () => {
-  const { reviewInboxLinks: { reviewInboxPath, reviewInboxQuery, reviewGraphFilter } } = loadApp(mockDatabase());
-  const defaults = reviewGraphFilter({});
-  assert.equal(reviewInboxPath(defaults, true), '/graphs?scope=review');
-  assert.equal(reviewInboxQuery(defaults), 'status=all');
-  const filtered = reviewGraphFilter({ status: 'pending', q: ' Audit ', page: '3' });
-  const url = new URL(reviewInboxPath(filtered, true), 'https://wallet.example');
-  assert.equal(url.pathname, '/graphs');
-  assert.deepEqual(Object.fromEntries(url.searchParams), { scope: 'review', status: 'pending', q: 'Audit', page: '3' });
-  assert.deepEqual(reviewGraphFilter(Object.fromEntries(url.searchParams)), filtered);
-});
-
-test('review graph combines cited TRON and BTC transfers without counting repeated evidence twice', () => {
-  const { buildReviewGraph } = loadApp(mockDatabase());
-  const hash = 'a'.repeat(64);
-  const btcPeer = '3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy';
-  const events = [
-    { reference: 'E1', chain: 'tron', address: tron, from: tron, to: party, asset: 'USDT', amount: 12 },
-    { reference: 'E2', chain: 'tron', address: party, from: tron, to: party, asset: 'USDT', amount: 12 },
-    { reference: 'E3', chain: 'bitcoin', address: btc, from: btc, to: btcPeer, asset: 'BTC', amount: 0.003 },
-  ];
-  const sources = events.map(({ reference, chain, address, ...transfer }) => ({
-    reference, chain, address, id: reference, at: stamp, transferCount: 1, transfers: [{ ...transfer, edgeId: 'edge', txId: hash }],
-  }));
-  const { graph, references } = buildReviewGraph(sources);
-  assert.equal(graph.nodes.length, 4);
-  assert.deepEqual(graph.edges.map(({ asset, volume, transactions }) => [asset, volume, transactions.map(tx => tx.txId)]),
-    [['USDT', 12, [hash]], ['BTC', 0.003, [hash]]]);
-  assert.deepEqual(references.get(graph.edges[0].id), [
-    { label: 'E1', href: '#review-evidence-E1' }, { label: 'E2', href: '#review-evidence-E2' },
-  ]);
-  assert.deepEqual(references.get(graph.edges[1].id), [{ label: 'E3', href: '#review-evidence-E3' }]);
-});
-
-test('case review packet exposes cited history only and binds a recorded decision to its reviewer', async () => {
-  const db = mockDatabase();
-  const app = loadApp(db);
-  const base = { title: 'Prior title', notes: 'Private notes', addresses: [], positions: {}, snapshots: [],
-    paths: [tron, btc].map((address, index) => ({ id: index ? id : checkId, chain: index ? 'bitcoin' : 'tron', savedAt: stamp,
-      hops: [{ from: address, to: party, txId: 'f'.repeat(64), amount: 58, reportId: checkId, checkedAt: stamp }] })) };
-  await db.storageClient().rpc('commit_wallet_case', { p_owner: 'alice', p_case: id, p_base: 0, p_document: base });
-  const input = { id: checkId, baseVersion: 1, text: 'Review this transfer', references: ['E2'] };
-  assert.equal((await send(app.conclusion.PUT, { method: 'PUT', body: input })).status, 200);
-  await db.storageClient().rpc('commit_wallet_case', { p_owner: 'alice', p_case: id, p_base: 2, p_document: { ...base, title: 'Latest', paths: [] } });
-  const row = { id, owner_id: 'alice', case_id: id, case_version: 2, reviewer_id: null, reviewer_email: 'reviewer@example.test',
-    status: 'pending', decision_note: null, created_at: stamp, decided_at: null, revoked_at: null };
-  const packet = await app.caseReview.readReviewPacket(row);
-  assert.equal(packet.title, 'Prior title');
-  assert.equal(packet.conclusion, input.text);
-  assert.equal(packet.evidence[0].transfers[0].asset, 'BTC');
-  assert.equal(packet.evidence.length, 1);
-  const { graph, references } = app.buildReviewGraph(packet.evidence);
-  assert.deepEqual(graph.edges.map(edge => edge.asset), ['BTC']);
-  assert.deepEqual(references.get(graph.edges[0].id)?.map(link => link.label), ['E2']);
-  assert.ok(!graph.nodes.some(node => node.address === tron));
-  assert.ok(!JSON.stringify(packet).includes('Private notes'));
-  assert.ok(!JSON.stringify(packet).includes(row.reviewer_email));
-  for (const [actor, email, expected] of [['alice', null, true], ['bob', null, false], ['bob', 'reviewer@example.test', true], ['eve', 'other@example.test', false]]) {
-    assert.equal(app.caseReview.reviewCanRead(row, actor, email), expected);
-  }
-  const decided = { ...row, status: 'approved', decided_at: stamp, reviewer_id: 'bob' };
-  assert.equal(app.caseReview.reviewCanRead(decided, 'eve', row.reviewer_email), false);
-  assert.equal(app.caseReview.reviewCanRead(decided, 'bob', null), true);
-  assert.equal(app.caseReview.reviewCanRead({ ...decided, revoked_at: stamp }, 'bob', row.reviewer_email), false);
-});
-
-test('assigned graph reopens cited positions and exact transfer amounts from the evidence version', async () => {
-  const db = mockDatabase();
-  const app = loadApp(db, { reviewUsers: {
-    bob: { id: 'bob', email: 'bob@example.test', email_confirmed_at: stamp },
-  } });
-  const btcPeer = '3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy';
-  const positions = { ['a:' + tron]: { x: -125, y: 420 }, ['a:' + btcPeer]: { x: 832, y: -70 } };
-  const paths = [
-    { id: checkId, chain: 'tron', savedAt: stamp, hops: [{ from: tron, to: party, txId: 'a'.repeat(64),
-      amount: 10000000000, amountUnits: '10000000000000001', reportId: checkId, checkedAt: stamp }] },
-    { id, chain: 'bitcoin', savedAt: stamp, hops: [{ from: btc, to: btcPeer, txId: 'b'.repeat(64),
-      amount: 0.00000001, reportId: checkId, checkedAt: stamp }] },
-  ];
-  const base = { title: 'Layout', notes: '', addresses: [], snapshots: [], paths,
-    positions: { ...positions, 'a:private-node': { x: 599, y: 144 } } };
-  await db.storageClient().rpc('commit_wallet_case', { p_owner: 'alice', p_case: id, p_base: 0, p_document: base });
-  const submitted = await send(app.conclusion.PUT, { method: 'PUT', body: {
-    id: checkId, baseVersion: 1, text: 'Inspect the two paths', references: ['E1', 'E2'],
-  } });
-  assert.equal(submitted.status, 200);
-  await db.storageClient().rpc('commit_wallet_case', { p_owner: 'alice', p_case: id, p_base: 2,
-    p_document: { ...base, positions: {}, paths: [] } });
-  db.reviews.push({ id, owner_id: 'alice', case_id: id, case_version: 2, reviewer_email: 'bob@example.test', status: 'pending' });
-  const response = await send(app.reviewMaterials.GET, { owner: 'bob' });
-  assert.equal(response.status, 200);
-  const { packet } = await response.json();
-  assert.deepEqual(packet.positions, positions);
-  assert.equal(packet.evidenceVersion, 1);
-  assert.ok(!JSON.stringify(packet).includes('private-node'));
-  const { graph } = app.buildReviewGraph(packet.evidence, packet.positions);
-  for (const [id, point] of Object.entries(positions)) {
-    const node = graph.nodes.find(node => node.id === id);
-    assert.deepEqual({ x: node.x, y: node.y }, point);
-  }
-  assert.deepEqual(packet.evidence.map(item => app.formatEvidenceAmount(item.transfers[0], 'en')),
-    ['10,000,000,000.000001 USDT', '0.00000001 BTC']);
-  assert.equal(graph.edges.find(edge => edge.asset === 'USDT').volumeUnits, '10000000000000001');
-});
-
-test('review revisions show changes between pinned evidence and honor revocation of the previous review', async () => {
-  const db = mockDatabase();
-  const historyCalls = [];
-  const app = loadApp(db, { historyCalls, reviewUsers: {
-    bob: { id: 'bob', email: 'changed@example.test', email_confirmed_at: stamp },
-    eve: { id: 'eve', email: 'reviewer@example.test', email_confirmed_at: stamp },
-  } });
-  const base = { title: 'Revision case', notes: 'Private notes', addresses: [], positions: {}, snapshots: [],
-    paths: [tron, btc].map((address, index) => ({ id: index ? id : checkId, chain: index ? 'bitcoin' : 'tron', savedAt: stamp,
-      hops: [{ from: address, to: party, txId: 'f'.repeat(64), amount: 58, reportId: checkId, checkedAt: stamp }] })) };
-  await db.storageClient().rpc('commit_wallet_case', { p_owner: 'alice', p_case: id, p_base: 0, p_document: base });
-  for (const [version, text, reference] of [[1, 'Original finding', 'E1'], [2, 'Revised finding', 'E2']]) {
-    assert.equal((await send(app.conclusion.PUT, { method: 'PUT', body: {
-      id: checkId, baseVersion: version, text, references: [reference],
-    } })).status, 200);
-  }
-  const previous = { id: checkId, owner_id: 'alice', case_id: id, case_version: 2, reviewer_id: 'bob', reviewer_email: 'reviewer@example.test',
-    status: 'changes_requested', decision_note: 'Add BTC evidence', created_at: stamp, decided_at: stamp, revoked_at: null };
-  const next = { ...previous, id, case_version: 3, status: 'pending', decision_note: null, decided_at: null,
-    prior_review_id: previous.id, revision_note: 'Updated the cited funding source' };
-  db.reviews.push(previous, next);
-  assert.equal((await send(app.reviewMaterials.GET, { owner: 'eve' })).status, 404);
-  const response = await send(app.reviewMaterials.GET, { owner: 'bob' });
-  assert.equal(response.headers.get('Cache-Control'), 'private, no-store');
-  const view = await response.json();
-  assert.equal(view.canDecide, true);
-  assert.equal(view.packet.conclusion, 'Revised finding');
-  assert.deepEqual(view.revision, { note: next.revision_note, previous: {
-    id: previous.id, version: 2, conclusion: 'Original finding', decisionNote: 'Add BTC evidence',
-    addedReferences: ['E2'], removed: [{ reference: 'E1', chain: 'tron' }],
-  } });
-  assert.ok(!JSON.stringify(view).includes(previous.reviewer_email));
-  assert.ok(!JSON.stringify(view).includes('Private notes'));
-  previous.revoked_at = stamp;
-  assert.deepEqual((await (await send(app.reviewMaterials.GET, { owner: 'bob' })).json()).revision, { note: next.revision_note });
-  assert.equal((await (await send(app.reviewMaterials.GET)).json()).revision.previous.version, 2);
-  next.reviewer_id = null;
-  assert.equal((await send(app.reviewMaterials.GET, { owner: 'eve' })).status, 404);
-  assert.deepEqual(historyCalls, []);
-});
-
-test('internal handoff gates every download by owner and approval and keeps historical TRON and BTC citations', async () => {
-  const db = mockDatabase();
-  const renderer = await import('@react-pdf/renderer');
-  const pdfDocuments = [], historyCalls = [];
-  const app = loadApp(db, { renderer, onDossierDocument: value => pdfDocuments.push(value), historyCalls });
-  const paths = [tron, btc].map((address, index) => ({ id: index ? id : checkId, chain: index ? 'bitcoin' : 'tron', savedAt: stamp,
-    hops: [{ from: address, to: party, txId: (index ? 'a' : 'f').repeat(64), amount: index ? 0.0025 : 80,
-      reportId: checkId, checkedAt: stamp, timestamp: Date.parse(stamp) }] }));
-  const base = { title: 'Approved <case>', notes: 'Unshared owner note', addresses: [], positions: {}, snapshots: [], paths };
-  await db.storageClient().rpc('commit_wallet_case', { p_owner: 'alice', p_case: id, p_base: 0, p_document: base });
-  const conclusion = 'Finding from two networks\n# A hypothesis flagged by the analyst';
-  assert.equal((await send(app.conclusion.PUT, { method: 'PUT', body: {
-    id: checkId, baseVersion: 1, text: conclusion, references: ['E1', 'E2'],
-  } })).status, 200);
-  await db.storageClient().rpc('commit_wallet_case', { p_owner: 'alice', p_case: id, p_base: 2, p_document: { ...base, title: 'Later draft', paths: [] } });
-  const review = { id: checkId, owner_id: 'alice', case_id: id, case_version: 2, reviewer_id: 'bob', reviewer_email: 'reviewer@example.test',
-    status: 'pending', decision_note: null, created_at: stamp, decided_at: null, revoked_at: null };
-  db.reviews.push(review);
-  const get = (format, owner = 'alice') => app.handoff.GET(new Request(
-    `https://wallet.example/api/case-review/${checkId}/handoff?format=${format}&lang=ru`, { headers: owner ? { authorization: owner } : {} },
-  ), { params: Promise.resolve({ id: checkId }) });
-  const formats = ['json', 'md', 'pdf'];
-  assert.equal((await get('json', '')).status, 401);
-  for (const format of formats) assert.equal((await get(format)).status, 409);
-  Object.assign(review, { status: 'changes_requested', decision_note: 'Needs work', decided_at: stamp });
-  for (const format of formats) assert.equal((await get(format)).status, 409);
-  Object.assign(review, { status: 'approved', decision_note: 'Reviewed the cited data', decided_at: stamp });
-  for (const format of formats) assert.equal((await get(format, 'bob')).status, 404);
-  assert.equal((await get('json', 'eve')).status, 404);
-  assert.equal((await get('html')).status, 400);
-  const [json, md, pdf] = await Promise.all(formats.map(format => get(format)));
-  for (const [index, response] of [json, md, pdf].entries()) {
-    assert.equal(response.status, 200);
-    assert.equal(response.headers.get('cache-control'), 'private, no-store');
-    assert.equal(response.headers.get('content-disposition'), `attachment; filename="wallet-case-${id}-v2-handoff.${formats[index]}"`);
-  }
-  const draft = await json.json();
-  assert.equal(draft.kind, 'internal_case_handoff_draft');
-  assert.equal(draft.title, base.title);
-  assert.equal(draft.conclusion, conclusion);
-  assert.equal(draft.approval.note, review.decision_note);
-  assert.equal(draft.evidenceVersion, 1);
-  assert.deepEqual(draft.evidence.map(item => [item.reference, item.transfers[0].asset]), [['E1', 'USDT'], ['E2', 'BTC']]);
-  assert.ok(!JSON.stringify(draft).includes(review.reviewer_email));
-  assert.ok(!JSON.stringify(draft).includes(base.notes));
-  const markdown = await md.text();
-  assert.ok(markdown.includes('> Approved \\<case\\>'));
-  assert.ok(markdown.includes('> \\# A hypothesis'));
-  const printed = pdfText(pdfDocuments[0]).replace(/\s+/g, ' ');
-  const pdfBytes = Buffer.from(await pdf.arrayBuffer());
-  assert.equal(pdfBytes.subarray(0, 5).toString(), '%PDF-');
-  assert.ok(printed.includes(review.decision_note));
-  assert.ok(!printed.includes('Later draft'));
-  for (const reference of ['E1', 'E2']) {
-    assert.ok(markdown.includes(`?version=1#case-evidence-${reference}`));
-    assert.ok(pdfBytes.includes(`?version=1#case-evidence-${reference}`));
-  }
-  review.revoked_at = stamp;
-  assert.equal((await (await get('json')).json()).approval.accessRevokedAt, stamp);
   assert.deepEqual(historyCalls, []);
 });
 
@@ -2089,104 +1924,6 @@ test('case risk preview uses saved OFAC evidence on TRON and BTC without changin
     assert.deepEqual(caseRiskExposure({...document,deepChecks:[...document.deepChecks, makeReport('listed', [])]}, indirect), []);
     assert.equal(JSON.stringify(document), initial);
   }
-});
-
-test('Travel Rule demo preserves status history for both chains across reopening', () => {
-  const { travelDemo: demo } = loadApp(mockDatabase());
-  const legacy = demo.initialDemoState();
-  legacy.history = Object.fromEntries(demo.demoTransferIds.map(id => [id, [{ status: 'mismatch', at: '2026-12-04T09:00:00.000Z' }]]));
-  let state = demo.readDemoState(JSON.stringify(legacy));
-  for (const id of demo.demoTransferIds) {
-    const oldDeadline = demo.demoTransferProgress(state, id).dueAt;
-    state = demo.applyDemoReply(state, id, 'self_hosted');
-    assert.equal(demo.demoTransferProgress(state, id).status, 'wallet_review');
-    assert.equal(demo.demoTransferProgress(state, id).dueAt, oldDeadline);
-    state = demo.applyDemoReply(state, id, 'matching');
-    assert.equal(demo.applyDemoReply(state, id, 'matching'), state);
-  }
-  const restored = demo.readDemoState(JSON.stringify(state));
-  for (const id of demo.demoTransferIds) {
-    assert.deepEqual(demo.transferHistory(restored, id).map(event => event.status), ['pending', 'mismatch', 'wallet_review', 'matched']);
-  }
-  assert.equal(restored.wallets.length, 2);
-  assert.deepEqual(demo.readDemoState('{broken'), demo.initialDemoState());
-});
-
-test('Travel Rule TRON and BTC compare exact quantities and isolate expiry and simulated wallet verification', () => {
-  const { travelDemo: demo } = loadApp(mockDatabase());
-  for (const id of demo.demoTransferIds) {
-    const transfer = demo.demoTransfers[id];
-    const expected = demo.demoRequisites(id);
-    assert.ok(demo.compareDemoRequisites(expected, demo.demoReply(id, 'matching')).every(row => row.matches));
-    const differences = demo.compareDemoRequisites(expected, demo.demoReply(id, 'mismatch')).filter(row => !row.matches);
-    assert.deepEqual(differences.map(row => row.field), ['amount', 'recipientReference']);
-    assert.equal(differences[0].received, transfer.chain === 'tron' ? '250.000001' : '0.01500001');
-    let state = demo.initialDemoState();
-    state = demo.advanceDemoClock(state, id, 'hour');
-    assert.equal(demo.demoTransferProgress(state, id).at, Date.parse(transfer.createdAt) + 3_600_000);
-    state = demo.applyDemoReply(state, id, 'mismatch');
-    assert.equal(demo.demoTransferProgress(state, id).status, 'mismatch');
-    assert.equal(demo.applyDemoReply(state, id, 'mismatch'), state);
-    state = demo.advanceDemoClock(state, id, 'deadline');
-    assert.equal(demo.transferHistory(state, id).at(-1).at, transfer.dueAt);
-    assert.equal(demo.advanceDemoClock(state, id, 'deadline'), state);
-    assert.equal(demo.applyDemoReply(state, id, 'matching'), state);
-    state = demo.restartDemoTransfer(state, id);
-    assert.equal(demo.demoTransferProgress(state, id).replyMode, undefined);
-    state = demo.applyDemoReply(state, id, 'self_hosted');
-    assert.equal(demo.demoTransferProgress(state, id).status, 'wallet_review');
-    state = demo.setDemoWalletVerification(state, transfer.sender.reference, true, transfer.dueAt);
-    assert.equal(demo.demoTransferProgress(state, id).status, 'wallet_review');
-    state.wallets.push({ reference: transfer.recipient.reference, at: transfer.dueAt, confirmed: false });
-    state = demo.setDemoWalletVerification(state, transfer.recipient.reference, true, transfer.dueAt);
-    assert.equal(demo.demoTransferProgress(state, id).status, 'matched');
-    assert.equal(demo.advanceDemoClock(state, id, 'deadline'), state);
-    const restored = demo.readDemoState(JSON.stringify(state));
-    assert.deepEqual(demo.transferHistory(restored, id).map(event => event.status), ['pending', 'mismatch', 'expired', 'pending', 'wallet_review', 'matched']);
-    const other = demo.demoTransferIds.find(candidate => candidate !== id);
-    assert.equal(demo.demoTransferProgress(restored, other).status, 'pending');
-  }
-});
-
-test('Travel Rule makes exactly one owned demo case per transfer on TRON and BTC', async () => {
-  const db = mockDatabase();
-  const app = loadApp(db);
-  const open = (transferId, owner = 'alice', extra = {}) => app.travelCase.POST(new Request('https://wallet.example/api/travel-rule/case', {
-    method: 'POST',
-    headers: owner ? { authorization: owner } : {},
-    body: JSON.stringify({ transferId, lang: 'ru', ...extra }),
-  }));
-  for (const id of app.travelDemo.demoTransferIds) {
-    const fixture = app.travelDemo.demoTransfers[id];
-    const first = await open(id);
-    assert.equal(first.status, 200);
-    assert.equal(first.headers.get('Cache-Control'), 'private, no-store');
-    const {id: caseId} = await first.json();
-    assert.equal((await (await open(id)).json()).id, caseId);
-    const [saved] = db.versions.filter(version => version.case_id === caseId);
-    assert.equal(saved.document.travelRuleDemo.transferId, id);
-    assert.match(saved.document.notes, /Все сведения синтетические/);
-    assert.equal(saved.document.addresses.length, 2);
-    assert.equal(saved.document.snapshots.length, 0);
-    for (const wallet of saved.document.addresses) {
-      assert.deepEqual(await app.validateAddress(wallet.address), {ok:true, chain:fixture.chain, address:wallet.address});
-    }
-    const edits = { baseVersion: 1, title: 'Reviewed demo', notes: 'Analyst note',
-      addresses: saved.document.addresses.map(wallet => wallet.address), positions: {} };
-    assert.equal((await send(app.detail.PUT, { caseId, method: 'PUT', body: edits })).status, 200);
-    assert.equal((await (await open(id, 'alice', { lang: 'en' })).json()).id, caseId);
-    const latest = await (await send(app.detail.GET, { caseId })).json();
-    assert.equal(latest.version, 2);
-    assert.equal(latest.document.notes, edits.notes);
-    assert.equal(latest.document.travelRuleDemo.transferId, id);
-    assert.equal((await send(app.detail.GET, { caseId, owner: 'bob' })).status, 404);
-    const other = await (await open(id, 'bob')).json();
-    assert.notEqual(other.id, caseId);
-  }
-  assert.equal(db.versions.length, 6);
-  assert.equal((await open('unknown')).status, 400);
-  assert.equal((await open('DEMO-BTC-01', 'alice', { address: btc })).status, 400);
-  assert.equal((await open('DEMO-TRON-01', '')).status, 401);
 });
 
 
@@ -2840,99 +2577,6 @@ test('case version comparison distinguishes analyst edits and opens the matching
   }
 });
 
-test('Travel Rule imports compatible device histories without replaying replies or replacing another branch', () => {
-  const { travelDemo: demo, travelSync: sync } = loadApp(mockDatabase());
-  const [tronId, btcId] = demo.demoTransferIds;
-  const start = demo.initialDemoState();
-  const left = sync.updateDemo(start, { type: 'reply', transfer: tronId, mode: 'mismatch' }, stamp);
-  let right = sync.updateDemo(start, { type: 'reply', transfer: btcId, mode: 'self_hosted' }, stamp);
-  const reference = demo.demoTransfers[btcId].recipient.reference;
-  right = sync.updateDemo(right, { type: 'add', reference }, stamp);
-  right = sync.updateDemo(right, { type: 'verify', reference, confirmed: true }, stamp);
-  const joined = sync.importDemo(left, right);
-  assert.deepEqual(joined.conflicts, []);
-  assert.equal(demo.demoTransferProgress(joined.state, btcId).status, 'matched');
-  assert.equal(demo.demoTransferProgress(joined.state, tronId).status, 'mismatch');
-  assert.deepEqual(sync.importDemo(joined.state, right), joined);
-  assert.deepEqual(sync.importDemo(joined.state, start), joined);
-  const divergent = sync.updateDemo(start, { type: 'reply', transfer: tronId, mode: 'matching' }, stamp);
-  assert.deepEqual(sync.importDemo(joined.state, divergent), { state: joined.state, conflicts: [tronId] });
-  assert.deepEqual(start.history, {});
-  assert.equal(sync.syncInput.safeParse({ type: 'import', revision: 0, state: { history: {}, wallets: [{reference:'user email',at:stamp,confirmed:true}] } }).success, false);
-});
-
-test('Travel Rule account stores only owned revisions and rejects a stale or replayed action', async () => {
-  const item={id,owner_id:'alice',current_version:3,closed:false,archived:false};
-  const rows = new Map();
-  const db = { storageClient: () => ({ from(table) {
-    if (table==='wallet_cases'||table==='wallet_case_versions') {
-      const row=table==='wallet_cases'?item:{case_id:id,version:3,document:{notes:'unchanged'}};
-      const filters={};
-      return {select(){return this;},eq(k,v){filters[k]=v;return this;},
-        async maybeSingle(){return {data:Object.entries(filters).every(([k,v])=>row[k]===v)?row:null};}};
-    }
-    assert.equal(table, 'wallet_demo_transfer_workspaces');
-    const where = {}; let patch;
-    return {
-      select() { return this; }, eq(key,value) { where[key] = value; return this; },
-      update(value) { patch = value; return this; },
-      async insert(row) {
-        if (rows.has(row.owner_id)) return { error:{ code:'23505' } };
-        rows.set(row.owner_id, structuredClone(row)); return {};
-      },
-      async maybeSingle() {
-        const current = rows.get(where.owner_id);
-        if (!patch) return { data: current && structuredClone(current) };
-        if (current?.revision !== where.revision) return { data:null };
-        rows.set(where.owner_id, { ...current,...structuredClone(patch) }); return { data:{revision:patch.revision} };
-      }
-    };
-  } }) };
-  const {travelWorkspace: api,travelDemo:demo} = loadApp(db);
-  const poll = (owner,revision) => api.GET(new Request('https://wallet.example/api/travel-rule/workspace',
-    {headers:{authorization:owner,'X-Demo-Revision':String(revision)}}));
-  assert.equal((await poll('alice',0)).status,204);
-  assert.equal((await send(api.GET,{owner:null})).status,401);
-  const act = (revision, action, owner='alice') => send(api.POST,{method:'POST',owner,body:{type:'edit',revision,action}});
-  const advance = {type:'advance',transfer:demo.demoTransferIds[0],amount:'hour'};
-  const race = await Promise.all([act(0,advance),act(0,advance)]);
-  assert.deepEqual(race.map(r=>r.status).sort(),[200,409]);
-  assert.equal((await act(1,{type:'reply',transfer:demo.demoTransferIds[1],mode:'matching'})).status,200);
-  const unchanged = await poll('alice',2);
-  assert.equal(unchanged.status,204);
-  assert.equal(await unchanged.text(),'');
-  assert.match(unchanged.headers.get('cache-control'),/no-store/);
-  assert.equal((await (await poll('alice',1)).json()).revision,2);
-  assert.equal((await (await poll('bob',2)).json()).revision,0);
-  const stale = await act(1,advance);
-  assert.equal(stale.status,409);
-  const {revision,state} = await stale.json();
-  assert.equal(revision,2);
-  assert.equal(demo.demoTransferProgress(state,advance.transfer).at,Date.parse(demo.demoTransfers[advance.transfer].createdAt)+3600000);
-  assert.equal(demo.demoTransferProgress(state,demo.demoTransferIds[1]).status,'matched');
-  assert.equal((await (await send(api.GET,{owner:'bob'})).json()).revision,0);
-  assert.equal((await send(api.POST,{method:'POST',owner:'bob',body:{type:'edit',revision:2,action:advance,owner:'alice'}})).status,400);
-  const target={caseId:id,version:3};
-  const link={type:'link',transfer:advance.transfer,target};
-  assert.equal((await act(0,link,'bob')).status,422);
-  assert.equal((await act(2,{...link,target:{...target,version:2}})).status,422);
-  for(const key of ['closed','archived']){
-    item[key]=true; assert.equal((await act(2,link)).status,422); item[key]=false;
-  }
-  const linked=await (await act(2,link)).json();
-  assert.deepEqual(linked.state.caseLinks[advance.transfer],target);
-  assert.equal((await (await act(3,link)).json()).revision,3);
-  const links=await api.GET(new Request('https://wallet.example/api/travel-rule/workspace?links=1',{headers:{authorization:'alice'}}));
-  assert.deepEqual(await links.json(),{caseLinks:{[advance.transfer]:target}});
-  const other=await act(3,{...link,transfer:demo.demoTransferIds[1]});
-  assert.equal(other.status,200);
-  const removed=await (await act(4,{type:'unlink',transfer:advance.transfer})).json();
-  assert.deepEqual(removed.state.caseLinks,{[demo.demoTransferIds[1]]:target});
-  assert.equal(item.current_version,3);
-  const imported=await send(api.POST,{method:'POST',owner:'bob',body:{type:'import',revision:0,state:linked.state}});
-  assert.equal((await imported.json()).state.caseLinks,undefined);
-});
-
 test('canvas search distinguishes address casing and keeps each transaction attached to its own link', () => {
   const { searchCanvas } = loadApp(mockDatabase());
   const bech32 = 'bc1qexample';
@@ -3270,39 +2914,21 @@ test('lost graph save acknowledgement and concurrent retries confirm the same ow
   }
 });
 
-test('graph library joins the displayed revision to its own timestamp and live review', async () => {
+test('graph library joins the displayed revision to its own timestamp and ignores legacy review rows', async () => {
   const earlier = '2026-11-25T01:00:00Z';
-  const later = '2026-11-29T10:00:00Z';
   const document = { title: 'Name at review', addresses: [{ address: btc, chain: 'bitcoin' }], positions: {}, snapshots: [], notes: '' };
   const db = mockDatabase({ graphVersionMatches: [{ id, title: document.title, current_version: 4, updated_at: earlier,
     matched_version: 2, matched_chains: ['bitcoin'], document }] });
   const app = loadApp(db);
-  const query = () => app.graphLibrary.GET(new Request('https://wallet.example/api/graphs?q=' + btc, { headers: { authorization: 'alice' } })).then(r => r.json());
-  const granted = { id: checkId, case_id: id, owner_id: 'alice', case_version: 2,
-    revoked_at: null, status: 'approved', reviewer_email: 'private@example.test', decision_note: 'Private review' };
-  db.reviews.push({ ...granted, case_version: 4 }, { ...granted, owner_id: 'bob' }, { ...granted, revoked_at: later }, granted);
-  const [found] = (await query()).graphs;
+  db.reviews.push({ id: checkId, case_id: id, owner_id: 'alice', case_version: 2, revoked_at: null, status: 'approved',
+    reviewer_email: 'private@example.test', decision_note: 'Private review' });
+  const response = await app.graphLibrary.GET(new Request('https://wallet.example/api/graphs?q=' + btc, { headers: { authorization: 'alice' } }));
+  const [found] = (await response.json()).graphs;
   assert.equal(found.updated_at, earlier);
   assert.equal(found.title, document.title);
-  assert.deepEqual(found.review, { id: checkId, status: 'approved' });
-  granted.revoked_at = later;
-  assert.equal((await query()).graphs[0].review, undefined);
-});
-
-test('review materials preserve typed graph and inbox search origins without external return URLs', () => {
-  const links = loadApp(mockDatabase()).reviewInboxLinks;
-  for (const status of ['all', 'pending', 'changes_requested']) {
-    for (const graphs of [true, false]) {
-      const filter = { q: 'BTC & TRON', status, page: 2 };
-      const path = links.reviewDetailPath(id, links.reviewListOrigin(filter, graphs), '#review-graph');
-      const location = links.reviewReturnLocation(Object.fromEntries(new URL(path, 'https://wallet.example').searchParams));
-      assert.equal(location.path, links.reviewInboxPath(filter, graphs));
-      assert.equal(new URL(path, 'https://wallet.example').hash, '#review-graph');
-    }
-  }
-  assert.equal(links.reviewReturnLocation({ from:'graphs', mode:'transaction', page:'2', q:'abc' }).path,
-    '/graphs?q=abc&mode=transaction&page=2');
-  assert.equal(links.reviewReturnLocation({ from:'https://example.org/' }).path, '/review/case/inbox');
+  assert.equal(found.match.version, 2);
+  assert.equal('review' in found, false);
+  assert.ok(!JSON.stringify(found).includes('private@example.test'));
 });
 
 test('graph overview counts all owned nonarchived graphs, independently of the list page and search', async () => {
@@ -3622,208 +3248,6 @@ test('transaction mentions preserve the exact snapshot, both roles and owner acr
     assert.equal(second.more,false);
   }
   assert.deepEqual(historyCalls,[]);
-});
-
-test('Travel Rule cancellation and resend preserve TRON and BTC attempts, isolate late replies and reset deadlines', () => {
-  const {travelDemo:demo,travelSync:sync} = loadApp(mockDatabase());
-  for (const transfer of demo.demoTransferIds) {
-    let state=demo.initialDemoState();
-    const act=action=>state=sync.updateDemo(state,{...action,transfer},'2026-12-03T00:00:00Z');
-    const current=()=>demo.demoTransferProgress(state,transfer);
-    assert.equal(sync.demoAction.safeParse({type:'cancel',transfer,reason:'other'}).success,false);
-    act({type:'reply',mode:'self_hosted'});
-    const reference=demo.demoTransfers[transfer].recipient.reference;
-    act({type:'add',reference});
-    act({type:'cancel',reason:'incorrect'});
-    const closed=state;
-    assert.equal(current().status,'cancelled');
-    assert.equal(act({type:'reply',mode:'matching'}),closed);
-    assert.equal(act({type:'cancel',reason:'duplicate'}),closed);
-    assert.equal(act({type:'advance',amount:'deadline'}),closed);
-    act({type:'verify',reference,confirmed:true});
-    assert.equal(current().status,'cancelled');
-    act({type:'resend'});
-    assert.equal(current().attempt,2);
-    assert.equal(current().replyMode,undefined);
-    assert.equal(current().remainingHours,24);
-    for(let i=0;i<22;i++)act({type:'advance',amount:'hour'});
-    assert.equal(current().remainingHours,2);
-    act({type:'reply',mode:'mismatch'});
-    act({type:'resend'});
-    assert.equal(current().attempt,3);
-    assert.equal(current().remainingHours,24);
-    act({type:'advance',amount:'deadline'});
-    assert.equal(current().status,'no_response');
-    act({type:'resend'});
-    act({type:'reply',mode:'matching'});
-    const complete=state;
-    assert.equal(act({type:'resend'}),complete);
-    assert.equal(act({type:'cancel',reason:'withdrawn'}),complete);
-    state=demo.readDemoState(JSON.stringify(complete));
-    assert.equal(current().attempt,4);
-    assert.equal(current().status,'matched');
-    assert.equal(state.history[transfer][1].event.reason,'incorrect');
-    assert.deepEqual(state.history[transfer].map(x=>x.event.type),['reply','cancel','resend','reply','resend','deadline','resend','reply']);
-    const other=demo.demoTransferIds.find(id=>id!==transfer);
-    assert.equal(demo.demoTransferProgress(state,other).attempt,1);
-  }
-});
-
-test('Travel Rule directory isolates networks, unavailable providers, silence and overdue reviews', () => {
-  const {travelDemo:demo,travelSync:sync}=loadApp(mockDatabase());
-  for(const transfer of demo.demoTransferIds){
-    let state=demo.initialDemoState();
-    const act=action=>state=sync.updateDemo(state,{transfer,...action},'2026-12-03T00:00:00Z');
-    const select=provider=>act({type:'vasp',provider});
-    const progress=()=>demo.demoTransferProgress(state,transfer);
-    const incompatible=transfer.includes('BTC')?'VASP-D04':'VASP-D05';
-    const initial=state;
-    assert.equal(select(incompatible),initial);
-    assert.equal(sync.demoAction.safeParse({type:'vasp',provider:'invalid',transfer}).success,false);
-    select(null);assert.equal(progress().status,'vasp_missing');
-    select('VASP-D02');assert.equal(progress().status,'vasp_offline');
-    const blocked=state;
-    assert.equal(act({type:'reply',mode:'matching'}),blocked);
-    assert.equal(act({type:'advance',amount:'deadline'}),blocked);
-    assert.equal(act({type:'resend'}),blocked);
-    const silent=select('VASP-D03');
-    assert.equal(act({type:'reply',mode:'matching'}),silent);
-    act({type:'advance',amount:'deadline'});
-    state=demo.readDemoState(JSON.stringify(state));
-    assert.equal(progress().status,'no_response');
-    assert.equal(progress().provider,'VASP-D03');
-    act({type:'resend'});
-    assert.equal(progress().provider,undefined);
-    select('VASP-D01');act({type:'reply',mode:'mismatch'});
-    const review=state;assert.equal(select(null),review);
-    act({type:'advance',amount:'deadline'});
-    assert.equal(progress().status,'expired');
-    assert.equal(progress().provider,'VASP-D01');
-  }
-});
-
-test('Travel Rule snapshots deadlines and timeout handling for each attempt on both chains', () => {
-  const {travelDemo:demo,travelSync:sync}=loadApp(mockDatabase());
-  for(const hours of [0,169,1.5,"6"]) assert.equal(sync.demoAction.safeParse({type:"policy",policy:{hours,timeout:"hold"}}).success,false);
-  for(const transfer of demo.demoTransferIds){
-    let state=demo.initialDemoState();
-    const act=action=>state=sync.updateDemo(state,sync.demoAction.parse(action),'2026-12-03T00:00:00Z');
-    const progress=()=>demo.demoTransferProgress(state,transfer);
-    act({type:"policy",policy:{hours:6,timeout:"hold"}});
-    assert.equal(progress().remainingHours,24);
-    act({type:"resend",transfer});
-    act({type:"policy",policy:{hours:2,timeout:"record"}});
-    state=demo.readDemoState(JSON.stringify(state));
-    assert.equal(progress().remainingHours,6);
-    act({type:"advance",transfer,amount:"deadline"});
-    assert.equal(progress().status,"held");
-    assert.equal(demo.transferHistory(state,transfer).at(-1).event.outcome,"no_response");
-    const held=state;
-    assert.equal(act({type:"reply",transfer,mode:"matching"}),held);
-    act({type:"cancel",transfer,reason:"duplicate"});
-    assert.equal(progress().status,"cancelled");
-    act({type:"resend",transfer});
-    assert.equal(progress().remainingHours,2);
-    act({type:"advance",transfer,amount:"deadline"});
-    assert.equal(progress().status,"no_response");
-  }
-});
-
-test('demo inbound rules use exact asset units and the policy saved with each attempt', () => {
-  const {travelDemo:demo,travelSync:sync}=loadApp(mockDatabase());
-  for(const transfer of demo.demoTransferIds){
-    const btc=transfer.includes('BTC');
-    const key=btc?'minimumBTC':'minimumUSDT';
-    let state=demo.initialDemoState();
-    const act=action=>state=sync.updateDemo(state,sync.demoAction.parse(action),'2026-12-03T00:00:00Z');
-    const rules=(minimum,nameMatch,inbound)=>act({type:'policy',policy:{hours:6,timeout:'hold',[key]:minimum,nameMatch,inbound}});
-    const status=()=>demo.demoTransferProgress(state,transfer).status;
-    rules(btc?'0.01500001':'250.000001','exact','manual');
-    act({type:'resend',transfer});
-    assert.equal(status(),'below_threshold');
-    act({type:'approve',transfer});
-    assert.equal(status(),'below_threshold');
-    rules(btc?'0.015':'250','exact','auto');
-    act({type:'restart',transfer});
-    act({type:'reply',transfer,mode:'name_format'});
-    assert.equal(status(),'mismatch');
-    rules('0','normalized','manual');
-    assert.equal(status(),'mismatch');
-    act({type:'resend',transfer});
-    act({type:'reply',transfer,mode:'mismatch'});
-    assert.equal(status(),'mismatch');
-    act({type:'reply',transfer,mode:'name_format'});
-    state=demo.readDemoState(JSON.stringify(state));
-    assert.equal(status(),'manual_review');
-    act({type:'approve',transfer});
-    assert.equal(status(),'matched');
-  }
-});
-
-test('Wallet Book holder changes reset verification and removing an entry preserves transfer history', () => {
-  const {travelDemo:demo,travelSync:sync}=loadApp(mockDatabase());
-  for(const id of demo.demoTransferIds) {
-    let state=demo.initialDemoState();
-    const reference=demo.demoTransfers[id].recipient.reference;
-    const act=action=>state=sync.updateDemo(state,sync.demoAction.parse(action),'2026-12-03T00:00:00Z');
-    act({type:'add',reference});act({type:'verify',reference,confirmed:true});
-    act({type:'holder',reference,holder:{kind:'organization',name:' Example Demo '}});
-    const entry=()=>state.wallets.find(wallet=>wallet.reference===reference);
-    assert.equal(entry().confirmed,false);
-    assert.equal(entry().holder.name,'Example Demo');
-    act({type:'verify',reference,confirmed:true});
-    act({type:'holder',reference,holder:{kind:'organization',name:'Example Demo'}});
-    assert.equal(entry().confirmed,true);
-    act({type:'reply',transfer:id,mode:'self_hosted'});
-    act({type:'remove_wallet',reference});
-    assert.equal(entry(),undefined);
-    assert.equal(demo.demoTransferProgress(state,id).status,'matched');
-    act({type:'add',reference});
-    assert.equal(entry().confirmed,false);
-    assert.equal(entry().holder,undefined);
-  }
-});
-
-test('manual Wallet Book registration checks network and checksum, deduplicates and retains owner edits', async () => {
-  const {travelDemo:demo,travelSync:sync,travelWorkspace:api}=loadApp(mockDatabase());
-  for(const [chain,address] of [['tron','TWghcrYS13927Lf45hsKCRAdj3MrJaS2tH'],['bitcoin','1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa']]){
-    const action={type:'register_wallet',location:{chain,address},holder:{kind:'person',name:'Demo'}};
-    const post=location=>send(api.POST,{method:'POST',owner:'alice',body:{type:'edit',revision:0,action:{...action,location}}});
-    assert.equal((await post({chain,address:address.slice(0,-1)+'X'})).status,400);
-    assert.equal((await post({chain:chain==='tron'?'bitcoin':'tron',address})).status,400);
-    let state=demo.initialDemoState();
-    const act=a=>state=sync.updateDemo(state,sync.demoAction.parse(a),'2026-12-03T00:00:00Z');
-    const once=act(action);
-    assert.equal(act({...action,holder:{kind:'organization',name:'Different'}}),once);
-    assert.equal(state.wallets.at(-1).holder.name,'Demo');
-    act({type:'verify',reference:address,confirmed:true});
-    state=demo.readDemoState(JSON.stringify(state));
-    assert.equal(state.wallets.at(-1).confirmed,true);
-    act({type:'holder',reference:address,holder:{name:'Updated',kind:'organization'}});
-    assert.equal(state.wallets.at(-1).confirmed,false);
-    act({type:'remove_wallet',reference:address});
-    assert.equal(state.wallets.some(entry=>entry.reference===address),false);
-  }
-});
-
-test('manual approval of a self-hosted wallet requires current verification at decision time', () => {
-  const {travelDemo:demo,travelSync:sync}=loadApp(mockDatabase());
-  for(const transfer of demo.demoTransferIds) {
-    const reference=demo.demoTransfers[transfer].recipient.reference;
-    for(const invalidate of [{type:'remove_wallet',reference},{type:'verify',reference,confirmed:false},
-      {type:'holder',reference,holder:{name:'Changed',kind:'person'}}]) {
-      let state=demo.initialDemoState();
-      const act=action=>state=sync.updateDemo(state,sync.demoAction.parse(action),'2026-12-03T00:00:00Z');
-      const status=()=>demo.demoTransferProgress(state,transfer).status;
-      act({type:'policy',policy:{hours:24,timeout:'record',inbound:'manual'}});
-      act({type:'resend',transfer});act({type:'add',reference});act({type:'verify',reference,confirmed:true});
-      act({type:'reply',transfer,mode:'self_hosted'});assert.equal(status(),'manual_review');
-      act(invalidate);act({type:'approve',transfer});assert.equal(status(),'wallet_review');
-      act({type:'add',reference});act({type:'verify',reference,confirmed:true});
-      assert.equal(status(),'manual_review');
-      act({type:'approve',transfer});assert.equal(status(),'matched');
-    }
-  }
 });
 
 test('saved tier weights round-trip independently of the original snapshot and keep informational labels at zero', () => {

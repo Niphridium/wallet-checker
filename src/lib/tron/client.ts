@@ -2,7 +2,9 @@ import "server-only";
 import type { HistoryScope, TronHistoryCursor } from "../cases/deep-check-jobs";
 import type { NativeTrxHistory, TronTransferConflict, TronTransferObservation } from "../risk/types";
 import bs58 from "bs58";
+import { TRON_ADDRESS_RE } from "@/lib/chains/tron";
 import { createHash } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import { TransferObservations, USDT_CONTRACT } from "../risk/usdt";
 
@@ -76,19 +78,84 @@ const contractReply = z.object({
 
 /* --- ограничитель частоты: разносим СТАРТ запросов, сами запросы идут параллельно --- */
 const MIN_GAP_MS = API_KEY ? 70 : 340;
+/**
+ * Without a key TronGrid allows 300 credits a second, and one TRC-20 history page costs 200
+ * (https://developers.tron.network/reference/rate-limits), so such pages start at least 2/3 s apart.
+ */
+const HISTORY_GAP_MS = API_KEY ? MIN_GAP_MS : 667;
+const gapAfter = (path: string) => path.includes("/transactions/trc20") ? HISTORY_GAP_MS : MIN_GAP_MS;
 let nextSlot = 0;
+/** No request starts before this time: TronGrid suspended the client (HTTP 429, or a 403 temporary block). */
+let suspendedUntil = 0;
+/**
+ * Longest time one request waits for suspensions to end, its own and those other requests met; then it fails.
+ * Ceiling: each round of TronGrid requests that run one after another can wait this long. A report has at most
+ * 10 rounds (5 history pages, event lookups, 2 TRX history pages, account with balance and blacklist,
+ * counterparties); monitoring skips the TRX pages (8 rounds); a deep check over a period reads up to 6 history
+ * pages (11 rounds). Suspension waits per report, by route (maxDuration in brackets):
+ * - report page, /api/check (300 s) and /api/graph/[id]/neighbors (platform default): up to ~100 s.
+ * - monitoring reports in /api/monitoring (120 s), the /api/account monitor start (platform default) and
+ *   /api/batch-checks (300 s, one report per call): up to ~80 s.
+ * - cron monitor and its retry (300 s): up to ~80 s per monitor; run-schedule.ts stops starting monitors early
+ *   enough for one more slow report, and a run that is stopped anyway is retried through its lease.
+ * - deep-check jobs in /api/cases/[id]/deep-check/jobs, its resume route and cron /api/cron/deep-checks
+ *   (300 s each): up to ~110 s per job. Jobs keep checkpoints, and their cron resumes a stopped job.
+ * Revisit if a route with a shorter maxDuration builds reports or more rounds are added.
+ */
+const MAX_SUSPENSION_WAIT_MS = 10_000;
+/** Longest time one answer can hold the shared queue, so a bad Retry-After cannot block an instance for long. */
+const MAX_QUEUE_HOLD_MS = 5 * 60_000;
+/** TronGrid names the suspension in a 429: "...and the query server is suspended for 4 s". */
+const SUSPENSION = /suspended for (\d+(?:\.\d+)?)\s*s/i;
 
-async function throttle<T>(fn: () => Promise<T>): Promise<T> {
-  const now = Date.now();
-  const slot = Math.max(now, nextSlot);
-  nextSlot = slot + MIN_GAP_MS;
-  if (slot > now) await new Promise((r) => setTimeout(r, slot - now));
-  return fn();
+/**
+ * Waits for the next start slot: the gap of the previous start (`gap` is this request's) and outside a suspension.
+ * Returns how long suspensions held the request, or undefined when that would exceed `budget`.
+ */
+async function startSlot(budget: number, gap: number, signal?: AbortSignal): Promise<number | undefined> {
+  let held = 0;
+  for (;;) {
+    const now = Date.now();
+    held += Math.max(0, suspendedUntil - now);
+    if (held > budget) return undefined;
+    const slot = Math.max(now, nextSlot, suspendedUntil);
+    nextSlot = slot + gap;
+    if (slot > now) await sleep(slot - now, undefined, { signal });
+    // A suspension that began while the request waited moves it behind the suspension.
+    if (Date.now() >= suspendedUntil) return held;
+  }
 }
 
-async function tronResponse(path: string, init?: RequestInit, retries = 3, attempt = 0): Promise<Response> {
-  const res = await throttle(() =>
-    fetch(BASE + path, {
+/**
+ * Milliseconds TronGrid suspended the client, or undefined when the answer is not a suspension:
+ * a 429, or a 403 that TronGrid calls a temporary block (another 403 usually means a refused key).
+ */
+async function suspension(res: Response, attempt: number): Promise<number | undefined> {
+  if (res.status !== 429 && res.status !== 403) return undefined;
+  const body = await res.text().catch(() => "");
+  if (res.status === 403 && !/temporar(?:y|ily) block|suspended/i.test(body)) return undefined;
+  const named = SUSPENSION.exec(body);
+  const seconds = named ? Number(named[1]) : retryAfterSeconds(res.headers.get("retry-after"));
+  const ms = seconds === undefined ? 1200 * (attempt + 1) : seconds * 1000;
+  // Jitter keeps parallel instances from retrying at the same moment.
+  return Math.min(ms, MAX_QUEUE_HOLD_MS) + Math.random() * 500;
+}
+
+/** Retry-After as delay-seconds or an HTTP date. */
+function retryAfterSeconds(value: string | null): number | undefined {
+  if (!value) return undefined;
+  const seconds = /^\d+$/.test(value.trim()) ? Number(value) : (Date.parse(value) - Date.now()) / 1000;
+  return Number.isFinite(seconds) ? Math.max(0, seconds) : undefined;
+}
+
+async function tronResponse(path: string, init?: RequestInit, retries = 3): Promise<Response> {
+  const signal = init?.signal ?? undefined;
+  let budget = MAX_SUSPENSION_WAIT_MS;
+  for (let attempt = 0; ; attempt++) {
+    const held = await startSlot(budget, gapAfter(path), signal);
+    if (held === undefined) throw new Error(`TronGrid 429 ${path}`);
+    budget -= held;
+    const res = await fetch(BASE + path, {
       ...init,
       headers: {
         "content-type": "application/json",
@@ -96,18 +163,17 @@ async function tronResponse(path: string, init?: RequestInit, retries = 3, attem
         ...init?.headers,
       },
       cache: "no-store",
-      signal: init?.signal
-        ? AbortSignal.any([init.signal, AbortSignal.timeout(15_000)])
-        : AbortSignal.timeout(15_000),
-    }),
-  );
-  if (res.status === 429 && attempt < retries) {
-    await new Promise((r) => setTimeout(r, 1200 * (attempt + 1)));
-    init?.signal?.throwIfAborted();
-    return tronResponse(path, init, retries, attempt + 1);
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15_000)]) : AbortSignal.timeout(15_000),
+    });
+    if (res.ok) return res;
+    const wait = await suspension(res, attempt);
+    // Hold the shared queue, also when this request gives up: requests sent during the suspension
+    // would fail and could extend it.
+    if (wait !== undefined) suspendedUntil = Math.max(suspendedUntil, Date.now() + wait);
+    // A 429 is retried up to `retries` times, a temporary 403 block once.
+    const limit = res.status === 429 ? retries : Math.min(retries, 1);
+    if (wait === undefined || attempt >= limit || wait > budget) throw new Error(`TronGrid ${res.status} ${path}`);
   }
-  if (!res.ok) throw new Error(`TronGrid ${res.status} ${path}`);
-  return res;
 }
 
 export async function tronFetch<T>(path: string, init?: RequestInit): Promise<T> {
@@ -275,7 +341,7 @@ type AccountTransfer = UsdtTransfer & { amountUnits: string };
 
 function addressHex(address: string) {
   if (/^(?:0x)?(?:41)?[a-f\d]{40}$/i.test(address)) return address.slice(-40).toLowerCase();
-  if (!/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(address)) return address;
+  if (!TRON_ADDRESS_RE.test(address)) return address;
   return Buffer.from(bs58.decode(address)).subarray(1, 21).toString("hex");
 }
 

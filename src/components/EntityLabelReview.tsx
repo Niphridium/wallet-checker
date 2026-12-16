@@ -2,15 +2,16 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { personalSourceUrl } from "@/lib/entities/model";
-import { reviewConfidence, reviewDecisions, type EntityReviews, type ReviewConfidence, type ReviewDecision } from "@/lib/entities/reviews";
+import { reviewConfidence, labelReviewDecisions, type EntityReviews, type ReviewConfidence, type LabelReviewDecision } from "@/lib/entities/reviews";
 import { fmtDateTime, type Lang } from "@/lib/i18n";
 import { personalCategoryLabel } from "@/lib/lists/model";
+import { ownerFetch } from "@/lib/api/client";
 
 const endpoint = "/api/entities/reviews";
 const button = "rounded-lg border border-rule px-4 py-2 text-sm font-medium hover:border-brand disabled:opacity-50";
 const field = "mt-1 block w-full rounded-lg border border-rule bg-paper px-3 py-2 text-sm";
 const link = "text-brand underline";
-const decisions: Record<ReviewDecision, Record<Lang, string>> = {
+const decisions: Record<LabelReviewDecision, Record<Lang, string>> = {
   confirmed: { ru: "Связь подтверждена", en: "Association confirmed" },
   disputed: { ru: "Связь оспорена", en: "Association disputed" },
   outdated: { ru: "Метка устарела", en: "Label is outdated" },
@@ -22,7 +23,7 @@ const confidenceLabels: Record<ReviewConfidence, Record<Lang, string>> = {
 async function readReviews(address: string, token: string, signal?: AbortSignal, before?: number) {
   const query = new URLSearchParams({ address });
   if (before !== undefined) query.set("before", String(before));
-  const response = await fetch(`${endpoint}?${query}`, { cache: "no-store", signal, headers: { Authorization: `Bearer ${token}` } });
+  const response = await ownerFetch(`${endpoint}?${query}`, token, { signal });
   if (!response.ok) throw new Error("unavailable");
   return await response.json() as EntityReviews;
 }
@@ -35,7 +36,7 @@ export function EntityLabelReview({ address, token, lang, hasPersonal }: { addre
   const [older, setOlder] = useState(false);
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [decision, setDecision] = useState<ReviewDecision>("confirmed");
+  const [decision, setDecision] = useState<LabelReviewDecision>("confirmed");
   const [confidence, setConfidence] = useState<ReviewConfidence>("medium");
   const [rationale, setRationale] = useState("");
   const [evidence, setEvidence] = useState("");
@@ -79,10 +80,7 @@ export function EntityLabelReview({ address, token, lang, hasPersonal }: { addre
     if (pending.current?.key !== key) pending.current = { key, id: crypto.randomUUID() };
     setSaving(true);
     try {
-      const response = await fetch(endpoint, {
-        method: "POST", cache: "no-store", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ ...body, id: pending.current.id }),
-      });
+      const response = await ownerFetch(endpoint, token, { method: "POST", json: { ...body, id: pending.current.id } });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
       setEditing(false);
@@ -137,8 +135,8 @@ export function EntityLabelReview({ address, token, lang, hasPersonal }: { addre
         <p className="break-words text-ink-soft">{ru ? "Проверяемая метка" : "Label under review"} · {entry.label}</p>
         <div className="grid gap-3 sm:grid-cols-2">
           <label>{ru ? "Решение" : "Decision"}
-            <select className={field} value={decision} onChange={event => setDecision(event.target.value as ReviewDecision)}>
-              {reviewDecisions.map(value => <option key={value} value={value}>{decisions[value][lang]}</option>)}
+            <select className={field} value={decision} onChange={event => setDecision(event.target.value as LabelReviewDecision)}>
+              {labelReviewDecisions.map(value => <option key={value} value={value}>{decisions[value][lang]}</option>)}
             </select>
           </label>
           {decision === "confirmed" && <label>{ru ? "Уверенность" : "Confidence"}

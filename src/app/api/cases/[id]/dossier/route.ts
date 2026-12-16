@@ -3,7 +3,8 @@ import { frozenCasePackage } from "@/lib/cases/dossier-package";
 import { z } from "zod";
 import { readDossierCollections } from "@/lib/cases/dossier-collections";
 import { buildDossier, dossierCsv, dossierFilename, DOSSIER_FORMATS } from "@/lib/cases/dossier";
-import { caseRequest, caseResponse, readCase } from "@/lib/cases/server";
+import { ownerRoute, privateJson } from "@/lib/api/owner-route";
+import { readCase } from "@/lib/cases/server";
 import { CaseDossierDocument } from "@/lib/pdf/CaseDossierDocument";
 import { graphXlsx, GRAPH_XLSX_TYPE } from "@/lib/risk/graph-xlsx";
 
@@ -14,16 +15,16 @@ const query = z.object({
 });
 
 async function exportDossier(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  return caseRequest(request, async owner => {
+  return ownerRoute(request, async owner => {
     const { id } = await params;
-    if (!z.uuid().safeParse(id).success) return caseResponse({ error: "not_found" }, 404);
+    if (!z.uuid().safeParse(id).success) return privateJson({ error: "not_found" }, 404);
     const search = new URL(request.url).searchParams;
     const parsed = query.safeParse({ version: search.get("version"), format: search.get("format"), lang: search.get("lang") });
-    if (!parsed.success) return caseResponse({ error: "invalid_case" }, 400);
+    if (!parsed.success) return privateJson({ error: "invalid_case" }, 400);
     const { version, format, lang } = parsed.data;
-    if ((format === "zip") !== (request.method === "POST")) return caseResponse({ error: "method" }, 405);
+    if ((format === "zip") !== (request.method === "POST")) return privateJson({ error: "method" }, 405);
     const view = await readCase(owner, id, version, false);
-    if (!view) return caseResponse({ error: "not_found" }, 404);
+    if (!view) return privateJson({ error: "not_found" }, 404);
     const headers = {
       "Cache-Control": "private, no-store",
       "Content-Disposition": `attachment; filename="${dossierFilename(id, version, format)}"`,
@@ -34,7 +35,7 @@ async function exportDossier(request: Request, { params }: { params: Promise<{ i
         return new Response(new Uint8Array(pkg.bytes), { headers: { ...headers, "Content-Type": "application/zip",
           "X-Manifest-SHA256": pkg.manifestHash, "X-Archive-SHA256": pkg.archiveHash } });
       } catch (error) {
-        if (error instanceof RangeError && error.message === "package_size") return caseResponse({ error: "package_size" }, 413);
+        if (error instanceof RangeError && error.message === "package_size") return privateJson({ error: "package_size" }, 413);
         throw error;
       }
     }

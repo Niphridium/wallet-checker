@@ -31,6 +31,7 @@ import {
   reportPresentation,
   riskEvidenceItems,
   reportScoringNote,
+  usdtTotalsAvailable,
   verdictText,
 } from "@/lib/i18n/report";
 import { buildGraph, rankTronCounterparties, TRON_VISIBLE_COUNTERPARTIES, visibleTronGraph, type ReportGraph } from "@/lib/risk/graph";
@@ -154,6 +155,7 @@ export function ReportDocument({
   const { risks, notes } = summary;
   const scoringNote = reportScoringNote(report, lang);
   const f = report.facts;
+  const usdtTotals = usdtTotalsAvailable(report);
   const groups = report.address.match(/.{1,4}/g) ?? [report.address];
   const shortId = (summary.snapshotId ?? meta.reportHash).slice(0, 12).toUpperCase();
 
@@ -256,7 +258,7 @@ export function ReportDocument({
           {summary.limitedHistory && <Text style={s.soft}>{summary.limitedHistory}</Text>}
           <Text style={[s.soft, { marginTop: 6 }]}>{d.report.sourcesTitle}</Text>
           {summary.sources.map(source => (
-            <Text key={source.id} style={[s.soft, { color: source.status === "error" ? C.danger : C.soft, marginTop: 2 }]}>
+            <Text key={source.id} style={[s.soft, { color: source.status === "error" ? C.danger : source.status === "unavailable" ? C.warn : C.soft, marginTop: 2 }]}>
               <Text style={{ fontWeight: 500 }}>{source.label}</Text> · {source.text}
             </Text>
           ))}
@@ -281,10 +283,10 @@ export function ReportDocument({
             label={d.report.facts.trxBalance}
             value={fmtBalance(f.trxBalance, "TRX", lang)}
           />
-          <Fact label={d.report.facts.usdtIn} value={report.sources.some((src) => src.id === "onchain" && src.status === "error") ? "—" : fmtUsdt(f.usdtIn)} />
+          <Fact label={d.report.facts.usdtIn} value={usdtTotals ? fmtUsdt(f.usdtIn) : "—"} />
           <Fact
             label={d.report.facts.usdtOut}
-            value={report.sources.some((src) => src.id === "onchain" && src.status === "error") ? "—" : fmtUsdt(f.usdtOut)}
+            value={usdtTotals ? fmtUsdt(f.usdtOut) : "—"}
           />
           </>}
         </View>
@@ -427,21 +429,7 @@ export function ReportDocument({
           )}
         </View>
 
-        {report.personalMatches?.length ? (
-          <View style={s.section}>
-            <Text style={s.h2}>{lang === "ru" ? "Мои личные списки" : "My personal lists"}</Text>
-            <Text style={s.soft}>{lang === "ru" ? "Личные метки видны владельцу отчёта. Публичный балл рассчитывается по методике выше." : "Personal labels are visible to the report owner. The public score follows the methodology above."}</Text>
-            {report.personalMatches.map(m => (
-              <View key={m.listId ? m.listId + m.address : m.address} wrap={false} style={{ marginTop: 8 }}>
-                <Text>{m.label} · {m.category}</Text>
-                <Text style={s.soft}>{m.address}</Text>
-                <Text>{m.reason}</Text>
-                <Text style={s.soft}>{m.source}</Text>
-              </View>
-            ))}
-          </View>
-        ) : null}
-
+        {/* Personal list matches are never printed: a PDF leaves the account, the labels must not (also for saved reports that hold them). */}
         <View style={s.section} wrap={false}>
           <Text style={s.h2}>{t.methodTitle}</Text>
           <Text style={s.soft}>{btc ? (lang === "ru" ? "Проверка санкционных и сервисных списков. Анализ последних 50 подтверждённых транзакций Bitcoin. Общие входы не считаются доказательством владения. Контрагенты агрегируются только при одном адресе входа." : "Sanctions and service-list screening. Latest 50 confirmed Bitcoin transactions. Shared inputs do not establish ownership. Counterparties are aggregated only for single-input-address transactions.") : t.method}</Text>

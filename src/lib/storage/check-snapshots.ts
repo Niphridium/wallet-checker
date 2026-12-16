@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { RiskReport } from "@/lib/risk/types";
-import { storageClient, storageConfigured, verifyReport } from "./server";
+import { storageClient, storageConfigured } from "./server";
 
 const CHECK_ID = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/;
 const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
@@ -21,7 +21,29 @@ function digestPayload(payload: string): string {
   return createHash("sha256").update(payload).digest("hex");
 }
 
+/**
+ * Newest public snapshots kept. Without a cap anonymous checks could fill the database; under normal use
+ * (fewer than ~285 checks a day) every link still lives the full seven days.
+ */
+export const MAX_SNAPSHOT_ROWS = 2000;
+
+/** The snapshot stored for a report object of the engine's short cache: a repeated check of it adds no row. */
+const stored = new WeakMap<RiskReport, CheckSnapshot>();
+
+/** Best effort: drops rows beyond the newest MAX_SNAPSHOT_ROWS; a failed cleanup never fails the check. */
+async function dropOldRows(): Promise<void> {
+  try {
+    const db = storageClient();
+    const { data } = await db.from(table).select("expires_at").order("expires_at", { ascending: false }).range(MAX_SNAPSHOT_ROWS, MAX_SNAPSHOT_ROWS);
+    if (data?.[0]) await db.from(table).delete().lte("expires_at", data[0].expires_at);
+  } catch {
+    // The daily job still removes expired rows.
+  }
+}
+
 export async function storeCheckSnapshot(result: RiskReport): Promise<CheckSnapshot> {
+  const reused = stored.get(result);
+  if (reused) return reused;
   const report = { ...result, id: randomUUID() };
   delete report.personalMatches;
   const payload = JSON.stringify(report);
@@ -36,13 +58,16 @@ export async function storeCheckSnapshot(result: RiskReport): Promise<CheckSnaps
   if (storageConfigured()) {
     const { error } = await storageClient().from(table).insert(row);
     if (error) throw new Error("Check snapshot save failed");
+    await dropOldRows();
   } else if (process.env.NODE_ENV !== "production") {
     await mkdir(localDirectory, { recursive: true, mode: 0o700 });
     await writeFile(join(localDirectory, `${row.id}.json`), JSON.stringify(row), { flag: "wx", mode: 0o600 });
   } else {
     throw new Error("Check snapshot storage unavailable");
   }
-  return { report, digest };
+  const snapshot = { report, digest };
+  stored.set(result, snapshot);
+  return snapshot;
 }
 
 export async function readCheckSnapshot(id: string): Promise<CheckSnapshot | null> {
@@ -70,11 +95,7 @@ export async function readCheckSnapshot(id: string): Promise<CheckSnapshot | nul
   return { report, digest: row.digest };
 }
 
-export async function resolveSubmittedReport(input: { checkId?: unknown; report?: RiskReport; signature?: unknown }): Promise<RiskReport | null> {
-  if ("checkId" in input) {
-    if (typeof input.checkId !== "string") return null;
-    return (await readCheckSnapshot(input.checkId))?.report ?? null;
-  }
-  if (input.report && typeof input.signature === "string" && verifyReport(input.report, input.signature)) return input.report;
-  return null;
+/** The stored public snapshot behind a check ID that a signed-in person submits; null when it is unknown or expired. */
+export async function resolveSubmittedReport(checkId: unknown): Promise<RiskReport | null> {
+  return typeof checkId === "string" ? (await readCheckSnapshot(checkId))?.report ?? null : null;
 }

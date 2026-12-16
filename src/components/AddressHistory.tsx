@@ -2,14 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import type { Session } from "@supabase/supabase-js";
 import { fmtDateTime, href, type Lang } from "@/lib/i18n";
 import { transactionUrl } from "@/lib/risk/evidence";
 import type { Chain } from "@/lib/risk/types";
 import { requestNamedList } from "@/lib/lists/client";
 import { personalCategoryLabel } from "@/lib/lists/model";
 import { namedWalletPath, type WalletMembership, type NamedList } from "@/lib/lists/named";
-import { browserStorage } from "@/lib/storage/browser";
+import { useBrowserSession } from "@/lib/storage/use-session";
+import { chainLabel } from "@/lib/chains/chain";
+import { ownerFetch } from "@/lib/api/client";
 
 const sources = {
   report: { ru: "Отчёт", en: "Report" }, case: { ru: "Кейс", en: "Case" },
@@ -43,12 +44,7 @@ function sourceHref(item: Mention, lang: Lang) {
 export function AddressHistory({ url, publicKey, lang }: { url: string; publicKey: string; lang: Lang }) {
   const raw = useSearchParams().get("address") ?? "";
   const initial = raw.length <= 100 ? raw.trim() : "";
-  const client = browserStorage(url, publicKey);
-  const [session, setSession] = useState<Session | null>();
-  useEffect(() => {
-    const { data } = client.auth.onAuthStateChange((_event, current) => setSession(current));
-    return () => data.subscription.unsubscribe();
-  }, [client]);
+  const session = useBrowserSession(url, publicKey);
   if (session === undefined) return <p role="status">{lang === "ru" ? "Проверяем вход…" : "Checking your session…"}</p>;
   if (!session) return <a className={action} href={href("/account", lang) + "?" + new URLSearchParams({ next: href("/address-history?" + new URLSearchParams({ address: initial }), lang) })}>{lang === "ru" ? "Войти через кабинет" : "Sign in through your account"}</a>;
   return <HistorySearch key={session.user.id + ":" + initial} initial={initial} token={session.access_token} lang={lang} />;
@@ -73,9 +69,7 @@ function HistorySearch({ initial, token, lang }: { initial: string; token: strin
     const controller = new AbortController();
     const { signal } = controller;
     const params = new URLSearchParams({ address: query.address, page: String(query.next) });
-    void fetch("/api/address-history?" + params, {
-      signal, cache: "no-store", headers: { Authorization: "Bearer " + token },
-    }).then(async response => {
+    void ownerFetch("/api/address-history?" + params, token, { signal }).then(async response => {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error);
       if (!signal.aborted) { setResult(data); setPage(query.next); setMessage(""); }
@@ -101,7 +95,7 @@ function HistorySearch({ initial, token, lang }: { initial: string; token: strin
     {result && <ListMentions key={result.address} address={result.address} lang={lang} token={token} />}
     {result && <TransactionMentions key={result.address} address={result.address} lang={lang} token={token} />}
     {result && <section className="glass rounded-xl p-5">
-      <h2 className="break-all font-mono text-sm">{result.chain === "bitcoin" ? "BTC" : "TRON"} · {result.address}</h2>
+      <h2 className="break-all font-mono text-sm">{chainLabel(result.chain)} · {result.address}</h2>
       {!result.mentions.length && <p className="mt-3 text-sm text-ink-soft">{ru ? "В отчётах, кейсах, алертах и основном списке совпадений нет." : "No matches in reports, cases, alerts or the default list."}</p>}
       <ul className="mt-2 divide-y divide-rule">
         {result.mentions.map(item => <li key={JSON.stringify(item)} className="space-y-1 py-3 text-sm">
@@ -144,7 +138,7 @@ function TransactionMentions({ address, token, lang }: { address: string; token:
     const controller = new AbortController();
     const { signal } = controller;
     const params = new URLSearchParams({ source: "transactions", address, page: String(page) });
-    void fetch("/api/address-history?" + params, { signal, cache: "no-store", headers: { Authorization: "Bearer " + token } })
+    void ownerFetch("/api/address-history?" + params, token, { signal })
       .then(async response => {
         if (!response.ok) throw new Error();
         const result = await response.json();

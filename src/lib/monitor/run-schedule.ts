@@ -2,7 +2,7 @@ import "server-only";
 import { sourceFailure, type MonitorFailure } from "./failure";
 import { refreshOfac } from "@/lib/ofac/runtime";
 import { withPersonalMatches } from "@/lib/lists/server";
-import { timingSafeEqual } from "node:crypto";
+import { rejectUnlessCron } from "@/lib/cron-auth";
 import { NextResponse } from "next/server";
 import { reportDigest, storageClient, storageConfigured } from "@/lib/storage/server";
 import { buildReport } from "@/lib/risk/engine";
@@ -10,11 +10,13 @@ import { reportChanges } from "@/lib/storage/changes";
 import { monitorWindow } from "@/lib/monitor/schedule";
 import type { RiskReport } from "@/lib/risk/types";
 export async function runMonitorSchedule(request: Request, retries = false) {
-  const expected = process.env.CRON_SECRET ? `Bearer ${process.env.CRON_SECRET}` : "";
-  const supplied = request.headers.get("authorization") ?? "";
-  if (!expected || supplied.length !== expected.length || !timingSafeEqual(Buffer.from(supplied), Buffer.from(expected))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const rejected = rejectUnlessCron(request);
+  if (rejected) return rejected;
   if (!storageConfigured()) return NextResponse.json({ error: "Storage unavailable" }, { status: 503 });
-  const deadline = Date.now() + 240_000;
+  // No monitor starts after 180 s of the 300 s function: one slow report (8 TronGrid rounds, up to 10 s of
+  // suspension waits each, plus the requests and the save) normally still fits. A run that is stopped anyway
+  // keeps check_lease_until, so the retry cron picks the monitor up again.
+  const deadline = Date.now() + 180_000;
   const db = storageClient();
   let ofac: unknown = "skipped";
   let snapshotCleanup = "skipped";

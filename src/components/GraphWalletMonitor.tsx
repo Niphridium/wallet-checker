@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { href, type Lang } from "@/lib/i18n";
 import { monitorActionError, monitorAddressPath } from "@/lib/monitor/model";
 import { useBrowserSession } from "@/lib/storage/use-session";
+import { ownerFetch } from "@/lib/api/client";
 
 type Monitor = { id: string; active: boolean };
 const button = "min-h-10 rounded-lg border border-rule px-3 py-2 text-sm hover:border-brand disabled:opacity-50";
@@ -36,9 +37,7 @@ function Watch({ address, lang, token, onChanged }: { address: string; lang: Lan
     const controller = new AbortController();
     async function read() {
       try {
-        const response = await fetch("/api/monitoring?" + new URLSearchParams({ address }), {
-          headers: { Authorization: "Bearer " + token }, cache: "no-store", signal: controller.signal,
-        });
+        const response = await ownerFetch("/api/monitoring?" + new URLSearchParams({ address }), token, { signal: controller.signal });
         if (!response.ok) throw new Error();
         const result = await response.json();
         if (!controller.signal.aborted) setMonitor(result.monitor);
@@ -53,10 +52,7 @@ function Watch({ address, lang, token, onChanged }: { address: string; lang: Lan
     setBusy(true);
     setMessage("");
     try {
-      const response = await fetch("/api/monitoring", { method: "POST",
-        headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-        body: JSON.stringify(monitor ? { action: "resume", id: monitor.id } : { action: "add", address }),
-      });
+      const response = await ownerFetch("/api/monitoring", token, { method: "POST", json: monitor ? { action: "resume", id: monitor.id } : { action: "add", address } });
       if (!response.ok) throw new Error((await response.json()).error);
       onChanged?.();
       setMonitor(undefined);

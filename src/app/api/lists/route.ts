@@ -1,15 +1,17 @@
+import { CHAINS } from "@/lib/chains/chain";
 import { z } from "zod";
 import { validateAddress } from "@/lib/chains/address";
 import { parsePersonalCsv } from "@/lib/lists/csv";
 import { personalCategories, personalLimits, type PersonalEntry } from "@/lib/lists/model";
-import { clientIp, rateLimit } from "@/lib/rate-limit";
-import { requestOwner, storageClient, storageConfigured } from "@/lib/storage/server";
+import { clientIp, rateLimit, LIMITS } from "@/lib/rate-limit";
+import { ownerRoute } from "@/lib/api/owner-route";
+import { storageClient } from "@/lib/storage/server";
 
 const columns = "id,chain,address,category,label,reason,source,updated_at,valid_until";
 const paging = z.object({
   page: z.coerce.number().int().min(0).max(250),
   q: z.string().trim().max(120).default(""),
-  chain: z.enum(["all", "tron", "bitcoin"]).default("all"),
+  chain: z.enum(["all", ...CHAINS]).default("all"),
   category: z.enum(["all", ...personalCategories]).default("all"),
 });
 const fields = z.object({
@@ -32,9 +34,10 @@ function response(body: unknown, status = 200, headers: Record<string, string> =
 }
 
 export async function GET(request: Request) {
-  if (!storageConfigured()) return response({ error: "unavailable" }, 503);
-  const owner = await requestOwner(request);
-  if (!owner) return response({ error: "sign_in" }, 401);
+  return ownerRoute(request, owner => readEntries(request, owner));
+}
+
+async function readEntries(request: Request, owner: string) {
   const params = new URL(request.url).searchParams;
   const entry = params.get("entry");
   const db = storageClient();
@@ -44,11 +47,11 @@ export async function GET(request: Request) {
     if (!parsed.success) return response({ error: "invalid_input" }, 400);
     const { page, q, chain, category } = parsed.data;
     const list = db.rpc("list_wallet_personal_addresses_v2", {
-      p_owner: owner.id, p_chain: chain === "all" ? null : chain,
+      p_owner: owner, p_chain: chain === "all" ? null : chain,
       p_category: category === "all" ? null : category, p_query: q || null, p_offset: page * personalLimits.page,
     });
     const countEntries = (category: typeof personalCategories[number]) => db.from("wallet_personal_addresses")
-      .select("id", { count: "exact", head: true }).eq("owner_id", owner.id).eq("active", true).eq("category", category);
+      .select("id", { count: "exact", head: true }).eq("owner_id", owner).eq("active", true).eq("category", category);
     const [{ data, error }, counts] = await Promise.all([list, params.get("counts") === "1"
       ? Promise.all(personalCategories.map(countEntries)) : undefined]);
     if (error) return response({ error: "unavailable" }, 503);
@@ -59,17 +62,18 @@ export async function GET(request: Request) {
   }
 
   if (entry !== null && !z.uuid().safeParse(entry).success) return response({ error: "invalid_input" }, 400);
-  const query = db.from("wallet_personal_addresses").select(columns).eq("owner_id", owner.id).eq("active", true);
+  const query = db.from("wallet_personal_addresses").select(columns).eq("owner_id", owner).eq("active", true);
   const { data, error } = await (entry ? query.eq("id", entry) : query.order("updated_at", { ascending: false }).limit(5000));
   return error ? response({ error: "unavailable" }, 503) : response({ rows: data });
 }
 
 export async function POST(request: Request) {
-  if (!storageConfigured()) return response({ error: "unavailable" }, 503);
-  const limit = rateLimit(`lists:${clientIp(request.headers)}`, 15);
+  const limit = rateLimit(`lists:${clientIp(request.headers)}`, LIMITS.personalLists);
   if (!limit.ok) return response({ error: "rate_limit" }, 429, { "Retry-After": String(limit.retryAfter) });
-  const owner = await requestOwner(request);
-  if (!owner) return response({ error: "sign_in" }, 401);
+  return ownerRoute(request, owner => changeEntries(request, owner));
+}
+
+async function changeEntries(request: Request, owner: string) {
   if (Number(request.headers.get("content-length")) > 600_000) return response({ error: "too_large" }, 413);
   const text = await request.text();
   if (Buffer.byteLength(text) > 600_000) return response({ error: "too_large" }, 413);
@@ -87,7 +91,7 @@ export async function POST(request: Request) {
     catch { return response({ error: "invalid_csv" }, 400); }
     if (input.action === "preview") return response(result);
     if (result.errors.length || !result.rows.length) return response({ error: "invalid_csv", ...result }, 422);
-    const { data, error } = await db.rpc("import_wallet_personal_addresses", { p_owner: owner.id, p_rows: result.rows });
+    const { data, error } = await db.rpc("import_wallet_personal_addresses", { p_owner: owner, p_rows: result.rows });
     if (error) return error.message === "Maximum 5000 active addresses"
       ? response({ error: "list_limit" }, 409) : response({ error: "unavailable" }, 503);
     return response({ imported: data, duplicates: result.duplicates });
@@ -98,7 +102,7 @@ export async function POST(request: Request) {
   const row = wallet?.ok && input.action === "add" ? { ...input.fields, address: wallet.address, chain: wallet.chain }
     : input.action === "edit" ? input.fields : null;
   const { data, error } = await db.rpc("mutate_wallet_personal_address", {
-    p_owner: owner.id, p_action: input.action, p_entry: input.action === "add" ? null : input.id,
+    p_owner: owner, p_action: input.action, p_entry: input.action === "add" ? null : input.id,
     p_updated_at: input.action === "add" ? null : input.updatedAt ?? null, p_row: row,
   }).single<{ outcome: string; entry_id: string | null }>();
   if (error || !data) return response({ error: "unavailable" }, 503);

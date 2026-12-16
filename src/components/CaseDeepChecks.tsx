@@ -9,6 +9,8 @@ import { flagText, reportPresentation, riskEvidenceItems } from "@/lib/i18n/repo
 import { CaseReceiptBatch } from "./CaseReceiptBatch";
 import type { ReceiptReview } from "@/lib/cases/receipt-review";
 import type { RiskReport } from "@/lib/risk/types";
+import { chainLabel } from "@/lib/chains/chain";
+import { ownerFetch } from "@/lib/api/client";
 
 type Props = {
   lang: Lang;
@@ -96,7 +98,7 @@ export function CaseDeepChecks({ lang, document, endpoint, caseHref, historyEndp
     setBusy(true);
     setError("");
     try {
-      const response = await fetch(endpoint + "/" + job.id, { method: "PATCH", headers: { Authorization: "Bearer " + token } });
+      const response = await ownerFetch(endpoint + "/" + job.id, token, { method: "PATCH" });
       if (!response.ok) {
         const result = await response.json();
         if (result.error !== "already_finished") throw new Error(result.error);
@@ -111,9 +113,7 @@ export function CaseDeepChecks({ lang, document, endpoint, caseHref, historyEndp
     setBusy(true);
     setError("");
     try {
-      const response = await fetch(endpoint + "/" + sourceId + "/resume", {
-        method: "POST", headers: { Authorization: "Bearer " + token },
-      });
+      const response = await ownerFetch(endpoint + "/" + sourceId + "/resume", token, { method: "POST" });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
       setResumed(result);
@@ -126,9 +126,7 @@ export function CaseDeepChecks({ lang, document, endpoint, caseHref, historyEndp
     if (!receiptEndpoint || disabled || dirty) return;
     setBusy(true);
     try {
-      const response = await fetch(receiptEndpoint, { method: "POST", cache: "no-store",
-        headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-        body: JSON.stringify({ baseVersion: version, runId, ...selection }) });
+      const response = await ownerFetch(receiptEndpoint, token, { method: "POST", json: { baseVersion: version, runId, ...selection } });
       if (!response.ok) throw new Error((await response.json()).error);
       await refresh();
     } finally { setBusy(false); }
@@ -174,7 +172,7 @@ export function CaseDeepChecks({ lang, document, endpoint, caseHref, historyEndp
           <label className="block text-sm">
             {ru ? "Адрес из кейса" : "Case address"}
             <select className="mt-2 block w-full rounded-lg border border-rule bg-paper px-3 py-2 font-mono" disabled={disabled} value={selected} onChange={event => setAddress(event.target.value)}>
-              {document.addresses.map(entry => <option key={entry.address} value={entry.address}>{entry.chain === "bitcoin" ? "BTC" : "TRON"} · {entry.address}</option>)}
+              {document.addresses.map(entry => <option key={entry.address} value={entry.address}>{chainLabel(entry.chain)} · {entry.address}</option>)}
             </select>
           </label>
           <fieldset className="flex flex-wrap gap-3 text-sm" disabled={disabled}>
@@ -212,7 +210,7 @@ export function CaseDeepChecks({ lang, document, endpoint, caseHref, historyEndp
         </p>}
         {jobs.length > 0 && <ul className="divide-y divide-rule text-sm">
           {[...jobs.filter(activeDeepCheck), ...jobs.filter(job => !activeDeepCheck(job))].slice(0, 6).map(job => <li key={job.id} className="space-y-1 py-2">
-            <p className="break-all font-mono">{job.chain === "bitcoin" ? "BTC" : "TRON"} · {job.address}</p>
+            <p className="break-all font-mono">{chainLabel(job.chain)} · {job.address}</p>
             <p>{job.state === "saved" && job.partial ? (ru ? "Частичный результат сохранён" : "Partial result saved") : steps[job.state][ru ? 0 : 1]}</p>
             {job.resume_of && <p className="text-ink-soft">{ru ? "Продолжение остановленной проверки" : "Continuation of a stopped check"}</p>}
             {job.history_period && <p>{job.history_period.from} — {job.history_period.to} UTC</p>}
@@ -272,7 +270,7 @@ function StoppedResult({ check, endpoint, token, lang, onResume, disabled, recei
     setLoading(true);
     setFailed(false);
     try {
-      const response = await fetch(endpoint, { cache: "no-store", headers: { Authorization: "Bearer " + token } });
+      const response = await ownerFetch(endpoint, token);
       if (!response.ok) throw new Error();
       setRows((await response.json()).rows);
     } catch { setFailed(true); }
@@ -280,7 +278,7 @@ function StoppedResult({ check, endpoint, token, lang, onResume, disabled, recei
   }
   const asset = check.chain === "tron" ? "USDT" : "BTC";
   return <section id={`deep-check-${check.id}`} className="space-y-2 border-t border-rule py-3 text-sm">
-    <p className="break-all font-medium">{check.chain === "tron" ? "TRON" : "BTC"} · {check.address}</p>
+    <p className="break-all font-medium">{chainLabel(check.chain)} · {check.address}</p>
     {check.historyPeriod && <p>{ru ? "Период переводов" : "Transfer period"} · {check.historyPeriod.from} — {check.historyPeriod.to} UTC</p>}
     <p>{ru ? "Сбор остановлен" : "Collection stopped"} · {fmtDateTime(check.stoppedAt, lang)} UTC</p>
     <p>{ru ? `Сохранено записей: ${check.count}. Итоговая оценка риска отсутствует.` : `Saved records: ${check.count}. No risk assessment was completed.`}</p>

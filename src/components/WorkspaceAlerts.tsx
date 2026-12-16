@@ -5,6 +5,7 @@ import { Bell } from "lucide-react";
 import { useEffect, useState } from "react";
 import { browserStorage } from "@/lib/storage/browser";
 import { href, type Lang } from "@/lib/i18n";
+import { ownerFetch } from "@/lib/api/client";
 
 export function WorkspaceAlerts({ url, publicKey, lang }: { url: string; publicKey: string; lang: Lang }) {
   const [count, setCount] = useState<number | null>();
@@ -16,9 +17,7 @@ export function WorkspaceAlerts({ url, publicKey, lang }: { url: string; publicK
       pending?.abort();
       const controller = pending = new AbortController();
       try {
-        const response = await fetch("/api/monitor-alerts?count=new", {
-          headers: { Authorization: "Bearer " + token }, signal: controller.signal, cache: "no-store",
-        });
+        const response = await ownerFetch("/api/monitor-alerts?count=new", token, { signal: controller.signal });
         if (!response.ok) throw new Error();
         const { count } = await response.json();
         if (!Number.isSafeInteger(count) || count < 0) throw new Error();

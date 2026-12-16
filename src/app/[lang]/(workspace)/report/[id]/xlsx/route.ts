@@ -9,7 +9,7 @@ export async function GET(request: Request, ctx: RouteContext<"/[lang]/report/[i
   const lang = isLang(rawLang) ? rawLang : DEFAULT_LANG;
   const d = getDict(lang);
   const headers = { "Cache-Control": "private, no-store" };
-  const limit = rateLimit(`xlsx:${clientIp(request.headers)}`, LIMITS.pdf);
+  const limit = rateLimit(`xlsx:${clientIp(request.headers)}`, LIMITS.file);
   if (!limit.ok) return Response.json({ error: d.pdf.rateLimit(limit.retryAfter) }, {
     status: 429, headers: { ...headers, "Retry-After": String(limit.retryAfter) },
   });

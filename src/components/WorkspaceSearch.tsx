@@ -11,6 +11,7 @@ import {
 import { fmtDateTime, href, type Lang } from "@/lib/i18n";
 import { useBrowserSession } from "@/lib/storage/use-session";
 import { transactionSearchQuery } from "@/lib/transactions/model";
+import { ownerFetch } from "@/lib/api/client";
 
 const copy = {
   ru: {
@@ -119,7 +120,7 @@ function SearchResults({ lang, initial, token }: { lang: Lang; initial: SearchPa
   useEffect(() => {
     const controller = new AbortController();
     const qs = new URLSearchParams({ q: query, mode, page: String(page) });
-    void fetch(`/api/workspace-search?${qs}`, { signal: controller.signal, cache: "no-store", headers: { Authorization: `Bearer ${token}` } })
+    void ownerFetch(`/api/workspace-search?${qs}`, token, { signal: controller.signal })
       .then(async response => {
         const json = await response.json();
         if (controller.signal.aborted) return;

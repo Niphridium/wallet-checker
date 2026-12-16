@@ -7,6 +7,7 @@ import { casePathAnchor } from "@/lib/cases/evidence";
 import { casePathKey, findCasePaths, parseCasePathCriteria, pathAsset, pathCriteriaText, type CasePath, type CasePathInput, type SavedCasePath } from "@/lib/cases/paths";
 import { fmtDateTime, type Lang } from "@/lib/i18n";
 import { transactionUrl } from "@/lib/risk/evidence";
+import { chainLabel } from "@/lib/chains/chain";
 
 type Props = {
   document: CaseDocument;
@@ -88,7 +89,7 @@ export function CasePaths({ document, lang, disabled, dirty, showInitialPath, sa
             setSource(address);
           }}>
             {!from && <option value="">—</option>}
-            {addresses.map(entry => <option key={entry.address} value={entry.address}>{entry.chain === "bitcoin" ? "BTC" : "TRON"} · {entry.address}</option>)}
+            {addresses.map(entry => <option key={entry.address} value={entry.address}>{chainLabel(entry.chain)} · {entry.address}</option>)}
           </select>
         </label>
         <label className="min-w-0 text-sm">{ru ? "Получатель" : "Recipient"}
@@ -142,7 +143,7 @@ export function CasePaths({ document, lang, disabled, dirty, showInitialPath, sa
     {saved.length > 0 && <div className="space-y-2">
       <h4 className="font-semibold">{ru ? "Сохранённые пути" : "Saved paths"}</h4>
       {saved.slice().reverse().map(path => <details id={casePathAnchor(path.id)} key={path.id} className="scroll-mt-24 rounded-lg border border-rule px-3 py-2">
-        <summary className="cursor-pointer text-sm">{path.chain === "bitcoin" ? "BTC" : "TRON"} · {path.hops.length} {ru ? (path.hops.length === 1 ? "переход" : "перехода") : (path.hops.length === 1 ? "hop" : "hops")} · {fmtDateTime(path.savedAt, lang)} UTC</summary>
+        <summary className="cursor-pointer text-sm">{chainLabel(path.chain)} · {path.hops.length} {ru ? (path.hops.length === 1 ? "переход" : "перехода") : (path.hops.length === 1 ? "hop" : "hops")} · {fmtDateTime(path.savedAt, lang)} UTC</summary>
         <div className="mt-2 space-y-2">
           <PathDetails path={path} lang={lang} />
           {onHighlight && <button type="button" className={action} onClick={() => onHighlight(path)}>{ru ? "Показать путь на графе" : "Show path on graph"}</button>}

@@ -9,6 +9,8 @@ import { caseVersionPath } from "@/lib/cases/assistant-location";
 import { graphLibraryFocusQuery } from "@/lib/cases/graph-library";
 import { normalizeTransactionHash } from "@/lib/transactions/model";
 import { transactionUrl } from "@/lib/risk/evidence";
+import { chainLabel } from "@/lib/chains/chain";
+import { ownerFetch } from "@/lib/api/client";
 
 const button = "rounded-lg border border-rule px-3 py-2 text-sm hover:border-brand disabled:opacity-50";
 
@@ -39,9 +41,7 @@ export function MonitorAlerts({ token, lang, monitor, alert, initialStatus = "ne
     const search = new URLSearchParams({ status, page: String(page) });
     if (monitor) search.set("monitor", monitor);
     if (alert) search.set("alert", alert);
-    fetch(`/api/monitor-alerts?${search}`, {
-      cache: "no-store", signal: controller.signal, headers: { Authorization: `Bearer ${token}` },
-    }).then(async response => {
+    ownerFetch(`/api/monitor-alerts?${search}`, token, { signal: controller.signal }).then(async response => {
       if (!response.ok) throw new Error();
       const data = await response.json();
       if (!controller.signal.aborted) setResult({ ...data, key: queryKey });
@@ -58,12 +58,8 @@ export function MonitorAlerts({ token, lang, monitor, alert, initialStatus = "ne
     setUpdatedAlert(undefined);
     setStale(false);
     try {
-      const response = await fetch("/api/monitor-alerts", {
-        method: "POST", cache: "no-store",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify(next ? { action: "status", id: item.id, status: next, revision: item.status_revision, reason }
-          : { action: "case", id: item.id, lang }),
-      });
+      const response = await ownerFetch("/api/monitor-alerts", token, { method: "POST", json: next ? { action: "status", id: item.id, status: next, revision: item.status_revision, reason }
+          : { action: "case", id: item.id, lang } });
       if (response.status === 409) {
         setStale(true);
         setMessage(ru ? "Статус уже изменился. Обновите очередь и проверьте историю." : "The status has changed. Refresh the queue and check the history.");
@@ -118,7 +114,7 @@ export function MonitorAlerts({ token, lang, monitor, alert, initialStatus = "ne
       {current?.alerts.map(alert => <li key={alert.id} className="space-y-3 py-4">
         <div>
           <p className="break-all font-mono text-sm">{alert.monitor.address}</p>
-          <p className="text-xs text-ink-soft">{alert.monitor.chain === "bitcoin" ? "BTC" : "TRON"} · {fmtDateTime(alert.created_at, lang)} UTC</p>
+          <p className="text-xs text-ink-soft">{chainLabel(alert.monitor.chain)} · {fmtDateTime(alert.created_at, lang)} UTC</p>
         </div>
         <div className="space-y-1 text-sm">
           {alert.changes.risk && <p>{ru ? "Изменение риска" : "Risk change"} · {alert.changes.risk.before} → {alert.changes.risk.after}{alert.changes.risk.previousScore != null && alert.changes.risk.score != null && <> · {alert.changes.risk.previousScore} → {alert.changes.risk.score}</>}</p>}

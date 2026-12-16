@@ -7,22 +7,23 @@ import { currentOfac } from "@/lib/ofac/runtime";
 import { bitcoinFacts } from "./bitcoin-facts";
 import { counterpartyTransactions } from "./evidence";
 import { levelFromScore, scoreFromFlags } from "./scoring";
+import { screeningFailure, sourceErrorReason } from "./source-errors";
 import type { RiskEvidence, RiskFlag, RiskReport, SourceStatus } from "./types";
-const settle = async <T>(p: Promise<T>) => { try { return { ok: true as const, value: await p }; } catch (error) { return { ok: false as const, error }; } };
+const settle = async <T>(p: Promise<T>) => { try { return { ok: true as const, value: await p }; } catch (error) { return { ok: false as const, error, reason: sourceErrorReason(error) }; } };
 export async function buildBitcoinReport(address: string, historyPages: 2 | 4 = 2, onAnalyze?: () => void, monitoring = false, checkpoint?: CollectionCheckpoint, scope?: HistoryScope): Promise<RiskReport> {
-  const BITCOIN_OFAC_META = await currentOfac("bitcoin");
-  const bitcoinOfacLookup = BITCOIN_OFAC_META.lookup;
+  const ofacList = await currentOfac("bitcoin");
+  const findOfac = ofacList.lookup;
   const flags: RiskFlag[] = [];
   const sources: SourceStatus[] = [];
   const labels = monitoring ? [] : serviceLookup(address, "bitcoin");
   const meta = serviceMeta("bitcoin");
   const serviceEvidence = (wallet: string, labels: string[]): RiskEvidence => ({ kind: "service", address: wallet, labels, importedAt: meta.importedAt });
-  const ofacEvidence = (wallet: string, uid: number): RiskEvidence => ({ kind: "ofac", address: wallet, uid, publishDate: BITCOIN_OFAC_META.publishDate });
+  const ofacEvidence = (wallet: string, uid: number): RiskEvidence => ({ kind: "ofac", address: wallet, uid, publishDate: ofacList.publishDate });
   if (labels.length) flags.push({ code: "SERVICE_MATCH", source: "services", severity: "info", params: { name: labels.join("; ") }, evidence: [serviceEvidence(address, labels)] });
   if (!monitoring && meta.count) sources.push({ id: "services", status: "checked", note: { kind: "services", ...meta } });
-  const ofac = bitcoinOfacLookup(address);
+  const ofac = findOfac(address);
   if (ofac) flags.push({ code: "OFAC_SDN_MATCH", source: "ofac_sdn", severity: "high", params: { name: ofac.name, programs: ofac.programs, uid: ofac.uid }, evidence: [ofacEvidence(address, ofac.uid)] });
-  sources.push({ id: "ofac_sdn", status: BITCOIN_OFAC_META.available ? "checked" : "error", note: BITCOIN_OFAC_META.available ? { kind: "ofac", publishDate: BITCOIN_OFAC_META.publishDate, count: BITCOIN_OFAC_META.count } : { kind: "error" } });
+  sources.push({ id: "ofac_sdn", status: ofacList.available ? "checked" : "error", note: { kind: "ofac", publishDate: ofacList.publishDate, count: ofacList.count } });
   const screening = monitoring ? null : screenWallet(address);
   let reachedPageBudget = false;
   const [account, transactions, screened] = await Promise.all([settle(getBitcoinAccount(address)), settle(getBitcoinTransactions(address, historyPages, checkpoint && ((step, rows, cursor) =>
@@ -44,7 +45,7 @@ export async function buildBitcoinReport(address: string, historyPages: 2 | 4 = 
         if (!ofac) flags.push({ code: "WATCHLIST_MATCH", source: "opensanctions", severity: match.topics.some(t => t.startsWith("sanction")) ? "high" : "medium", params: { name: entity?.name, sanctioned: match.topics.some(t => t.startsWith("sanction")), count: entity?.sanctions.length ?? 0 }, evidence: [{ kind: "watchlist", address, walletId: match.walletId, datasets: match.datasets }] });
       }
       sources.push({ id: "opensanctions", status: "checked", note: { kind: "opensanctions", matched: match.matched } });
-    } else sources.push({ id: "opensanctions", status: "error", note: { kind: "error" } });
+    } else sources.push(screeningFailure(screened.reason));
   }
   const txs = transactions.ok ? transactions.value : [];
   const facts = bitcoinFacts(address, txs);
@@ -52,7 +53,7 @@ export async function buildBitcoinReport(address: string, historyPages: 2 | 4 = 
   for (const party of facts.counterparties) {
     party.serviceLabels = monitoring ? [] : serviceLookup(party.address, "bitcoin");
     if (party.serviceLabels.length) party.flags.push("SERVICE_LIST");
-    const match = bitcoinOfacLookup(party.address);
+    const match = findOfac(party.address);
     if (match) {
       party.flags.push("OFAC_SDN");
       party.ofacName = match.name;
@@ -73,9 +74,9 @@ export async function buildBitcoinReport(address: string, historyPages: 2 | 4 = 
   });
   const times = txs.flatMap(tx => tx.status.block_time ? [tx.status.block_time * 1000] : []);
   const truncated = scope?.from !== undefined ? reachedPageBudget : account.ok ? account.value.chain_stats.tx_count > txs.length : txs.length >= historyPages * BITCOIN_PAGE_SIZE;
-  const onchainOk = account.ok && transactions.ok;
-  sources.push({ id: "onchain", status: onchainOk ? "checked" : "error", note: onchainOk ? txs.length ? { kind: "transfers", count: txs.length, truncated, from: Math.min(...times), to: Math.max(...times) } : { kind: "no_transfers" } : { kind: "error" } });
-  const complete = sources.every(s => s.status === "checked") && (scope?.from === undefined || !truncated);
+  const onchainFailure = !account.ok ? account : !transactions.ok ? transactions : undefined;
+  sources.push({ id: "onchain", status: onchainFailure ? "error" : "checked", note: onchainFailure ? { kind: "error", reason: onchainFailure.reason } : txs.length ? { kind: "transfers", count: txs.length, truncated, from: Math.min(...times), to: Math.max(...times) } : { kind: "no_transfers" } });
+  const complete = sources.every(s => s.status !== "error") && (scope?.from === undefined || !truncated);
   const score = scoreFromFlags(flags), level = levelFromScore(score);
   const verdict = ofac ? "sanctioned" : flags.some(f => f.code === "WATCHLIST_MATCH" && f.params.sanctioned) ? "sanctioned_intl" : level === "high" ? "high" : level === "medium" ? "medium" : !complete ? "insufficient" : labels.length ? "service" : account.ok && account.value.chain_stats.tx_count === 0 && account.value.mempool_stats.tx_count === 0 ? "unused" : "clean";
   return { id: address, chain: "bitcoin", address, score, level, verdict, flags, entity, watchlist, complete, generatedAt: new Date().toISOString(), methodologyVersion: "btc-v2",

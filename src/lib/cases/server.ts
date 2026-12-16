@@ -3,11 +3,10 @@ import { graphRouteInput } from "./graph-route-input";
 import { matchesGraphRoute, resolveGraphRoute } from "./graph-route";
 import { z } from "zod";
 import { validateAddress } from "@/lib/chains/address";
-import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { readSavedRiskSnapshot } from "@/lib/reports/server";
 import { buildCaseReportGraph, reportGraphAssessment } from "@/lib/risk/graph";
 import { isCheckId, readCheckSnapshot } from "@/lib/storage/check-snapshots";
-import { requestOwner, storageClient, storageConfigured } from "@/lib/storage/server";
+import { storageClient } from "@/lib/storage/server";
 import { normalizeTransactionHash } from "@/lib/transactions/model";
 import { needsSnapshotBalances, type SnapshotBalanceSource, buildCaseGraph, placeCaseSnapshotTransfers, CASE_COORDINATE_LIMIT, CASE_LIMITS, type CaseAddress, type CaseDocument, type CaseListItem, type CaseView } from "./model";
 import { colorsOnGraph, connectionColorsSchema } from "./connection-colors";
@@ -20,7 +19,6 @@ import type { GraphLibraryFocus } from "./graph-library";
 import type { CaseReportSource } from "./report-source";
 
 const columns = "id,title,current_version,updated_at,closed,archived";
-const headers = { "Cache-Control": "private, no-store" };
 const title = z.string().trim().min(1).max(CASE_LIMITS.title);
 const coordinate = z.number().finite().min(-CASE_COORDINATE_LIMIT).max(CASE_COORDINATE_LIMIT);
 const position = z.object({ x: coordinate, y: coordinate });
@@ -91,32 +89,8 @@ export const updateCaseInput = z.object({
   graphView: caseGraphView.nullable().optional(),
 });
 
-export function caseResponse(body: unknown, status = 200, extra: Record<string, string> = {}) {
-  return Response.json(body, { status, headers: { ...headers, ...extra } });
-}
-
-export async function caseRequest(request: Request, action: (owner: string, user: NonNullable<Awaited<ReturnType<typeof requestOwner>>>) => Promise<Response>) {
-  if (!storageConfigured()) return caseResponse({ error: "unavailable" }, 503);
-  const limit = rateLimit(`cases:${clientIp(request.headers)}`, 60);
-  if (!limit.ok) return caseResponse({ error: "rate_limit" }, 429, { "Retry-After": String(limit.retryAfter) });
-  try {
-    const owner = await requestOwner(request);
-    return owner ? await action(owner.id, owner) : caseResponse({ error: "sign_in" }, 401);
-  } catch (error) {
-    if (typeof error === "object" && error && "code" in error && error.code === "WC423") return caseResponse({ error: "case_locked" }, 409);
-    return caseResponse({ error: "unavailable" }, 503);
-  }
-}
-
-export async function caseBody(request: Request): Promise<unknown> {
-  const text = await request.text();
-  if (text.length > 100_000) return null;
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
-  }
-}
+const CASE_MAX_BYTES = 3 * 1024 * 1024;
+export const caseTooLarge = (document: CaseDocument) => Buffer.byteLength(JSON.stringify(document)) > CASE_MAX_BYTES;
 
 export async function listCases(owner: string, archived = false): Promise<CaseListItem[]> {
   const { data, error } = await storageClient().from("wallet_cases")
@@ -262,7 +236,7 @@ export async function createGraphDocument(owner: string, document: CaseDocument,
     }
     draft.paths = paths;
   }
-  if (Buffer.byteLength(JSON.stringify(draft)) > 3 * 1024 * 1024) return { error: "case_size", status: 409 } as const;
+  if (caseTooLarge(draft)) return { error: "case_size", status: 409 } as const;
   return { document: draft } as const;
 }
 

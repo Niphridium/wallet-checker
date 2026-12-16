@@ -1,19 +1,19 @@
-import { caseRequest, caseResponse } from "@/lib/cases/server";
+import { ownerRoute, privateJson } from "@/lib/api/owner-route";
 import { validateAddress } from "@/lib/chains/address";
 import { storageClient } from "@/lib/storage/server";
 
 const PAGE_SIZE = 30;
 
 export async function GET(request: Request) {
-  return caseRequest(request, async owner => {
+  return ownerRoute(request, async owner => {
     const params = new URL(request.url).searchParams;
     const raw = params.get("address") ?? "";
     const page = Number(params.get("page") ?? 0);
     if (raw.length > 100 || !Number.isSafeInteger(page) || page < 0 || page > 1000) {
-      return caseResponse({ error: "invalid_address" }, 400);
+      return privateJson({ error: "invalid_address" }, 400);
     }
     const wallet = await validateAddress(raw);
-    if (!wallet.ok) return caseResponse({ error: "invalid_address" }, 400);
+    if (!wallet.ok) return privateJson({ error: "invalid_address" }, 400);
 
     if (params.get("source") === "transactions") {
       // A wallet can be on both sides. Match the actual transfer fields, never screening metadata.
@@ -38,7 +38,7 @@ export async function GET(request: Request) {
         }
       }
       const sorted = [...matches.values()].sort((a, b) => b.at.localeCompare(a.at) || a.id.localeCompare(b.id));
-      return caseResponse({ transactions: sorted.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE), more: sorted.length > (page + 1) * PAGE_SIZE });
+      return privateJson({ transactions: sorted.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE), more: sorted.length > (page + 1) * PAGE_SIZE });
     }
 
     const { data, error } = await storageClient().from("wallet_address_mentions")
@@ -47,6 +47,6 @@ export async function GET(request: Request) {
       .order("seen_at", { ascending: false }).order("source_type").order("source_id").order("version", { ascending: false })
       .order("role").order("tx_id").range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
     if (error) throw error;
-    return caseResponse({ address: wallet.address, chain: wallet.chain, mentions: data.slice(0, PAGE_SIZE), more: data.length > PAGE_SIZE });
+    return privateJson({ address: wallet.address, chain: wallet.chain, mentions: data.slice(0, PAGE_SIZE), more: data.length > PAGE_SIZE });
   });
 }

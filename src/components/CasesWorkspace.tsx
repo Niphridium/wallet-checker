@@ -1,23 +1,17 @@
 "use client";
 
 import { Plus, RotateCw, Save } from "lucide-react";
-import { TravelCaseBacklinks } from "./TravelCaseLinks";
 import { GraphEntityPicker } from "./AddressEntities";
 
 import { edgeAmount } from "@/lib/risk/graph-transfer-filter";
 import { loadGraphHistory } from "@/lib/cases/load-graph-history";
 
 import { useCallback, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
-import type { Session } from "@supabase/supabase-js";
 import { useRouter } from "next/navigation";
-import { GraphLibraryOverview } from "./GraphLibraryOverview";
-import { GraphLibraryThumbnail } from "./GraphLibraryThumbnail";
 import { CasePaths } from "@/components/CasePaths";
-import { requestCases, retryAfterDelay } from "@/lib/cases/browser-request";
+import { ownerFetch, ownerJson, retryAfterDelay } from "@/lib/api/client";
 import { CaseAssistant } from "@/components/CaseAssistant";
 import { CaseConclusion } from "@/components/CaseConclusion";
-import { caseReviewStatusText, reviewGraphAnchor } from "@/lib/cases/review";
-import { CaseReviews } from "@/components/CaseReviews";
 import { CaseDraftComparison } from "@/components/CaseDraftComparison";
 import { CASE_ANNOTATION_LIMIT, type CaseAnnotation } from "@/lib/cases/annotations";
 import { caseGraphViewsEqual, type CaseGraphView } from "@/lib/cases/graph-view";
@@ -29,17 +23,17 @@ import { CaseRiskPreview } from "@/components/CaseRiskPreview";
 import { TransferDecisionForm, type TransferDecisionInput } from "./TransferDecisionForm";
 import { RelationGraph } from "@/components/RelationGraph";
 import {
-  GRAPH_ADDRESS_INPUT_LIMIT, captureCaseDraft, caseDraftStorageKey, openBrowserCaseDraft, restoreCaseDraft, sameCaseCheckpoint,
-  caseEditRequest, submittedCaseEdit, followingCaseDraft, type SubmittedCaseEdit, type BrowserCaseDraft, type DraftStorageStatus,
+    GRAPH_ADDRESS_INPUT_LIMIT, captureCaseDraft, caseDraftStorageKey, openBrowserCaseDraft, restoreCaseDraft, sameCaseCheckpoint,
+    caseEditRequest, submittedCaseEdit, followingCaseDraft, type SubmittedCaseEdit, type BrowserCaseDraft, type DraftStorageStatus,
 } from "@/lib/cases/browser-draft";
-import { needsSnapshotBalances, withSavedBalances, type SnapshotBalanceSource, buildCaseGraph, CASE_LIMITS, type CaseAddress, type CaseDocument, type CaseListItem, type CaseNodeView, type CasePosition, type CaseSnapshot, type CaseView, type LifecycleAction } from "@/lib/cases/model";
+import { needsSnapshotBalances, withSavedBalances, type SnapshotBalanceSource, buildCaseGraph, CASE_LIMITS, type CaseAddress, type CaseDocument, type CaseNodeView, type CasePosition, type CaseSnapshot, type CaseView, type LifecycleAction } from "@/lib/cases/model";
 import { reportSourceQuery, type CaseReportSource } from "@/lib/cases/report-source";
 import { canvasMatchIndex, type CanvasMatch } from "@/lib/cases/canvas-search";
 import { arrangeCounterparties, buildCaseCanvas, caseAddressConnections, caseBranchAction, savedBitcoinPeers, type SnapshotPeer } from "@/lib/cases/graph-layout";
 import { caseGraphHistory, emptyGraphHistory, hasCaseDraftEdits } from "@/lib/cases/graph-history";
 import { mergeCaseDraft, type CaseMergeChoices } from "@/lib/cases/merge-draft";
-import { copyCaseGraph, graphCopyPath, type GraphImportSource, GRAPH_IMPORT_BYTES, GraphImportAddressError, parseGraphImport } from "@/lib/cases/graph-import";
-import { graphListPath, readGraphSearch, withGraphReturn, type GraphLibrarySearch, graphLibraryFocusQuery, graphSearchModes, type GraphLibraryFocus, type GraphLibraryItem, type GraphSearchMode } from "@/lib/cases/graph-library";
+import { copyCaseGraph, graphCopyPath, type GraphImportSource, GRAPH_IMPORT_BYTES, parseGraphImport } from "@/lib/cases/graph-import";
+import { graphListPath, readGraphSearch, withGraphReturn, type GraphLibrarySearch, graphLibraryFocusQuery, type GraphLibraryFocus } from "@/lib/cases/graph-library";
 import { graphRouteKey, type GraphDraftDocument } from "@/lib/cases/graph-route-input";
 import { matchesGraphRoute } from "@/lib/cases/graph-route";
 import type { GraphRouteSelection } from "@/lib/risk/graph-indirect";
@@ -52,129 +46,18 @@ import { caseVersionPath } from "@/lib/cases/assistant-location";
 import { caseFocusHash, caseSectionFromHash, caseSections, type CaseSection } from "@/lib/cases/evidence";
 import type { CaseConclusionInput } from "@/lib/cases/conclusion";
 import { fmtDateTime, href, type Lang } from "@/lib/i18n";
-import { browserStorage } from "@/lib/storage/browser";
+import { useBrowserSession } from "@/lib/storage/use-session";
+import { downloadBlob } from "@/lib/browser/download";
+import { chainLabel } from "@/lib/chains/chain";
+import { button, field, primary, type SignedProps } from "@/components/case-ui";
+import { casePath, confirmedSaveText, lifecycleHistory, lifecycleLabels, savedGraphPath, statusText } from "@/lib/cases/workspace-text";
+import { CaseList } from "@/components/CaseList";
 
-const button = "inline-flex items-center rounded-lg border border-rule px-4 py-2 text-sm hover:border-brand disabled:opacity-50";
-const primary = `${button} bg-brand text-brand-ink font-semibold`;
-const field = "mt-2 block w-full rounded-lg border border-rule bg-paper px-3 py-2";
 const emptyDraft: CaseDocument = { title: "", notes: "", addresses: [], snapshots: [], positions: {} };
 type Props = { initialWallet?: CaseAddress; librarySearch?: GraphLibrarySearch; newGraph?: boolean; importGraph?: boolean; copyFrom?: GraphImportSource; url: string; publicKey: string; lang: Lang; id?: string; source?: CaseReportSource; initialVersion?: number; threadId?: string; graphLibrary?: boolean; showInitialPath?: boolean; focus?: GraphLibraryFocus };
-type SignedProps = { token: string; lang: Lang; source?: CaseReportSource };
-
-const lifecycleLabels = {
-  close: ["Закрыть кейс", "Close case"], reopen: ["Переоткрыть кейс", "Reopen case"],
-  archive: ["В архив", "Archive case"], restore: ["Вернуть из архива", "Restore from archive"],
-};
-const lifecycleHistory = {
-  close: ["Кейс закрыт", "Case closed"], reopen: ["Кейс переоткрыт", "Case reopened"],
-  archive: ["Перемещён в архив", "Archived"], restore: ["Возвращён из архива", "Restored from archive"],
-};
-
-function statusText(error: unknown, ru: boolean): string {
-  if (error instanceof GraphImportAddressError) {
-    const prefix = ru ? `Адрес №${error.row}` : `Address #${error.row}`;
-    if (error.reason === "duplicate") return ru ? `${prefix} повторяет адрес №${error.firstRow}.` : `${prefix} duplicates address #${error.firstRow}.`;
-    if (error.reason === "chain") return ru ? `${prefix}: проверьте сеть в файле (TRON или BTC).` : `${prefix}: check the network in the file (TRON or BTC).`;
-    return ru ? `${prefix}: проверьте полный адрес в файле.` : `${prefix}: check the full address in the file.`;
-  }
-  const code = error instanceof Error ? error.message : "";
-  switch (code) {
-    case "invalid_asset":
-      return ru ? "Для TRON доступны переводы USDT, для Bitcoin — BTC." : "Choose USDT for TRON or BTC for Bitcoin.";
-    case "invalid_period":
-      return ru ? "Проверьте даты периода переводов." : "Check the transfer period dates.";
-    case "history_window_limit":
-      return ru ? "В пределах лимита страниц не удалось подтвердить историю за выбранный период. Сохранённая история доступна." : "The page limit was reached before history for this period could be confirmed. Your saved history is available.";
-    case "history_changed":
-      return ru ? "История сети изменилась. Сохранённую часть можно открыть. Для актуальной истории запустите новую проверку." : "Chain history changed. The stopped result is available. Start a new check for current history.";
-    case "history_rate_limit":
-      return ru ? "Источник ограничил частоту запросов (HTTP 429). Сбор остановлен. Через несколько секунд можно повторить запрос за тот же период." : "The source rate-limited requests (HTTP 429). Collection stopped. You can retry the same period after a short wait.";
-    case "timeout":
-      return ru ? "Время сбора истекло. Автоматические попытки закончились. Можно повторить проверку." : "Collection timed out. Automatic attempts ended. You can start another check.";
-    case "history_unavailable":
-      return ru ? "Не удалось получить продолжение истории. Сохранённая часть доступна. Повторите позже." : "Could not retrieve more history. The stopped result is available. Try again later.";
-    case "case_locked":
-      return ru ? "Кейс доступен для чтения. Для правок верните его из архива или переоткройте." : "This case is read-only. Restore or reopen it to edit.";
-    case "collection_active":
-      return ru ? "Идёт сбор данных. Изменить статус можно после окончания проверки." : "Collection is active. Change the status once the check finishes.";
-    case "invalid_transition":
-      return ru ? "Статус кейса уже изменился. Обновите страницу." : "The case status has changed. Reload the page.";
-    case "conflict":
-      return ru ? "На сервере есть более свежая версия. Ваши правки остались в черновике." : "A newer version exists on the server. Your edits are still in the draft.";
-    case "invalid_address":
-      return ru ? "Проверьте адреса TRON и BTC." : "Check the TRON and BTC addresses.";
-    case "invalid_hash":
-      return ru ? "Введите полный хеш транзакции из 64 шестнадцатеричных символов." : "Enter the full 64-character hexadecimal transaction hash.";
-    case "import_format":
-      return ru ? "Выберите JSON-досье или файл черновика Wallet Checker." : "Choose a Wallet Checker JSON dossier or draft file.";
-    case "import_size":
-      return ru ? "JSON-файл должен быть не больше 8 МБ." : "The JSON file must be at most 8 MB.";
-    case "case_limit":
-      return ru ? "Достигнут лимит адресов или приложенных проверок." : "The case has reached its address or attached check limit.";
-    case "deep_check_limit":
-      return ru ? "В кейсе достигнут лимит глубоких проверок." : "This case has reached its deep check limit.";
-    case "jobs_limit":
-      return ru ? "Уже запущены четыре глубокие проверки. Дождитесь окончания одной из них." : "Four deep checks are already active. Wait for one to finish.";
-    case "deep_check_active":
-      return ru ? "Этот адрес уже проверяется. Статус появится здесь." : "This address is already being checked. Its status will appear here.";
-    case "timeout":
-      return ru ? "Истекло время выполнения. Можно запустить проверку снова." : "The check timed out. You can run it again.";
-    case "path_missing":
-      return ru ? "Этот путь не найден в текущей версии кейса." : "This path was not found in the current case version.";
-    case "invalid_path_criteria":
-      return ru ? "Проверьте актив, период и сумму для поиска пути." : "Check the asset, dates and amount for the path search.";
-    case "path_limit":
-      return ru ? "В кейсе достигнут лимит сохранённых путей." : "This case has reached its saved path limit.";
-    case "receipt_mismatch":
-      return ru ? "Сохранённые строки не удалось однозначно сопоставить с событиями успешной транзакции. Версия кейса сохранена без изменений." : "The saved rows could not be matched uniquely to a successful transaction. The case version is unchanged.";
-    case "receipt_unavailable":
-      return ru ? "TronGrid не вернул доступное подтверждение. Повторите позже." : "A receipt could not be retrieved from TronGrid. Try again later.";
-    case "receipt_limit":
-      return ru ? "В кейсе уже сохранено 40 подтверждений." : "This case already has 40 saved receipts.";
-    case "package_size":
-      return ru ? "Пакет превышает лимит скачивания. Используйте отдельные форматы досье." : "The package exceeds the download limit. Use the individual dossier formats.";
-    case "case_size":
-      return ru ? "Результат превышает доступный объём хранения в кейсе." : "This result exceeds the remaining storage space in the case.";
-    case "rate_limit":
-      return ru ? "Слишком много запросов. Повторите через минуту." : "Too many requests. Try again in a minute.";
-    case "stream_interrupted":
-      return ru ? "Связь прервалась. Повторите запуск для того же адреса, чтобы проверить, сохранился ли результат." : "The connection was interrupted. Retry the same address to check whether the result was saved.";
-    case "snapshot_missing":
-      return ru ? "Снимок проверки не найден или уже истёк." : "The check snapshot was not found or has expired.";
-    case "invalid_case":
-      return ru ? "Проверьте название, длину заметок и количество адресов." : "Check the title, note length and number of addresses.";
-    case "not_found":
-      return ru ? "Кейс или версия не найдены." : "Case or version not found.";
-    case "sign_in":
-      return ru ? "Войдите в аккаунт заново." : "Sign in to your account again.";
-    default:
-      return ru ? "Действие не выполнено. Попробуйте ещё раз." : "The action failed. Please try again.";
-  }
-}
-
-function confirmedSaveText(version: number, current: number, ru: boolean) {
-  if (version === current) return ru ? `Версия ${version} сохранена.` : `Version ${version} saved.`;
-  return ru ? `Версия ${version} сохранена. Открыта актуальная версия ${current}.`
-    : `Version ${version} saved. Showing the current version ${current}.`;
-}
-
-function casePath(lang: Lang, id?: string) {
-  return href(`/cases${id ? `/${id}` : ""}`, lang);
-}
-
-function savedGraphPath(lang: Lang, id: string, version: number) {
-  return `${casePath(lang, id)}?version=${version}#case-graph`;
-}
-
 export function CasesWorkspace({ initialWallet, url, publicKey, lang, id, source, initialVersion, threadId, graphLibrary, librarySearch, showInitialPath, newGraph, importGraph, copyFrom, focus }: Props) {
-  const client = browserStorage(url, publicKey);
-  const [session, setSession] = useState<Session | null>();
+  const session = useBrowserSession(url, publicKey);
   const ru = lang === "ru";
-
-  useEffect(() => {
-    const { data } = client.auth.onAuthStateChange((_event, current) => setSession(current));
-    return () => data.subscription.unsubscribe();
-  }, [client]);
 
   if (session === undefined) return <p role="status">{ru ? "Проверяем вход…" : "Checking your session…"}</p>;
   if (!session) {
@@ -195,240 +78,6 @@ export function CasesWorkspace({ initialWallet, url, publicKey, lang, id, source
     ? <CaseEditor account={{ url, publicKey, owner: session.user.id }} key={`${session.user.id}:${id}:${initialVersion ?? "current"}:${focus?.kind ?? ""}:${focus?.value ?? ""}`} id={id}
       token={session.access_token} ownerId={session.user.id} lang={lang} source={source} initialVersion={initialVersion} threadId={threadId} librarySearch={librarySearch} showInitialPath={showInitialPath} focus={focus} />
     : <CaseList key={`${session.user.id}:${source ? reportSourceQuery(source) : ""}:${librarySearch ? graphListPath(librarySearch) : ""}`} token={session.access_token} lang={lang} source={source} initialSearch={librarySearch} graphLibrary={graphLibrary} />;
-}
-
-function CaseList({ token, lang, source, graphLibrary, initialSearch }: SignedProps & { graphLibrary?: boolean; initialSearch?: GraphLibrarySearch }) {
-  const router = useRouter();
-  const ru = lang === "ru";
-  type ListItem = CaseListItem & Partial<GraphLibraryItem>;
-  const [archived, setArchived] = useState(false);
-  const [items, setItems] = useState<ListItem[]>();
-  const [filter, setFilter] = useState(initialSearch?.q ?? "");
-  const [searchMode, setSearchMode] = useState<GraphSearchMode>(initialSearch?.mode ?? "auto");
-  const [query, setQuery] = useState<GraphLibrarySearch>(() => initialSearch ?? readGraphSearch({}));
-  const [more, setMore] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [title, setTitle] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
-  const [attaching, setAttaching] = useState<string>();
-  const [createdCase, setCreatedCase] = useState<string>();
-  const creationId = useRef<string | null>(null);
-  const reportQuery = source && !graphLibrary ? reportSourceQuery(source) : "";
-  const [report, setReport] = useState<Pick<CaseSnapshot, "address" | "chain" | "checkedAt">>();
-  const [reportError, setReportError] = useState("");
-  const [reportAttempt, setReportAttempt] = useState(0);
-  const caseFilter = reportQuery ? filter.trim().toLocaleLowerCase(lang) : "";
-  const visibleItems = caseFilter ? items?.filter(item => item.title.toLocaleLowerCase(lang).includes(caseFilter)) : items;
-
-  useEffect(() => {
-    if (!reportQuery) return;
-    const controller = new AbortController();
-    void requestCases<{ snapshot: CaseSnapshot }>(`/api/cases/report?${reportQuery}`, token, { signal: controller.signal })
-      .then(({ snapshot }) => {
-        if (!controller.signal.aborted) setReport({ address: snapshot.address, chain: snapshot.chain, checkedAt: snapshot.checkedAt });
-      })
-      .catch(error => {
-        if (!controller.signal.aborted) setReportError(error instanceof Error ? error.message : "unavailable");
-      });
-    return () => controller.abort();
-  }, [reportQuery, reportAttempt, token]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const params = new URLSearchParams({ q: query.q, mode: query.mode, page: String(query.page) });
-    const path = graphLibrary ? `/api/graphs?${params}` : archived ? "/api/cases?archived=1" : "/api/cases";
-    requestCases<{ cases?: CaseListItem[]; graphs?: ListItem[]; more?: boolean }>(path, token, { signal: controller.signal })
-      .then(({ cases, graphs, more }) => {
-        if (controller.signal.aborted) return;
-        setItems(graphs ?? cases);
-        setMore(more ?? false);
-      })
-      .catch(error => {
-        if (controller.signal.aborted) return;
-        setItems(undefined);
-        setMore(false);
-        setMessage(statusText(error, ru));
-      })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    return () => controller.abort();
-  }, [token, ru, graphLibrary, query, archived]);
-
-  function search(q: string, mode: GraphSearchMode, page: number) {
-    const next = { q, mode, page };
-    const target = href(graphListPath(next, source && reportSourceQuery(source)), lang);
-    if (target !== window.location.pathname + window.location.search) {
-      router.push(target, { scroll: false });
-      return;
-    }
-    setLoading(true);
-    setMessage("");
-    setQuery(next);
-  }
-
-  async function create() {
-    if (busy || attaching || (reportQuery && !report)) return;
-    setBusy(true);
-    setMessage("");
-    creationId.current ??= crypto.randomUUID();
-    try {
-      const { id, version } = await requestCases<{ id: string; version: number }>("/api/cases", token, {
-        method: "POST", body: JSON.stringify({ id: creationId.current, title,
-          graph: source ? { positions: {}, snapshotIds: [], reportSource: source } : undefined }),
-      });
-      router.push(source ? savedGraphPath(lang, id, version) : casePath(lang, id));
-    } catch (error) {
-      if (error instanceof Error && error.message === "already_created" && creationId.current) {
-        setCreatedCase(creationId.current);
-        setMessage(ru ? "Кейс со снимком уже создан." : "A case with this snapshot was already created.");
-      } else setMessage(statusText(error, ru));
-      setBusy(false);
-    }
-  }
-
-  async function attach(id: string) {
-    if (!source || !report || busy || attaching) return;
-    setAttaching(id);
-    setMessage("");
-    try {
-      const { version } = await requestCases<{ version: number }>(`/api/cases/${id}/report`, token, {
-        method: "POST", body: JSON.stringify(source),
-      });
-      router.push(savedGraphPath(lang, id, version));
-    } catch (error) {
-      setMessage(error instanceof Error && error.message === "conflict"
-        ? (ru ? "Кейс обновился. Нажмите «Добавить» ещё раз, чтобы использовать последнюю версию." : "The case was updated. Select Add again to use its latest version.")
-        : statusText(error, ru));
-      setAttaching(undefined);
-    }
-  }
-
-  return (
-    <div className={graphLibrary ? "space-y-4" : "grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]"}>
-      {graphLibrary && <div className="flex flex-wrap gap-2">
-        <a className={primary} href={withGraphReturn(href(`/graphs/new${source ? `?${reportSourceQuery(source)}` : ""}`, lang), query)}>
-          {ru ? "Новый граф" : "New graph"}
-        </a>
-        <a className={button} href={withGraphReturn(href("/graphs/new?import=1", lang), query)}>{ru ? "Импорт из JSON" : "Import from JSON"}</a>
-      </div>}
-      {graphLibrary && !source && <GraphLibraryOverview lang={lang} token={token} search={query} />}
-      {reportQuery && <section className="glass min-w-0 space-y-2 rounded-xl p-4 lg:col-span-2" aria-label={ru ? "Исходный снимок" : "Source snapshot"}>
-        {report ? <>
-          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-            <span className="rounded-md border border-rule px-2 py-0.5 font-medium">{report.chain === "tron" ? "TRON" : "BTC"}</span>
-            <span className="min-w-0 break-all font-mono">{report.address}</span>
-          </p>
-          <p className="text-sm text-ink-soft">
-            {ru ? "Проверка от" : "Checked on"}{" "}<time dateTime={report.checkedAt}>{fmtDateTime(report.checkedAt, lang, true)} UTC</time>
-          </p>
-          <p className="text-sm text-ink-soft">
-            {ru ? "Выберите кейс или создайте новый. В него попадут адрес и переводы из этого снимка."
-              : "Choose a case or create one. The case will include the address and transfers from this snapshot."}
-          </p>
-        </> : reportError ? <>
-          <p className="text-sm text-warn" role="alert">{statusText(new Error(reportError), ru)}</p>
-          {reportError !== "snapshot_missing" && <button type="button" className={button} onClick={() => {
-            setReportError("");
-            setReportAttempt(value => value + 1);
-          }}>{ru ? "Повторить загрузку снимка" : "Reload snapshot"}</button>}
-        </> : <p role="status" className="text-sm text-ink-soft">{ru ? "Загружаем снимок…" : "Loading snapshot…"}</p>}
-      </section>}
-      <section className="glass rounded-xl p-5">
-        {graphLibrary ? (
-          <div className="space-y-3">
-            <form className="flex flex-wrap items-end gap-2" onSubmit={event => { event.preventDefault(); search(filter.trim(), searchMode, 0); }}>
-              <label className="min-w-0 flex-1 basis-52 text-sm">{ru ? "Поиск графа" : "Find a graph"}
-                <input className={field} value={filter} maxLength={CASE_LIMITS.title}
-                  placeholder={ru ? "Название, подпись, организация, адрес или хеш" : "Name, label, entity, address or hash"}
-                  onChange={event => setFilter(event.target.value)} />
-              </label>
-              <label className="text-sm">{ru ? "Искать по" : "Search by"}
-                <select className={field} value={searchMode} onChange={event => setSearchMode(event.target.value as GraphSearchMode)}>
-                  {graphSearchModes.map(mode => <option key={mode} value={mode}>{(ru
-                    ? { auto: "Авто", title: "Название", label: "Метка узла", entity: "Лицо или организация", address: "Адрес", transaction: "Хеш транзакции" }
-                    : { auto: "Auto", title: "Name", label: "Node label", entity: "Entity", address: "Address", transaction: "Transaction hash" })[mode]}</option>)}
-                </select>
-              </label>
-              <button className={button} disabled={loading}>{ru ? "Найти" : "Search"}</button>
-              {(query.q || query.page > 0 || query.mode !== "auto") && <button type="button" className={button}
-                onClick={() => search("", "auto", 0)}>{ru ? "Сбросить поиск" : "Clear search"}</button>}
-            </form>
-            <a className="text-sm text-brand underline" href={href("/address-history", lang)}>{ru ? "Найти графы и другие упоминания по адресу" : "Find graphs and other mentions by address"}</a>
-          </div>
-        ) : <h2 className="text-xl font-semibold">{ru ? "Мои кейсы" : "My cases"}</h2>}
-        {!source && !graphLibrary && <label className="mt-2 flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={archived} onChange={event => { setLoading(true); setArchived(event.target.checked); }} />
-          {ru ? "Открыть архив" : "Browse archive"}
-        </label>}
-        {source && !graphLibrary && Boolean(items?.length) && <label className="mt-3 block text-sm">
-          {ru ? "Найти кейс по названию" : "Find a case by name"}
-          <input className={field} type="search" value={filter} maxLength={CASE_LIMITS.title} onChange={event => setFilter(event.target.value)} />
-        </label>}
-        {loading && <p className="mt-3 text-ink-soft" role="status">{ru ? "Загрузка…" : "Loading…"}</p>}
-        {!loading && items?.length === 0 && <p className="mt-3 text-ink-soft">
-          {graphLibrary
-            ? query.q ? (ru ? "Подходящие графы не найдены." : "No matching graphs.") : (ru ? "Создайте граф, чтобы сохранить адреса и связи в кейсе." : "Create a graph to save addresses and connections in a case.")
-            : archived ? (ru ? "Архив пуст." : "The archive is empty.") : (ru ? "Кейсов пока нет." : "No cases yet.")}
-        </p>}
-        {!loading && caseFilter && visibleItems?.length === 0 && <p className="mt-3 text-sm text-ink-soft" role="status">
-          {ru ? "Кейсов с таким названием нет." : "No cases match that name."}
-        </p>}
-        <ul className="mt-2 divide-y divide-rule">
-          {!loading && visibleItems?.map(item => (
-            <li key={item.id} className={graphLibrary ? "relative grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-3 rounded-lg px-2 py-3 hover:bg-surface-2 focus-within:bg-surface-2 sm:grid-cols-[7rem_minmax(0,1fr)] sm:gap-4" : "py-3"}>
-              {graphLibrary && <GraphLibraryThumbnail preview={item.preview} ru={ru} />}
-              <div className="min-w-0">
-                {source && !graphLibrary ? <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="min-w-0 break-words font-medium">{item.title}</span>
-                  <button type="button" className={button} disabled={!report || busy || Boolean(attaching) || item.closed} onClick={() => void attach(item.id)}
-                    aria-label={ru ? `Добавить в кейс «${item.title}»` : `Add to case “${item.title}”`}>
-                    {attaching === item.id ? (ru ? "Добавляем…" : "Adding…") : (ru ? "Добавить" : "Add")}
-                  </button>
-                </div> : <a className={`break-words font-medium text-brand underline ${graphLibrary ? "after:absolute after:inset-0 after:rounded-lg" : ""}`} href={withGraphReturn(item.match
-                  ? `${casePath(lang, item.id)}?${new URLSearchParams({ version: String(item.match.version), ...Object.fromEntries(graphLibraryFocusQuery(item.match)) })}#case-${item.match.section}`
-                  : casePath(lang, item.id) + (source ? `?${reportSourceQuery(source)}` : "") + (graphLibrary && item.nodes ? "#case-graph" : ""), graphLibrary ? query : undefined)}>{item.title}</a>}
-                <p className="mt-1 text-sm text-ink-soft">{item.closed && (ru ? "Закрыт · " : "Closed · ")}{ru ? "Версия" : "Version"} {item.match?.version ?? item.current_version}
-                  {item.updated_at && <> · {fmtDateTime(item.updated_at, lang)} UTC</>}
-                  {item.match && item.match.version < item.current_version && (ru ? ` · Текущая версия ${item.current_version}` : ` · Current version ${item.current_version}`)}
-                </p>
-                {item.match && item.match.kind !== "title" && <p className="break-words text-sm text-ink-soft">
-                  {item.match.nameKind === "entity" ? (ru ? "Лицо или организация" : "Entity")
-                    : item.match.nameKind === "label" ? (ru ? "Метка узла" : "Node label")
-                    : item.match.kind === "node" ? (ru ? "Заметка к переводу" : "Transfer note")
-                    : item.match.kind === "address" ? (ru ? "Адрес" : "Address") : (ru ? "Хеш транзакции" : "Transaction hash")}
-                  {item.match.name ? ` · ${item.match.name}` : ` · ${item.match.chains.map(chain => chain === "bitcoin" ? "BTC" : "TRON").join(" / ")}`}
-                  {item.match.section === "evidence" && (ru ? " · В доказательствах" : " · In evidence")}
-                </p>}
-                {graphLibrary && <p className="text-sm text-ink-soft">{item.nodes} {ru ? "узл." : item.nodes === 1 ? "node" : "nodes"} · {item.edges} {ru ? "связ." : item.edges === 1 ? "edge" : "edges"}</p>}
-                {graphLibrary && (item.review
-                  ? <a className="relative z-[1] mt-2 inline-flex min-h-9 items-center text-sm text-brand underline"
-                    href={withGraphReturn(href(`/review/case?id=${item.review.id}#${reviewGraphAnchor}`, lang), query)}>
-                    {ru ? "Рецензия" : "Review"} · {caseReviewStatusText[item.review.status][lang]}
-                  </a>
-                  : <p className="mt-1 text-xs text-ink-soft">{ru ? "Версия без рецензии" : "No review for this version"}</p>)}
-              </div>
-            </li>
-          ))}
-        </ul>
-        {graphLibrary && (query.page > 0 || more) && <div className="mt-3 flex flex-wrap items-center gap-2">
-          <span className="text-sm text-ink-soft">{ru ? "Страница" : "Page"} {query.page + 1}</span>
-          <button className={button} disabled={loading || query.page === 0} onClick={() => search(query.q, query.mode, query.page - 1)}>{ru ? "Назад" : "Previous"}</button>
-          <button className={button} disabled={loading || !more || query.page >= 1000} onClick={() => search(query.q, query.mode, query.page + 1)}>{ru ? "Далее" : "Next"}</button>
-        </div>}
-      </section>
-      {!graphLibrary && <form className="glass rounded-xl p-5" onSubmit={event => { event.preventDefault(); void create(); }}>
-        <label className="block font-medium">{ru ? "Название нового кейса" : "New case name"}
-          <input className={field} value={title} maxLength={CASE_LIMITS.title} onChange={event => setTitle(event.target.value)} required />
-        </label>
-        <button className={`${primary} mt-4`} disabled={Boolean(reportQuery && !report) || busy || Boolean(attaching) || Boolean(createdCase) || !title.trim()}>{source
-          ? (ru ? "Создать и добавить снимок" : "Create and attach snapshot") : (ru ? "Создать кейс" : "Create case")}</button>
-        {createdCase && <a className="mt-4 block text-sm text-brand underline" href={savedGraphPath(lang, createdCase, 1)}>
-          {ru ? "Открыть созданный кейс" : "Open the created case"}
-        </a>}
-      </form>}
-      {message && <p className="text-sm text-warn lg:col-span-2" role="status">{message}</p>}
-    </div>
-  );
 }
 
 function snapshotFromInput(input: string): string {
@@ -566,10 +215,10 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
     }
     async function open() {
       if (id) {
-        const view = await requestCases<CaseView>(endpoint, token, { signal: controller.signal });
+        const view = await ownerJson<CaseView>(endpoint, token, { signal: controller.signal });
         const selected = initialVersion
           ? initialVersion === view.version ? view
-            : await requestCases<CaseView>(`${endpoint}?version=${initialVersion}`, token, { signal: controller.signal })
+            : await ownerJson<CaseView>(`${endpoint}?version=${initialVersion}`, token, { signal: controller.signal })
           : undefined;
         if (controller.signal.aborted) return;
         accept(view);
@@ -579,7 +228,7 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
           const target = savedDraft.baseVersion + 1;
           const attempt = savedDraft.submitted?.attemptId ?? savedDraft.attemptId;
           const submitted = attempt && view.version >= target
-            ? view.version === target ? view : await requestCases<CaseView>(`${endpoint}?version=${target}`, token, { signal: controller.signal })
+            ? view.version === target ? view : await ownerJson<CaseView>(`${endpoint}?version=${target}`, token, { signal: controller.signal })
             : undefined;
           if (controller.signal.aborted) return;
           const receipt = submitted?.document.editReceipt;
@@ -590,14 +239,14 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
         }
       } else if (savedDraft || copyFrom) {
         const origin = copyFrom ?? savedDraft?.editable.importedFrom;
-        const original = origin ? await requestCases<CaseView>(`/api/cases/${origin.caseId}?version=${origin.version}`, token, { signal: controller.signal }) : undefined;
+        const original = origin ? await ownerJson<CaseView>(`/api/cases/${origin.caseId}?version=${origin.version}`, token, { signal: controller.signal }) : undefined;
         if (controller.signal.aborted) return;
         const base = original && origin ? copyCaseGraph(original.document, origin) : emptyDraft;
         if (savedDraft) restore(base);
         else updateGraphHistory({ type: "reset", document: { ...base,
           title: (ru ? "Копия · " : "Copy · ").concat(base.title).slice(0, CASE_LIMITS.title) } });
       } else if (sourceQuery) {
-        const { snapshot } = await requestCases<{ snapshot: CaseSnapshot }>(`/api/cases/report?${sourceQuery}`, token, { signal: controller.signal });
+        const { snapshot } = await ownerJson<{ snapshot: CaseSnapshot }>(`/api/cases/report?${sourceQuery}`, token, { signal: controller.signal });
         if (controller.signal.aborted) return;
         updateGraphHistory({ type: "reset", document: { ...emptyDraft, addresses: [{ address: snapshot.address, chain: snapshot.chain }], snapshots: [snapshot] } });
       } else {
@@ -690,12 +339,7 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
   function exportDraft() {
     const copy = pendingDraft.current ?? latestStored.current;
     if (!copy) return;
-    const url = URL.createObjectURL(new Blob([JSON.stringify(copy, null, 2)], { type: "application/json" }));
-    const anchor = window.document.createElement("a");
-    anchor.href = url;
-    anchor.download = `wallet-graph-draft${id ? `-${id}` : ""}.json`;
-    anchor.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadBlob(new Blob([JSON.stringify(copy, null, 2)], { type: "application/json" }), `wallet-graph-draft${id ? `-${id}` : ""}.json`);
   }
 
   const document = preview?.document ?? draft;
@@ -708,7 +352,7 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
   useEffect(() => {
     if (!balanceScope || !needsBalances || !token || !id || !versionForBalances) return;
     const controller = new AbortController();
-    void requestCases<{ balances: SnapshotBalanceSource[]; partial: boolean }>(`/api/cases/${id}?version=${versionForBalances}&include=balances`,
+    void ownerJson<{ balances: SnapshotBalanceSource[]; partial: boolean }>(`/api/cases/${id}?version=${versionForBalances}&include=balances`,
       token, { signal: controller.signal }).then(({ balances, partial }) => {
       if (!controller.signal.aborted) setBalanceSource({ scope: balanceScope, sources: balances, partial });
     }).catch(() => {
@@ -768,7 +412,7 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
       const parsed = await parseGraphImport(await file.text());
       const origin = parsed.source;
       const imported = origin
-        ? await requestCases<CaseView>(`/api/cases/${origin.caseId}?version=${origin.version}`, token)
+        ? await ownerJson<CaseView>(`/api/cases/${origin.caseId}?version=${origin.version}`, token)
           .then(view => copyCaseGraph(view.document, origin))
           .catch(error => {
             if (error instanceof Error && error.message === "not_found") return parsed.document;
@@ -814,12 +458,7 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
     retryOnReconnect.current.delete(wallet.address);
     let result: { id: string; report: RiskReport; fromSaved?: boolean };
     try {
-      const loaded = await loadGraphHistory(wallet, () => fetch("/api/check", {
-        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ address: wallet.address, lang }), signal,
-      }), () => setAddressMessage(ru ? "Источник временно недоступен. Повторяем загрузку переводов…" : "Source temporarily unavailable. Retrying transfer history…"), signal, allowSaved ? () => fetch("/api/cases/report?" + new URLSearchParams({ historyAddress: wallet.address }), {
-        headers: { Authorization: `Bearer ${token}` }, cache: "no-store", signal,
-      }) : undefined);
+      const loaded = await loadGraphHistory(wallet, () => ownerFetch("/api/check", token, { method: "POST", json: { address: wallet.address, lang }, signal }), () => setAddressMessage(ru ? "Источник временно недоступен. Повторяем загрузку переводов…" : "Source temporarily unavailable. Retrying transfer history…"), signal, allowSaved ? () => ownerFetch("/api/cases/report?" + new URLSearchParams({ historyAddress: wallet.address }), token, { signal }) : undefined);
       if (!loaded.ok && loaded.response.status === 429) {
         const now = Date.now();
         const delay = retryAfterDelay(loaded.response.headers.get("Retry-After"), now);
@@ -1218,7 +857,7 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
     try {
       if (version === current?.version) setPreview(undefined);
       else {
-        const view = await requestCases<CaseView>(`${endpoint}${version === undefined ? "" : `?version=${version}`}`, token);
+        const view = await ownerJson<CaseView>(`${endpoint}${version === undefined ? "" : `?version=${version}`}`, token);
         if (version === undefined) {
           forgetDraft();
           accept(view);
@@ -1259,12 +898,12 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
       const attachmentText = mergeAttachmentText ?? checkpoint.fields.snapshotInput;
       const attachment = snapshotFromInput(attachmentText);
       const [latest, base] = await Promise.all([
-        requestCases<CaseView>(endpoint, token),
-        current?.version === checkpoint.baseVersion ? current : requestCases<CaseView>(`${endpoint}?version=${checkpoint.baseVersion}`, token),
+        ownerJson<CaseView>(endpoint, token),
+        current?.version === checkpoint.baseVersion ? current : ownerJson<CaseView>(`${endpoint}?version=${checkpoint.baseVersion}`, token),
       ]);
       const local = restoreCaseDraft(base.document, checkpoint);
       if (attachment) {
-        const { snapshot } = await requestCases<{ snapshot: CaseSnapshot }>(`/api/cases/report?${reportSourceQuery({ kind: "check", id: attachment })}`, token)
+        const { snapshot } = await ownerJson<{ snapshot: CaseSnapshot }>(`/api/cases/report?${reportSourceQuery({ kind: "check", id: attachment })}`, token)
           .catch(error => { setMergeAttachmentText(attachmentText); throw error; });
         const { address, chain } = snapshot;
         selected.set(address, { address, chain });
@@ -1327,7 +966,7 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
         const activeAddresses = new Set(draft.addresses.map(entry => entry.address));
         const snapshots = draft.snapshots.filter(item => activeAddresses.has(item.address));
         const reportSource = source && snapshots.some(item => item.id === source.id) ? source : undefined;
-        const created = await requestCases<{ id: string; version: number }>(endpoint, token, {
+        const created = await ownerJson<{ id: string; version: number }>(endpoint, token, {
           method: "POST", body: JSON.stringify({
             id: creationId.current, title: draft.title, notes: draft.notes, addresses: [...activeAddresses],
             graph: { positions: draft.positions, routes: draft.pendingRoutes?.length ? draft.pendingRoutes : undefined, connectionColors: draft.connectionColors, nodeViews: draft.nodeViews, annotations: draft.annotations, graphView: draft.graphView, riskProfile: draft.riskProfile,
@@ -1346,11 +985,11 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
       checkpoint.submitted = sent;
       pendingDraft.current = checkpoint;
       flushDraft(true);
-      const latest = await requestCases<CaseView & { confirmedVersion?: number }>(endpoint, token, {
+      const latest = await ownerJson<CaseView & { confirmedVersion?: number }>(endpoint, token, {
         method: "PUT", body: JSON.stringify(caseEditRequest(sent)),
       });
       const target = latest.confirmedVersion ?? latest.version;
-      const accepted = latest.version === target ? latest : await requestCases<CaseView>(`${endpoint}?version=${target}`, token);
+      const accepted = latest.version === target ? latest : await ownerJson<CaseView>(`${endpoint}?version=${target}`, token);
       confirmEdit(checkpoint, accepted, latest);
     } catch (error) {
       const code = error instanceof Error ? error.message : undefined;
@@ -1442,7 +1081,7 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
     setBusy(true);
     setLifecycleError("");
     try {
-      const next = await requestCases<CaseView>(endpoint + "/lifecycle", token, {
+      const next = await ownerJson<CaseView>(endpoint + "/lifecycle", token, {
         method: "POST", body: JSON.stringify({ baseVersion: current.version, action }),
       });
       accept(next);
@@ -1471,7 +1110,7 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
     setBusy(true);
     setMessage("");
     try {
-      const view = await requestCases<CaseView>(`${endpoint}/paths`, token, {
+      const view = await ownerJson<CaseView>(`${endpoint}/paths`, token, {
         method: "POST", body: JSON.stringify({ baseVersion: current.version, ...input }),
       });
       accept(view);
@@ -1488,7 +1127,7 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
     if (!current || graphEditingBlocked || meaningfulDraft) throw new Error(ru ? "Сначала сохраните правки графа." : "Save your graph edits first.");
     setBusy(true);
     try {
-      const view = await requestCases<CaseView>(`${endpoint}/transfer-review`, token, {
+      const view = await ownerJson<CaseView>(`${endpoint}/transfer-review`, token, {
         method: "POST", body: JSON.stringify({ ...input, baseVersion: current.version }),
       });
       accept(view);
@@ -1501,9 +1140,9 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
   async function saveConclusion(input: CaseConclusionInput): Promise<CaseView> {
     setBusy(true);
     try {
-      const saved = await requestCases<CaseView>(`${endpoint}/conclusion`, token, { method: "PUT", body: JSON.stringify(input) });
+      const saved = await ownerJson<CaseView>(`${endpoint}/conclusion`, token, { method: "PUT", body: JSON.stringify(input) });
       if (saved.item.current_version > saved.version) {
-        accept(await requestCases<CaseView>(endpoint, token));
+        accept(await ownerJson<CaseView>(endpoint, token));
         setPreview(saved);
       } else accept(saved);
       return saved;
@@ -1518,21 +1157,14 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
     setMessage("");
     try {
       const params = new URLSearchParams({ version: String(displayed), format, lang });
-      const response = await fetch(`${endpoint}/dossier?${params}`, {
-        method: format === "zip" ? "POST" : "GET", cache: "no-store", headers: { Authorization: `Bearer ${token}` },
-      });
+      const response = await ownerFetch(`${endpoint}/dossier?${params}`, token, { method: format === "zip" ? "POST" : "GET" });
       if (!response.ok) throw new Error((await response.json()).error ?? "unavailable");
-      const objectUrl = URL.createObjectURL(await response.blob());
-      const link = window.document.createElement("a");
-      link.href = objectUrl;
-      link.download = dossierFilename(id, displayed, format);
-      link.click();
+      downloadBlob(await response.blob(), dossierFilename(id, displayed, format));
       if (format === "zip") {
         const manifest = response.headers.get("X-Manifest-SHA256");
         const archive = response.headers.get("X-Archive-SHA256");
         if (manifest && archive) setReceipt({ scope: `${id}/${displayed}/${lang}`, manifest, archive });
       }
-      setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
     } catch (error) {
       setMessage(statusText(error, ru));
     } finally {
@@ -1599,13 +1231,7 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
         : (ru ? "Из файла загружены адреса и раскладка. Чтобы добавить переводы, постройте связи по адресу."
           : "Addresses and layout were loaded from the file. Build from an address to add transfers.")}</p>}
       {message && section !== "graph" && <p role="status" className="text-sm text-ink-soft">{message}</p>}
-      {id && current && <TravelCaseBacklinks token={token} id={id} version={displayed} lang={lang} />}
-      {document.travelRuleDemo && <p className="text-sm text-warn">
-        {ru ? "Синтетические данные." : "Synthetic data."}{" "}
-        <a className="text-brand underline" href={href(`/travel-rule?transfer=${document.travelRuleDemo.transferId}`, lang)}>
-          {ru ? "К демопереводу" : "Back to demo transfer"}
-        </a>
-      </p>}
+      {document.travelRuleDemo && <p className="text-sm text-warn">{ru ? "Синтетические данные." : "Synthetic data."}</p>}
       {document.monitorAlert && <p className="text-sm text-ink-soft">
         <a className="text-brand underline" href={href(`/monitoring/alerts?alert=${document.monitorAlert.id}`, lang)}>{ru ? "Алерт мониторинга" : "Monitoring alert"}</a>
         {" · "}{fmtDateTime(document.monitorAlert.at, lang)} UTC
@@ -1820,7 +1446,7 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
               </form>}
               {toolsOpen && document.addresses.length > 0 && <ul className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto" aria-label={ru ? "Адреса кейса" : "Case addresses"}>
                 {document.addresses.map(entry => <li key={entry.address} className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-rule pl-2 text-xs" title={entry.address}>
-                  <span className="font-mono">{entry.chain === "bitcoin" ? "BTC" : "TRON"} · {shortAddr(entry.address)}</span>
+                  <span className="font-mono">{chainLabel(entry.chain)} · {shortAddr(entry.address)}</span>
                   {!preview && <button type="button" className="grid size-11 place-items-center rounded-lg text-lg text-ink-soft hover:bg-surface-2 hover:text-danger disabled:opacity-40"
                     disabled={busy || Boolean(checkingAddress) || conflict} onClick={() => removeGraphAddress(entry.address)}
                     aria-label={`${ru ? "Убрать адрес" : "Remove address"} ${entry.address}`}>×</button>}
@@ -1849,7 +1475,7 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
           caseHref={casePath(lang, id)} version={preview?.version ?? current.version}
           token={token} disabled={graphEditingBlocked} dirty={dirty}
           setBusy={running => { setBusy(running); if (running) setMessage(""); }}
-          refresh={async () => accept(await requestCases<CaseView>(endpoint, token))} errorText={statusText}
+          refresh={async () => accept(await ownerJson<CaseView>(endpoint, token))} errorText={statusText}
         />
         <CasePaths document={document} lang={lang} disabled={busy || conflict || Boolean(checkingAddress)} dirty={dirty}
           save={preview ? undefined : (from, to, key, criteria) => persistPath({ from, to, key, criteria })} showInitialPath={showInitialPath}
@@ -1898,10 +1524,9 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
         <CaseConclusion view={preview ?? current} lang={lang} readOnly={Boolean(preview)} busy={busy || Boolean(checkingAddress)}
           dirty={dirty || conflict} save={saveConclusion} refresh={async () => {
             setBusy(true);
-            try { accept(await requestCases<CaseView>(endpoint, token)); }
+            try { accept(await ownerJson<CaseView>(endpoint, token)); }
             finally { setBusy(false); }
           }} />
-        <CaseReviews view={preview ?? current} token={token} lang={lang} canAssign={!preview && !dirty && !conflict} />
       </div>
       <div hidden={section !== "versions"} className="space-y-5">
         {id && displayed > 0 && (preview ?? current)?.document.addresses.length ? <a className={button}
@@ -1939,7 +1564,7 @@ function CaseEditor({ account, initialWallet, token, ownerId, lang, source, id, 
           {displayed > 1 && !current.history.some(entry => entry.version === displayed - 1) && <button className={`${button} mt-2`} disabled={busy} onClick={() => void showVersion(displayed - 1)}>{ru ? "Предыдущая версия" : "Previous version"}</button>}
         </aside>
         {current.version > 1 && <CaseVersionChanges key={`${current.version}:${displayed}`} current={current} opened={preview ?? current} lang={lang}
-          base={casePath(lang, id)} load={version => requestCases<CaseView>(`${endpoint}?version=${version}`, token)} />}
+          base={casePath(lang, id)} load={version => ownerJson<CaseView>(`${endpoint}?version=${version}`, token)} />}
       </div>
       <div hidden={section !== "dossier"} className="space-y-5">
         <section className="glass space-y-3 rounded-xl p-4">

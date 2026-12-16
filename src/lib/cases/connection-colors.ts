@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import type { GraphEdge } from "@/lib/risk/graph";
 
 export const MAX_COLORED_CONNECTIONS = 300;

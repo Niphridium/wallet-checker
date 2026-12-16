@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { Session } from "@supabase/supabase-js";
 import { EntityLabelReview } from "@/components/EntityLabelReview";
 import { ofacRecordUrl, personalSourceUrl, type EntityAddress, type EntityCatalog } from "@/lib/entities/model";
 import { fmtDate, fmtDateTime, href, type Lang } from "@/lib/i18n";
 import type { Chain } from "@/lib/risk/types";
-import { browserStorage } from "@/lib/storage/browser";
+import { useBrowserSession } from "@/lib/storage/use-session";
+import { chainLabel } from "@/lib/chains/chain";
+import { ownerFetch } from "@/lib/api/client";
 
 const button = "rounded-lg border border-rule px-4 py-2 text-sm hover:border-brand disabled:opacity-50";
 const field = "mt-1 block w-full rounded-lg border border-rule bg-paper px-3 py-2 text-sm";
@@ -15,12 +16,7 @@ type Query = { chain: Chain; source: "ofac" | "personal" | "services"; address: 
 type Picker = { select: (address: string) => void; disabled: boolean; placed: Set<string> };
 
 export function AddressEntities({ url, publicKey, lang, address, exactOnly = false }: { url: string; publicKey: string; lang: Lang; address: string; exactOnly?: boolean }) {
-  const client = browserStorage(url, publicKey);
-  const [session, setSession] = useState<Session | null>();
-  useEffect(() => {
-    const { data } = client.auth.onAuthStateChange((_event, current) => setSession(current));
-    return () => data.subscription.unsubscribe();
-  }, [client]);
+  const session = useBrowserSession(url, publicKey);
   if (session === undefined) return <p role="status">{lang === "ru" ? "Проверяем вход…" : "Checking your session…"}</p>;
   const next = href(exactOnly ? "/analysis/sanctions" : "/entities" + (address ? "?address=" + encodeURIComponent(address) : ""), lang);
   if (!session) return <a className={button} href={href("/account", lang) + "?" + new URLSearchParams({ next })}>{lang === "ru" ? "Войти через кабинет" : "Sign in through your account"}</a>;
@@ -58,7 +54,7 @@ function Catalog({ token, lang, address, exactOnly, chain = "tron", pick }: {
     if ((exactOnly && !query.address) || needsName) return;
     const controller = new AbortController();
     const params = new URLSearchParams({ ...query, page: String(query.page) });
-    fetch(`/api/entities?${params}`, { cache: "no-store", headers: { Authorization: `Bearer ${token}` }, signal: controller.signal })
+    ownerFetch(`/api/entities?${params}`, token, { signal: controller.signal })
       .then(async result => {
         const body = await result.json();
         if (!result.ok) throw new Error(body.error);
@@ -117,7 +113,7 @@ function Catalog({ token, lang, address, exactOnly, chain = "tron", pick }: {
     {pick && response?.rows.length ? <ul className="max-h-64 divide-y divide-rule overflow-auto">
       {response.rows.map(item => <li key={item.address} className="flex flex-wrap items-center justify-between gap-2 py-2">
         <div className="min-w-0"><strong>{item.ofac?.name || item.personal?.label || item.disclosure?.name}</strong>
-          <p className="break-all font-mono text-xs">{item.chain === "tron" ? "TRON" : "BTC"} · {item.address}</p></div>
+          <p className="break-all font-mono text-xs">{chainLabel(item.chain)} · {item.address}</p></div>
         {item.disclosure && <span className="text-xs text-ink-soft">{disclosureRole(item.disclosure.role, ru)} · {item.disclosure.sourceDate}</span>}
         <button type="button" className={button} disabled={pick.disabled || pick.placed.has(item.address)} onClick={() => pick.select(item.address)}>
           {pick.placed.has(item.address) ? (ru ? "Уже на графе" : "On graph") : (ru ? "Добавить в граф" : "Add to graph")}</button>
@@ -147,7 +143,7 @@ function AddressCard({ item, lang, browse, reviewToken, open }: { item: EntityAd
   const publicEvidence = ofac && ofacRecordUrl(ofac.uid);
   const privateEvidence = personal && personalSourceUrl(personal.source);
   return <article className="glass space-y-3 rounded-xl p-5">
-    <h2 className="break-all font-mono text-sm font-semibold">{item.chain === "tron" ? "TRON" : "BTC"} · {item.address}</h2>
+    <h2 className="break-all font-mono text-sm font-semibold">{chainLabel(item.chain)} · {item.address}</h2>
     {ofac && <section className="space-y-1 border-l-2 border-warn pl-3 text-sm">
       <h3 className="break-words font-semibold">{ofac.name || "OFAC SDN"}</h3>
       {Boolean(ofac.aliases?.length) && <p className="break-words">{ru ? "Другие имена" : "Also known as"} · {ofac.aliases?.join(", ")}</p>}

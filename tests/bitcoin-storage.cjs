@@ -60,17 +60,18 @@ test('Bitcoin history rejects a failed or unconfirmed second page', async t => {
  await assert.rejects(client.getBitcoinTransactions('fixture'), /Invalid Bitcoin transaction response/);
 });
 
-function bitcoinEngine({ historyError, transactions = [], labels = {}, sanctions = {}, watchlist = null, screeningError = false }) {
+function bitcoinEngine({ historyError, transactions = [], labels = {}, sanctions = {}, watchlist = null, screeningError = false, ofacAvailable = true }) {
  const stats = { tx_count: transactions.length, funded_txo_sum: 0, spent_txo_sum: 0 };
  return load('src/lib/risk/bitcoin-engine.ts', name => {
   if (name === 'server-only') return {};
   if (name === './bitcoin-facts') return { bitcoinFacts };
   if (name === './scoring') return load('src/lib/risk/scoring.ts');
   if (name === './evidence') return load('src/lib/risk/evidence.ts');
+  if (name === './source-errors') return load('src/lib/risk/source-errors.ts');
   if (name === '@/lib/bitcoin/client') return { getBitcoinAccount: async () => ({ chain_stats: stats, mempool_stats: { tx_count: 0 } }), getBitcoinTransactions: async () => { if (historyError) throw Error(historyError); return transactions; } };
   if (name === '@/lib/sources/services') return { serviceLookup: address => labels[address] ?? [], serviceMeta: () => ({ count: Object.keys(labels).length, importedAt: '2026-10-11' }) };
-  if (name === '@/lib/sources/opensanctions') return { screenWallet: () => screeningError ? Promise.reject(Error("fixture outage")) : watchlist && Promise.resolve(watchlist) };
-  if (name === '@/lib/ofac/runtime') return { currentOfac: async () => ({ available: true, publishDate: '2026-10-09', count: Object.keys(sanctions).length, lookup: address => sanctions[address] }) };
+  if (name === '@/lib/sources/opensanctions') return { screenWallet: () => screeningError ? Promise.reject(Error(screeningError === true ? "fixture outage" : screeningError)) : watchlist && Promise.resolve(watchlist) };
+  if (name === '@/lib/ofac/runtime') return { currentOfac: async () => ({ available: ofacAvailable, publishDate: '2026-10-09', count: Object.keys(sanctions).length, lookup: address => sanctions[address] }) };
   throw new Error(name);
  });
 }
@@ -111,13 +112,6 @@ test('Bitcoin OFAC evidence follows attributed flows and excludes ambiguous inpu
  assert.deepEqual(direct.flags.find(f => f.code === 'OFAC_SDN_MATCH').evidence,
   [{ kind: 'ofac', uid: 11, address: 'self', publishDate: '2026-10-09' }]);
 });
-test('Signed snapshots reject edits and expiration',()=>{
- const old={...process.env};process.env.SUPABASE_URL='https://example.com';process.env.SUPABASE_SECRET_KEY='fixture-secret';process.env.SUPABASE_PUBLISHABLE_KEY='fixture-public';
- const storage=load('src/lib/storage/server.ts',n=>n==='server-only'?{}:require(n));const report={generatedAt:new Date().toISOString(),score:5};
- const signature=storage.signReport(report);assert.equal(storage.verifyReport(report,signature),true);assert.equal(storage.verifyReport({...report,score:90},signature),false);assert.equal(storage.verifyReport(report,'x'),false);
- const expired={...report,generatedAt:new Date(Date.now()-3600000).toISOString()};assert.equal(storage.verifyReport(expired,storage.signReport(expired)),false);
- for(const key of ['SUPABASE_URL','SUPABASE_SECRET_KEY','SUPABASE_PUBLISHABLE_KEY']){if(old[key]===undefined)delete process.env[key];else process.env[key]=old[key];}
-});
 test('Monitoring remains quiet for unchanged data and detects risk and new transactions',()=>{
  const {reportChanges}=load('src/lib/storage/changes.ts');const report={flags:[],verdict:'clean',level:'low',score:5,evidence:[{txId:'old'}]};assert.deepEqual(reportChanges(report,{...report,generatedAt:'later'}),{});
  const changed=reportChanges(report,{...report,level:'high',score:90,verdict:'service',flags:[{code:'SERVICE_MATCH',severity:'high',params:{name:'fixture'}}],evidence:[{txId:'new'},{txId:'old'}]});assert.equal(changed.risk.after,'high');assert.deepEqual(changed.transactions,['new']);
@@ -154,6 +148,21 @@ test('BTC monitoring requires OFAC and blockchain data without calling OpenSanct
  assert.equal(monitor.complete, true);
  assert.equal(monitor.coverage, 'monitoring_ofac_onchain');
  assert.deepEqual(monitor.sources.map(s=>s.id).sort(), ['ofac_sdn','onchain']);
+});
+
+test('BTC stays complete when OpenSanctions has no credits and records why other sources failed', async () => {
+ const quota = await bitcoinEngine({ screeningError: 'OpenSanctions 402' }).buildBitcoinReport('self');
+ assert.deepEqual(quota.sources.find(s => s.id === 'opensanctions'), { id: 'opensanctions', status: 'unavailable', note: { kind: 'error', reason: 'quota_exhausted' } });
+ assert.equal(quota.complete, true);
+ assert.equal(quota.verdict, 'unused');
+ const transient = await bitcoinEngine({ screeningError: 'OpenSanctions 429' }).buildBitcoinReport('self');
+ assert.deepEqual(transient.sources.find(s => s.id === 'opensanctions'), { id: 'opensanctions', status: 'error', note: { kind: 'error', reason: 'rate_limited' } });
+ assert.equal(transient.verdict, 'insufficient');
+ const history = await bitcoinEngine({ historyError: 'Bitcoin API HTTP 503' }).buildBitcoinReport('self');
+ assert.deepEqual(history.sources.find(s => s.id === 'onchain'), { id: 'onchain', status: 'error', note: { kind: 'error', reason: 'upstream_error' } });
+ const stale = await bitcoinEngine({ ofacAvailable: false }).buildBitcoinReport('self');
+ assert.deepEqual(stale.sources.find(s => s.id === 'ofac_sdn'), { id: 'ofac_sdn', status: 'error', note: { kind: 'ofac', publishDate: '2026-10-09', count: 0 } });
+ assert.equal(stale.complete, false);
 });
 
 test('Bitcoin checkpoints a validated page before requesting another cursor', async t => {

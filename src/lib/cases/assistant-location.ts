@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 
 export type AssistantLocation = { id: string; version: number; thread?: string };
 export type AssistantThread = { id: string; title: string; revision: number; archived: boolean };

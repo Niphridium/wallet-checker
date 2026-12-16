@@ -91,7 +91,7 @@ function BlockDialog({ token, address, lang }: Required<Pick<Props, "token" | "a
         try {
           if (target) {
             const result = await requestNamedList<{ added: number }>(token, {
-              action: "add", list: target, entry: { kind: "wallet_address", value: address, reason, valid_until },
+              action: "add", list: target, entry: { value: address, reason, valid_until },
             });
             if (!result.added) throw new PersonalListError("already_exists");
             setSaved(listPath(target));

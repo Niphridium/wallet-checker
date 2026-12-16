@@ -1,23 +1,24 @@
+import type { Chain } from "@/lib/risk/types";
+
 export const namedCategories = ["blacklist", "trusted", "custom"] as const;
-export const entryKinds = ["wallet_address", "email", "phone", "document_number", "ip", "country", "application"] as const;
-export const applicationKinds = ["application", "email", "phone", "document_number", "ip", "country"] as const;
-export type EntryKind = typeof entryKinds[number];
 export type NamedCategory = typeof namedCategories[number];
 export type NamedList = { id: string; name: string; category: NamedCategory; entries: number };
-export type NamedEntry = { applications: string[]; id: string; kind: EntryKind; value: string | null; chain?: string; reason: string; valid_until?: string | null; created_at: string };
-export const kindLabels = {
-  wallet_address: { ru: "Кошелёк", en: "Wallet", example: "TRON / BTC" },
-  email: { ru: "Электронная почта", en: "Email", example: "demo@example.com" },
-  phone: { ru: "Телефон", en: "Phone", example: "+1 202 555 0143" },
-  document_number: { ru: "Номер документа", en: "Document number", example: "DEMO-123" },
-  ip: { ru: "IP или подсеть", en: "IP or subnet", example: "203.0.113.0/24" },
-  country: { ru: "Страна", en: "Country", example: "KZ" },
-  application: { ru: "ID заявки KYC", en: "KYC application ID", example: "DEMO-KYC-101" },
-};
+/** Named lists hold wallet addresses only. Rows of the removed kinds are never returned. */
+export type NamedEntry = { id: string; value: string; chain: Chain; reason: string; valid_until?: string | null; created_at: string };
 
 export type WalletMembership = Pick<NamedEntry, "id" | "reason" | "valid_until" | "created_at"> & { list_id: string };
 export function namedWalletPath(list: string, address: string, record?: string) {
   const query = new URLSearchParams({ list, wallet: address });
   if (record) query.set("record", record);
   return "/lists?" + query;
+}
+
+/** Keeps a database row only when it is a wallet address entry. */
+export function namedWalletEntry(row: unknown): NamedEntry | undefined {
+  if (!row || typeof row !== "object") return;
+  const { kind, id, value, chain, reason, valid_until, created_at } = row as Record<string, unknown>;
+  if (kind !== "wallet_address" || typeof id !== "string" || typeof value !== "string" || !value
+    || (chain !== "tron" && chain !== "bitcoin") || typeof created_at !== "string") return;
+  return { id, value, chain, reason: typeof reason === "string" ? reason : "", created_at,
+    valid_until: typeof valid_until === "string" ? valid_until : null };
 }

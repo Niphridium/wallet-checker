@@ -16,8 +16,10 @@ export type CheckQuality = {
 export function qualityLines(quality: CheckQuality | undefined, chain: RiskReport["chain"], review: ReceiptReview | undefined, lang: Lang, receipts = 0) {
   const ru = lang === "ru";
   const rows = [ru ? "Результат сохранён" : "Result saved"];
+  // An optional source that was not checked for a lasting reason leaves the check complete, but is named.
+  const unchecked = quality?.sources?.filter(s => s.status === "unavailable").map(s => sourceDisplayName(s.id, chain, lang)).join(", ");
   const coverage = quality?.complete === undefined ? (ru ? "Охват не записан" : "Coverage not recorded")
-    : quality.complete ? (ru ? "Запланированные источники проверены" : "Configured sources checked")
+    : quality.complete ? (ru ? "Запланированные источники проверены" : "Configured sources checked") + (unchecked ? (ru ? ", кроме: " : ", except: ") + unchecked : "")
     : (ru ? "Неполный охват" : "Partial coverage");
   rows.push(coverage);
   if (quality?.period) rows.push((ru ? "Запрошенный период" : "Requested period") + " · " + quality.period.from + " — " + quality.period.to + " UTC");
@@ -29,7 +31,8 @@ export function qualityLines(quality: CheckQuality | undefined, chain: RiskRepor
   if (quality?.sources?.length) {
     for (const { id, status } of quality.sources) {
       const name = sourceDisplayName(id, chain, lang);
-      rows.push(name + " · " + (status === "checked" ? (ru ? "проверено" : "checked") : (ru ? "недоступно" : "unavailable")));
+      rows.push(name + " · " + (status === "checked" ? (ru ? "проверено" : "checked")
+        : status === "unavailable" ? (ru ? "не проверено" : "not checked") : (ru ? "недоступно" : "unavailable")));
     }
   } else rows.push(ru ? "Статусы отдельных источников в этой версии не записаны" : "Individual source statuses were not recorded in this version");
   if (review) {

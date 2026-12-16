@@ -1,5 +1,6 @@
 "use client";
 
+import type { Chain } from "@/lib/risk/types";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { assistantPath, caseVersionPath } from "@/lib/cases/assistant-location";
@@ -7,18 +8,14 @@ import { AnalyzeTransactionLink } from "@/components/AnalyzeTransactionLink";
 import { buildCaseGraph, type CaseSnapshot, type CaseView } from "@/lib/cases/model";
 import { savedQuality } from "@/lib/risk/graph";
 import { qualityLines } from "@/lib/risk/check-quality";
-import { caseEvidenceAnchor, caseEvidenceItems, caseEvidenceTransfers, casePathAnchor, type CaseTransfer } from "@/lib/cases/evidence";
+import { caseEvidenceAnchor, caseEvidenceItems, caseEvidenceTransfers, casePathAnchor, evidenceKindLabels, type CaseTransfer } from "@/lib/cases/evidence";
 import { fmtDateTime, href, type Lang } from "@/lib/i18n";
 import { transactionUrl } from "@/lib/risk/evidence";
+import { chainLabel } from "@/lib/chains/chain";
 
 const field = "mt-1 w-full rounded-lg border border-rule bg-paper px-3 py-2";
 const link = "text-brand underline underline-offset-2";
 const pageSize = 10;
-const labels = {
-  attached_check: { ru: "Прикреплённая проверка", en: "Attached check" },
-  deep_check: { ru: "Глубокая проверка", en: "Deep check" },
-  path_saved: { ru: "Сохранённый путь", en: "Saved path" },
-};
 
 export function CaseEvidence({ view, lang, initialSearch = "", threadId }: { threadId?: string; view: CaseView; lang: Lang; initialSearch?: string }) {
   const ru = lang === "ru";
@@ -27,7 +24,7 @@ export function CaseEvidence({ view, lang, initialSearch = "", threadId }: { thr
   const conversation = threadId && href(assistantPath({ id: item.id, version, thread: threadId }, item.archived), lang);
   const backToConversation = ru ? "Вернуться в беседу" : "Return to conversation";
   const [search, setSearch] = useState(initialSearch);
-  const [chain, setChain] = useState<"all" | "tron" | "bitcoin">("all");
+  const [chain, setChain] = useState<"all" | Chain>("all");
   const [limit, setLimit] = useState(pageSize);
   const [focus, setFocus] = useState<{ id: string }>();
   const items = useMemo(() => caseEvidenceItems(document), [document]);
@@ -80,12 +77,11 @@ export function CaseEvidence({ view, lang, initialSearch = "", threadId }: { thr
     </div>
     {bookmarks.length > 0 && <details className="text-sm">
       <summary className="cursor-pointer">{ru ? "Адресные закладки без результата" : "Bookmarked addresses without a result"} · {bookmarks.length}</summary>
-      <ul>{bookmarks.map(entry => <li className="break-all" key={entry.chain + entry.address}>{entry.chain === "tron" ? "TRON" : "BTC"} · {entry.address}</li>)}</ul>
+      <ul>{bookmarks.map(entry => <li className="break-all" key={entry.chain + entry.address}>{chainLabel(entry.chain)} · {entry.address}</li>)}</ul>
     </details>}
-    {(document.notes.trim() || document.monitorAlert || document.travelRuleDemo) && <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+    {(document.notes.trim() || document.monitorAlert) && <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
       {document.notes.trim() && <li><a className={link} href={`${base}#case-saved-notes`}>{ru ? "Заметки аналитика" : "Analyst notes"}</a></li>}
       {document.monitorAlert && <li><a className={link} href={href(`/monitoring/alerts?alert=${document.monitorAlert.id}`, lang)}>{ru ? "Связанный алерт и история решений" : "Linked alert and decision history"}</a></li>}
-      {document.travelRuleDemo && <li><a className={link} href={href(`/travel-rule?transfer=${document.travelRuleDemo.transferId}`, lang)}>{ru ? "Связанный демоперевод" : "Linked demo transfer"}</a></li>}
     </ul>}
     {items.length > 0 || transfers.length > 0 ? <>
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
@@ -117,7 +113,7 @@ export function CaseEvidence({ view, lang, initialSearch = "", threadId }: { thr
             <p className="flex flex-wrap items-center gap-x-2 text-sm font-medium">
               <a className={link} href={`${base}#${anchor}`} aria-label={ru ? `Ссылка на ${entry.reference}` : `Link to ${entry.reference}`}>{entry.reference}</a>
               {conversation && focus?.id === anchor && <Link className={`${link} order-last ml-auto`} href={conversation}>{backToConversation}</Link>}
-              <span>{labels[entry.type][lang]} · {entry.chain === "tron" ? "TRON" : "BTC"}</span>
+              <span>{evidenceKindLabels[entry.type][lang]} · {chainLabel(entry.chain)}</span>
             </p>
             {entry.address && <p className="break-all font-mono text-xs">{entry.address}{entry.destination && ` → ${entry.destination}`}</p>}
             <p className="text-xs text-ink-soft">{fmtDateTime(entry.at, lang, true)} UTC</p>

@@ -8,11 +8,12 @@ import { pathCriteriaText } from "@/lib/cases/paths";
 import { transactionUrl } from "@/lib/risk/evidence";
 import type { Lang } from "@/lib/i18n";
 import { graphNodeTransfers } from "@/lib/risk/graph";
-import { caseEvidenceTransfers, formatEvidenceAmount } from "@/lib/cases/evidence";
+import { caseEvidenceTransfers, evidenceKindLabels, formatEvidenceAmount } from "@/lib/cases/evidence";
 import { graphTxTime } from "@/lib/risk/graph-timeline";
 import { graphNodeActivity } from "@/lib/risk/graph-counterparties";
 import { graphDecimalAmount } from "@/lib/risk/graph-transfer-filter";
 import { GraphSvg } from "./ReportDocument";
+import { chainLabel } from "@/lib/chains/chain";
 
 const s = StyleSheet.create({
   page: { paddingHorizontal: 42, paddingTop: 52, paddingBottom: 52, fontFamily: "Onest", fontSize: 9, color: "#14213d", lineHeight: 1.4 },
@@ -27,8 +28,6 @@ const s = StyleSheet.create({
   notes: { marginTop: 3 },
 });
 
-const network = (chain: string) => chain === "bitcoin" ? "BTC" : "TRON";
-
 export function CaseDossierDocument({ dossier, lang }: { dossier: CaseDossier; lang: Lang }) {
   const ru = lang === "ru";
   const version = `${ru ? "Версия" : "Version"} ${dossier.version}`;
@@ -36,8 +35,8 @@ export function CaseDossierDocument({ dossier, lang }: { dossier: CaseDossier; l
   const { conclusion, annotations = [] } = dossier;
   const eventNames = {
     collection_stopped: ru ? "Сбор остановлен" : "Collection stopped",
-    attached_check: ru ? "Прикреплённая проверка" : "Attached check",
-    deep_check: ru ? "Глубокая проверка" : "Deep check",
+    attached_check: evidenceKindLabels.attached_check[lang],
+    deep_check: evidenceKindLabels.deep_check[lang],
     path_saved: ru ? "Путь сохранён" : "Path saved",
     path_transfer: ru ? "Перевод на сохранённом пути" : "Transfer on a saved path",
   };
@@ -69,7 +68,7 @@ export function CaseDossierDocument({ dossier, lang }: { dossier: CaseDossier; l
       <Text style={s.hash}>{dossier.caseId}</Text>
       <Text>{ru ? "Цель досье — исследование переводов и связей адресов этой версии кейса." : "Purpose of this dossier: examine transfers and address connections in this case version."}</Text>
       {dossier.checks.map(check => <View key={check.type + check.id}>
-        <Text style={s.section} minPresenceAhead={28}>{eventNames[check.type]} · {network(check.chain)}</Text>
+        <Text style={s.section} minPresenceAhead={28}>{eventNames[check.type]} · {chainLabel(check.chain)}</Text>
         <Text style={s.hash}>{check.address} · {check.id}</Text>
         <Text>{ru ? "Получено" : "Retrieved"} · {utc(check.checkedAt)}</Text>
         {qualityLines(check.quality, check.chain, dossier.receiptReviews?.find(r => r.runId === check.id), lang,
@@ -92,14 +91,14 @@ export function CaseDossierDocument({ dossier, lang }: { dossier: CaseDossier; l
         </View>)}
       </>}
       <Text style={s.section} minPresenceAhead={28}>{ru ? "Адреса" : "Addresses"}</Text>
-      {dossier.addresses.map(({ address, chain }) => <Text style={s.hash} key={address}>{network(chain)} · {address}</Text>)}
+      {dossier.addresses.map(({ address, chain }) => <Text style={s.hash} key={address}>{chainLabel(chain)} · {address}</Text>)}
       {!dossier.addresses.length && <Text>—</Text>}
       {dossier.addresses.map(({ address, chain }) => {
         const summary = graphNodeTransfers("a:" + address, dossier.graph.edges);
         const { totals } = graphNodeActivity(summary.links);
         if (!totals.length) return null;
         return <View key={address}>
-          <Text style={s.section} minPresenceAhead={30}>{ru ? "Оборот по сохранённым связям" : "Flow on saved links"} · {network(chain)}</Text>
+          <Text style={s.section} minPresenceAhead={30}>{ru ? "Оборот по сохранённым связям" : "Flow on saved links"} · {chainLabel(chain)}</Text>
           <Text style={s.hash}>{address}</Text>
           <Text>{ru ? "Каждая связь учтена один раз по направлению и активу." : "Each link counts once by direction and asset."}</Text>
           {totals.map(({ direction, asset, units }) => <Text key={direction + asset}>{direction === "in" ? (ru ? "Получено" : "Received") : direction === "out" ? (ru ? "Отправлено" : "Sent") : (ru ? "Самоперевод" : "Self-transfer")} · {asset && units !== undefined ? graphDecimalAmount(String(units), asset) : "—"} {asset}</Text>)}
@@ -119,7 +118,7 @@ export function CaseDossierDocument({ dossier, lang }: { dossier: CaseDossier; l
           const sourceVersion = conclusion.evidenceVersion;
           return <View key={item.reference} wrap={false} style={s.row}>
             <Link style={s.link} src={conclusionEvidenceUrl(dossier.caseId, sourceVersion, item.reference, lang)}>
-              {item.reference} · {ru ? "версия" : "version"} {sourceVersion} · {network(item.chain)}
+              {item.reference} · {ru ? "версия" : "version"} {sourceVersion} · {chainLabel(item.chain)}
             </Link>
             <Text style={s.hash}>{item.id}</Text>
           </View>;
@@ -157,7 +156,7 @@ export function CaseDossierDocument({ dossier, lang }: { dossier: CaseDossier; l
       <Text style={s.title}>{ru ? "Хронология" : "Timeline"}</Text>
       {!dossier.chronology.length && <Text>—</Text>}
       {dossier.chronology.map((event, index) => <View key={index} wrap={false} style={s.row}>
-        <Text>{event.evidenceRef && `${event.evidenceRef} · `}{utc(event.at)} · {network(event.chain)} · {eventNames[event.type]}</Text>
+        <Text>{event.evidenceRef && `${event.evidenceRef} · `}{utc(event.at)} · {chainLabel(event.chain)} · {eventNames[event.type]}</Text>
         {event.historyPeriod && <Text>{ru ? "Период переводов" : "Transfer period"} · {event.historyPeriod.from} — {event.historyPeriod.to} UTC</Text>}
         {event.address && <Text style={s.hash}>{event.address}</Text>}
         {event.txId && <Text style={s.hash}>{event.txId}</Text>}
@@ -168,7 +167,7 @@ export function CaseDossierDocument({ dossier, lang }: { dossier: CaseDossier; l
       {dossier.paths.map(path => {
         const asset = path.criteria?.asset ?? (path.chain === "bitcoin" ? "BTC" : "USDT");
         return <View key={path.id} wrap={false} style={s.row}>
-          <Text>{pathReferences.get(path.id)} · {network(path.chain)} · {path.id} · {utc(path.savedAt)}</Text>
+          <Text>{pathReferences.get(path.id)} · {chainLabel(path.chain)} · {path.id} · {utc(path.savedAt)}</Text>
           {path.criteria && <Text style={s.muted}>{pathCriteriaText(path.criteria, lang)}</Text>}
           {path.hops.map((hop, index) => <View key={index} style={{ marginTop: 5 }}>
             <Text>{index + 1}. {hop.amount} {asset} · {utc(hop.timestamp ? new Date(hop.timestamp).toISOString() : undefined)}</Text>
@@ -238,7 +237,7 @@ export function CaseDossierDocument({ dossier, lang }: { dossier: CaseDossier; l
         {head}{footer}
         <Text style={s.title}>{run.state === "stopped" ? (ru ? "Остановленный сбор" : "Stopped collection")
           : (ru ? "Результат продолженной проверки" : "Continued check result")}</Text>
-        <Text>{network(run.chain)} · {run.address}</Text>
+        <Text>{chainLabel(run.chain)} · {run.address}</Text>
         <Text style={s.hash}>ID · {run.id}</Text>
         <Text>{ru ? "История переводов по" : "Transfer history through"} {utc(run.historyCutoff)}</Text>
         <Text>{run.state === "stopped" ? (ru ? "Остановлено" : "Stopped") : (ru ? "Результат получен" : "Result generated")} · {utc(run.at)}</Text>

@@ -18,8 +18,6 @@ const KEY = process.env.OPENSANCTIONS_API_KEY;
 const TIMEOUT = 8_000;
 const TTL = 6 * 60 * 60_000;
 
-export const OPENSANCTIONS_ENABLED = Boolean(KEY);
-
 type Props = Record<string, unknown[]>;
 interface FtmEntity {
   id: string;
@@ -40,13 +38,21 @@ function cached<T>(key: string, fn: () => Promise<T>): Promise<T> {
   return value;
 }
 
+/* Used-up credits (402) or a refused key (401, 403) last longer than one check: repeat the refusal for 15 minutes without a request. */
+const REFUSAL_PAUSE = 15 * 60_000;
+let refused: { status: number; until: number } | undefined;
+
 async function get<T>(path: string): Promise<T> {
+  if (refused && Date.now() < refused.until) throw new Error(`OpenSanctions ${refused.status}`);
   const res = await fetch(`${API}${path}`, {
     headers: { Authorization: `ApiKey ${KEY}`, Accept: "application/json" },
     signal: AbortSignal.timeout(TIMEOUT),
     cache: "no-store",
   });
-  if (!res.ok) throw new Error(`OpenSanctions ${res.status}`);
+  if (!res.ok) {
+    if ([401, 402, 403].includes(res.status)) refused = { status: res.status, until: Date.now() + REFUSAL_PAUSE };
+    throw new Error(`OpenSanctions ${res.status}`);
+  }
   return res.json() as Promise<T>;
 }
 

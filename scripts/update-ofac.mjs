@@ -7,28 +7,14 @@
  * Либо:   node scripts/update-ofac.mjs ./sdn.xml  (из локального файла)
  */
 import { readFile, writeFile } from "node:fs/promises";
-import { createHash } from "node:crypto";
 import { XMLParser } from "fast-xml-parser";
-import bs58 from "bs58";
 import { isValidBitcoinAddress } from "../src/lib/chains/bitcoin.ts";
+import { validateTronAddress } from "../src/lib/chains/tron.ts";
 
 const SOURCE_URL = "https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/SDN.XML";
 const OUT = new URL("../data/ofac-tron.json", import.meta.url);
 
 const asArray = (v) => (v == null ? [] : Array.isArray(v) ? v : [v]);
-const sha256 = (b) => createHash("sha256").update(b).digest();
-
-function isValidTron(addr) {
-  if (!/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(addr)) return false;
-  try {
-    const bytes = bs58.decode(addr);
-    if (bytes.length !== 25 || bytes[0] !== 0x41) return false;
-    const h = sha256(sha256(bytes.slice(0, 21)));
-    return bytes.slice(21).every((b, i) => b === h[i]);
-  } catch {
-    return false;
-  }
-}
 
 async function loadXml() {
   const local = process.argv[2];
@@ -66,7 +52,7 @@ for (const e of asArray(doc.sdnEntry)) {
       else skipped++;
     }
     if (!addr.startsWith("T")) continue;
-    if (!isValidTron(addr)) { skipped++; continue; }
+    if (!(await validateTronAddress(addr)).ok) { skipped++; continue; }
     const prev = addresses[addr];
     if (prev) {
       if (!prev.currencies.includes(currency)) prev.currencies.push(currency);

@@ -17,7 +17,7 @@ const reasons = {
 export type MonitorFailure = keyof typeof reasons;
 
 export function sourceFailure(report: Pick<RiskReport, "sources">): MonitorFailure {
-  const errors = report.sources.filter(source => source.status !== "checked");
+  const errors = report.sources.filter(source => source.status === "error");
   if (errors.length > 1) return "multiple";
   const source = errors[0];
   switch (source?.id) {

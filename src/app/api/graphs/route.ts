@@ -2,8 +2,8 @@ import { z } from "zod";
 import { graphLibraryPreview, graphFocusMatches, graphSearchModes, type GraphLibraryItem } from "@/lib/cases/graph-library";
 import { buildCaseCanvas, layoutCaseGraph } from "@/lib/cases/graph-layout";
 import { buildCaseGraph, type CaseDocument } from "@/lib/cases/model";
-import { caseRequest, caseResponse } from "@/lib/cases/server";
-import { validateAddress } from "@/lib/chains/address";
+import { ownerRoute, privateJson } from "@/lib/api/owner-route";
+import { addressKey, validateAddress } from "@/lib/chains/address";
 import type { Chain } from "@/lib/risk/types";
 import { storageClient } from "@/lib/storage/server";
 import { normalizeTransactionHash } from "@/lib/transactions/model";
@@ -29,34 +29,18 @@ function summary(graph: ReturnType<typeof buildCaseGraph>, document: CaseDocumen
   return { nodes: graph.nodes.length, edges: graph.edges.length, preview: graphLibraryPreview(canvas, document) };
 }
 
-// Each page contains at most 20 distinct cases. The database allows one active review per case/version pair.
-async function libraryPage(owner: string, graphs: GraphLibraryItem[], more: boolean) {
-  if (!graphs.length) return caseResponse({ graphs, more });
-  const db = storageClient();
-  const cases = graphs.map(item => item.id);
-  const versions = [...new Set(graphs.map(item => item.match?.version ?? item.current_version))];
-  const { data: reviews, error } = await db.from("wallet_case_reviews").select("id,case_id,case_version,status")
-    .eq("owner_id", owner).is("revoked_at", null).in("case_id", cases).in("case_version", versions);
-  if (error) throw error;
-  return caseResponse({ more, graphs: graphs.map(item => {
-    const version = item.match?.version ?? item.current_version;
-    const review = reviews.find(row => row.case_id === item.id && row.case_version === version);
-    return { ...item, review: review ? { id: review.id, status: review.status } : undefined };
-  }) });
-}
-
 export async function GET(request: Request) {
-  return caseRequest(request, async owner => {
+  return ownerRoute(request, async owner => {
     const parsed = input.safeParse(Object.fromEntries(new URL(request.url).searchParams));
-    if (!parsed.success) return caseResponse({ error: "invalid_query" }, 400);
+    if (!parsed.success) return privateJson({ error: "invalid_query" }, 400);
     const { q, title, mode = q === undefined ? "title" : "auto", page } = parsed.data;
     const search = q ?? title ?? "";
     const db = storageClient();
     if (search && (mode === "auto" || mode === "address" || mode === "transaction")) {
       const wallet = mode !== "transaction" ? await validateAddress(search) : undefined;
       const hash = !wallet?.ok && mode !== "address" ? normalizeTransactionHash(search) : null;
-      if (mode === "address" && !wallet?.ok) return caseResponse({ error: "invalid_address" }, 400);
-      if (mode === "transaction" && !hash) return caseResponse({ error: "invalid_hash" }, 400);
+      if (mode === "address" && !wallet?.ok) return privateJson({ error: "invalid_address" }, 400);
+      if (mode === "transaction" && !hash) return privateJson({ error: "invalid_hash" }, 400);
       const query = wallet?.ok ? wallet.address : hash;
       if (query) {
         const kind = wallet?.ok ? "address" : "transaction";
@@ -72,12 +56,12 @@ export async function GET(request: Request) {
           const onGraph = graphFocusMatches(graph, focus).length > 0;
           const note = !onGraph && document.annotations?.find(({ transfer }) => transfer && (kind === "transaction"
             ? transfer.txId.toLowerCase() === query
-            : [transfer.from, transfer.to].some(address => (/^bc1/i.test(address) ? address.toLowerCase() : address) === query)));
+            : [transfer.from, transfer.to].some(address => addressKey(address) === query)));
           const target = note ? { kind: "node" as const, value: "annotation:" + note.id } : focus;
           return { ...item, title: document.title, nodes: graph.nodes.length, edges: graph.edges.length, preview: graphLibraryPreview(graph, document),
             match: { ...target, version: matched_version, chains: matched_chains, section: onGraph || note ? "graph" : "evidence" } };
         });
-        return libraryPage(owner, graphs, matches.length > PAGE_SIZE);
+        return privateJson({ graphs, more: matches.length > PAGE_SIZE });
       }
     }
 
@@ -95,7 +79,7 @@ export async function GET(request: Request) {
         return { ...item, title: document.title, ...summary(graph, document),
           match: { ...match, version: matched_version, chains: [], section: "graph", name: match_name } };
       });
-      return libraryPage(owner, graphs, matches.length > PAGE_SIZE);
+      return privateJson({ graphs, more: matches.length > PAGE_SIZE });
     }
 
     const cases = db.from("wallet_cases").select("id,title,current_version,updated_at")
@@ -113,6 +97,6 @@ export async function GET(request: Request) {
       const graph = buildCaseGraph(document);
       return { ...item, ...summary(graph, document) };
     }));
-    return libraryPage(owner, graphs, data.length > PAGE_SIZE);
+    return privateJson({ graphs, more: data.length > PAGE_SIZE });
   });
 }

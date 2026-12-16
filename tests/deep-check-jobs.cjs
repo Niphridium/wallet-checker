@@ -34,13 +34,13 @@ test('deep-check start persists both jobs before acknowledging and starts work a
   const routes = load('app/api/cases/[id]/deep-check/jobs/route.ts', {
     '@/lib/cases/check-request': load('lib/cases/check-request.ts', {}),
     'next/server': { after: fn => scheduled.push(fn) },
-    '@/lib/cases/server': {
-      caseBody: request => request.json(), caseResponse: (body, status = 200) => Response.json(body, { status }),
-      caseRequest: (request, action) => request.headers.has('Authorization')
+    '@/lib/api/owner-route': {
+      readJsonBody: request => request.json(), privateJson: (body, status = 200) => Response.json(body, { status }),
+      ownerRoute: (request, action) => request.headers.has('Authorization')
         ? action(request.headers.get('Authorization')) : Response.json({ error: errors.outsider }, { status: 401 }),
     },
     '@/lib/cases/deep-check-worker': { deepCheckJobFields: '*', processDeepChecks: ids => calls.push(['worker', ids]) },
-    '@/lib/rate-limit': { rateLimit: () => ({ ok: true }) },
+    '@/lib/rate-limit': { LIMITS: {}, rateLimit: () => ({ ok: true }) },
     '@/lib/storage/server': { storageClient: () => db },
   });
   const start = (owner, items) => routes.POST(new Request('http://localhost', {
@@ -114,9 +114,9 @@ test('stopped history is read through the job and case of the signed-in owner', 
   let outcome = 'stopped';
   const calls = [];
   const routes = load('app/api/cases/[id]/deep-check/jobs/[runId]/route.ts', {
-    '@/lib/cases/server': {
-      caseResponse: (body, status = 200) => Response.json(body, { status }),
-      caseRequest: (request, action) => request.headers.has('Authorization')
+    '@/lib/api/owner-route': {
+      privateJson: (body, status = 200) => Response.json(body, { status }),
+      ownerRoute: (request, action) => request.headers.has('Authorization')
         ? action(request.headers.get('Authorization')) : Response.json({}, { status: 401 }),
     },
     '@/lib/storage/server': { storageClient: () => ({

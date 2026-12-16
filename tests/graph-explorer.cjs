@@ -32,7 +32,7 @@ const { bitcoinFacts } = load('src/lib/risk/bitcoin-facts.ts', { '../bitcoin/out
 const stamp = '2026-11-29T00:00:00.000Z';
 
 test('graph wait respects server retry times without wrapping oversized or malformed delays', () => {
-  const { retryAfterDelay } = load('src/lib/cases/browser-request.ts');
+  const { retryAfterDelay } = load('src/lib/api/client.ts');
   const now = Date.parse(stamp);
   assert.equal(retryAfterDelay(' 60 ', now), 60000);
   assert.equal(retryAfterDelay(new Date(now + 42000).toUTCString(), now), 42000);
@@ -293,7 +293,8 @@ test('expansion route checks membership and chain before loading TRON and BTC br
   let failHistory = false;
   const route = load('src/app/api/graph/[id]/neighbors/route.ts', {
     '@/lib/chains/address': { validateAddress: async value => ({ ok: true, address: value.split(':')[1], chain: value.split(':')[0] }) },
-    '@/lib/rate-limit': { clientIp: () => 'test', rateLimit: () => ({ ok: !blocked, retryAfter: 5 }) },
+    '@/lib/rate-limit': { LIMITS: {}, clientIp: () => 'test', rateLimit: () => ({ ok: !blocked, retryAfter: 5 }) },
+    '@/lib/api/cross-site': { refuseOtherSite: () => null },
     '@/lib/risk/engine': { buildReport: async address => {
       loaded.push(address);
       const result = address === 'balpha'
@@ -446,7 +447,9 @@ test('scored graph labels refer to the checked address and preserve insufficient
 const estimates = load('src/lib/cases/transfer-estimate.ts', {
     '../risk/graph-transfer-filter': transferFilters,
     '../risk/graph-timeline': load('src/lib/risk/graph-timeline.ts', { './graph-transfer-filter': transferFilters }),
-    './annotations': load('src/lib/cases/annotations.ts', { zod: require('zod') }),
+    './annotations': load('src/lib/cases/annotations.ts', {
+      '@/lib/zod': load('src/lib/zod.ts', { zod: require('zod') }), '@/lib/chains/address': load('src/lib/chains/address.ts', { './tron': load('src/lib/chains/tron.ts', { bs58: require('bs58') }), './bitcoin': load('src/lib/chains/bitcoin.ts', { bs58: require('bs58') }) }),
+    }),
   });
 const { graphTransactionsCsv, graphTransferRowsCsv } = load('src/lib/risk/graph-transactions-csv.ts', {
   '../cases/transfer-estimate': estimates,
@@ -791,7 +794,7 @@ test('exposure rings close at the exact category boundary, count shared hashes o
 test('bulk connection visibility uses peer evidence, preserves protected paths and never hides part of an oversized group', () => {
   const {nodeConnectionGroups,changeHiddenConnections} = load('src/lib/cases/connection-groups.ts',{
     '../risk/graph':graph,'../risk/graph-counterparties':peers,
-    './connection-colors':load('src/lib/cases/connection-colors.ts',{zod:require('zod')}),
+    './connection-colors':load('src/lib/cases/connection-colors.ts',{'@/lib/zod':load('src/lib/zod.ts',{zod:require('zod')})}),
   });
   for(const asset of ['USDT','BTC']) {
     const edge=(id,source,target)=>({id,source:'a:'+source,target:'a:'+target,kind:'transfer',asset});
@@ -862,6 +865,21 @@ test('saved coverage separates empty history, missing source metadata and receip
   const old = qualityLines(undefined, 'bitcoin', undefined, 'en');
   assert.ok(old.includes('Coverage not recorded'));
   assert.ok(old.includes('TRON receipt reconciliation does not apply to BTC'));
+});
+
+test('saved coverage names an optional source that was not checked', () => {
+  const i18n = load('src/lib/i18n/index.ts', { './ru':load('src/lib/i18n/ru.ts'), './en':load('src/lib/i18n/en.ts') });
+  const { qualityLines } = load('src/lib/risk/check-quality.ts', { '../i18n':i18n });
+  const quality = { complete: true, sources: [{ id: 'ofac_sdn', status: 'checked' }, { id: 'opensanctions', status: 'unavailable' }] };
+  for (const [lang, complete, line] of [['ru', 'Запланированные источники проверены, кроме: ', ' · не проверено'], ['en', 'Configured sources checked, except: ', ' · not checked']]) {
+    const name = i18n.sourceDisplayName('opensanctions', 'tron', lang);
+    const lines = qualityLines(quality, 'tron', undefined, lang);
+    assert.ok(lines.includes(complete + name), lines.join('\n'));
+    assert.ok(lines.includes(name + line), lines.join('\n'));
+    assert.ok(!lines.some(row => /недоступно|unavailable/.test(row)), lines.join('\n'));
+  }
+  const all = qualityLines({ complete: true, sources: [{ id: 'ofac_sdn', status: 'checked' }] }, 'tron', undefined, 'en');
+  assert.ok(all.includes('Configured sources checked'));
 });
 
 test('addresses with matching prefixes and suffixes keep distinct canvas captions', () => {

@@ -1,10 +1,11 @@
-import { caseRequest, caseResponse } from "@/lib/cases/server";
+import { CHAINS } from "@/lib/chains/chain";
+import { ownerRoute, privateJson } from "@/lib/api/owner-route";
 import { storageClient } from "@/lib/storage/server";
 import type { MonitoredWallet } from "@/lib/monitor/model";
 import type { RadarPoint, RadarWallet } from "@/lib/monitor/radar";
 
 export async function GET(request: Request) {
-  return caseRequest(request, async owner => {
+  return ownerRoute(request, async owner => {
     const db = storageClient();
     const { data, error } = await db.rpc("list_monitored_wallets", { p_owner: owner });
     if (error) throw error;
@@ -15,7 +16,7 @@ export async function GET(request: Request) {
     const size = 250;
     for (let offset = 0; ; offset += size) {
       const result = await db.from("wallet_reports").select(fields).eq("owner_id", owner)
-        .in("chain", ["tron", "bitcoin"]).order("generated_at", { ascending: false }).order("id").range(offset, offset + size - 1);
+        .in("chain", CHAINS).order("generated_at", { ascending: false }).order("id").range(offset, offset + size - 1);
       if (result.error) throw result.error;
       for (const row of result.data) {
         const key = row.chain + ":" + row.address;
@@ -35,6 +36,6 @@ export async function GET(request: Request) {
       }
       if (result.data.length < size) break;
     }
-    return caseResponse({wallets});
+    return privateJson({wallets});
   });
 }

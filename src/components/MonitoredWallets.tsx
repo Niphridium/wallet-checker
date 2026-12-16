@@ -2,12 +2,13 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { MonitoringCoverage } from "@/components/MonitoringCoverage";
-import type { Session } from "@supabase/supabase-js";
 import { fmtDate, fmtDateTime, href, type Lang } from "@/lib/i18n";
 import { ALERT_LABELS, monitorAddressPath, monitorActionError, type MonitoredWallet } from "@/lib/monitor/model";
 import { failureText } from "@/lib/monitor/failure";
 import { monitorWindow } from "@/lib/monitor/schedule";
-import { browserStorage } from "@/lib/storage/browser";
+import { useBrowserSession } from "@/lib/storage/use-session";
+import { chainLabel } from "@/lib/chains/chain";
+import { ownerFetch } from "@/lib/api/client";
 
 const button = "rounded-lg border border-rule px-3 py-2 text-sm hover:border-brand disabled:opacity-50";
 const input = "mt-1 w-full rounded-lg border border-rule bg-paper px-3 py-2";
@@ -24,13 +25,8 @@ type Action = { action: "add"; address: string; label: string }
   | { action: "pause" | "resume" | "archive"; id: string };
 
 export function MonitoredWallets({ url, publicKey, lang, selected, focusAddress }: { url: string; publicKey: string; lang: Lang; selected?: string; focusAddress?: string }) {
-  const client = browserStorage(url, publicKey);
-  const [session, setSession] = useState<Session | null>();
+  const session = useBrowserSession(url, publicKey);
   const ru = lang === "ru";
-  useEffect(() => {
-    const { data } = client.auth.onAuthStateChange((_event, current) => setSession(current));
-    return () => data.subscription.unsubscribe();
-  }, [client]);
   if (session === undefined) return <p role="status">{ru ? "Проверяем вход…" : "Checking your session…"}</p>;
   const account = href("/account", lang);
   const destination = selected ? `/radar?wallet=${selected}` : focusAddress ? monitorAddressPath(focusAddress) : undefined;
@@ -57,7 +53,7 @@ function WalletList({ token, lang, selected, focusAddress }: { token: string; la
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch("/api/monitoring", { signal: controller.signal, cache: "no-store", headers: { Authorization: `Bearer ${token}` } })
+    ownerFetch("/api/monitoring", token, { signal: controller.signal })
       .then(async response => {
         if (!response.ok) throw new Error();
         const { wallets } = await response.json();
@@ -73,9 +69,7 @@ function WalletList({ token, lang, selected, focusAddress }: { token: string; la
     if (body.action === "check") setChecking(body.id);
     setMessage("");
     try {
-      const response = await fetch("/api/monitoring", {
-        method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body),
-      });
+      const response = await ownerFetch("/api/monitoring", token, { method: "POST", json: body });
       if (!response.ok) {
         const { error, reason } = await response.json();
         if (error === "monitor_failed" && body.action === "check") {
@@ -169,7 +163,7 @@ function WalletList({ token, lang, selected, focusAddress }: { token: string; la
         const start = scheduled ? new Date(scheduled.start).toISOString() : undefined;
         return <li key={wallet.id} className="min-w-0 space-y-3 p-4 sm:p-5">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <p className="font-medium">{wallet.chain === "bitcoin" ? "BTC" : "TRON"}{wallet.label ? ` · ${wallet.label}` : ""}</p>
+          <p className="font-medium">{chainLabel(wallet.chain)}{wallet.label ? ` · ${wallet.label}` : ""}</p>
           {!wallet.active ? <span className="text-sm text-ink-soft">{filters.paused[lang]}</span> : focusAddress && <span className="text-sm text-brand">{ru ? "Отслеживается" : "Monitoring active"}</span>}
         </div>
         <div className="flex flex-wrap items-center gap-2">

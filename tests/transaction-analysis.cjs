@@ -166,134 +166,6 @@ test("TRON query does not turn missing or failed receipts into successful transf
     log: [{ ...log, data: "invalid" }] })).analyzeTransaction("tron", hash));
 });
 
-test("transaction integration resolves exact outputs, receipt events and rows from old snapshots", async () => {
-  const id = "a1110000-0000-4000-8000-000000000001";
-  const txKey = "wc_" + "a".repeat(43);
-  const reportKey = "wc_" + "b".repeat(43);
-  const { createHash } = require("node:crypto");
-  const digest = key => createHash("sha256").update(key).digest("hex");
-  const observedAt = "2026-11-29T12:00:00Z";
-  const screening = { available: true, publishDate: "2026-11-29", matches: [
-    { address: source, uid: 106, name: "Fixture 1" }, { address: recipient, uid: 107, name: "Fixture 2" },
-  ] };
-  const base = { txId: hash, status: "confirmed", block: 800000, timestamp: now };
-  let transaction = { ...base, chain: "bitcoin", inputs: [{ kind: "previous_output", address: source, units: "50" }],
-    outputs: [{ address: recipient, units: "20" }, { address: recipient, units: "30" }],
-  };
-  const fixture = modules({ "@/lib/storage/server": {
-    storageConfigured: () => true,
-    storageClient: () => ({ rpc: async (name, args) => {
-      assert.equal(name, "read_wallet_transaction_with_key");
-      assert.equal(args.p_transaction, id);
-      return { data: args.p_hash === digest(txKey) ? { status: "found", snapshot: {
-        id, observedAt, result: { transaction, screening },
-      } } : { status: args.p_hash === digest(reportKey) ? "forbidden" : "unauthorized" } };
-    } }),
-  } });
-  const { GET } = fixture.resolve("app/api/v1/transactions/[id]/route");
-  const get = (query = "", token = txKey) => GET(new Request(`http://app.test/api/v1/transactions/${id}${query}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  }), { params: Promise.resolve({ id }) });
-  const whole = await (await get()).json();
-  assert.deepEqual(whole.transfers.map(item => item.outputIndex), [0, 1]);
-  assert.equal(whole.inputs[0].address, source);
-  const outputResponse = await get("?outputIndex=1");
-  assert.equal(outputResponse.headers.get("Cache-Control"), "private, no-store");
-  const output = await outputResponse.json();
-  assert.equal(output.observedAt, observedAt);
-  assert.equal(output.snapshotId, id);
-  assert.deepEqual(output.selectedBy, { field: "outputIndex", index: 1 });
-  assert.deepEqual(output.transfers, [{ outputIndex: 1, asset: "BTC", to: recipient, units: "30" }]);
-  assert.deepEqual(output.screening.matches, [{ address: recipient, uid: 107 }]);
-  assert.equal(output.inputs, undefined);
-  assert.equal((await get("?outputIndex=2")).status, 404);
-  assert.equal((await get("?eventIndex=0")).status, 400);
-  assert.equal((await get("?outputIndex=1&outputIndex=0")).status, 400);
-  assert.equal((await get("?outputIndex=1", reportKey)).status, 403);
-  assert.equal((await get("", "browser-token")).status, 401);
-
-  const transfer = { asset: "USDT", from: source, to: recipient, units: "90071992547409930001" };
-  transaction = { ...base, chain: "tron", transfers: [{ ...transfer, eventIndex: 2 }, { ...transfer, eventIndex: 7 }] };
-  const event = await (await get("?eventIndex=7")).json();
-  assert.deepEqual(event.transfers, [{ transferIndex: 1, ...transfer, eventIndex: 7 }]);
-  assert.equal((await get("?eventIndex=1")).status, 404);
-  transaction = { ...transaction, transfers: [{ ...transfer, asset: "TRX", contractIndex: 0 }, transfer] };
-  assert.equal((await (await get("?contractIndex=0")).json()).transfers[0].asset, "TRX");
-  assert.deepEqual((await (await get("?transferIndex=1")).json()).transfers, [{ transferIndex: 1, ...transfer }]);
-  assert.equal((await get("?eventIndex=1")).status, 404);
-});
-
-test("integration checks reuse saved results and disambiguate transfers by asset, recipient, units and index", async () => {
-  const requestId = "a1110000-0000-4000-8000-000000000101";
-  const snapshotId = "a1110000-0000-4000-8000-000000000102";
-  const token = "wc_" + "z".repeat(43);
-  const tronRecipient = "TA9pkx4DFxrEw8JZzUtyDrh2uAat1LDuJL";
-  let saved = null, running = false, providerCalls = 0, claimedInput;
-  let signalStarted, finishLookup;
-  const started = new Promise(resolve => { signalStarted = resolve; });
-  const lookup = new Promise(resolve => { finishLookup = resolve; });
-  const fixture = modules({
-    "@/lib/storage/server": {
-      storageConfigured: () => true,
-      storageClient: () => ({ rpc: async (name, args) => {
-        assert.equal(args.p_request, requestId);
-        if (name === "claim_wallet_transaction_api_check") {
-          if (claimedInput && JSON.stringify(claimedInput) !== JSON.stringify(args.p_input)) return { data: { status: "idempotency_conflict" } };
-          if (saved) return { data: { status: "saved", snapshot: saved } };
-          if (running) return { data: { status: "running", retryAfter: 12 } };
-          running = true;
-          claimedInput = args.p_input;
-          return { data: { status: "claimed", lease: requestId } };
-        }
-        assert.equal(name, "finish_wallet_transaction_api_check");
-        assert.equal(args.p_outcome, "saved");
-        saved = { id: snapshotId, observedAt: "2026-12-01T12:00:00Z", result: args.p_result };
-        return { data: { status: "saved", snapshot: saved } };
-      } }),
-    },
-    "@/lib/transactions/server": { analyzeTransaction: async (chain, txId) => {
-      providerCalls++;
-      signalStarted();
-      await lookup;
-      return {
-        transaction: { chain, txId, status: "confirmed", transfers: [
-          { eventIndex: 2, asset: "USDT", from: tronRecipient, to: tronRecipient, units: "9" },
-          { eventIndex: 4, asset: "USDT", from: tronRecipient, to: tronRecipient, units: "9" },
-        ] },
-        screening: { available: false, publishDate: null, matches: [] },
-      };
-    } },
-  });
-  const { POST } = fixture.resolve("app/api/v1/transactions/route");
-  const payload = { chain: "tron", txId: hash, recipient: tronRecipient, asset: "USDT", units: "9",
-    selector: { field: "eventIndex", index: 4 } };
-  const check = (value, key = requestId, authorization = token) => POST(new Request("http://app.test/api/v1/transactions", {
-    method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${authorization}`, "Idempotency-Key": key },
-    body: JSON.stringify(value),
-  }));
-  assert.equal((await check(payload, "invalid")).status, 400);
-  assert.equal((await check({ ...payload, units: 9 })).status, 400);
-  assert.equal((await check({ ...payload, recipient })).status, 400);
-  assert.equal((await check(payload, requestId, "browser-token")).status, 401);
-  const first = check(payload);
-  await started;
-  const concurrent = await check({ ...payload, txId: `0x${hash.toUpperCase()}` });
-  assert.equal(concurrent.status, 202);
-  assert.equal(concurrent.headers.get("Retry-After"), "12");
-  finishLookup();
-  const result = await first;
-  assert.equal(result.status, 201);
-  const transfer = await result.json();
-  assert.equal(transfer.snapshotId, snapshotId);
-  assert.equal(transfer.transfers[0].eventIndex, 4);
-  assert.equal(transfer.screening.available, false);
-  const replay = await check(payload);
-  assert.equal(replay.status, 200);
-  assert.deepEqual(await replay.json(), transfer);
-  assert.equal((await check({ ...payload, units: "11" })).status, 409);
-  assert.equal(providerCalls, 1);
-});
-
 test("signed transaction snapshots reject edits and can only be reopened by the saving owner", async () => {
   const saved = new Map();
   const owners = { Alice: "owner-1", Bob: "owner-2" };
@@ -317,10 +189,10 @@ test("signed transaction snapshots reject edits and can only be reopened by the 
   };
   const fixture = modules({
     "@/lib/storage/server": { storageConfigured: () => true, storageClient: () => db },
-    "@/lib/cases/server": {
-      caseRequest: (request, action) => owners[request.headers.get("authorization")]
+    "@/lib/api/owner-route": {
+      ownerRoute: (request, action) => owners[request.headers.get("authorization")]
         ? action(owners[request.headers.get("authorization")]) : Response.json({}, { status: 401 }),
-      caseResponse: (data, status = 200) => Response.json(data, { status }),
+      privateJson: (data, status = 200) => Response.json(data, { status }),
     },
   });
   const previous = process.env.SUPABASE_SECRET_KEY;
@@ -430,8 +302,8 @@ test("assistant history scopes requests to the authenticated owner and validates
       calls.push(params);
       return { data: name.startsWith("list_") ? Array.from({length: 21}, (_, i) => ({seq: String(25-i)})) : "saved" };
     }})},
-    "@/lib/cases/server": {caseRequest: (_req, work) => work("signed-in-owner"), caseBody: req => req.json(),
-      caseResponse: (body, status) => Response.json(body, {status})},
+    "@/lib/api/owner-route": {ownerRoute: (_req, work) => work("signed-in-owner"), readJsonBody: req => req.json(),
+      privateJson: (body, status) => Response.json(body, {status})},
   }).resolve("app/api/cases/[id]/assistant/route");
   const context = {params: Promise.resolve({id})};
   const post = (version, obj) => records.POST(new Request("http://app.test/?version="+version, {method:"POST", body:JSON.stringify(obj)}),context);
@@ -465,8 +337,8 @@ test("thread edits use authenticated owner, validate titles and handle concurren
       calls.push({name, params});
       return {data: "conflict"};
     } }) },
-    "@/lib/cases/server": {caseRequest: (_req, work) => work("owner"), caseBody: req => req.json(),
-      caseResponse: (body, status) => Response.json(body, {status})},
+    "@/lib/api/owner-route": {ownerRoute: (_req, work) => work("owner"), readJsonBody: req => req.json(),
+      privateJson: (body, status) => Response.json(body, {status})},
   }).resolve("app/api/cases/[id]/assistant/threads/route");
   const post = body => api.POST(new Request("http://fixture/?version=4", {method:"POST",body:JSON.stringify(body)}), {params:Promise.resolve({id})});
   assert.equal((await post({id,title:"   ",action:"create"})).status,400);

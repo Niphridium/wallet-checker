@@ -9,6 +9,7 @@ import { fundSourcePath, sourceLocation, type SourceLocation, type SnapshotMode 
 import type { SavedRiskSummary } from "@/lib/reports/saved-risk";
 import { useBrowserSession } from "@/lib/storage/use-session";
 import { ReadRiskSnapshot } from "./SavedRiskReports";
+import { ownerFetch } from "@/lib/api/client";
 
 const field = "mt-1 block w-full rounded-lg border border-rule bg-paper px-3 py-2";
 const action = "inline-flex items-center justify-center rounded-lg border border-rule px-4 py-2 text-sm hover:border-brand";
@@ -50,7 +51,7 @@ function SourceMatches({ location, token, lang }: { location: SourceLocation; to
   useEffect(() => {
     const controller = new AbortController();
     const params = new URLSearchParams({ kind: "address", chain, q: address, direction: "all", page: String(page) });
-    void fetch(`/api/risk-reports?${params}`, { cache: "no-store", signal: controller.signal, headers: { Authorization: "Bearer " + token } })
+    void ownerFetch(`/api/risk-reports?${params}`, token, { signal: controller.signal })
       .then(async response => {
         const body = await response.json();
         if (!response.ok) throw new Error(body.error);

@@ -7,11 +7,11 @@ import { ownProfile, type ProfileAccount } from "@/lib/risk/personal-profile";
 import type { Lang } from "@/lib/i18n";
 import { CaseRiskPreview } from "./CaseRiskPreview";
 
-export function SnapshotRiskProfile({ account, token, report, lang, settings = false }: {
-  account: ProfileAccount; token: string; report?: RiskReport; lang: Lang; settings?: boolean;
+export function SnapshotRiskProfile({ account, token, report, lang }: {
+  account: ProfileAccount; token: string; report: RiskReport; lang: Lang;
 }) {
   const ru = lang === "ru";
-  const [open, setOpen] = useState(settings);
+  const [open, setOpen] = useState(false);
   const [saved, setSaved] = useState<SavedRiskProfile>();
   const [status, setStatus] = useState<"loading" | "ready" | "saving" | "saved" | "error">("loading");
   const [reload, setReload] = useState(0);
@@ -36,10 +36,10 @@ export function SnapshotRiskProfile({ account, token, report, lang, settings = f
   }
 
   return <section className="rounded-xl border border-rule p-4">
-    {!settings && <button type="button" className="font-semibold text-brand" aria-expanded={open}
+    <button type="button" className="font-semibold text-brand" aria-expanded={open}
       disabled={status === "saving"} onClick={() => { setStatus("loading"); setOpen(!open); }}>
       {ru ? "Личный профиль риска" : "Personal risk profile"}
-    </button>}
+    </button>
     {open && <div className="mt-3 space-y-2">
       <p className="text-sm text-ink-soft">{ru ? "Сохранённые настройки применяются в предпросмотре отчётов TRON и BTC этого аккаунта."
         : "Saved settings apply to previews of TRON and BTC reports in this account."}</p>

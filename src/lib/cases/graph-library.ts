@@ -1,7 +1,6 @@
 import type { Chain } from "@/lib/risk/types";
 import type { ReportGraph } from "@/lib/risk/graph";
 import { fitMinimap, minimapPoint } from "@/lib/risk/graph-minimap";
-import type { CaseReviewRecord } from "./review";
 import type { CaseDocument, CaseListItem } from "./model";
 
 export const graphSearchModes = ["auto", "title", "label", "entity", "address", "transaction"] as const;
@@ -49,7 +48,7 @@ export type GraphLibraryMatch = (GraphLibraryFocus | { kind: "title"; value: str
   nameKind?: "label" | "entity";
 };
 
-export type GraphLibraryItem = CaseListItem & { nodes: number; edges: number; preview: GraphPreview; match?: GraphLibraryMatch; review?: Pick<CaseReviewRecord, "id" | "status"> };
+export type GraphLibraryItem = CaseListItem & { nodes: number; edges: number; preview: GraphPreview; match?: GraphLibraryMatch };
 
 export function graphLibraryFocusQuery(focus: GraphLibraryFocus | GraphLibraryMatch) {
   if (focus.kind === "title") return new URLSearchParams();

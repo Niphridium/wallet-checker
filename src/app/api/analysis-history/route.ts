@@ -1,12 +1,13 @@
+import { CHAINS } from "@/lib/chains/chain";
 import { z } from "zod";
 import { historyKinds, historyPageSizes, historyPeriods, transactionFilters, walletFilters, type HistoryEntry } from "@/lib/analysis/history";
-import { caseRequest, caseResponse } from "@/lib/cases/server";
+import { ownerRoute, privateJson } from "@/lib/api/owner-route";
 import { storageClient } from "@/lib/storage/server";
 
 const search = z.object({
   kind: z.enum(historyKinds).default("wallet"),
   q: z.string().trim().max(100).default(""),
-  chain: z.enum(["all", "tron", "bitcoin"]).default("all"),
+  chain: z.enum(["all", ...CHAINS]).default("all"),
   period: z.enum(historyPeriods).default("all"),
   filter: z.enum(["all", ...walletFilters, ...transactionFilters]).default("all"),
   page: z.coerce.number().int().min(0).max(1000).default(0),
@@ -15,9 +16,9 @@ const search = z.object({
   || ((value.kind === "wallet" ? walletFilters : transactionFilters) as readonly string[]).includes(value.filter));
 
 export async function GET(request: Request) {
-  return caseRequest(request, async owner => {
+  return ownerRoute(request, async owner => {
     const parsed = search.safeParse(Object.fromEntries(new URL(request.url).searchParams));
-    if (!parsed.success) return caseResponse({ error: "invalid_query" }, 400);
+    if (!parsed.success) return privateJson({ error: "invalid_query" }, 400);
     const { kind, chain, q, period, filter, page, size } = parsed.data;
     const pageSize = Number(size);
     const { data, error } = await storageClient().rpc("list_wallet_analysis_history", {
@@ -28,6 +29,6 @@ export async function GET(request: Request) {
     });
     if (error) throw error;
     const rows = data as (HistoryEntry & { total: number })[];
-    return caseResponse({ entries: rows.slice(0, pageSize), more: rows.length > pageSize, total: Number(rows[0]?.total ?? 0) });
+    return privateJson({ entries: rows.slice(0, pageSize), more: rows.length > pageSize, total: Number(rows[0]?.total ?? 0) });
   });
 }

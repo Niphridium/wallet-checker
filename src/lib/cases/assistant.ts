@@ -1,3 +1,4 @@
+import { CHAINS } from "@/lib/chains/chain";
 import { caseEvidenceItems, caseEvidenceTransfers, type CaseTransfer } from "./evidence";
 import { buildCaseGraph, type CaseDocument } from "./model";
 import { casePathChain, findCasePaths, pathAsset } from "./paths";
@@ -34,7 +35,7 @@ export function answerCaseQuestion(document: CaseDocument, question: CaseQuestio
     case "overview":
       return {
         kind: question.kind,
-        networks: ["tron", "bitcoin"].map(chain => ({ chain, count: document.addresses.filter(entry => entry.chain === chain).length })),
+        networks: CHAINS.map(chain => ({ chain, count: document.addresses.filter(entry => entry.chain === chain).length })),
         snapshots: document.snapshots.length,
         checks: checks.length,
         paths: paths.length,

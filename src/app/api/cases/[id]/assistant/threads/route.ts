@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { parseAssistantLocation } from "@/lib/cases/assistant-location";
-import { caseBody, caseRequest, caseResponse } from "@/lib/cases/server";
+import { ownerRoute, privateJson, readJsonBody } from "@/lib/api/owner-route";
 import { storageClient } from "@/lib/storage/server";
 
 type Context = { params: Promise<{ id: string }> };
@@ -12,22 +12,22 @@ const command = z.discriminatedUnion("action", [
 ]);
 
 export async function GET(request: Request, { params }: Context) {
-  return caseRequest(request, async owner => {
+  return ownerRoute(request, async owner => {
     const location = parseAssistantLocation((await params).id, new URL(request.url).searchParams.get("version"));
-    if (!location) return caseResponse({ error: "invalid_case" }, 400);
+    if (!location) return privateJson({ error: "invalid_case" }, 400);
     const { data, error } = await storageClient().rpc("list_wallet_assistant_threads", {
       p_owner: owner, p_case: location.id, p_version: location.version,
     });
     if (error || !Array.isArray(data)) throw new Error("Thread list unavailable");
-    return caseResponse({ threads: data });
+    return privateJson({ threads: data });
   });
 }
 
 export async function POST(request: Request, { params }: Context) {
-  return caseRequest(request, async owner => {
+  return ownerRoute(request, async owner => {
     const location = parseAssistantLocation((await params).id, new URL(request.url).searchParams.get("version"));
-    const parsed = command.safeParse(await caseBody(request));
-    if (!location || !parsed.success) return caseResponse({ error: "invalid_thread" }, 400);
+    const parsed = command.safeParse(await readJsonBody(request));
+    if (!location || !parsed.success) return privateJson({ error: "invalid_thread" }, 400);
     const input = parsed.data;
     const { data, error } = await storageClient().rpc("edit_wallet_assistant_thread", {
       p_owner: owner, p_case: location.id, p_version: location.version, p_thread: input.id,
@@ -36,8 +36,8 @@ export async function POST(request: Request, { params }: Context) {
       p_archived: input.action === "archive" ? input.archived : null,
     });
     if (error) throw error;
-    if (data === "not_found") return caseResponse({ error: "not_found" }, 404);
-    if (data === "conflict") return caseResponse({ error: "conflict" }, 409);
-    return data === "saved" ? caseResponse({ saved: true }) : caseResponse({ error: "unavailable" }, 503);
+    if (data === "not_found") return privateJson({ error: "not_found" }, 404);
+    if (data === "conflict") return privateJson({ error: "conflict" }, 409);
+    return data === "saved" ? privateJson({ saved: true }) : privateJson({ error: "unavailable" }, 503);
   });
 }

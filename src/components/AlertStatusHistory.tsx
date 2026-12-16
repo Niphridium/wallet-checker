@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { fmtDateTime, type Lang } from "@/lib/i18n";
 import { ALERT_LABELS, type AlertStatusChange, type MonitorAlert } from "@/lib/monitor/model";
+import { ownerFetch } from "@/lib/api/client";
 
 const button = "rounded-md border border-rule px-2.5 py-1.5 text-sm enabled:hover:border-brand disabled:opacity-50";
 
@@ -21,9 +22,7 @@ export function AlertStatusHistory({ item, token, lang }: { item: MonitorAlert; 
     if (!open || current) return;
     const controller = new AbortController();
     const params = new URLSearchParams({ history: id, page: String(page) });
-    void fetch(`/api/monitor-alerts?${params}`, {
-      cache: "no-store", signal: controller.signal, headers: { Authorization: `Bearer ${token}` },
-    }).then(async response => {
+    void ownerFetch(`/api/monitor-alerts?${params}`, token, { signal: controller.signal }).then(async response => {
       if (!response.ok) throw new Error();
       const data = await response.json();
       if (!controller.signal.aborted) setLoaded({ ...data, key });

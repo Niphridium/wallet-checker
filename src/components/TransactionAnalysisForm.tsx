@@ -12,7 +12,7 @@ import { transactionUrl } from "@/lib/risk/evidence";
 import type { Chain } from "@/lib/risk/types";
 import { useBrowserSession } from "@/lib/storage/use-session";
 import { formatTransactionAmount, parseTransactionLookup, transactionHistoryPath, transactionSearchQuery, type LiveTransactionAnalysis, type TransactionAnalysis, type TransactionLookup, type TransactionSnapshot } from "@/lib/transactions/model";
-import { transactionTransfers, transactionTransferQuery, transactionTransferSelector } from "@/lib/transactions/transfer-selection";
+import { ownerFetch } from "@/lib/api/client";
 
 const field = "mt-1 block w-full rounded-lg border border-rule bg-paper px-3 py-2.5 text-sm";
 const panel = "glass min-w-0 rounded-xl p-4 sm:p-5";
@@ -137,10 +137,7 @@ function SaveAnalysis({ analysis, token, lang }: { analysis: LiveTransactionAnal
     setSaving(true);
     setError("");
     try {
-      const response = await fetch("/api/transaction-analysis/saved", {
-        method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ ...saveKey, result }),
-      });
+      const response = await ownerFetch("/api/transaction-analysis/saved", token, { method: "POST", json: { ...saveKey, result } });
       if (!response.ok) {
         setError(response.status === 409 ? t.saveLimit : response.status === 400 ? t.saveExpired : t.saveError);
         return;
@@ -177,9 +174,7 @@ function ReadTransactionSnapshot({ id, token, lang }: { id: string; token: strin
   const t = copy[lang];
   useEffect(() => {
     const controller = new AbortController();
-    void fetch(`/api/transaction-analysis/saved?id=${id}`, {
-      headers: { Authorization: `Bearer ${token}` }, signal: controller.signal, cache: "no-store",
-    }).then(async response => {
+    void ownerFetch(`/api/transaction-analysis/saved?id=${id}`, token, { signal: controller.signal }).then(async response => {
       if (!response.ok) throw new Error("Saved result unavailable");
       const data: { snapshot: TransactionSnapshot } = await response.json();
       if (!controller.signal.aborted) setSnapshot(data.snapshot);
@@ -196,49 +191,8 @@ function ReadTransactionSnapshot({ id, token, lang }: { id: string; token: strin
         : <>
           <p className="text-sm text-ink-soft">{t.savedResult} · {fmtDateTime(snapshot.observedAt, lang)} UTC</p>
           <TransactionResult token={token} result={snapshot.result} lang={lang} />
-          <SavedTransactionApi snapshot={snapshot} lang={lang} />
         </>}
   </div>;
-}
-
-function SavedTransactionApi({ snapshot, lang }: { snapshot: TransactionSnapshot; lang: Lang }) {
-  const ru = lang === "ru";
-  const [query, setQuery] = useState("");
-  const [message, setMessage] = useState("");
-  const transfers = transactionTransfers(snapshot.result.transaction);
-  const apiPath = `/api/v1/transactions/${snapshot.id}${query ? `?${query}` : ""}`;
-  return <section className={`${panel} space-y-3`} aria-labelledby="transaction-api">
-    <h2 id="transaction-api" className="text-lg font-semibold">{ru ? "Доступ через API" : "API access"}</h2>
-    <p className="break-all text-sm text-ink-soft">{ru ? "ID снимка" : "Snapshot ID"} · <code>{snapshot.id}</code></p>
-    {transfers.length > 0 && <label className="block text-sm">
-      {ru ? "Перевод для запроса" : "Transfer to retrieve"}
-      <select className={`${field} max-w-full`} value={query} onChange={event => { setQuery(event.target.value); setMessage(""); }}>
-        <option value="">{ru ? "Вся транзакция" : "Entire transaction"}</option>
-        {transfers.map(transfer => {
-          const selector = transactionTransferSelector(transfer);
-          const value = transactionTransferQuery(selector);
-          const labels = ru
-            ? { outputIndex: "Выход", eventIndex: "Событие", contractIndex: "Контракт", transferIndex: "Строка снимка" }
-            : { outputIndex: "Output", eventIndex: "Event", contractIndex: "Contract", transferIndex: "Snapshot row" };
-          return <option key={value} value={value}>
-            {labels[selector.field]} {selector.index} · {formatTransactionAmount(transfer.units, transfer.asset, lang)}
-            {transfer.to && ` · …${transfer.to.slice(-8)}`}
-          </option>;
-        })}
-      </select>
-    </label>}
-    <label className="block text-sm">{ru ? "Путь запроса" : "API path"}
-      <input className={`${field} font-mono`} value={apiPath} readOnly onFocus={event => event.target.select()} />
-    </label>
-    <div className="flex flex-wrap gap-4 text-sm">
-      <button type="button" className={link} onClick={() => void navigator.clipboard.writeText(apiPath).then(
-        () => setMessage(ru ? "Путь скопирован." : "Path copied."),
-        () => setMessage(ru ? "Выделите и скопируйте путь из поля." : "Select and copy the path from the field."),
-      )}>{ru ? "Скопировать путь" : "Copy path"}</button>
-      <Link className={link} href={href("/integrations", lang)}>{ru ? "Ключи API" : "API keys"}</Link>
-    </div>
-    {message && <p role="status" className="text-sm">{message}</p>}
-  </section>;
 }
 
 function TransactionResult({ result, lang, action, token }: { token?: string; result: TransactionAnalysis; lang: Lang; action?: ReactNode }) {

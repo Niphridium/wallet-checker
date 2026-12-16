@@ -6,6 +6,8 @@ import { useEffect, useState } from "react";
 import { historyPath, readHistoryLocation, type HistorySearch, historyKinds, historyPageSizes, historyPeriods, transactionFilters, walletFilters, type HistoryEntry, type HistoryKind } from "@/lib/analysis/history";
 import { fmtDateTime, getDict, href, type Lang } from "@/lib/i18n";
 import { useBrowserSession } from "@/lib/storage/use-session";
+import { chainLabel } from "@/lib/chains/chain";
+import { ownerFetch } from "@/lib/api/client";
 
 const field = "mt-1 block w-full rounded-lg border border-rule bg-paper px-3 py-2.5 text-sm";
 const button = "inline-flex min-h-10 items-center rounded-lg border border-rule px-4 py-2 text-sm hover:border-brand disabled:opacity-50";
@@ -51,9 +53,7 @@ function HistoryList({ kind, lang, token, initial }: { kind: HistoryKind; lang: 
   useEffect(() => {
     const controller = new AbortController();
     const query = new URLSearchParams({ ...search, kind, page: String(search.page) });
-    void fetch(`/api/analysis-history?${query}`, {
-      headers: { Authorization: `Bearer ${token}` }, signal: controller.signal, cache: "no-store",
-    }).then(async reply => {
+    void ownerFetch(`/api/analysis-history?${query}`, token, { signal: controller.signal }).then(async reply => {
       if (!reply.ok) throw new Error("History unavailable");
       const data: Results = await reply.json();
       if (!controller.signal.aborted) setResponse({ search, data });
@@ -131,7 +131,7 @@ function HistoryList({ kind, lang, token, initial }: { kind: HistoryKind; lang: 
           <div className="min-w-0 flex-1 basis-64">
             <p className="break-all font-mono text-sm">{entry.subject}</p>
             <p className="mt-1 text-xs text-ink-soft">
-              {entry.chain === "tron" ? "TRON" : "BTC"} · {fmtDateTime(entry.observed_at, lang)} UTC · {rating}
+              {chainLabel(entry.chain)} · {fmtDateTime(entry.observed_at, lang)} UTC · {rating}
               {entry.complete === false && (ru ? " · Частичный результат" : " · Partial result")}
             </p>
             {entry.case_id && <p className="mt-1 break-words text-xs text-ink-soft">{ru ? "Глубокая проверка" : "Deep check"} · {entry.title} · {ru ? "версия" : "version"} {entry.version}</p>}

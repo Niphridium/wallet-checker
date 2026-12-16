@@ -1,5 +1,5 @@
-import { CasesPage } from "@/components/CasesPage";
+import { CasesPage, type CasesRouteProps } from "@/components/CasesPage";
 
-export default function CasePage(props: Parameters<typeof CasesPage>[0]) {
+export default function CasePage(props: CasesRouteProps) {
   return <CasesPage {...props} detail />;
 }

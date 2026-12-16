@@ -1,6 +1,7 @@
 import type { CaseDocument } from "./model";
 import type { GraphTransaction, ReportGraph } from "@/lib/risk/graph";
 import type { Chain } from "@/lib/risk/types";
+import type { Lang } from "@/lib/i18n";
 import { formatGraphUnits, graphTxUnits } from "@/lib/risk/graph-transfer-filter";
 
 type EvidenceItem = {
@@ -11,6 +12,12 @@ type EvidenceItem = {
   address?: string;
   destination?: string;
 };
+
+export const evidenceKindLabels = {
+  attached_check: { ru: "Прикреплённая проверка", en: "Attached check" },
+  deep_check: { ru: "Глубокая проверка", en: "Deep check" },
+  path_saved: { ru: "Сохранённый путь", en: "Saved path" },
+} satisfies Record<EvidenceItem["type"], Record<Lang, string>>;
 
 export function caseEvidenceItems(document: CaseDocument) {
   const items: EvidenceItem[] = [

@@ -8,6 +8,7 @@ import type { RiskReport } from "@/lib/risk/types";
 import { ofacRecordUrl } from "@/lib/entities/model";
 import { fmtDateTime, type Lang } from "@/lib/i18n";
 import { transactionUrl } from "@/lib/risk/evidence";
+import { chainLabel } from "@/lib/chains/chain";
 
 const field = "mt-1 block w-full rounded-lg border border-rule bg-paper px-3 py-2 text-sm";
 
@@ -101,7 +102,7 @@ export function CaseRiskPreview(props: CaseProps | SnapshotProps) {
       {ru ? "Сохранённая глубокая проверка" : "Saved deep check"}
       <select className={field} value={report.id} onChange={event => setReportId(event.target.value)}>
         {[...reports].reverse().map(item => <option key={item.id} value={item.id}>
-          {item.chain === "bitcoin" ? "BTC" : "TRON"} · {item.address} · {fmtDateTime(item.generatedAt, lang)} UTC
+          {chainLabel(item.chain)} · {item.address} · {fmtDateTime(item.generatedAt, lang)} UTC
         </option>)}
       </select>
     </label>}

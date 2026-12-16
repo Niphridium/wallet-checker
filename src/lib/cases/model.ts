@@ -63,7 +63,8 @@ export type CaseDocument = {
   paths?: SavedCasePath[];
   conclusion?: CaseConclusion;
   monitorAlert?: { id: string; at: string };
-  travelRuleDemo?: { transferId: import("@/lib/travel-rule/demo").DemoTransferId };
+  /** Legacy marker of the removed Travel Rule demo. Old versions keep it unchanged, stay read-only and still verify. */
+  travelRuleDemo?: { transferId: string };
   positions: Record<string, CasePosition>;
   nodeViews?: CaseNodeViews;
   connectionColors?: import("./connection-colors").ConnectionColors;

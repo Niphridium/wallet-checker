@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import type { Session } from "@supabase/supabase-js";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { requestDeepChecks, type DeepCheckRun } from "@/lib/cases/deep-check-jobs";
 import { validateAddress } from "@/lib/chains/address";
 import { href, type Lang } from "@/lib/i18n";
 import { fundSourcePath } from "@/lib/reports/fund-source-location";
 import { addressErrorText } from "@/lib/i18n/report";
-import { browserStorage } from "@/lib/storage/browser";
+import { useBrowserSession } from "@/lib/storage/use-session";
+import { chainLabel } from "@/lib/chains/chain";
+import { ownerFetch } from "@/lib/api/client";
 
 const field = "mt-1 block w-full rounded-lg border border-rule bg-paper px-3 py-2 text-sm";
 
@@ -22,7 +23,7 @@ export function NewAnalysisForm({ mode, lang, url, publicKey, initialAddress }: 
   const [first, setFirst] = useState(initialAddress ?? "");
   const [second, setSecond] = useState("");
   const [notes, setNotes] = useState("");
-  const [session, setSession] = useState<Session | null>();
+  const session = useBrowserSession(url, publicKey);
   const [error, setError] = useState("");
   const [caseUrl, setCaseUrl] = useState("");
   const [busy, setBusy] = useState(false);
@@ -32,12 +33,6 @@ export function NewAnalysisForm({ mode, lang, url, publicKey, initialAddress }: 
   const savedFlow = depth === "sources" || depth === "destinations" || depth === "coinjoin";
   const storageReady = Boolean(url && publicKey);
   const available = !needsCase || Boolean(session);
-
-  useEffect(() => {
-    if (!url || !publicKey) return;
-    const { data } = browserStorage(url, publicKey).auth.onAuthStateChange((_event, current) => setSession(current));
-    return () => data.subscription.unsubscribe();
-  }, [url, publicKey]);
 
   async function start() {
     if (running.current || !available) return;
@@ -83,13 +78,9 @@ export function NewAnalysisForm({ mode, lang, url, publicKey, initialAddress }: 
         setCaseUrl("");
       }
       const { id, runs } = pending.current;
-      const network = source.chain === "bitcoin" ? "BTC" : "TRON";
+      const network = chainLabel(source.chain);
       const title = trace ? (ru ? "Трассировка" : "Transfer tracing") : (ru ? "Глубокая проверка" : "Deep check");
-      const response = await fetch("/api/cases", {
-        method: "POST", cache: "no-store",
-        headers: { Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ id, addresses, notes: notes.trim(), title: `${title} · ${network} · ${source.address.slice(0, 10)}…` }),
-      });
+      const response = await ownerFetch("/api/cases", session.access_token, { method: "POST", json: { id, addresses, notes: notes.trim(), title: `${title} · ${network} · ${source.address.slice(0, 10)}…` } });
       if (!response.ok) throw new Error(response.status === 429 ? "rate_limit" : "case_unavailable");
       const path = href(`/cases/${id}`, lang);
       setCaseUrl(path);

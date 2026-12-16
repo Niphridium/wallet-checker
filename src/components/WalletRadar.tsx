@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from "react";
 import type { Counterparty } from "@/lib/risk/types";
-import type { Session } from "@supabase/supabase-js";
-import { browserStorage } from "@/lib/storage/browser";
 import { fmtDateTime, href, type Lang } from "@/lib/i18n";
 import { hasRadarScore, radarComparison, radarTrend, type RadarPoint, type RadarWallet } from "@/lib/monitor/radar";
 import { ReportInvestigationLinks } from "./ReportInvestigationLinks";
+import { useBrowserSession } from "@/lib/storage/use-session";
+import { chainLabel } from "@/lib/chains/chain";
+import { ownerFetch } from "@/lib/api/client";
 
 const control = "min-h-10 rounded-lg border border-rule bg-paper px-3 py-2 text-sm";
 const link = "text-sm text-brand underline";
@@ -14,12 +15,7 @@ const signed = (value: number) => value > 0 ? "+" + value : String(value);
 const short = (address: string) => address.slice(0, 5) + "…" + address.slice(-5);
 
 export function WalletRadar({url, publicKey, lang}: {url:string; publicKey:string; lang:Lang}) {
-  const client = browserStorage(url, publicKey);
-  const [session,setSession] = useState<Session | null>();
-  useEffect(() => {
-    const {data} = client.auth.onAuthStateChange((_event,current) => setSession(current));
-    return () => data.subscription.unsubscribe();
-  },[client]);
+  const session = useBrowserSession(url, publicKey);
   if (session === undefined) return <p role="status">{lang === "ru" ? "Проверяем вход…" : "Checking session…"}</p>;
   if (!session) return <a className={link} href={href("/account",lang) + "?" + new URLSearchParams({next:href("/radar",lang)})}>{lang === "ru" ? "Войти через кабинет" : "Sign in through your account"}</a>;
   return <RadarView key={session.user.id} token={session.access_token} lang={lang}/>;
@@ -37,7 +33,7 @@ function RadarView({token,lang}: {token:string;lang:Lang}) {
   const [chosen,setChosen] = useState("");
   useEffect(() => {
     const controller = new AbortController();
-    fetch("/api/monitoring/radar",{headers:{Authorization:"Bearer " + token},cache:"no-store",signal:controller.signal})
+    ownerFetch("/api/monitoring/radar", token, { signal:controller.signal })
       .then(async res => { if (!res.ok) throw Error(); const data = await res.json(); if (!controller.signal.aborted) {setWallets(data.wallets);setFailed(false);} })
       .catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => controller.abort();
@@ -107,7 +103,7 @@ function RadarView({token,lang}: {token:string;lang:Lang}) {
     </div>}
     {rows.length>0 && <section><h2 className="mb-2 text-lg font-semibold">{ru ? "Изменение по кошелькам" : "Risk changes by wallet"}</h2>
       <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="text-ink-soft">{(ru?["Кошелёк","Сеть","Балл","Изменение"]:["Wallet","Network","Score","Change"]).map(t=><th className="p-2" key={t}>{t}</th>)}</tr></thead>
-        <tbody>{rows.map(row=><tr key={row.w.id} className="border-t border-rule"><td className="p-2"><button className={link} onClick={()=>chooseWallet(row.w.id)}>{row.w.label || short(row.w.address)}</button></td><td className="p-2">{row.w.chain==="tron"?"TRON":"BTC"}</td><td className="p-2">{row.latest?.score ?? "—"}</td><td className="p-2">{row.delta === undefined ? noHistory : signed(row.delta)}</td></tr>)}</tbody>
+        <tbody>{rows.map(row=><tr key={row.w.id} className="border-t border-rule"><td className="p-2"><button className={link} onClick={()=>chooseWallet(row.w.id)}>{row.w.label || short(row.w.address)}</button></td><td className="p-2">{chainLabel(row.w.chain)}</td><td className="p-2">{row.latest?.score ?? "—"}</td><td className="p-2">{row.delta === undefined ? noHistory : signed(row.delta)}</td></tr>)}</tbody>
       </table></div></section>}
   </div>;
 }
@@ -133,7 +129,7 @@ function RadarWalletCard({wallet, days, token, lang}: {wallet:RadarWallet; days:
   const noHistory = ru ? "Недостаточно истории" : "Insufficient history";
   return (
       <section id="radar-selected" style={{scrollMarginTop:"5rem"}} aria-label={ru ? "Выбранный кошелёк" : "Selected wallet"} className="glass space-y-3 rounded-xl p-5">
-        <h2 className="break-words text-xl font-semibold">{wallet.label || short(wallet.address)}</h2><p className="break-all font-mono text-sm">{wallet.chain==="tron"?"TRON":"BTC"} · {wallet.address}</p>
+        <h2 className="break-words text-xl font-semibold">{wallet.label || short(wallet.address)}</h2><p className="break-all font-mono text-sm">{chainLabel(wallet.chain)} · {wallet.address}</p>
         <p className="text-xs text-ink-soft">{wallet.active ? (ru ? "Мониторинг включён" : "Monitoring active") : wallet.monitored ? (ru ? "Мониторинг приостановлен" : "Monitoring paused") : (ru ? "Сохранённый кошелёк" : "Saved wallet")}</p>
         <p className="text-sm">{ru ? "Балл риска" : "Risk score"}　<strong>{selected.latest?.score ?? "—"}</strong></p>
         {points[index] && <p className="text-xs text-ink-soft">{date(points[index].generated_at)}</p>}
@@ -206,7 +202,7 @@ function RadarPeers({address,reportId,token,lang}: {address:string;reportId:stri
   useEffect(() => {
     if (!open || peers) return;
     const controller = new AbortController();
-    fetch("/api/risk-reports?id=" + reportId,{headers:{Authorization:"Bearer "+token},cache:"no-store",signal:controller.signal})
+    ownerFetch("/api/risk-reports?id=" + reportId, token, { signal:controller.signal })
       .then(async res => {
         if (!res.ok) throw Error();
         const {snapshot} = await res.json();

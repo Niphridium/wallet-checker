@@ -1,7 +1,8 @@
 import { fmtDate, fmtDateTime, fmtUsdt, getDict, plural, sourceDisplayName, type Lang } from "@/lib/i18n";
 import type { AddressCheck } from "@/lib/chains/tron";
-import type { RiskFlag, RiskReport, SourceStatus } from "@/lib/risk/types";
+import type { RiskFlag, RiskReport, SourceErrorReason, SourceStatus } from "@/lib/risk/types";
 import { transactionUrl } from "@/lib/risk/evidence";
+import { transientFailure } from "@/lib/risk/source-errors";
 
 /** Тексты отчёта из кодов движка — для сайта и PDF. */
 
@@ -33,9 +34,11 @@ export function reportPresentation(report: RiskReport, lang: Lang, savedSnapshot
     if (!keyByUrl.has(href)) keyByUrl.set(href, { txId: tx.txId, href, timestamp: tx.timestamp });
   }
 
-  const sources: { id: SourceStatus["id"]; label: string; status: "checked" | "error" | "unknown"; text: string }[] = report.sources.map(source => {
+  const sources: { id: SourceStatus["id"]; label: string; status: SourceStatus["status"] | "unknown"; text: string }[] = report.sources.map(source => {
     const label = sourceDisplayName(source.id, report.chain, lang);
-    const status = source.status === "checked" ? (ru ? "проверено" : "checked") : (ru ? "ошибка" : "error");
+    const status = source.status === "checked" ? (ru ? "проверено" : "checked")
+      : source.status === "unavailable" ? (ru ? "не проверено" : "not checked")
+      : (ru ? "ошибка" : "error");
     return { id: source.id, label, status: source.status, text: `${status} · ${sourceNoteText(source, lang, report.chain)}` };
   });
   const monitoring = report.coverage === "monitoring_ofac_onchain";
@@ -52,15 +55,18 @@ export function reportPresentation(report: RiskReport, lang: Lang, savedSnapshot
     ? (ru ? `Неполная проверка. Ошибки источников: ${failed.map(source => source.label).join(", ")}.`
       : `Incomplete check. Source errors: ${failed.map(source => source.label).join(", ")}.`)
     : (ru ? "Неполная проверка." : "Incomplete check.");
+  // Optional sources skipped for a lasting reason: the check stays complete, but the gap is named.
+  const unchecked = sources.filter(source => source.status === "unavailable").map(source => source.label).join(", ");
 
   return {
     snapshotId: report.id !== report.address ? report.id : savedSnapshotId,
     methodology: report.methodologyVersion ?? d.report.methodologyUnknown,
     network: btc ? "Bitcoin (BTC)" : "TRON (USDT-TRC20)",
     score: report.verdict === "insufficient" ? null : report.score,
-    coverageStatus: report.complete
+    coverageStatus: (report.complete
       ? (ru ? "Проверка выполнена в рамках указанного охвата." : "Check completed within the stated scope.")
-      : (ru ? "Проверка выполнена частично." : "Check completed with gaps."),
+      : (ru ? "Проверка выполнена частично." : "Check completed with gaps."))
+      + (unchecked ? (ru ? ` Не проверено: ${unchecked}.` : ` Not checked: ${unchecked}.`) : ""),
     partial,
     historyWindow: historyWindowText(report, lang),
     noCounterparties: report.facts.historyStatus === "error"
@@ -228,10 +234,14 @@ function baseSourceNoteText(s: SourceStatus, lang: Lang): string {
       return d.sourceNote.services(n.count, n.importedAt);
     case "opensanctions":
       return d.sourceNote.opensanctions(n.matched);
-    case "ofac":
-      return d.sourceNote.ofac(n.publishDate ? fmtDate(Date.parse(n.publishDate), lang) : "—", n.count);
-    case "blacklist_coverage":
-      return d.sourceNote.blacklist_coverage(n.addressChecked, n.checked, n.attempted, n.total);
+    case "ofac": {
+      const text = d.sourceNote.ofac(n.publishDate ? fmtDate(Date.parse(n.publishDate), lang) : "—", n.count);
+      return s.status === "error" ? `${text}; ${d.sourceNote.ofacStale}` : text;
+    }
+    case "blacklist_coverage": {
+      const text = d.sourceNote.blacklist_coverage(n.addressChecked, n.checked, n.attempted, n.total);
+      return n.reason ? `${text} ${d.sourceNote.cause(d.sourceNote.reason[n.reason])}` : text;
+    }
     case "checked_now":
       return d.sourceNote.checked_now;
     case "transfers":
@@ -247,9 +257,29 @@ function baseSourceNoteText(s: SourceStatus, lang: Lang): string {
           : "No USDT transfers found within the sampling limit.";
       }
       return d.sourceNote.no_transfers;
-    case "error":
-      return d.sourceNote.error;
+    case "error": {
+      const reason = n.reason ? d.sourceNote.reason[n.reason] : undefined;
+      if (n.parts?.length) {
+        // One shared reason closes the line; different reasons follow each failed part.
+        const shared = n.parts.every(p => p.reason === n.parts![0].reason);
+        const label = (text: string, failed?: SourceErrorReason) => failed && !shared ? `${text} (${d.sourceNote.reason[failed]})` : text;
+        const history = n.parts.find(p => p.part === "history");
+        // The history comes first: the USDT totals depend on it.
+        const parts = [label(d.sourceNote.history(!history), history?.reason),
+          ...n.parts.flatMap(p => p.part === "history" ? [] : [label(d.sourceNote.partMissing[p.part], p.reason)])].join(", ");
+        return shared ? `${parts} (${d.sourceNote.reason[n.parts[0].reason]})` : parts;
+      }
+      const text = reason ?? d.sourceNote.error;
+      return s.status === "unavailable" && s.id === "opensanctions" ? `${text}; ${d.sourceNote.screeningNotCovered}` : text;
+    }
   }
+}
+
+/** USDT totals come from the transfer history, so they are shown unless the history request failed. */
+export function usdtTotalsAvailable(report: Pick<RiskReport, "sources">): boolean {
+  const onchain = report.sources.find(source => source.id === "onchain");
+  if (onchain?.status !== "error") return true;
+  return onchain.note.kind === "error" && !!onchain.note.parts?.length && !onchain.note.parts.some(p => p.part === "history");
 }
 
 export function verdictText(report: RiskReport, lang: Lang): string {
@@ -263,8 +293,15 @@ export function adviceFor(report: RiskReport, lang: Lang): { title: string; step
   if (report.verdict === "frozen") return d.advice.frozen;
   if (report.level === "high") return d.advice.high;
   if (report.level === "medium") return d.advice.medium;
-  if (!report.complete) return d.advice.insufficient;
+  if (!report.complete) return transientFailure(report.sources) ? d.advice.insufficient : d.advice.insufficientLater;
   return d.advice.low;
+}
+
+/** Browser tab title. Sanctions, frozen USDT and missing data outrank the risk level, also in an incomplete report. */
+export function reportTabTitle(report: Pick<RiskReport, "verdict" | "level" | "address">, lang: Lang): string {
+  const d = getDict(lang);
+  const label = d.report.tabVerdict[report.verdict] ?? d.level[report.level];
+  return `${d.report.tabTitle(label, `${report.address.slice(0, 6)}…${report.address.slice(-4)}`)} — ${d.site.name}`;
 }
 
 /** «2 серьёзные находки, 1 предупреждение» */

@@ -1,30 +1,27 @@
 import { validateAddress } from "@/lib/chains/address";
 import { Suspense } from "react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { graphCopySource } from "@/lib/cases/graph-import";
 import { CasesWorkspace } from "@/components/CasesWorkspace";
-import { CaseReviewInbox } from "@/components/CaseReviewInbox";
 import { href } from "@/lib/i18n";
 import { langFrom } from "@/lib/i18n/params";
 import { parseCaseReportSource, parseGraphLibraryFocus } from "@/lib/cases/server";
 import { parseThreadId } from "@/lib/cases/assistant-location";
 import { readGraphSearch } from "@/lib/cases/graph-library";
-import { reviewGraphFilter } from "@/lib/cases/review-inbox";
 
-type PageProps = {
-  graphLibrary?: boolean;
-  detail?: boolean;
-  newGraph?: boolean;
+/** What Next gives to the four pages that show this component. */
+export type CasesRouteProps = {
   params: Promise<{ lang: string; id?: string }>;
   searchParams: Promise<{
     checkId?: string | string[]; reportId?: string | string[]; version?: string | string[]; trace?: string | string[]; thread?: string | string[];
     copy?: string | string[]; import?: string | string[]; address?: string | string[]; tx?: string | string[]; node?: string | string[];
-    scope?: string | string[]; from?: string | string[]; mode?: string | string[]; q?: string | string[]; status?: string | string[]; page?: string | string[];
+    from?: string | string[]; mode?: string | string[]; q?: string | string[]; page?: string | string[];
   }>;
 };
+/** Set by the page files, never by the address bar. */
+type CasesPageProps = CasesRouteProps & { graphLibrary?: boolean; detail?: boolean; newGraph?: boolean };
 
-export function CasesPage(props: PageProps) {
+export function CasesPage(props: CasesPageProps) {
   return (
     <main className={`mx-auto w-full flex-1 px-4 py-6 sm:px-7 ${props.detail ? "max-w-[1600px]" : "max-w-6xl"}`}>
       <Suspense>
@@ -34,12 +31,11 @@ export function CasesPage(props: PageProps) {
   );
 }
 
-async function CasesContent({ params, searchParams, graphLibrary, detail, newGraph }: PageProps) {
+async function CasesContent({ params, searchParams, graphLibrary, detail, newGraph }: CasesPageProps) {
   const lang = await langFrom(params);
   const { id } = await params;
   const query = await searchParams;
   const { checkId, reportId, version, trace, import: importFile, address, tx, node } = query;
-  const reviewGraphs = graphLibrary && query.scope === "review";
   const copyFrom = newGraph ? graphCopySource(query.copy, version) : undefined;
   if (newGraph && query.copy !== undefined && !copyFrom) notFound();
   const importGraph = newGraph && !copyFrom && importFile === "1";
@@ -64,15 +60,8 @@ async function CasesContent({ params, searchParams, graphLibrary, detail, newGra
         {ru ? "Вернуться к отчёту" : "Back to report"}
       </a>}
       <h1 className={detail ? "sr-only" : "mb-6 text-3xl font-semibold"}>{title}</h1>
-      {graphLibrary && <nav className="mb-5 flex flex-wrap gap-2" aria-label={ru ? "Доступ к графам" : "Graph access"}>
-        <Link className={`rounded-lg border border-rule px-4 py-2 text-sm ${!reviewGraphs ? "bg-brand-tint text-brand" : "hover:border-brand"}`}
-          aria-current={!reviewGraphs ? "page" : undefined} href={href("/graphs", lang)}>{ru ? "Мои графы" : "My graphs"}</Link>
-        <Link className={`rounded-lg border border-rule px-4 py-2 text-sm ${reviewGraphs ? "bg-brand-tint text-brand" : "hover:border-brand"}`}
-          aria-current={reviewGraphs ? "page" : undefined} href={href("/graphs?scope=review", lang)}>{ru ? "На моей рецензии" : "Assigned to me"}</Link>
-      </nav>}
       {url && publicKey
-        ? reviewGraphs ? <CaseReviewInbox filter={reviewGraphFilter(query)} lang={lang} url={url} publicKey={publicKey} graphs />
-          : <CasesWorkspace initialWallet={initial?.ok ? { chain: initial.chain, address: initial.address } : undefined} url={url} publicKey={publicKey} lang={lang} id={id} newGraph={newGraph} importGraph={importGraph} copyFrom={copyFrom}
+        ? <CasesWorkspace initialWallet={initial?.ok ? { chain: initial.chain, address: initial.address } : undefined} url={url} publicKey={publicKey} lang={lang} id={id} newGraph={newGraph} importGraph={importGraph} copyFrom={copyFrom}
           librarySearch={graphLibrary || query.from === "graphs" ? readGraphSearch(query) : undefined}
           graphLibrary={graphLibrary} threadId={detail && selectedVersion ? parseThreadId(query.thread) : undefined} initialVersion={selectedVersion} showInitialPath={trace === "1"} source={source} focus={focus} />
         : <p>{lang === "ru" ? "Хранилище кейсов ещё не подключено." : "Case storage is not connected yet."}</p>}

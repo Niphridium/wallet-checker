@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import type { GraphRouteSelection } from "@/lib/risk/graph-indirect";
 import type { CaseDocument } from "./model";
 

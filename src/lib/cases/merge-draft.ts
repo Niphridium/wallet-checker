@@ -5,6 +5,7 @@ import { CASE_ANNOTATION_LIMIT, type CaseAnnotation } from "./annotations";
 import { sameRiskParameters } from "./risk-preview";
 import { colorsOnGraph, MAX_COLORED_CONNECTIONS } from "./connection-colors";
 import { caseGraphViewsEqual } from "./graph-view";
+import { chainLabel } from "@/lib/chains/chain";
 
 type Choice = "local" | "saved";
 export type CaseMergeChoices = Partial<Record<string, Choice>>;
@@ -39,7 +40,7 @@ function describeLink(link: AnnotationLink) {
 const describePoint = (point?: { x: number; y: number }) => point && `X ${Math.round(point.x)} · Y ${Math.round(point.y)}`;
 
 function addressDescription(value?: AddressWithSnapshot) {
-  return value && [value.entry.chain === "tron" ? "TRON" : "BTC", value.snapshot?.checkedAt, value.snapshot?.id].filter(Boolean).join(" · ");
+  return value && [chainLabel(value.entry.chain), value.snapshot?.checkedAt, value.snapshot?.id].filter(Boolean).join(" · ");
 }
 
 export function mergeCaseDraft(base: CaseDocument, local: GraphDraftDocument, saved: CaseDocument, choices: CaseMergeChoices) {

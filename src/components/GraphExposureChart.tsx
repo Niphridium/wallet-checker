@@ -4,6 +4,7 @@ import { fmtDate, getDict, type Lang } from "@/lib/i18n";
 import { categoryNames, exposureBasisPoints, exposureBreakdown, type directCounterpartyGroups } from "@/lib/risk/graph-counterparties";
 import { exposureCsv } from "@/lib/risk/graph-counterparties-csv";
 import { formatGraphUnits, graphVolumeUnits } from "@/lib/risk/graph-transfer-filter";
+import { downloadBlob } from "@/lib/browser/download";
 
 type Exposure = ReturnType<typeof directCounterpartyGroups>[number];
 type Filter = "all" | "labeled" | "unknown";
@@ -48,12 +49,7 @@ export function GraphExposureChart({ exposure, direction, focus, lang, open }: {
   const displayed = groups.filter(group => allowed(groupKey(group)));
   function download() {
     const data = exposureCsv(focus, direction, exposure, displayed);
-    const url = URL.createObjectURL(new Blob([data], { type: "text/csv;charset=utf-8" }));
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `direct-exposure-${focus}-${direction}-${asset ?? "unknown"}.csv`;
-    anchor.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadBlob(new Blob([data], { type: "text/csv;charset=utf-8" }), `direct-exposure-${focus}-${direction}-${asset ?? "unknown"}.csv`);
   }
   function changeFilter(value: Filter) { setFilter(value); setSelected(undefined); }
   function arc(label: string, start: number, end: number, inner: number, outer: number, color: string, act: () => void, pressed: boolean, faded = false) {

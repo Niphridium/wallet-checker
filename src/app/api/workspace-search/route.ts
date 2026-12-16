@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { workspaceSearchModes, type WorkspaceSearchResponse, type WorkspaceSearchResult } from "@/lib/analysis/workspace-search";
-import { caseRequest, caseResponse } from "@/lib/cases/server";
+import { ownerRoute, privateJson } from "@/lib/api/owner-route";
 import { validateAddress } from "@/lib/chains/address";
 import { storageClient } from "@/lib/storage/server";
 import { normalizeTransactionHash } from "@/lib/transactions/model";
@@ -13,14 +13,14 @@ const input = z.object({
 });
 
 export async function GET(request: Request) {
-  return caseRequest(request, async owner => {
+  return ownerRoute(request, async owner => {
     const parsed = input.safeParse(Object.fromEntries(new URL(request.url).searchParams));
-    if (!parsed.success) return caseResponse({ error: "invalid_query" }, 400);
+    if (!parsed.success) return privateJson({ error: "invalid_query" }, 400);
     const { q, mode, page } = parsed.data;
     const address = mode === "auto" || mode === "address" ? await validateAddress(q) : undefined;
     const hash = mode === "auto" || mode === "transaction" ? normalizeTransactionHash(q) : null;
-    if (mode === "address" && !address?.ok) return caseResponse({ error: "invalid_address" }, 400);
-    if (mode === "transaction" && !hash) return caseResponse({ error: "invalid_hash" }, 400);
+    if (mode === "address" && !address?.ok) return privateJson({ error: "invalid_address" }, 400);
+    if (mode === "transaction" && !hash) return privateJson({ error: "invalid_hash" }, 400);
 
     const kind = address?.ok ? "address" : hash ? "transaction" : "case";
     const query = address?.ok ? address.address : hash ?? q;
@@ -30,6 +30,6 @@ export async function GET(request: Request) {
     });
     if (error) throw error;
     const results = data as WorkspaceSearchResult[];
-    return caseResponse({ kind, query, chain, results: results.slice(0, pageSize), more: results.length > pageSize } satisfies WorkspaceSearchResponse);
+    return privateJson({ kind, query, chain, results: results.slice(0, pageSize), more: results.length > pageSize } satisfies WorkspaceSearchResponse);
   });
 }

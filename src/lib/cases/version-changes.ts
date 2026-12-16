@@ -6,6 +6,7 @@ import { pathAsset, pathCriteriaText } from "./paths";
 import { formatGraphUnits, transactionUnits } from "@/lib/risk/graph-transfer-filter";
 import { describeRiskParameters } from "./risk-preview";
 import type { Lang } from "@/lib/i18n";
+import { chainLabel } from "@/lib/chains/chain";
 
 export const changeGroups = ["address", "transfer", "path", "evidence", "riskProfile", "connectionColor", "annotation", "caseText", "entity"] as const;
 export type ChangeGroup = typeof changeGroups[number];
@@ -62,7 +63,7 @@ function versionEntries(doc: CaseDocument, lang: Lang) {
     if (node.type !== "entity" && !chain) continue;
     const view = doc.nodeViews?.[node.id];
     const role = address && tracked.has(address) ? (ru ? "Адрес кейса" : "Case address") : (ru ? "Контрагент" : "Counterparty");
-    const context = chain ? (chain === "tron" ? "TRON" : "BTC") + " · " + role : node.fullLabel || node.label;
+    const context = chain ? chainLabel(chain) + " · " + role : node.fullLabel || node.label;
     const detail = [
       context,
       view?.label && (ru ? "Подпись" : "Label") + " · " + view.label,
@@ -83,7 +84,7 @@ function versionEntries(doc: CaseDocument, lang: Lang) {
     const hops = path.hops.map(hop => [hop.from + " → " + hop.to, hop.txId,
       formatGraphUnits(transactionUnits(hop, asset).toString(), asset, lang) + " " + asset,
       hop.timestamp && new Date(hop.timestamp).toISOString(), hop.reportId].filter(Boolean).join(" · "));
-    add([path.id], { group: "path", title: (path.chain === "tron" ? "TRON" : "BTC") + " · " + path.id,
+    add([path.id], { group: "path", title: chainLabel(path.chain) + " · " + path.id,
       detail: [path.criteria && pathCriteriaText(path.criteria, lang), ...hops].filter(Boolean).join("\n"),
       link: "#" + casePathAnchor(path.id) });
   }
@@ -91,7 +92,7 @@ function versionEntries(doc: CaseDocument, lang: Lang) {
     if (item.type === "path_saved") continue;
     const type = item.type === "deep_check" ? (ru ? "Глубокая проверка" : "Deep check") : (ru ? "Снимок отчёта" : "Report snapshot");
     add([item.type, item.id], { group: "evidence", title: type + " · " + item.id,
-      detail: [item.chain === "tron" ? "TRON" : "BTC", item.address, item.at].join(" · "), link: "#" + caseEvidenceAnchor(item.reference) });
+      detail: [chainLabel(item.chain), item.address, item.at].join(" · "), link: "#" + caseEvidenceAnchor(item.reference) });
   }
   return entries;
 }

@@ -1,6 +1,5 @@
-import { CasesPage } from "@/components/CasesPage";
-import type { ComponentProps } from "react";
+import { CasesPage, type CasesRouteProps } from "@/components/CasesPage";
 
-export default function GraphsPage(props: ComponentProps<typeof CasesPage>) {
+export default function GraphsPage(props: CasesRouteProps) {
   return <CasesPage {...props} graphLibrary />;
 }

@@ -1,7 +1,5 @@
 "use client";
 
-import { ReportRuleBuilder } from "@/components/ReportRuleBuilder";
-import { decisionFacts } from "@/lib/risk/decision-rules";
 import type { ProfileAccount } from "@/lib/risk/personal-profile";
 import { SnapshotRiskProfile } from "./SnapshotRiskProfile";
 import { WalletBlockAction } from "./WalletBlockAction";
@@ -19,6 +17,8 @@ import { directions, savedTransactions, type ReportDirection, type SavedRiskSnap
 import type { Chain } from "@/lib/risk/types";
 import { useBrowserSession } from "@/lib/storage/use-session";
 import { transactionSearchQuery } from "@/lib/transactions/model";
+import { chainLabel } from "@/lib/chains/chain";
+import { ownerFetch } from "@/lib/api/client";
 
 const button = "rounded-lg border border-rule px-4 py-2 text-sm hover:border-brand disabled:opacity-50";
 const field = "mt-1 block w-full rounded-lg border border-rule bg-paper px-3 py-2 text-sm";
@@ -32,18 +32,17 @@ type Search = { kind: "address" | "transaction"; chain: Chain; q: string; direct
 type Matches = { reports: SavedRiskSummary[]; more: boolean; txId: string | null };
 type InitialTransaction = { chain: Chain; hash: string };
 
-export function SavedRiskReports({ url, publicKey, lang, initial, reportId, settings }: {
-  url: string; publicKey: string; lang: Lang; initial?: InitialTransaction; reportId?: string; settings?: boolean;
+export function SavedRiskReports({ url, publicKey, lang, initial, reportId }: {
+  url: string; publicKey: string; lang: Lang; initial?: InitialTransaction; reportId?: string;
 }) {
   const session = useBrowserSession(url, publicKey);
   if (session === undefined) return <p role="status">{lang === "ru" ? "Проверяем вход…" : "Checking your session…"}</p>;
   if (!session) {
-    const path = href(settings ? "/settings/risk" : reportId ? `/risk-reports?report=${reportId}${initial ? `&${transactionSearchQuery(initial.chain, initial.hash)}` : ""}`
+    const path = href(reportId ? `/risk-reports?report=${reportId}${initial ? `&${transactionSearchQuery(initial.chain, initial.hash)}` : ""}`
       : initial ? `/risk-reports?${transactionSearchQuery(initial.chain, initial.hash)}` : "/risk-reports", lang);
     return <a className={button} href={`${href("/account", lang)}?${new URLSearchParams({ next: path })}`}>{lang === "ru" ? "Войти через кабинет" : "Sign in through your account"}</a>;
   }
   const account = { url, publicKey, owner: session.user.id };
-  if (settings) return <SnapshotRiskProfile key={session.user.id} settings account={account} token={session.access_token} lang={lang} />;
   if (reportId) return <ReadRiskSnapshot account={account} key={`${session.user.id}:${reportId}`} id={reportId} token={session.access_token} lang={lang} transaction={initial} />;
   return <ReportSearch account={account} key={`${session.user.id}:${initial?.chain ?? ""}:${initial?.hash ?? ""}`} token={session.access_token} lang={lang} initial={initial} />;
 }
@@ -53,7 +52,7 @@ export function ReadRiskSnapshot({ account, id, token, lang, transaction, source
   const ru = lang === "ru";
   useEffect(() => {
     const controller = new AbortController();
-    void fetch(`/api/risk-reports?id=${id}`, { cache: "no-store", signal: controller.signal, headers: { Authorization: `Bearer ${token}` } })
+    void ownerFetch(`/api/risk-reports?id=${id}`, token, { signal: controller.signal })
       .then(async reply => {
         if (!reply.ok) throw new Error("Snapshot unavailable");
         const data: { snapshot: SavedRiskSnapshot } = await reply.json();
@@ -79,7 +78,7 @@ function SourceSnapshot({ token, snapshot, lang, mode }: { token: string; snapsh
     <p className="break-all font-mono text-sm">{view.network} · {report.address}</p>
     <p className="text-sm text-ink-soft">{fmtDateTime(snapshot.generated_at, lang)} UTC · {typeof report.complete === "boolean" ? view.coverageStatus
       : (lang === "ru" ? "Охват не указан" : "Coverage unrecorded")} · {view.historyWindow}</p>
-    <p className="break-all text-xs text-ink-soft">{lang === "ru" ? "ID снимка" : "Snapshot ID"} · {snapshot.id}</p>
+    <p className="break-all text-xs text-ink-soft">{lang === "ru" ? "Номер отчёта" : "Report ID"} · {snapshot.id}</p>
     {mode === "coinjoin" ? report.chain === "bitcoin" ? <BitcoinWalletPatterns report={report} lang={lang} />
       : <p>{lang === "ru" ? "Для этого разбора нужен снимок Bitcoin." : "This review requires a Bitcoin snapshot."}</p>
       : <FundSources report={report} lang={lang} showHeading={false} outgoing={mode === "fund-destinations"} />}
@@ -103,9 +102,7 @@ function ReportSearch({ account, token, lang, initial }: { account: ProfileAccou
   const [message, setMessage] = useState("");
 
   async function request<T>(params: URLSearchParams): Promise<T> {
-    const response = await fetch(`/api/risk-reports?${params}`, {
-      cache: "no-store", headers: { Authorization: `Bearer ${token}` },
-    });
+    const response = await ownerFetch(`/api/risk-reports?${params}`, token);
     const body = await response.json();
     if (!response.ok) throw new Error(body.error);
     return body;
@@ -177,7 +174,7 @@ function ReportSearch({ account, token, lang, initial }: { account: ProfileAccou
       <ul className="divide-y divide-rule">
         {matches.reports.map(report => <li key={report.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
           <div className="min-w-0">
-            <p className="break-all font-mono text-sm">{report.chain === "tron" ? "TRON" : "BTC"} · {report.address}</p>
+            <p className="break-all font-mono text-sm">{chainLabel(report.chain)} · {report.address}</p>
             <p className="text-sm text-ink-soft">{fmtDateTime(report.generated_at, lang)} UTC · {report.level && report.score !== null
               ? `${d.level[report.level]} · ${report.score}/100` : (ru ? "Недостаточно данных" : "Insufficient data")}</p>
           </div>
@@ -205,7 +202,7 @@ function Snapshot({ account, token, snapshot, direction, txId, lang }: {
     <div>
       <h2 className="text-xl font-semibold">{ru ? "Снимок отчёта" : "Report snapshot"}</h2>
       <p className="mt-1 break-all font-mono text-sm">{summary.network} · {report.address}</p>
-      <p className="mt-1 text-sm text-ink-soft">{ru ? "ID снимка" : "Snapshot ID"} · <code className="break-all">{snapshot.id}</code></p>
+      <p className="mt-1 text-sm text-ink-soft">{ru ? "Номер отчёта" : "Report ID"} · <code className="break-all">{snapshot.id}</code></p>
       <p className="mt-1 text-sm text-ink-soft">{fmtDateTime(snapshot.generated_at, lang)} UTC · {summary.methodology}</p>
       <p className="mt-1 text-sm text-ink-soft">{summary.coverageStatus}</p>
       <p className="mt-1 font-semibold">{summary.score === null
@@ -215,7 +212,6 @@ function Snapshot({ account, token, snapshot, direction, txId, lang }: {
       <ReportInvestigationLinks lang={lang} source={{ kind: "saved", id: snapshot.id }} />
       <WalletBlockAction key={snapshot.id} token={token} address={report.address} lang={lang} />
     </div>
-    <ReportRuleBuilder key={`rules-${snapshot.id}`} facts={decisionFacts(report)} lang={lang} saved={{ id: snapshot.id, token }} />
     {account && <SnapshotRiskProfile key={snapshot.id} account={account} token={token} lang={lang} report={report} />}
     {report.flags.length > 0 && <section className="border-t border-rule pt-3">
       <h3 className="font-semibold">{ru ? "Факторы и наблюдения сохранённого отчёта" : "Saved risk factors and observations"}</h3>

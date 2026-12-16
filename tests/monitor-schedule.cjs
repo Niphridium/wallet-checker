@@ -19,6 +19,24 @@ function load(file, imports = {}, Clock = Date, env = {}) {
 const failure = load('src/lib/monitor/failure.ts');
 const schedule = load('src/lib/monitor/schedule.ts');
 
+test('only the exact cron secret is accepted; any other header gets 401', () => {
+  const secret = 'fixture-secret-of-thirty-two-chars';
+  const { rejectUnlessCron } = load('src/lib/cron-auth.ts', { 'server-only': {} }, Date, { CRON_SECRET: secret });
+  const status = (authorization, check = rejectUnlessCron) =>
+    check(new Request('https://wallet.example', { headers: authorization === undefined ? {} : { authorization } }))?.status;
+  assert.equal(status('Bearer ' + secret), undefined);
+  for (const header of [undefined, '', secret, 'Bearer ', 'bearer ' + secret, 'Bearer ' + 'x'.repeat(secret.length),
+    // same number of characters, but one of them takes two bytes
+    'Bearer ' + 'x'.repeat(secret.length - 1) + '\u00e9']) assert.equal(status(header), 401);
+  for (const env of [{}, { CRON_SECRET: '' }]) {
+    const open = load('src/lib/cron-auth.ts', { 'server-only': {} }, Date, env).rejectUnlessCron;
+    for (const header of [undefined, 'Bearer ', 'Bearer undefined']) assert.equal(status(header, open), 401);
+  }
+  // A secret shorter than 32 characters could be guessed: it is refused even when the header matches it.
+  const short = load('src/lib/cron-auth.ts', { 'server-only': {} }, Date, { CRON_SECRET: 'x'.repeat(31) }).rejectUnlessCron;
+  assert.equal(status('Bearer ' + 'x'.repeat(31), short), 401);
+});
+
 test('monitor eligibility matches both UTC cron slots and rolls over across midnight', () => {
   const configured = require('../vercel.json').crons.filter(job => job.path.startsWith('/api/cron/monitor'));
   assert.deepEqual(configured, [
@@ -107,8 +125,10 @@ test('failed TRON and BTC checks keep reports and retry only due failures or aba
       return { data: 0 };
     },
   };
+  const env = { CRON_SECRET: 'fixture-secret-of-thirty-two-chars' };
   const { runMonitorSchedule, checkMonitorNow } = load('src/lib/monitor/run-schedule.ts', {
     'server-only': {},
+    '@/lib/cron-auth': load('src/lib/cron-auth.ts', { 'server-only': {} }, Clock, env),
     'next/server': { NextResponse: { json: Response.json } },
     '@/lib/ofac/runtime': { refreshOfac: async () => ++refreshed },
     '@/lib/lists/server': { withPersonalMatches: async (_owner, report) => report },
@@ -122,9 +142,9 @@ test('failed TRON and BTC checks keep reports and retry only due failures or aba
     '@/lib/storage/changes': { reportChanges: () => ({}) },
     './failure': failure,
     '@/lib/monitor/schedule': schedule,
-  }, Clock, { CRON_SECRET: 'fixture-secret' });
+  }, Clock, env);
   const request = token => new Request('https://wallet.example/api/cron/monitor', { headers: { authorization: token } });
-  const run = retries => runMonitorSchedule(request('Bearer fixture-secret'), retries).then(response => response.json());
+  const run = retries => runMonitorSchedule(request('Bearer fixture-secret-of-thirty-two-chars'), retries).then(response => response.json());
   assert.equal((await runMonitorSchedule(request('Bearer wrong'), true)).status, 401);
   assert.equal((await run(false)).failed, 2);
   assert.deepEqual(calls, ['tron', 'btc']);
@@ -184,6 +204,8 @@ test('monitor failure descriptions expose only known reasons in either language'
     ['ofac',source('ofac_sdn')], ['onchain',source('onchain')], ['tether',source('tether_blacklist')],
     ['conflicts',source('onchain','transfer_conflicts')], ['multiple',source('onchain'),source('ofac_sdn')],
     ['sources',{id:'onchain',status:'checked'}],
+    // A source that was not checked for a lasting reason is not a failure.
+    ['onchain',source('onchain'),{id:'opensanctions',status:'unavailable',note:{kind:'error',reason:'quota_exhausted'}}],
   ]) assert.equal(failure.sourceFailure({sources}),expected);
   for (const unsafe of ['constructor','__proto__','private-data',null,{}]) {
     assert.equal(failure.safeFailure(unsafe),'unknown');

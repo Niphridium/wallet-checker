@@ -1,14 +1,12 @@
 import type { Lang } from "@/lib/i18n";
+import { ownerFetch } from "@/lib/api/client";
 
 export class PersonalListError extends Error {
   constructor(code: string, readonly entryId?: string) { super(code); }
 }
 
 export async function postPersonalList<T>(token: string, body: object): Promise<T> {
-  const reply = await fetch("/api/lists", {
-    method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
+  const reply = await ownerFetch("/api/lists", token, { method: "POST", json: body });
   const data = await reply.json();
   if (!reply.ok) throw new PersonalListError(data.error, data.id);
   return data;
@@ -33,10 +31,7 @@ export function personalListErrorText(error: unknown, lang: Lang) {
 }
 
 export async function requestNamedList<T>(token: string, body: object, signal?: AbortSignal): Promise<T> {
-  const reply = await fetch("/api/lists/named", {
-    method: "POST", signal, headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
+  const reply = await ownerFetch("/api/lists/named", token, { method: "POST", signal, json: body });
   const result = await reply.json();
   if (!reply.ok) throw new PersonalListError(result.error);
   return result;

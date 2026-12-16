@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { caseBody, caseRequest, caseResponse, commitCase, readCase } from "@/lib/cases/server";
+import { ownerRoute, privateJson, readJsonBody } from "@/lib/api/owner-route";
+import { caseTooLarge, commitCase, readCase } from "@/lib/cases/server";
 import { fromEvidence, readDossierCollections } from "@/lib/cases/dossier-collections";
 import type { CaseDocument, CaseView } from "@/lib/cases/model";
 import type { CollectedTransfer } from "@/lib/cases/deep-check-jobs";
@@ -47,26 +48,26 @@ async function replay(owner: string, id: string, baseVersion: number, runId: str
   const saved = await readCase(owner, id, baseVersion + 1, false);
   const batch = saved?.document.receiptReviews?.find(r => !r.sourceCaseId && r.runId === runId && r.id === operation && r.version === baseVersion + 1);
   return batch && batch.results.length === txIds.length && batch.results.every((r, i) => r.txId === txIds[i])
-    ? caseResponse({ version: batch.version, batch }) : caseResponse({ error: "conflict" }, 409);
+    ? privateJson({ version: batch.version, batch }) : privateJson({ error: "conflict" }, 409);
 }
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  return caseRequest(request, async owner => {
+  return ownerRoute(request, async owner => {
     const { id } = await params;
-    const parsed = input.safeParse(await caseBody(request));
-    if (!z.uuid().safeParse(id).success || !parsed.success) return caseResponse({ error: "invalid_receipt" }, 400);
+    const parsed = input.safeParse(await readJsonBody(request));
+    if (!z.uuid().safeParse(id).success || !parsed.success) return privateJson({ error: "invalid_receipt" }, 400);
     const { baseVersion, runId } = parsed.data;
     const operation = "operationId" in parsed.data ? parsed.data.operationId : undefined;
     const txIds = "txIds" in parsed.data ? parsed.data.txIds : [parsed.data.txId];
     const view = await readCase(owner, id, undefined, false);
-    if (!view) return caseResponse({ error: "not_found" }, 404);
+    if (!view) return privateJson({ error: "not_found" }, 404);
     const receipts = view.document.tronReceipts ?? [];
-    if (!operation && receipts.some(r => r.runId === runId && r.txId === txIds[0])) return caseResponse({ version: view.version });
-    if (view.version !== baseVersion) return operation ? replay(owner, id, baseVersion, runId, operation, txIds) : caseResponse({ error: "conflict" }, 409);
-    if (operation && view.document.receiptReviews?.some(r => r.id === operation)) return caseResponse({ error: "conflict" }, 409);
-    if (view.item.closed || view.item.archived || view.document.travelRuleDemo) return caseResponse({ error: "case_locked" }, 409);
+    if (!operation && receipts.some(r => r.runId === runId && r.txId === txIds[0])) return privateJson({ version: view.version });
+    if (view.version !== baseVersion) return operation ? replay(owner, id, baseVersion, runId, operation, txIds) : privateJson({ error: "conflict" }, 409);
+    if (operation && view.document.receiptReviews?.some(r => r.id === operation)) return privateJson({ error: "conflict" }, 409);
+    if (view.item.closed || view.item.archived || view.document.travelRuleDemo) return privateJson({ error: "case_locked" }, 409);
     const selected = await selectedRows(owner, view, runId, txIds);
-    if (!selected) return caseResponse({ error: "not_found" }, 404);
+    if (!selected) return privateJson({ error: "not_found" }, 404);
 
     const { address, rows, invalid } = selected;
     const pending: Proof[] = [];
@@ -98,19 +99,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     for (const txId of txIds) results.push({ txId, status: await check(txId) });
     if (!operation && !pending.length) {
       const status = results[0].status;
-      if (status === "limit") return caseResponse({ error: "receipt_limit" }, 409);
-      return status === "mismatch" ? caseResponse({ error: "receipt_mismatch" }, 422) : caseResponse({ error: "receipt_unavailable" }, 503);
+      if (status === "limit") return privateJson({ error: "receipt_limit" }, 409);
+      return status === "mismatch" ? privateJson({ error: "receipt_mismatch" }, 422) : privateJson({ error: "receipt_unavailable" }, 503);
     }
     const batch = operation ? { id: operation, runId, version: baseVersion + 1, checkedAt: new Date().toISOString(), results } : undefined;
     const document = { ...view.document, ...(pending.length > 0 && { tronReceipts: [...receipts, ...pending] }),
       ...(batch && { receiptReviews: [...(view.document.receiptReviews ?? []).filter(r => r.runId !== runId), batch] }) };
-    if (Buffer.byteLength(JSON.stringify(document)) > 3 * 1024 * 1024) return caseResponse({ error: "case_size" }, 409);
+    if (caseTooLarge(document)) return privateJson({ error: "case_size" }, 409);
     const version = await commitCase(owner, id, baseVersion, document);
-    if (version > 0) return caseResponse({ version, batch });
-    if (!version) return caseResponse({ error: "not_found" }, 404);
+    if (version > 0) return privateJson({ version, batch });
+    if (!version) return privateJson({ error: "not_found" }, 404);
     if (operation) return replay(owner, id, baseVersion, runId, operation, txIds);
     const latest = await readCase(owner, id, undefined, false);
     return latest?.document.tronReceipts?.some(r => r.runId === runId && r.txId === txIds[0])
-      ? caseResponse({ version: latest.version }) : caseResponse({ error: "conflict" }, 409);
+      ? privateJson({ version: latest.version }) : privateJson({ error: "conflict" }, 409);
   });
 }

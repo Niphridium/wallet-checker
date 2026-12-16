@@ -1,4 +1,5 @@
-import { z } from "zod";
+import { CHAINS } from "@/lib/chains/chain";
+import { z } from "@/lib/zod";
 import { validateAddress } from "@/lib/chains/address";
 import { caseJsonKey } from "./json-key";
 import { buildCaseGraph, CASE_LIMITS, type CaseDocument } from "./model";
@@ -20,7 +21,7 @@ export function graphCopyPath(source: GraphImportSource) {
   return `/graphs/new?copy=${source.caseId}&version=${source.version}`;
 }
 
-const address = z.object({ chain: z.enum(["tron", "bitcoin"]), address: z.string().min(1).max(100) });
+const address = z.object({ chain: z.enum(CHAINS), address: z.string().min(1).max(100) });
 const coordinates = z.number().finite().min(-20_000).max(20_000);
 const position = z.object({ x: coordinates, y: coordinates });
 const views = z.record(z.string().max(256), z.object({

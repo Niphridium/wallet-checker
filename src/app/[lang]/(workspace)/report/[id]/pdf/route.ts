@@ -12,7 +12,7 @@ export async function GET(request: Request, ctx: RouteContext<"/[lang]/report/[i
   const lang = isLang(rawLang) ? rawLang : DEFAULT_LANG;
   const d = getDict(lang);
 
-  const rl = rateLimit(`pdf:${clientIp(request.headers)}`, LIMITS.pdf);
+  const rl = rateLimit(`pdf:${clientIp(request.headers)}`, LIMITS.file);
   if (!rl.ok) {
     return new Response(d.pdf.rateLimit(rl.retryAfter), {
       status: 429,

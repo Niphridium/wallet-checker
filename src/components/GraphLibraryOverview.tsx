@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { requestCases } from "@/lib/cases/browser-request";
+import { ownerJson } from "@/lib/api/client";
 import { withGraphReturn, type GraphLibrarySearch } from "@/lib/cases/graph-library";
 import type { CaseListItem } from "@/lib/cases/model";
 import { fmtDateTime, href, type Lang } from "@/lib/i18n";
@@ -15,7 +15,7 @@ export function GraphLibraryOverview({ token, lang, search }: { token: string; l
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    void requestCases<Overview>("/api/graphs/overview", token, { signal: controller.signal })
+    void ownerJson<Overview>("/api/graphs/overview", token, { signal: controller.signal })
       .then(result => { if (!controller.signal.aborted) setData(result); })
       .catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => controller.abort();

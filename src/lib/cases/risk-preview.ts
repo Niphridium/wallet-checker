@@ -1,5 +1,5 @@
 import { extendedRiskPaths } from "./risk-paths";
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { attributedTransfers } from "@/lib/risk/graph";
 import { scoreFromWeights, WEIGHT } from "@/lib/risk/scoring";
 import type { RiskFlag, RiskLevel, RiskReport } from "@/lib/risk/types";

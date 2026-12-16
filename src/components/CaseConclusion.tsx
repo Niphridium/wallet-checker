@@ -2,9 +2,10 @@
 
 import { useMemo, useRef, useState, type FormEvent } from "react";
 import { CONCLUSION_CITATION_LIMIT, CONCLUSION_LIMIT, type CaseConclusionInput } from "@/lib/cases/conclusion";
-import { caseEvidenceItems, caseEvidencePath, type CaseEvidenceItem } from "@/lib/cases/evidence";
+import { caseEvidenceItems, caseEvidencePath, evidenceKindLabels, type CaseEvidenceItem } from "@/lib/cases/evidence";
 import type { CaseView } from "@/lib/cases/model";
 import { fmtDateTime, href, type Lang } from "@/lib/i18n";
+import { chainLabel } from "@/lib/chains/chain";
 
 type Props = {
   view: CaseView;
@@ -19,11 +20,6 @@ type Props = {
 const button = "rounded-lg border border-rule px-3 py-2 text-sm hover:border-brand disabled:opacity-50";
 const evidenceLink = "text-brand underline underline-offset-2";
 const identity = (item: CaseEvidenceItem) => `${item.type}:${item.id}`;
-const kindNames = {
-  attached_check: { ru: "Прикреплённая проверка", en: "Attached check" },
-  deep_check: { ru: "Глубокая проверка", en: "Deep check" },
-  path_saved: { ru: "Сохранённый путь", en: "Saved path" },
-};
 
 export function CaseConclusion({ view, lang, readOnly, busy, dirty, save, refresh }: Props) {
   const ru = lang === "ru";
@@ -99,7 +95,7 @@ export function CaseConclusion({ view, lang, readOnly, busy, dirty, save, refres
       <ul aria-label={ru ? "Доказательства вывода" : "Supporting evidence"} className="flex flex-wrap gap-x-4 gap-y-2">
         {conclusion.citations.map(item => <li key={item.reference}>
           <a className={evidenceLink} href={href(caseEvidencePath(view.item.id, conclusion.evidenceVersion, item.reference), lang)}>
-            {item.reference} · {ru ? `версия ${conclusion.evidenceVersion}` : `version ${conclusion.evidenceVersion}`} · {item.chain === "tron" ? "TRON" : "BTC"}
+            {item.reference} · {ru ? `версия ${conclusion.evidenceVersion}` : `version ${conclusion.evidenceVersion}`} · {chainLabel(item.chain)}
           </a>
         </li>)}
       </ul>
@@ -121,7 +117,7 @@ export function CaseConclusion({ view, lang, readOnly, busy, dirty, save, refres
             <input type="checkbox" className="mt-1 accent-brand" checked={checked} disabled={!checked && references.length >= CONCLUSION_CITATION_LIMIT}
               onChange={event => setSelected(previous => event.target.checked ? [...previous, key] : previous.filter(value => value !== key))} />
             <span className="min-w-0">
-              <span className="block">{item.reference} · {kindNames[item.type][lang]} · {item.chain === "tron" ? "TRON" : "BTC"}</span>
+              <span className="block">{item.reference} · {evidenceKindLabels[item.type][lang]} · {chainLabel(item.chain)}</span>
               {item.address && <span className="block break-all font-mono text-xs text-ink-soft">{item.address}{item.destination && ` → ${item.destination}`}</span>}
             </span>
           </label>;

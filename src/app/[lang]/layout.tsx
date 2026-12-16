@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { JetBrains_Mono, Onest } from "next/font/google";
-import { AnalyticsTracker } from "@/components/AnalyticsTracker";
 import { DEFAULT_LANG, getDict, href, isLang, LANGS, type Lang } from "@/lib/i18n";
 import { SITE } from "@/lib/site/config";
 import "../globals.css";
@@ -45,7 +44,6 @@ export default async function LangLayout({ children, params }: LayoutProps<"/[la
     <html lang={getDict(lang).htmlLang} className={`${onest.variable} ${mono.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col bg-paper text-ink">
         {children}
-        <AnalyticsTracker />
       </body>
     </html>
   );

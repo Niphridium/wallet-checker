@@ -44,12 +44,27 @@ function fixtureStore() {
       from(table) {
         assert.equal(table, 'wallet_check_snapshots');
         return {
+          delete() {
+            return { lte: async (key, limit) => {
+              assert.equal(key, 'expires_at');
+              for (const [id, row] of rows) if (row.expires_at <= limit) rows.delete(id);
+              return { error: null };
+            } };
+          },
           insert(row) {
             assert.ok(!rows.has(row.id));
             rows.set(row.id, structuredClone(row));
             return { error: null };
           },
           select(columns) {
+            if (columns === 'expires_at') {
+              // The row cap: expiry of the row just past the newest N.
+              return { order(key, { ascending }) {
+                assert.deepEqual([key, ascending], ['expires_at', false]);
+                return { range: async (from, to) => ({ error: null, data: [...rows.values()].map(row => row.expires_at)
+                  .sort().reverse().slice(from, to + 1).map(expires_at => ({ expires_at })) }) };
+              } };
+            }
             assert.equal(columns, 'id,payload,digest,expires_at');
             return {
               eq(key, id) {
@@ -85,6 +100,7 @@ function fixtureStore() {
 function checkRoute(storage, buildReport) {
   return load('src/app/api/check/route.ts', {
     zod: require('zod'),
+    '@/lib/api/cross-site': load('src/lib/api/cross-site.ts', {}),
     '@/lib/chains/address': { validateAddress: async value => ({ ok: true, address: value }) },
     '@/lib/i18n': i18n,
     '@/lib/i18n/report': {},
@@ -114,22 +130,21 @@ function reportPage(storage, buildReport, overrides = {}, lang = 'en') {
     react: require('react'),
     'next/link': () => null,
     'next/headers': { headers: async () => new Headers() },
+    '@/lib/api/cross-site': load('src/lib/api/cross-site.ts', {}),
     'next/server': { connection: async () => {} },
     'next/navigation': { redirect: url => { throw new Error(`Redirect: ${url}`); } },
     '@/lib/storage/server': {},
     '@/lib/storage/check-snapshots': storage,
     '@/lib/chains/address': { validateAddress: async value => ({ ok: true, address: value }) },
+    '@/lib/chains/chain': reportModules()('lib/chains/chain'),
     '@/lib/i18n': i18n,
     '@/lib/i18n/params': { langFrom: async () => lang },
     '@/lib/i18n/report': {},
     '@/lib/rate-limit': { rateLimit: () => ({ ok: true }), clientIp: () => 'fixture', LIMITS: {} },
     '@/lib/risk/engine': { buildReport },
     '@/lib/risk/graph': {},
-    '@/components/ReportRuleBuilder': reportModules()('components/ReportRuleBuilder'),
-    '@/lib/risk/decision-rules': reportModules()('lib/risk/decision-rules'),
-    '@/lib/community/i18n': {},
   };
-  for (const name of ['AddressGroups', 'Disclaimer', 'CommunitySection', 'EntitySection', 'RelationGraph', 'Hint', 'ReportActions', 'PersonalMatches', 'SaveReport', 'Evidence', 'RiskScale']) {
+  for (const name of ['AddressGroups', 'Disclaimer', 'EntitySection', 'RelationGraph', 'Hint', 'ReportActions', 'PersonalMatches', 'SaveReport', 'Evidence', 'RiskScale']) {
     imports[`@/components/${name}`] = {};
   }
   const page = load(`${reportRoute}/page.tsx`, { ...imports, ...overrides }).default;
@@ -256,6 +271,7 @@ function parityResult(chain, coverage) {
         ? { kind: 'transfers', count: evidence.length, truncated: coverage === 'truncated', from: time, to: evidence.at(-1).timestamp }
         : { kind: 'error' } },
       ...(coverage === 'truncated' ? [{ id: 'opensanctions', status: 'error', note: { kind: 'error' } }] : []),
+      ...(coverage === 'complete' ? [{ id: 'opensanctions', status: 'unavailable', note: { kind: 'error', reason: 'quota_exhausted' } }] : []),
     ],
     evidence,
     counterparties: [],
@@ -278,8 +294,6 @@ test('TRON and BTC HTML and downloaded PDFs show matching snapshot data, coverag
     '@/lib/i18n': appI18n,
     '@/lib/i18n/report': reportI18n,
     '@/lib/storage/server': { storageConfigured: () => false },
-    '@/lib/community/i18n': { communityDict: () => ({ sectionTitle: 'Community' }) },
-    '@/components/CommunitySection': { CommunitySection: () => null },
     '@/components/ReportActions': { ReportActions: () => null },
     '@/components/AddressGroups': { AddressGroups: () => null },
     '@/components/Disclaimer': { Disclaimer: () => null },
@@ -299,7 +313,6 @@ test('TRON and BTC HTML and downloaded PDFs show matching snapshot data, coverag
     const summary = reportI18n.reportPresentation(report, lang);
     const page = await reportPage(db.storage(), noRescan, overrides, lang)(report.id);
     const html = renderToStaticMarkup(react.createElement(page.type, page.props));
-    assert.ok(html.includes(lang === "ru" ? "Конструктор правил" : "Rule builder"));
     const response = await pdfRequest(download, report.id, lang);
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('X-Check-Id'), report.id);
@@ -321,6 +334,15 @@ test('TRON and BTC HTML and downloaded PDFs show matching snapshot data, coverag
     ].filter(Boolean)) {
       assert.ok(webpage.includes(normalized(value)), `HTML (${chain}/${lang}): ${value}`);
       assert.ok(printed.includes(normalized(value)), `PDF (${chain}/${lang}): ${value}`);
+    }
+    const sourceText = id => summary.sources.find(source => source.id === id).text;
+    if (coverage === 'complete') {
+      // OpenSanctions without credits: named as not checked, without the incomplete-check banner.
+      assert.equal(summary.partial, undefined);
+      assert.ok(sourceText('opensanctions').startsWith(lang === 'ru' ? 'не проверено · ' : 'not checked · '));
+    } else {
+      // Snapshots stored before error reasons existed keep a neutral text.
+      assert.ok(sourceText(coverage === 'failed' ? 'onchain' : 'opensanctions').endsWith(lang === 'ru' ? 'источник не ответил' : 'source did not respond'));
     }
     if (coverage === 'failed') {
       assert.ok(!html.includes('role="meter"'));
@@ -519,11 +541,12 @@ test('account actions take the retained server snapshot even when a different re
   const db = fixtureStore();
   const storage = db.storage();
   const { report } = await storage.storeCheckSnapshot(result(10));
-  const input = { checkId: report.id, report: result(99), signature: 'invalid' };
-  assert.deepEqual(await storage.resolveSubmittedReport(input), report);
-  assert.equal(await storage.resolveSubmittedReport({ ...input, checkId: 'invalid' }), null);
+  assert.deepEqual(await storage.resolveSubmittedReport(report.id), report);
+  for (const value of ['invalid', undefined, { report: result(99), signature: 'a'.repeat(64) }]) {
+    assert.equal(await storage.resolveSubmittedReport(value), null);
+  }
   db.rows.get(report.id).expires_at = '2001-01-01T00:00:00Z';
-  assert.equal(await storage.resolveSubmittedReport(input), null);
+  assert.equal(await storage.resolveSubmittedReport(report.id), null);
 });
 
 test('Excel and both transfer CSV views use the quote for the exact saved transfer only', async () => {
@@ -595,28 +618,75 @@ test('empty saved Bitcoin snapshots keep BTC units in Excel without fabricating 
   assert.equal(rows(5).length,1);
 });
 
-test('trial rules use the snapshot and distinguish missing evidence, zero and threshold equality', () => {
-  const { decisionFacts, runRules, validRules } = reportModules()('lib/risk/decision-rules');
-  const conditions = [{ metric: 'score', minimum: 70 }, { metric: 'highFlags', minimum: 1 }];
-  for (const chain of ['tron', 'bitcoin']) {
-    const report = parityResult(chain, 'complete');
-    const facts = decisionFacts({ ...report, score: 70, flags: [] });
-    assert.deepEqual(runRules({ match: 'any', conditions }, facts).trace.map(r => r.hit), [true, false]);
-    const missing = decisionFacts({ ...report, verdict: 'insufficient', score: 0, flags: [] });
-    assert.equal(runRules({ match: 'any', conditions }, missing).hit, null);
-    assert.equal(runRules({ match: 'all', conditions }, missing).hit, false);
+test('a check served from the short cache reuses its stored snapshot; the newest rows are kept up to the cap', async t => {
+  const db = fixtureStore();
+  const storage = db.storage();
+  const cached = result(7);
+  const one = await storage.storeCheckSnapshot(cached);
+  const two = await storage.storeCheckSnapshot(cached);
+  assert.equal(two.report.id, one.report.id);
+  assert.equal(db.rows.size, 1);
+  assert.equal(Object.hasOwn(cached, 'personalMatches'), true);
+  assert.notEqual((await storage.storeCheckSnapshot(result(7))).report.id, one.report.id);
+
+  const full = fixtureStore();
+  const capped = full.storage();
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-01T00:00:00Z') });
+  const ids = [];
+  for (let i = 0; i < capped.MAX_SNAPSHOT_ROWS + 5; i++) {
+    t.mock.timers.tick(1000);
+    ids.push((await capped.storeCheckSnapshot(result(i))).report.id);
   }
-  assert.equal(validRules({ match: 'all', conditions: [] }), false);
-  assert.equal(validRules({ match: 'any', conditions: [conditions[0], conditions[0]] }), false);
-  assert.equal(validRules({ match: 'any', conditions: [{ metric: 'score', minimum: 101 }] }), false);
+  assert.equal(full.rows.size, capped.MAX_SNAPSHOT_ROWS);
+  assert.equal(full.rows.has(ids[4]), false);
+  assert.equal(full.rows.has(ids[5]), true);
+  assert.equal(full.rows.has(ids.at(-1)), true);
 });
 
-test('history comparison applies both versions to the same inputs and keeps unknown separate from a low score', () => {
-  const { compareRules, sameRules } = reportModules()('lib/risk/decision-rules');
-  const threshold = minimum => ({ match: 'any', conditions: [{ metric: 'score', minimum }] });
-  const inputs = [ ['tron', 85], ['bitcoin', 45], ['tron', null] ].map(([chain, score], i) => ({ id: String(i), chain, score }));
-  const results = compareRules(threshold(70), threshold(40), inputs);
-  assert.deepEqual(results.map(r => [r.before, r.after]), [[true, true], [false, true], [null, null]]);
-  assert.equal(sameRules(threshold(70), threshold(40)), false);
-  assert.equal(sameRules(threshold(70), { conditions: [{ minimum: 70, metric: 'score' }], match: 'any' }), true);
+test('the address link builds a report for a person, never for another site\'s image, frame, fetch or prefetch', async () => {
+  const crossSite = load('src/lib/api/cross-site.ts', {});
+  const tried = async headers => {
+    const db = fixtureStore();
+    let built = 0;
+    const open = reportPage(db.storage(), async () => { built++; return result(3); }, {
+      'next/headers': { headers: async () => new Headers(headers) }, '@/lib/api/cross-site': crossSite,
+    });
+    const outcome = await open(address).then(() => 'page', error => error.message.startsWith('Redirect: ') ? 'built' : error.message);
+    return [outcome, built, db.rows.size];
+  };
+  const person = { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' };
+  assert.deepEqual(await tried({}), ['built', 1, 1]);
+  assert.deepEqual(await tried({ ...person, 'sec-fetch-site': 'none' }), ['built', 1, 1]);
+  assert.deepEqual(await tried({ ...person, 'sec-fetch-site': 'cross-site' }), ['built', 1, 1]);
+  assert.deepEqual(await tried({ 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty', rsc: '1' }), ['built', 1, 1]);
+  for (const headers of [
+    { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'image' },
+    { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'iframe' },
+    { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'empty' },
+    { ...person, 'sec-fetch-site': 'cross-site', 'sec-purpose': 'prefetch;prerender' },
+  ]) assert.deepEqual(await tried(headers), ['page', 0, 0], JSON.stringify(headers));
+});
+
+test('a printed report never shows the owner\'s personal list matches, also for an old saved report that holds them', async () => {
+  const renderer = await import('@react-pdf/renderer');
+  const { ReportDocument } = reportModules(renderer)('lib/pdf/ReportDocument.tsx');
+  const report = { ...parityResult('tron', 'complete'), personalMatches: [{ address: 'TA4Wt1DUCqz6YegbnsmqsWC5uUfbdBqPxm',
+    label: 'PRIVATE_LABEL', category: 'blacklist', reason: 'PRIVATE_REASON', source: 'PRIVATE_SOURCE' }] };
+  const printed = pdfText(ReportDocument({ report, lang: 'en', meta: { reportHash: 'f'.repeat(64), onlineUrl: origin } }));
+  assert.ok(printed.includes(report.methodologyVersion));
+  for (const secret of ['PRIVATE_LABEL', 'PRIVATE_REASON', 'PRIVATE_SOURCE', 'My personal lists']) assert.ok(!printed.includes(secret), secret);
+});
+
+test('opening a stored check is rate limited per IP before the database is read', async () => {
+  const db = fixtureStore();
+  const { report } = await db.storage().storeCheckSnapshot(result(4));
+  let reads = 0;
+  const storage = { ...db.storage(), readCheckSnapshot: async id => { reads++; return db.storage().readCheckSnapshot(id); } };
+  const open = reportPage(storage, () => { throw new Error('no build'); }, {
+    '@/lib/rate-limit': { rateLimit: key => ({ ok: !key.startsWith('view:'), retryAfter: 9 }), clientIp: () => 'fixture', LIMITS: { reportView: 60 } },
+  });
+  const page = await open(report.id);
+  assert.equal(reads, 0);
+  assert.equal(page.type.name, 'RateLimited');
+  assert.equal(page.props.limit, 60);
 });

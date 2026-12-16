@@ -13,11 +13,7 @@ import { assistantPath, caseVersionPath, parseThreadId, parseAssistantLocation }
 import { fundSourcePath, sourceLocation } from "@/lib/reports/fund-source-location";
 import { historyPath, readHistoryLocation } from "@/lib/analysis/history";
 import { workspaceSearchModes, workspaceSearchPath } from "@/lib/analysis/workspace-search";
-import { demoTransferIds } from "@/lib/travel-rule/demo";
-import { findDemoApplication } from "@/lib/onboarding/demo-review";
 import { caseFocusHash } from "@/lib/cases/evidence";
-import { reviewGraphFilter, reviewInboxPath, reviewInboxSearch } from "@/lib/cases/review-inbox";
-import { reviewGraphAnchor } from "@/lib/cases/review";
 export const instant = false;
 
 type Props = { params: Promise<{ lang: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
@@ -57,30 +53,14 @@ async function requestedPage(next: string, lang: Lang): Promise<string | undefin
     const focus = await parseGraphLibraryFocus(params.get("address") ?? undefined, params.get("tx") ?? undefined, params.get("node") ?? undefined);
     return href(withGraphReturn(`${caseVersionPath(caseId, Number(version), parseThreadId(params.get("thread")))}${trace ? "&trace=1" : ""}${focus ? `&${graphLibraryFocusQuery(focus)}` : ""}${caseFocusHash(`#${hash ?? ""}`)}`, search), lang);
   }
-  const destination = returnPath.match(/^\/(?:ru|en)\/(entities|address-history|settings\/risk|travel-rule|assistant|cases|graphs(?:\/new)?|risk-reports|analysis\/(?:history|sanctions|transaction|batch|fund-sources|fund-destinations|coinjoin)|radar|monitoring(?:\/(?:alerts|radar))?|search|lists|integrations|review\/case(?:\/(?:handoff|inbox))?|review\/(?:kyc|kyb)(?:\/workflow)?)$/)?.[1];
+  const destination = returnPath.match(/^\/(?:ru|en)\/(entities|address-history|assistant|cases|graphs(?:\/new)?|risk-reports|analysis\/(?:history|sanctions|transaction|batch|fund-sources|fund-destinations|coinjoin)|radar|monitoring(?:\/(?:alerts|radar))?|search|lists)$/)?.[1];
   const returnParams = new URLSearchParams(returnQuery);
   switch (destination) {
-    case "travel-rule": {
-      const transfer = demoTransferIds.find(id => id === returnParams.get("transfer"));
-      if (!transfer) return undefined;
-      const resume = z.uuid().safeParse(returnParams.get("resume")).data;
-      return href(`/travel-rule?transfer=${transfer}${resume ? `&resume=${resume}` : ""}#transfer-details`, lang);
-    }
     case "assistant":
       return href(assistantPath(parseAssistantLocation(returnParams.get("case"), returnParams.get("version"), returnParams.get("thread")), returnParams.get("archived") === "1"), lang);
     case "graphs": {
       const source = parseCaseReportSource(returnParams.get("checkId") ?? undefined, returnParams.get("reportId") ?? undefined);
-      return href(returnParams.get("scope") === "review" ? reviewInboxPath(reviewGraphFilter(Object.fromEntries(returnParams)), true) : graphListPath(readGraphSearch(Object.fromEntries(returnParams)), source && reportSourceQuery(source)), lang);
-    }
-    case "review/case/inbox": {
-      const filter = reviewInboxSearch.safeParse(Object.fromEntries(returnParams)).data;
-      return href(filter ? reviewInboxPath(filter) : "/review/case/inbox", lang);
-    }
-    case "review/case":
-    case "review/case/handoff": {
-      const review = z.uuid().safeParse(returnParams.get("id")).data;
-      const focusGraph = destination === "review/case" && hash === reviewGraphAnchor;
-      return review ? href(`/${destination}?id=${review}${focusGraph ? `#${reviewGraphAnchor}` : ""}`, lang) : undefined;
+      return href(graphListPath(readGraphSearch(Object.fromEntries(returnParams)), source && reportSourceQuery(source)), lang);
     }
     case "entities":
     case "address-history": {
@@ -90,18 +70,8 @@ async function requestedPage(next: string, lang: Lang): Promise<string | undefin
     }
     case "monitoring/radar":
       return href("/radar", lang);
-    case "settings/risk":
     case "analysis/sanctions":
-    case "integrations":
-    case "review/kyc/workflow":
-    case "review/kyb/workflow":
       return href(`/${destination}`, lang);
-    case "review/kyc":
-    case "review/kyb": {
-      const kind = destination === "review/kyc" ? "kyc" : "kyb";
-      const application = findDemoApplication(returnParams.get("application"), kind);
-      return href(`/${destination}${application ? `?${new URLSearchParams({ application: application.id })}` : ""}`, lang);
-    }
     case "search": {
       const query = (returnParams.get("q") ?? "").trim().slice(0, 100);
       const mode = workspaceSearchModes.find(value => value === returnParams.get("mode")) ?? "auto";

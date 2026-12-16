@@ -36,7 +36,7 @@ export function CaseReceiptBatch({ hashes, lang, saved, review, submit, disabled
   return <div className="space-y-2 border-t border-rule pt-2">
     {review && <div className="space-y-1">
       <p className="font-medium">{ru ? "Результаты сверки" : "Review results"} · {ru ? "версия" : "version"} {review.version} {review.sourceCaseId && <a className="text-brand underline" href={href(caseVersionPath(review.sourceCaseId, review.version), lang)}>{ru ? "Открыть исходный кейс" : "Open source case"}</a>}</p>
-      <p className="text-xs text-muted">{fmtDateTime(review.checkedAt, lang)}</p>
+      <p className="text-xs text-ink-soft">{fmtDateTime(review.checkedAt, lang)}</p>
       <ul>{review.results.map(r => <li key={r.txId} className="flex flex-wrap justify-between gap-x-3 border-b border-rule py-1">
         <code className="break-all text-xs">{r.txId}</code><span>{receiptStatusText[r.status][ru ? 0 : 1]}</span>
       </li>)}</ul>

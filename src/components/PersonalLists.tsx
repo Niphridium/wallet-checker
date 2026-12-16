@@ -9,6 +9,9 @@ import {
   emptyPersonalFields, personalCategories, personalCategoryLabel, personalLimits,
   type PersonalCategory, type PersonalCsvPreview, type PersonalEntry, type PersonalFields, type PersonalPage,
 } from "@/lib/lists/model";
+import { downloadBlob } from "@/lib/browser/download";
+import { chainLabel } from "@/lib/chains/chain";
+import { ownerFetch } from "@/lib/api/client";
 
 const button = "inline-flex min-h-10 items-center justify-center rounded-lg border border-rule px-3 py-2 text-sm hover:border-brand disabled:opacity-50";
 const primary = "inline-flex min-h-10 items-center justify-center rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-brand-ink disabled:opacity-50";
@@ -39,9 +42,7 @@ export function PersonalLists({ token, lang, entryId, initialAddress }: { token:
 
   useEffect(() => {
     const controller = new AbortController();
-    void fetch(`/api/lists?${listPath}`, {
-      signal: controller.signal, cache: "no-store", headers: { Authorization: `Bearer ${token}` },
-    }).then(async reply => {
+    void ownerFetch(`/api/lists?${listPath}`, token, { signal: controller.signal }).then(async reply => {
       if (!reply.ok) throw new Error("List unavailable");
       const result: PersonalPage = await reply.json();
       if (!controller.signal.aborted) setResponse({ key: requestKey, result });
@@ -149,7 +150,7 @@ export function PersonalLists({ token, lang, entryId, initialAddress }: { token:
             <p className="break-words text-sm font-semibold">{entry.label}</p>
             <p className="mt-1 break-all font-mono text-xs">{entry.address}</p>
             <p className="mt-1 text-xs text-ink-soft">
-              {entry.chain === "tron" ? "TRON" : "BTC"} · {personalCategoryLabel[entry.category][lang]} · {fmtDateTime(entry.updated_at, lang)} UTC
+              {chainLabel(entry.chain)} · {personalCategoryLabel[entry.category][lang]} · {fmtDateTime(entry.updated_at, lang)} UTC
             </p>
             {entry.valid_until && <p className="mt-1 text-xs text-ink-soft">
               {entry.valid_until < new Date().toISOString().slice(0, 10) ? (ru ? "Срок истёк" : "Expired") : (ru ? "Действует по" : "Valid through")} · {entry.valid_until} UTC
@@ -223,7 +224,7 @@ function ListEntryEditor({ editor, token, lang, cancel, saved }: {
   return <form ref={form} className={`${panel} scroll-mt-20 space-y-3`} onSubmit={event => { event.preventDefault(); void submit(); }}>
     <h2 className="text-lg font-semibold">{entry ? (ru ? "Редактировать метку" : "Edit label") : (ru ? "Новая метка адреса" : "New address label")}</h2>
     <fieldset disabled={busy} className="min-w-0 space-y-3">
-      {entry ? <p className="break-all font-mono text-xs text-ink-soft">{entry.chain === "tron" ? "TRON" : "BTC"} · {entry.address}</p>
+      {entry ? <p className="break-all font-mono text-xs text-ink-soft">{chainLabel(entry.chain)} · {entry.address}</p>
         : <label className="block text-sm">{ru ? "Адрес TRON или BTC" : "TRON or BTC address"}
           <input className={`${field} font-mono`} required maxLength={100} autoComplete="off" spellCheck={false}
             value={address} onChange={event => setAddress(event.target.value)} />
@@ -270,14 +271,9 @@ function CsvListImport({ token, lang, imported, details }: {
   const running = useRef(false);
 
   function readTemplate() {
-    const blob = URL.createObjectURL(new Blob([
+    downloadBlob(new Blob([
       "address,chain,category,label,reason,source,valid_until\n1BoatSLRHtKNngkdXEeobR76b53LETtpyT,bitcoin,blacklist,Example only,Replace this sample,Personal note,\n",
-    ], { type: "text/csv;charset=utf-8" }));
-    const anchor = document.createElement("a");
-    anchor.href = blob;
-    anchor.download = "personal-addresses-template.csv";
-    anchor.click();
-    URL.revokeObjectURL(blob);
+    ], { type: "text/csv;charset=utf-8" }), "personal-addresses-template.csv");
   }
 
   async function action(kind: "preview" | "import") {

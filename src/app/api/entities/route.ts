@@ -1,5 +1,6 @@
+import { CHAINS } from "@/lib/chains/chain";
 import { z } from "zod";
-import { caseRequest, caseResponse } from "@/lib/cases/server";
+import { ownerRoute, privateJson } from "@/lib/api/owner-route";
 import { validateAddress } from "@/lib/chains/address";
 import { currentPersonalLabelFilter } from '@/lib/lists/model';
 import type { EntityAddress, EntityCatalog, PersonalLabel } from "@/lib/entities/model";
@@ -10,7 +11,7 @@ import type { Chain } from "@/lib/risk/types";
 
 const PAGE_SIZE = 20;
 const queryInput = z.object({
-  chain: z.enum(["tron", "bitcoin"]).default("tron"),
+  chain: z.enum(CHAINS).default("tron"),
   source: z.enum(["ofac", "personal", "services"]).default("ofac"),
   address: z.string().trim().max(100).default(""),
   name: z.string().trim().max(120).default(""),
@@ -24,14 +25,14 @@ function activePersonalLabels(owner: string, chain: Chain) {
 }
 
 export async function GET(request: Request) {
-  return caseRequest(request, async owner => {
+  return ownerRoute(request, async owner => {
     const query = queryInput.safeParse(Object.fromEntries(new URL(request.url).searchParams));
-    if (!query.success) return caseResponse({ error: "invalid_query" }, 400);
+    if (!query.success) return privateJson({ error: "invalid_query" }, 400);
     const { address, chain, page, source, name: search } = query.data;
 
     if (address) {
       const wallet = await validateAddress(address);
-      if (!wallet.ok) return caseResponse({ error: "invalid_address" }, 400);
+      if (!wallet.ok) return privateJson({ error: "invalid_address" }, 400);
       const [list, { data, error }] = await Promise.all([
         currentOfac(wallet.chain),
         activePersonalLabels(owner, wallet.chain).eq("address", wallet.address).maybeSingle(),
@@ -43,14 +44,14 @@ export async function GET(request: Request) {
         disclosure: serviceDisclosures.find(item => item.chain === wallet.chain && item.address === wallet.address)?.disclosure,
         personal: data ? data as PersonalLabel : undefined,
       };
-      return caseResponse({ rows: [row], more: false, ofacAvailable: list.available } satisfies EntityCatalog);
+      return privateJson({ rows: [row], more: false, ofacAvailable: list.available } satisfies EntityCatalog);
     }
 
     const offset = page * PAGE_SIZE;
     if (source === "services") {
       const needle = search.toLowerCase();
       const entries = serviceDisclosures.filter(item => item.chain === chain && item.disclosure.name.toLowerCase().includes(needle));
-      return caseResponse({ rows: entries.slice(offset, offset + PAGE_SIZE), more: entries.length > offset + PAGE_SIZE } satisfies EntityCatalog);
+      return privateJson({ rows: entries.slice(offset, offset + PAGE_SIZE), more: entries.length > offset + PAGE_SIZE } satisfies EntityCatalog);
     }
     if (source === "ofac") {
       const list = await currentOfac(chain);
@@ -61,7 +62,7 @@ export async function GET(request: Request) {
       const rows = entries.slice(offset, offset + PAGE_SIZE).map(([address, { name, aliases, uid, programs }]) => ({
         chain, address, ofac: { name, aliases, uid, programs, publishDate: list.publishDate },
       }));
-      return caseResponse({ rows, more: entries.length > offset + PAGE_SIZE, ofacAvailable: list.available } satisfies EntityCatalog);
+      return privateJson({ rows, more: entries.length > offset + PAGE_SIZE, ofacAvailable: list.available } satisfies EntityCatalog);
     }
 
     const labels = activePersonalLabels(owner, chain);
@@ -71,6 +72,6 @@ export async function GET(request: Request) {
     const rows = data.slice(0, PAGE_SIZE).map(({ address, ...personal }) => ({
       chain, address, personal: personal as PersonalLabel,
     }));
-    return caseResponse({ rows, more: data.length > PAGE_SIZE } satisfies EntityCatalog);
+    return privateJson({ rows, more: data.length > PAGE_SIZE } satisfies EntityCatalog);
   });
 }

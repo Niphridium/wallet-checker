@@ -16,30 +16,51 @@ const withUsdt = name => name === './usdt' || name === '../risk/usdt' ? usdt : r
 const heuristics = load('src/lib/risk/heuristics.ts', withUsdt);
 const graphDeps = { './heuristics': heuristics, './graph-transfer-filter': load('src/lib/risk/graph-transfer-filter.ts', withUsdt) };
 const graphLib = load('src/lib/risk/graph.ts', name => graphDeps[name] ?? withUsdt(name));
-const tronClient = () => load('src/lib/tron/client.ts', name => name === 'server-only' ? {} : withUsdt(name));
+const tronFormat = load('src/lib/chains/tron.ts', require);
+const tronClient = () => load('src/lib/tron/client.ts', name => name === 'server-only' ? {} : name === '@/lib/chains/tron' ? tronFormat : withUsdt(name));
+/** Loads a source module with its real dependencies (one module graph per call). */
+function srcModule(file) {
+ const root = path.join(__dirname, '..');
+ const modules = new Map();
+ const resolve = target => {
+  const found = [target, target + '.ts', target + '.tsx', path.join(target, 'index.ts')].find(f => fs.existsSync(f) && fs.statSync(f).isFile());
+  if (!found) throw Error(target);
+  if (!modules.has(found)) modules.set(found, load(path.relative(root, found), name => {
+   if (name === 'server-only') return {};
+   if (name.startsWith('@/')) return resolve(path.join(root, 'src', name.slice(2)));
+   if (name.startsWith('.')) return resolve(path.resolve(path.dirname(found), name));
+   return require(name);
+  }));
+  return modules.get(found);
+ };
+ return resolve(path.join(root, 'src', file));
+}
 function engine(opts = {}) {
  const reject = async () => { throw Error('fixture outage'); };
+ // A string option fails with that provider message; true keeps the generic outage.
+ const failure = option => typeof option === 'string' ? async () => { throw Error(option); } : reject;
  return load('src/lib/risk/engine.ts', name => {
   if (name === 'server-only') return {};
   if (name === './scoring') return load('src/lib/risk/scoring.ts',require);
   if (name === './evidence') return load('src/lib/risk/evidence.ts',require);
+  if (name === './source-errors') return load('src/lib/risk/source-errors.ts',require);
   if (name === './usdt') return usdt;
   if (name === '@/lib/tron/transfer-index') return { readTronTransferIndex: opts.readTronTransferIndex ?? (async () => undefined) };
   if (name === './bitcoin-engine') return {buildBitcoinReport:opts.bitcoin ?? (async()=>{throw Error('Unexpected Bitcoin fixture');})};
   if (name === '@/lib/sources/services') return { SERVICE_META: {count: 1, importedAt:'2026-10-11'}, serviceLookup: a => (opts.service && a === 'target') || (opts.serviceParty && a === 'party0') ? ['Fixture service'] : [] };
   if (name === '@/lib/risk/heuristics') return heuristics;
-  if (name === '@/lib/sources/opensanctions') return { screenWallet: () => opts.screeningError ? reject() : opts.watchlist ? Promise.resolve(opts.watchlist) : null };
-  if (name === '@/lib/ofac/runtime') return { currentOfac: async () => ({ available:true, publishDate:'2026-10-09', count:341, lookup:a => (opts.sanctioned && a === 'target') || (opts.sanctionParty && a === 'party0') ? {name:'Fixture',uid:1,programs:[]} : undefined }) };
+  if (name === '@/lib/sources/opensanctions') return { screenWallet: () => opts.screeningError ? failure(opts.screeningError)() : opts.watchlist ? Promise.resolve(opts.watchlist) : null };
+  if (name === '@/lib/ofac/runtime') return { currentOfac: async () => ({ available:!opts.ofacStale, publishDate:'2026-10-09', count:341, lookup:a => (opts.sanctioned && a === 'target') || (opts.sanctionParty && a === 'party0') ? {name:'Fixture',uid:1,programs:[]} : undefined }) };
   if (name === '@/lib/sources/ofac') return { OFAC_META: { publishDate: '2026-10-09', tronAddressCount: 341 }, ofacLookup: a => opts.sanctioned && a === 'target' ? { name: 'Fixture', uid: 1, programs: [] } : undefined };
   if (name === '@/lib/tron/client') return {getNativeTrxHistory: async () => ({status:'checked',scanned:0,hasMore:false,transfers:[]}), ...(opts.tronClient ?? {
    USDT_CONTRACT: 'contract',
-   getAccount: opts.outage ? reject : async () => ({ exists: true, createTime: opts.noCreateTime ? undefined : opts.createTime ?? Date.now() - 100 * 86400000, trxBalance: 1 }),
-   getUsdtBalance: opts.outage || opts.balanceError ? reject : async () => 100,
+   getAccount: opts.outage ? reject : opts.accountError ? failure(opts.accountError) : async () => ({ exists: true, createTime: opts.noCreateTime ? undefined : opts.createTime ?? Date.now() - 100 * 86400000, trxBalance: 1 }),
+   getUsdtBalance: opts.outage ? reject : opts.balanceError ? failure(opts.balanceError) : async () => 100,
    getUsdtTransfers: opts.historyError ? async () => { throw Error(opts.historyError); } : opts.outage ? reject : async () => ({
     transfers: opts.transfers ?? Array.from({ length: opts.parties ?? 1 }, (_, i) => ({ txId: `tx${i}`, from: `party${i}`, to: 'target', amount: opts.amount ?? 100, timestamp: opts.transferTime ?? Date.now() })),
     truncated: opts.truncated ?? false, conflicts: opts.conflicts,
    }),
-   isUsdtBlacklisted: opts.outage ? reject : async a => { if (opts.partyError && a !== 'target') return reject(); return (opts.frozen && a === 'target') || (opts.frozenParty && a === 'party0'); },
+   isUsdtBlacklisted: opts.outage ? reject : async a => { if (opts.partyError && a !== 'target') return failure(opts.partyError)(); return (opts.frozen && a === 'target') || (opts.frozenParty && a === 'party0'); },
   })};
   throw Error(name);
  });
@@ -250,7 +271,7 @@ test('TronGrid HTTP 200 failure makes a report incomplete and differs from empty
  assert.equal(failed.verdict, 'insufficient');
  assert.equal(failed.complete, false);
  assert.equal(failed.facts.historyStatus, 'error');
- assert.deepEqual(failed.sources.find(s => s.id === 'onchain').note, { kind: 'error' });
+ assert.deepEqual(failed.sources.find(s => s.id === 'onchain').note, { kind: 'error', parts: [{ part: 'history', reason: 'invalid_response' }] });
 
  history = { success: true, data: [] };
  const empty = await engine({ tronClient: client() }).buildReport(address);
@@ -264,6 +285,7 @@ test('TronGrid HTTP 200 failure makes a report incomplete and differs from empty
  const { historyWindowText } = load('src/lib/i18n/report.ts', name => {
   if (name === '@/lib/i18n') return { getDict: lang => lang === 'ru' ? ru : en };
   if (name === '@/lib/risk/evidence') return load('src/lib/risk/evidence.ts', require);
+  if (name === '@/lib/risk/source-errors') return load('src/lib/risk/source-errors.ts', require);
   return require(name);
  });
  assert.match(historyWindowText(failed, 'ru'), /недоступна/);
@@ -490,7 +512,7 @@ test('Personal blacklist replaces public advice while trusted labels retain it',
   let index=0;const states=[matches,error,anonymous];
   const {PersonalMatches}=load('src/components/PersonalMatches.tsx',name=>{
    if(name==='react')return {...React,useEffect:()=>{},useState:()=>[states[index++],()=>{}]};
-   if(name==='@/lib/storage/browser')return {};
+   if(name==='@/lib/storage/browser'||name==='@/lib/api/client')return {};
    return require(name);
   });
   return renderToStaticMarkup(React.createElement(PersonalMatches,{report:{},signature:'fixture',url:'fixture',publicKey:'fixture',lang:'en'},React.createElement('p',null,'PUBLIC_ADVICE')));
@@ -526,6 +548,7 @@ test('source text keeps snapshot time on cached output and explains low-level wa
  const text=load('src/lib/i18n/report.ts',name=>{
   if(name==='@/lib/i18n') return {getDict:dict};
   if(name==='@/lib/risk/evidence') return load('src/lib/risk/evidence.ts',require);
+  if(name==='@/lib/risk/source-errors') return load('src/lib/risk/source-errors.ts',require);
   return require(name);
  });
  const snapshot='2026-10-11T16:00:00.000Z';
@@ -725,4 +748,350 @@ test('monitoring deduplicates in-flight work but never reuses a completed TRON o
   const snapshot = await pending;
   assert.notEqual(await run(), snapshot);
  }
+});
+
+test('source failures are classified by cause', () => {
+ const { sourceErrorReason } = srcModule('lib/risk/source-errors');
+ const fetchFailed = code => Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('fixture'), { code }) });
+ for (const [error, reason] of [
+  [new DOMException('fixture', 'TimeoutError'), 'timeout'],
+  [new DOMException('fixture', 'AbortError'), 'timeout'],
+  [fetchFailed('UND_ERR_CONNECT_TIMEOUT'), 'timeout'],
+  [fetchFailed('ENOTFOUND'), 'network'],
+  [fetchFailed('ECONNRESET'), 'network'],
+  [fetchFailed(undefined), 'network'],
+  // The connection can also drop while the body is read: undici then rejects with "terminated".
+  [Object.assign(new TypeError('terminated'), { cause: Object.assign(new Error('other side closed'), { code: 'UND_ERR_SOCKET' }) }), 'network'],
+  [Object.assign(new TypeError('terminated'), { cause: Object.assign(new Error('fixture'), { code: 'ECONNRESET' }) }), 'network'],
+  [Object.assign(Error('fixture'), { cause: { code: 'ECONNREFUSED' } }), 'network'],
+  [Object.assign(Error('fixture'), { cause: { code: 'EPIPE' } }), 'network'],
+  [Object.assign(Error('fixture'), { cause: { code: 'EAI_AGAIN' } }), 'network'],
+  [Object.assign(Error('fixture'), { cause: { code: 'ETIMEDOUT' } }), 'timeout'],
+  [Object.assign(new TypeError('terminated'), { cause: { code: 'UND_ERR_BODY_TIMEOUT' } }), 'timeout'],
+  [Object.assign(Error('fixture outage'), { cause: { code: 'ERR_FIXTURE' } }), 'unknown'],
+  [Error('TronGrid 429 /wallet/triggerconstantcontract'), 'rate_limited'],
+  [Error('Provider HTTP 429'), 'rate_limited'],
+  [Error('OpenSanctions 402'), 'quota_exhausted'],
+  [Error('OpenSanctions 401'), 'auth_or_blocked'],
+  [Error('TronGrid 403 /v1/accounts/fixture'), 'auth_or_blocked'],
+  [Error('Bitcoin API HTTP 503'), 'upstream_error'],
+  [Error('TronGrid 500 /v1/accounts/fixture'), 'upstream_error'],
+  [require('zod').z.string().safeParse(1).error, 'invalid_response'],
+  [new SyntaxError('Unexpected token < in JSON at position 0'), 'invalid_response'],
+  [Error('Invalid TronGrid account response'), 'invalid_response'],
+  [Error('USDT balanceOf(address): invalid contract response'), 'invalid_response'],
+  [Error('TronGrid 404 /v1/accounts/fixture'), 'unknown'],
+  [Error('fixture outage'), 'unknown'],
+  ['fixture outage', 'unknown'],
+ ]) assert.equal(sourceErrorReason(error), reason, error?.message ?? String(error));
+});
+
+test('OpenSanctions without credits or access is not checked and leaves a clean TRON report complete', async () => {
+ const text = srcModule('lib/i18n/report');
+ for (const [message, reason] of [['OpenSanctions 402', 'quota_exhausted'], ['OpenSanctions 401', 'auth_or_blocked']]) {
+  const r = await engine({ screeningError: message }).buildReport('target');
+  assert.deepEqual(r.sources.find(s => s.id === 'opensanctions'), { id: 'opensanctions', status: 'unavailable', note: { kind: 'error', reason } });
+  assert.equal(r.complete, true);
+  assert.equal(r.verdict, 'clean');
+  for (const lang of ['ru', 'en']) {
+   const view = text.reportPresentation(r, lang);
+   assert.equal(view.partial, undefined);
+   assert.equal(view.score, r.score);
+   assert.equal(text.adviceFor(r, lang).title, lang === 'ru' ? 'можно продолжать, соблюдая обычные меры' : 'you can proceed with the usual care');
+  }
+ }
+ const quota = await engine({ screeningError: 'OpenSanctions 402' }).buildReport('target');
+ const ru = text.reportPresentation(quota, 'ru');
+ assert.equal(ru.sources.find(s => s.id === 'opensanctions').text,
+  'не проверено · у источника закончился лимит запросов; санкционные списки других стран в этой проверке не учтены');
+ assert.equal(ru.coverageStatus, 'Проверка выполнена в рамках указанного охвата. Не проверено: Санкционные и официальные списки разных стран (OpenSanctions).');
+ const en = text.reportPresentation(quota, 'en');
+ assert.equal(en.sources.find(s => s.id === 'opensanctions').text,
+  'not checked · the source has run out of request credits; sanctions lists of other countries are not covered by this check');
+ assert.equal(en.coverageStatus, 'Check completed within the stated scope. Not checked: Sanctions and official lists of many countries (OpenSanctions).');
+ for (const [message, reason] of [['OpenSanctions 429', 'rate_limited'], ['OpenSanctions 503', 'upstream_error']]) {
+  const r = await engine({ screeningError: message }).buildReport('target');
+  assert.deepEqual(r.sources.find(s => s.id === 'opensanctions'), { id: 'opensanctions', status: 'error', note: { kind: 'error', reason } });
+  assert.equal(r.complete, false);
+  assert.equal(r.verdict, 'insufficient');
+ }
+});
+
+test('a failed USDT balance is named as the balance, and a failed history as the history', async () => {
+ const text = srcModule('lib/i18n/report');
+ const balance = await engine({ balanceError: 'TronGrid 429 /wallet/triggerconstantcontract' }).buildReport('target');
+ assert.deepEqual(balance.sources.find(s => s.id === 'onchain'), { id: 'onchain', status: 'error', note: { kind: 'error', parts: [{ part: 'balance', reason: 'rate_limited' }] } });
+ assert.equal(balance.facts.historyStatus, 'checked');
+ assert.equal(balance.complete, false);
+ const ru = text.reportPresentation(balance, 'ru');
+ assert.equal(ru.sources.find(s => s.id === 'onchain').text, 'ошибка · история переводов получена, баланс USDT не получен (источник временно ограничил частоту запросов)');
+ assert.equal(ru.partial, 'Неполная проверка. Ошибки источников: Данные блокчейна TRON (TronGrid).');
+ assert.equal(text.reportPresentation(balance, 'en').sources.find(s => s.id === 'onchain').text,
+  'error · transfer history received, USDT balance not received (the source temporarily limited the request rate)');
+ assert.equal(text.usdtTotalsAvailable(balance), true);
+ const history = await engine({ historyError: 'TronGrid 503 /v1/accounts/target/transactions/trc20' }).buildReport('target');
+ assert.deepEqual(history.sources.find(s => s.id === 'onchain').note, { kind: 'error', parts: [{ part: 'history', reason: 'upstream_error' }] });
+ assert.equal(text.reportPresentation(history, 'ru').sources.find(s => s.id === 'onchain').text, 'ошибка · история переводов не получена (сбой на стороне источника)');
+ assert.equal(text.usdtTotalsAvailable(history), false);
+ assert.equal(text.usdtTotalsAvailable({ ...history, sources: [{ id: 'onchain', status: 'error', note: { kind: 'error' } }] }), false);
+});
+
+test('stored error notes without a reason keep a neutral source text', () => {
+ const text = srcModule('lib/i18n/report');
+ assert.equal(text.sourceNoteText({ id: 'onchain', status: 'error', note: { kind: 'error' } }, 'ru'), 'источник не ответил');
+ assert.equal(text.sourceNoteText({ id: 'opensanctions', status: 'error', note: { kind: 'error' } }, 'en'), 'source did not respond');
+ assert.equal(text.sourceNoteText({ id: 'onchain', status: 'error', note: { kind: 'error' } }, 'en', 'bitcoin'), 'source did not respond');
+});
+
+test('the Tether line names why counterparty checks failed, preferring a reason that a retry can fix', async () => {
+ const text = srcModule('lib/i18n/report');
+ const refused = await engine({ partyError: 'TronGrid 403 /wallet/triggerconstantcontract' }).buildReport('target');
+ const tether = refused.sources.find(s => s.id === 'tether_blacklist');
+ assert.deepEqual(tether, { id: 'tether_blacklist', status: 'error', note: { kind: 'blacklist_coverage', addressChecked: true, checked: 0, attempted: 1, total: 1, reason: 'auth_or_blocked' } });
+ assert.equal(text.reportPresentation(refused, 'ru').sources.find(s => s.id === 'tether_blacklist').text,
+  'ошибка · Адрес: проверен. Контрагенты: проверено 0 из 1 выбранных (1 всего). Причина: источник отклонил доступ.');
+ assert.equal(text.reportPresentation(refused, 'en').sources.find(s => s.id === 'tether_blacklist').text,
+  'error · Address: checked. Counterparties: 0 of 1 selected checked (1 total). Reason: the source refused access.');
+ const mixed = await engine({ tronClient: {
+  USDT_CONTRACT: 'contract',
+  getAccount: async () => ({ exists: true, createTime: Date.now() - 100 * 86400000, trxBalance: 1 }),
+  getUsdtBalance: async () => 100,
+  getUsdtTransfers: async () => ({ transfers: [{ txId: 'tx0', from: 'party0', to: 'target', amount: 100, timestamp: Date.now() }], truncated: false }),
+  isUsdtBlacklisted: async a => { throw Error(a === 'target' ? 'TronGrid 403 /wallet/triggerconstantcontract' : 'TronGrid 429 /wallet/triggerconstantcontract'); },
+ } }).buildReport('target');
+ assert.equal(mixed.sources.find(s => s.id === 'tether_blacklist').note.reason, 'rate_limited');
+ assert.ok(text.adviceFor(mixed, 'en').steps.includes('Retry the check in a minute.'));
+});
+
+test('a stale OFAC list says so next to its date', async () => {
+ const text = srcModule('lib/i18n/report');
+ const stale = await engine({ ofacStale: true }).buildReport('target');
+ assert.equal(stale.complete, false);
+ assert.match(text.reportPresentation(stale, 'ru').sources.find(s => s.id === 'ofac_sdn').text, /^ошибка · публикация от .+, TRON-адресов в базе: 341; список давно не обновлялся$/);
+ assert.match(text.reportPresentation(stale, 'en').sources.find(s => s.id === 'ofac_sdn').text, /^error · published .+, TRON addresses in the database: 341; the list is out of date$/);
+ const fresh = await engine().buildReport('target');
+ assert.doesNotMatch(text.reportPresentation(fresh, 'en').sources.find(s => s.id === 'ofac_sdn').text, /out of date/);
+});
+
+test('each failed on-chain request keeps its own reason, and any transient one allows a quick retry', async () => {
+ const text = srcModule('lib/i18n/report');
+ const { transientFailure } = srcModule('lib/risk/source-errors');
+ const r = await engine({ accountError: 'Invalid TronGrid account response', balanceError: 'TronGrid 429 /wallet/triggerconstantcontract' }).buildReport('target');
+ assert.deepEqual(r.sources.find(s => s.id === 'onchain').note,
+  { kind: 'error', parts: [{ part: 'account', reason: 'invalid_response' }, { part: 'balance', reason: 'rate_limited' }] });
+ assert.equal(transientFailure(r.sources), true);
+ assert.equal(text.reportPresentation(r, 'ru').sources.find(s => s.id === 'onchain').text,
+  'ошибка · история переводов получена, данные аккаунта не получены (источник вернул некорректный ответ), баланс USDT не получен (источник временно ограничил частоту запросов)');
+ assert.equal(text.reportPresentation(r, 'en').sources.find(s => s.id === 'onchain').text,
+  'error · transfer history received, account data not received (the source returned an invalid response), USDT balance not received (the source temporarily limited the request rate)');
+ const same = await engine({ accountError: 'TronGrid 503 /v1/accounts/target', balanceError: 'TronGrid 503 /wallet/triggerconstantcontract' }).buildReport('target');
+ assert.equal(text.reportPresentation(same, 'ru').sources.find(s => s.id === 'onchain').text,
+  'ошибка · история переводов получена, данные аккаунта не получены, баланс USDT не получен (сбой на стороне источника)');
+});
+
+test('incomplete reports suggest a quick retry only when a source failed for a transient reason', async () => {
+ const text = srcModule('lib/i18n/report');
+ const quick = { ru: 'Повторите проверку через минуту.', en: 'Retry the check in a minute.' };
+ const later = { ru: 'Причина указана в разделе «Источники». Повторите проверку позже.', en: 'The reason is listed under “Sources”. Check again later.' };
+ const transient = await engine({ balanceError: 'TronGrid 429 /wallet/triggerconstantcontract' }).buildReport('target');
+ const lasting = await engine({ balanceError: 'TronGrid 403 /wallet/triggerconstantcontract' }).buildReport('target');
+ const stored = { ...transient, sources: transient.sources.map(s => s.id === 'onchain' ? { ...s, note: { kind: 'error' } } : s) };
+ for (const lang of ['ru', 'en']) {
+  assert.ok(text.adviceFor(transient, lang).steps.includes(quick[lang]));
+  for (const report of [lasting, stored]) {
+   assert.equal(report.verdict, 'insufficient');
+   assert.ok(!text.adviceFor(report, lang).steps.includes(quick[lang]));
+   assert.ok(text.adviceFor(report, lang).steps.includes(later[lang]));
+  }
+ }
+});
+
+test('a report left incomplete by a transient failure is rebuilt instead of served from the cache', async () => {
+ let failure = 'TronGrid 429 /wallet/triggerconstantcontract';
+ let balanceCalls = 0;
+ const client = {
+  USDT_CONTRACT: 'contract',
+  getAccount: async () => ({ exists: true, createTime: Date.now() - 100 * 86400000, trxBalance: 1 }),
+  getUsdtBalance: async () => { balanceCalls++; if (failure) throw Error(failure); return 100; },
+  getUsdtTransfers: async () => ({ transfers: [], truncated: false }),
+  isUsdtBlacklisted: async () => false,
+ };
+ const transient = engine({ tronClient: client });
+ assert.equal((await transient.buildReport('target')).complete, false);
+ failure = undefined;
+ assert.equal((await transient.buildReport('target')).complete, true);
+ assert.equal(balanceCalls, 2);
+ failure = 'TronGrid 403 /wallet/triggerconstantcontract';
+ const lasting = engine({ tronClient: client });
+ const kept = await lasting.buildReport('target');
+ failure = undefined;
+ assert.equal(await lasting.buildReport('target'), kept);
+ assert.equal(balanceCalls, 3);
+});
+
+test('the tab title follows the verdict, so an incomplete sanctioned or frozen report keeps it', async () => {
+ const { reportTabTitle } = srcModule('lib/i18n/report');
+ const sanctioned = await engine({ sanctioned: true, outage: true }).buildReport('target');
+ const frozen = await engine({ frozen: true, partyError: true }).buildReport('target');
+ const insufficient = await engine({ outage: true }).buildReport('target');
+ const clean = await engine().buildReport('target');
+ assert.deepEqual([sanctioned, frozen, insufficient].map(r => [r.verdict, r.complete]), [['sanctioned', false], ['frozen', false], ['insufficient', false]]);
+ assert.equal(reportTabTitle(sanctioned, 'ru'), 'Под санкциями США: target…rget — Wallet Checker');
+ assert.equal(reportTabTitle(frozen, 'ru'), 'USDT заморожены: target…rget — Wallet Checker');
+ assert.equal(reportTabTitle(insufficient, 'ru'), 'Недостаточно данных: target…rget — Wallet Checker');
+ assert.equal(reportTabTitle(clean, 'ru'), 'Низкий риск: target…rget — Wallet Checker');
+ assert.equal(reportTabTitle(sanctioned, 'en'), 'Under US sanctions: target…rget — Wallet Checker');
+ assert.equal(reportTabTitle(frozen, 'en'), 'USDT frozen: target…rget — Wallet Checker');
+});
+
+/** Moves mocked time forward in small steps and lets pending promises settle before each step. */
+async function advance(t, ms, step = 10) {
+ const settle = async () => { for (let i = 0; i < 3; i++) await new Promise(resolve => setImmediate(resolve)); };
+ for (let elapsed = 0; elapsed < ms; elapsed += step) {
+  await settle();
+  t.mock.timers.tick(step);
+ }
+ await settle();
+}
+
+// The timer tests run on mocked time; the timeout makes a regression fail instead of hanging npm test.
+test('TronGrid waits out the suspension a 429 names, holding the shared request queue, then retries', { timeout: 10_000 }, async t => {
+ t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
+ t.mock.method(Math, 'random', () => 0);
+ const client = tronClient();
+ const sent = [];
+ let suspended = true;
+ t.mock.method(global, 'fetch', async url => {
+  sent.push([new URL(url).pathname, Date.now() - 1_000_000]);
+  if (!suspended) return Response.json({ success: true });
+  suspended = false;
+  return new Response('request credit rate exceeded the allowed_credit(300 credits/s), and the query server is suspended for 4 s', { status: 429 });
+ });
+ const results = Promise.all([client.tronFetch('/first'), client.tronFetch('/second')]);
+ await advance(t, 6_000);
+ assert.deepEqual(await results, [{ success: true }, { success: true }]);
+ assert.deepEqual(sent.slice(0, 2), [['/first', 0], ['/first', 4000]]);
+ assert.equal(sent[2][0], '/second');
+ assert.ok(sent[2][1] >= 4000, `second request sent during the suspension at ${sent[2][1]} ms`);
+});
+
+test('TronGrid gives up on long suspensions, retries a temporary 403 block once and caps waiting per request', { timeout: 10_000 }, async t => {
+ t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
+ t.mock.method(Math, 'random', () => 0);
+ let replies = [];
+ const sent = [];
+ t.mock.method(global, 'fetch', async () => { sent.push(Date.now()); return replies.shift(); });
+ async function run(...responses) {
+  replies = responses;
+  sent.length = 0;
+  const result = tronClient().tronFetch('/fixture').then(() => 'ok', error => error.message);
+  await advance(t, 30_000, 50);
+  return [await result, sent.map(at => at - sent[0])];
+ }
+ const limited = (body, headers) => new Response(body, { status: 429, headers });
+ const ok = () => Response.json({ success: true });
+ const suspended = () => limited('request credit rate exceeded the allowed_credit(300 credits/s), and the query server is suspended for 4 s');
+ const blocked = () => new Response('{"Error":"temporary block, try again later"}', { status: 403 });
+ assert.deepEqual(await run(limited('request credit rate exceeded, and the query server is suspended for 60 s'), ok()), ['TronGrid 429 /fixture', [0]]);
+ assert.deepEqual(await run(limited('{"Error":"The key exceeds the frequency limit"}', { 'Retry-After': '2' }), ok()), ['ok', [0, 2000]]);
+ assert.deepEqual(await run(blocked(), blocked(), ok()), ['TronGrid 403 /fixture', [0, 1200]]);
+ assert.deepEqual(await run(new Response('{"Error":"invalid API key"}', { status: 403 }), ok()), ['TronGrid 403 /fixture', [0]]);
+ assert.deepEqual(await run(suspended(), suspended(), suspended(), ok()), ['TronGrid 429 /fixture', [0, 4000, 8000]]);
+});
+
+test('a suspension that is not waited out still holds the queue, for at most five minutes', { timeout: 10_000 }, async t => {
+ t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
+ t.mock.method(Math, 'random', () => 0);
+ const client = tronClient();
+ const sent = [];
+ let reply = () => new Response('request credit rate exceeded, and the query server is suspended for 60 s', { status: 429 });
+ t.mock.method(global, 'fetch', async url => { sent.push([new URL(url).pathname, Date.now() - 1_000_000]); return reply(); });
+ const settled = promise => promise.then(() => 'ok', error => error.message);
+ const both = Promise.all([settled(client.tronFetch('/first')), settled(client.tronFetch('/second'))]);
+ await advance(t, 1_000);
+ assert.deepEqual(await both, ['TronGrid 429 /first', 'TronGrid 429 /second']);
+ assert.deepEqual(sent, [['/first', 0]]);
+ // A suspension met on the last allowed retry holds the queue as well.
+ await advance(t, 60_000, 1_000);
+ sent.length = 0;
+ reply = () => new Response('request credit rate exceeded, and the query server is suspended for 1 s', { status: 429 });
+ const last = settled(client.tronFetch('/last'));
+ await advance(t, 3_100, 50);
+ assert.equal(await last, 'TronGrid 429 /last');
+ reply = () => Response.json({ success: true });
+ const behind = settled(client.tronFetch('/behind'));
+ await advance(t, 2_000, 50);
+ assert.equal(await behind, 'ok');
+ assert.deepEqual(sent.map(([path, at]) => [path, at - sent[0][1]]), [['/last', 0], ['/last', 1000], ['/last', 2000], ['/last', 3000], ['/behind', 4000]]);
+ // A bad header cannot block the instance for long: the hold is capped.
+ sent.length = 0;
+ reply = () => new Response('{"Error":"The key exceeds the frequency limit"}', { status: 429, headers: { 'Retry-After': '86400' } });
+ assert.equal(await settled(client.tronFetch('/day')), 'TronGrid 429 /day');
+ reply = () => Response.json({ success: true });
+ const early = settled(client.tronFetch('/early'));
+ await advance(t, 100);
+ assert.equal(await early, 'TronGrid 429 /early');
+ await advance(t, 5 * 60_000, 1_000);
+ const later = settled(client.tronFetch('/later'));
+ await advance(t, 1_000);
+ assert.equal(await later, 'ok');
+ assert.deepEqual(sent.map(([path]) => path), ['/day', '/later']);
+});
+
+test('OpenSanctions skips requests for 15 minutes after a quota or access failure, but not after a transient one', async t => {
+ t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+ const savedKey = process.env.OPENSANCTIONS_API_KEY;
+ process.env.OPENSANCTIONS_API_KEY = 'fixture-key';
+ t.after(() => { if (savedKey === undefined) delete process.env.OPENSANCTIONS_API_KEY; else process.env.OPENSANCTIONS_API_KEY = savedKey; });
+ const sanctions = load('src/lib/sources/opensanctions.ts', name => name === 'server-only' ? {} : require(name));
+ let status = 402, calls = 0;
+ t.mock.method(global, 'fetch', async () => {
+  calls++;
+  return status === 200 ? Response.json({ results: [] }) : Response.json({ detail: 'Your organization has run out of API credits.' }, { status });
+ });
+ await assert.rejects(sanctions.screenWallet('wallet-1'), /OpenSanctions 402/);
+ await assert.rejects(sanctions.screenWallet('wallet-2'), /OpenSanctions 402/);
+ assert.equal(calls, 1);
+ status = 200;
+ t.mock.timers.tick(15 * 60_000 - 1);
+ await assert.rejects(sanctions.screenWallet('wallet-1'), /OpenSanctions 402/);
+ assert.equal(calls, 1);
+ t.mock.timers.tick(1);
+ assert.equal((await sanctions.screenWallet('wallet-1')).matched, false);
+ assert.equal(calls, 2);
+ status = 503;
+ await assert.rejects(sanctions.screenWallet('wallet-3'), /OpenSanctions 503/);
+ status = 200;
+ assert.equal((await sanctions.screenWallet('wallet-3')).matched, false);
+ assert.equal(calls, 4);
+});
+
+// https://developers.tron.network/reference/rate-limits: without a key 300 credits a second; a TRC-20 history page costs 200.
+test('without a TronGrid key, TRC-20 history pages start at least 667 ms apart; other requests keep the short gap', { timeout: 10_000 }, async t => {
+ t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
+ const sent = [];
+ t.mock.method(global, 'fetch', async url => { sent.push([new URL(url).pathname, Date.now() - 1_000_000]); return Response.json({ success: true }); });
+ const client = tronClient();
+ const history = '/v1/accounts/TJvy8hFC2BBRLutKd4mYasLJezUFV4vPW3/transactions/trc20';
+ const done = Promise.all([client.tronFetch(history), client.tronFetch(history), client.tronFetch('/wallet/getaccount'), client.tronFetch('/wallet/getnowblock')]);
+ await advance(t, 2_000, 1);
+ await done;
+ assert.deepEqual(sent.map(([, at]) => at), [0, 667, 1334, 1674]);
+});
+
+test('public texts promise sanctions from the official OFAC list; OpenSanctions only when connected, its licence only beside its data', () => {
+  // A sources table row is read as one line: its name and its note.
+  const strings = (value, at = []) => typeof value === 'string' ? [[at.join('.'), value]]
+    : value?.src && value.srcNote ? [[at.join('.'), value.src + value.srcNote]]
+    : typeof value === 'function' ? strings(value(0, '', ''), at)
+      : value && typeof value === 'object' ? Object.entries(value).flatMap(([key, item]) => strings(item, [...at, key])) : [];
+  const guides = load('src/lib/guides/index.ts', require);
+  const texts = [['ru', load('src/lib/i18n/ru.ts', require).ru], ['en', load('src/lib/i18n/en.ts', require).en],
+    ['guides', { ru: guides.getGuides('ru'), en: guides.getGuides('en') }]].flatMap(([name, dict]) => strings(dict, [name]));
+  // Shown only next to OpenSanctions results: the entity section and the per-source status of a report that queried it.
+  const beside = at => /^(ru|en)\.(entity\.|source(Label|Name|Status|Note)\.opensanctions)/.test(at);
+  const promises = texts.filter(([at, text]) => /OpenSanctions/.test(text) && !beside(at) && !/подключ|connected/i.test(text));
+  assert.deepEqual(promises, []);
+  assert.deepEqual(texts.filter(([at, text]) => /CC BY-NC/.test(text) && !/^(ru|en)\.entity\./.test(at)), []);
+  for (const lang of ['ru', 'en']) assert.ok(texts.some(([at, text]) => at.startsWith(lang + '.entity.') && /CC BY-NC 4\.0/.test(text)), lang);
 });

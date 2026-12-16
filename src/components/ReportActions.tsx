@@ -4,21 +4,22 @@ import { useEffect, useState } from "react";
 import { rememberCheck } from "@/components/RecentChecks";
 import { ReportInvestigationLinks } from "@/components/ReportInvestigationLinks";
 import { getDict, href, type Lang } from "@/lib/i18n";
-import type { RiskLevel } from "@/lib/risk/types";
+import { reportTabTitle } from "@/lib/i18n/report";
+import type { RiskLevel, VerdictCode } from "@/lib/risk/types";
 
 /**
  * Главные действия с отчётом — рядом с вердиктом:
  * скачать PDF, поделиться ссылкой, проверить заново.
  * Заодно запоминает проверку в истории этого браузера.
  */
-export function ReportActions({ checkId, address, level, verdict, lang, complete }: { checkId: string; address: string; level: RiskLevel; verdict: string; lang: Lang; complete: boolean }) {
+export function ReportActions({ checkId, address, level, verdict, verdictCode, lang, complete }: { checkId: string; address: string; level: RiskLevel; verdict: string; verdictCode: VerdictCode; lang: Lang; complete: boolean }) {
   const d = getDict(lang);
   const [shared, setShared] = useState<"idle" | "copied">("idle");
 
   useEffect(() => {
     if (complete) rememberCheck({ address, level, verdict, at: Date.now() });
-    document.title = `${d.report.tabTitle(complete ? d.level[level] : d.verdict.insufficient, `${address.slice(0, 6)}…${address.slice(-4)}`)} — ${d.site.name}`;
-  }, [address, level, verdict, d, complete]);
+    document.title = reportTabTitle({ address, level, verdict: verdictCode }, lang);
+  }, [address, level, verdict, verdictCode, lang, complete]);
 
   async function share() {
     const url = `${window.location.origin}${href(`/report/${checkId}`, lang)}`;

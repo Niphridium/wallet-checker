@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { BATCH_FILE_LIMIT, BATCH_ROW_LIMIT, rowsWithResults, type Batch, type BatchError, type BatchState, type BatchSummary } from "@/lib/batch/model";
 import { fmtDateTime, getDict, href, type Lang } from "@/lib/i18n";
 import { useBrowserSession } from "@/lib/storage/use-session";
+import { downloadBlob } from "@/lib/browser/download";
+import { ownerFetch } from "@/lib/api/client";
 
 const button = "inline-flex min-h-10 items-center rounded-lg border border-rule px-3 py-2 text-sm enabled:hover:border-brand disabled:opacity-50";
 const primary = `${button} border-brand bg-brand font-semibold text-brand-ink`;
@@ -47,20 +49,7 @@ function openBatchReport(id: string, lang: Lang) {
 }
 
 function request(token: string, query = "", body?: { action: "start"; id: string; text: string } | { action: "step"; id: string }) {
-  return fetch(endpoint + query, {
-    method: body ? "POST" : "GET", cache: "no-store",
-    headers: { Authorization: `Bearer ${token}`, ...(body && { "Content-Type": "application/json" }) },
-    body: body && JSON.stringify(body),
-  });
-}
-
-function download(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return ownerFetch(endpoint + query, token, { method: body ? "POST" : "GET", json: body });
 }
 
 export function BatchChecks({ url, publicKey, lang, id }: { url: string; publicKey: string; lang: Lang; id?: string }) {
@@ -126,7 +115,7 @@ function BatchList({ lang, token }: { lang: Lang; token: string }) {
       </label>
       <div className="flex flex-wrap gap-2">
         <button className={primary} disabled={busy || !file}>{busy ? (ru ? "Готовим…" : "Preparing…") : (ru ? "Подготовить пакет" : "Prepare batch")}</button>
-        <button type="button" className={button} onClick={() => download(new Blob(["\uFEFFaddress,chain\r\n"], { type: "text/csv;charset=utf-8" }), "wallet-batch-template.csv")}>
+        <button type="button" className={button} onClick={() => downloadBlob(new Blob(["\uFEFFaddress,chain\r\n"], { type: "text/csv;charset=utf-8" }), "wallet-batch-template.csv")}>
           {ru ? "Скачать шаблон" : "Download template"}
         </button>
       </div>
@@ -212,7 +201,7 @@ function BatchDetail({ id, lang, token }: { id: string; lang: Lang; token: strin
     try {
       const response = await request(token, `${query}&format=csv&lang=${lang}`);
       if (!response.ok) throw new Error();
-      download(await response.blob(), `wallet-batch-${id}.csv`);
+      downloadBlob(await response.blob(), `wallet-batch-${id}.csv`);
     } catch { setError("unavailable"); }
     finally { setExporting(false); }
   }

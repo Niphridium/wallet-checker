@@ -79,8 +79,9 @@ export async function frozenCasePackage(owner: string, view: CaseView, lang: Lan
     const dossier = buildDossier(view, await readDossierCollections(owner, view));
     const candidate = createCasePackage(view, dossier, await render(dossier), lang);
     const { error } = await table().insert({ ...key, ...candidate });
-    if (error && error.code !== "23505") throw error;
-    stored = error ? await read() : candidate;
+    // WC413: the owner's storage budget is full. Storing the package is best-effort; the owner still gets it.
+    if (error && error.code !== "23505" && error.code !== "WC413") throw error;
+    stored = error?.code === "23505" ? await read() : candidate;
   }
   if (!stored) throw new Error("Package unavailable");
   const bytes = Buffer.from(stored.archive_base64, "base64");

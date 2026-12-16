@@ -26,11 +26,6 @@ export type AddressCheck =
   | { ok: true; address: string }
   | { ok: false; error: AddressErrorCode; length?: number };
 
-/** Быстрая проверка формата (без чек-суммы) — для подсказок при вводе. */
-export function looksLikeTronAddress(input: string): boolean {
-  return TRON_ADDRESS_RE.test(input.trim());
-}
-
 async function sha256(data: Uint8Array): Promise<Uint8Array> {
   const digest = await globalThis.crypto.subtle.digest(
     "SHA-256",

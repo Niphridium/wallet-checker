@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { assistantPath, caseVersionPath, parseAssistantLocation, type AssistantLocation, type AssistantThread } from "@/lib/cases/assistant-location";
-import { requestCases } from "@/lib/cases/browser-request";
+import { ownerJson } from "@/lib/api/client";
 import type { CaseListItem, CaseView } from "@/lib/cases/model";
 import { fmtDateTime, href, type Lang } from "@/lib/i18n";
 import { useBrowserSession } from "@/lib/storage/use-session";
@@ -38,7 +38,7 @@ function useCaseResource<T>(path: string, token: string) {
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    void requestCases<T>(path, token, { signal: controller.signal }).then(value => {
+    void ownerJson<T>(path, token, { signal: controller.signal }).then(value => {
       if (!controller.signal.aborted) setData(value);
     }).catch(reason => {
       if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "unavailable");
@@ -139,7 +139,7 @@ function ThreadWorkspace({ view, token, lang, selection, archived }: {
     setBusy(true);
     setMessage("");
     try {
-      await requestCases(path, token, { method: "POST", body: JSON.stringify(command) });
+      await ownerJson(path, token, { method: "POST", json: command });
       if (command.action === "create") select(command.id);
       else retry();
     } catch (reason) {
@@ -203,7 +203,7 @@ function VersionConversation({ view, token, lang, thread, onArchived }: { view: 
     sending.current = true;
     setSaving(true);
     try {
-      await requestCases(path, token, { method: "POST", body: JSON.stringify(entry) });
+      await ownerJson(path, token, { method: "POST", json: entry });
       setFailed(undefined);
       setRefresh(n => n + 1);
     } catch (reason) {

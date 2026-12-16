@@ -1,16 +1,12 @@
-import { timingSafeEqual } from "node:crypto";
+import { rejectUnlessCron } from "@/lib/cron-auth";
 import { activeDeepCheckStates, processDeepChecks } from "@/lib/cases/deep-check-worker";
 import { storageClient, storageConfigured } from "@/lib/storage/server";
 
 export const maxDuration = 300;
 
 export async function GET(request: Request) {
-  const secret = process.env.CRON_SECRET;
-  const expected = Buffer.from(`Bearer ${secret ?? ""}`);
-  const supplied = Buffer.from(request.headers.get("authorization") ?? "");
-  if (!secret || supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const rejected = rejectUnlessCron(request);
+  if (rejected) return rejected;
   if (!storageConfigured()) return Response.json({ error: "Storage unavailable" }, { status: 503 });
   const now = Date.now();
   const { data, error } = await storageClient().from("wallet_deep_check_jobs").select("id")

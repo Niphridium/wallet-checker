@@ -1,8 +1,8 @@
-import { caseRequest, caseResponse } from "@/lib/cases/server";
+import { ownerRoute, privateJson } from "@/lib/api/owner-route";
 import { storageClient } from "@/lib/storage/server";
 
 export async function GET(request: Request) {
-  return caseRequest(request, async owner => {
+  return ownerRoute(request, async owner => {
     const db = storageClient();
     const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
     const [library, recent] = await Promise.all([
@@ -14,6 +14,6 @@ export async function GET(request: Request) {
     if (library.error) throw library.error;
     if (recent.error) throw recent.error;
     if (library.count == null || recent.count == null) throw new Error("Graph count unavailable");
-    return caseResponse({ total: library.count, recent: recent.count, latest: library.data[0] ?? null });
+    return privateJson({ total: library.count, recent: recent.count, latest: library.data[0] ?? null });
   });
 }

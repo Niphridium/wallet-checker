@@ -1,5 +1,6 @@
 import type { CounterpartyCategory } from "./graph";
 import type { Chain } from "@/lib/risk/types";
+import { chainLabel } from "@/lib/chains/chain";
 
 // The same embedded artwork is used on the canvas and in standalone image exports.
 function badge(text: string) {
@@ -22,9 +23,8 @@ export const categoryPriority: readonly CounterpartyCategory[] = ["ofac", "froze
 
 // All artwork comes from fixed, local symbols. The risk colour and outline remain visible.
 export function graphCategoryBadge(category: CounterpartyCategory, chain?: Chain) {
-  const network = chain === "tron" ? "TRON" : "BTC";
   const symbol = chain ? "translate(19 6) scale(1.08)" : "translate(14 14) scale(1.5)";
-  const ticker = chain ? `<rect x="11" y="35" width="42" height="17" rx="5" fill="#111b2b"/><text x="32" y="48" fill="#ecf2ff" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="bold">${network}</text>` : "";
+  const ticker = chain ? `<rect x="11" y="35" width="42" height="17" rx="5" fill="#111b2b"/><text x="32" y="48" fill="#ecf2ff" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="bold">${chainLabel(chain)}</text>` : "";
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><g transform="${symbol}" fill="#111b2b" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round">${categorySymbols[category]}</g>${ticker}</svg>`;
   return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
 }

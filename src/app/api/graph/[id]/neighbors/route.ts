@@ -1,5 +1,6 @@
+import { refuseOtherSite } from "@/lib/api/cross-site";
 import { validateAddress } from "@/lib/chains/address";
-import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { clientIp, rateLimit, LIMITS } from "@/lib/rate-limit";
 import { buildReport } from "@/lib/risk/engine";
 import { buildGraph, canExpandAddress, GRAPH_LIMITS } from "@/lib/risk/graph";
 import { readCheckSnapshot } from "@/lib/storage/check-snapshots";
@@ -7,7 +8,9 @@ import { readCheckSnapshot } from "@/lib/storage/check-snapshots";
 const headers = { "Cache-Control": "private, no-store" };
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const rl = rateLimit(`graph:${clientIp(request.headers)}`, 12);
+  const refused = refuseOtherSite(request);
+  if (refused) return refused;
+  const rl = rateLimit(`graph:${clientIp(request.headers)}`, LIMITS.graphNeighbors);
   if (!rl.ok) {
     return Response.json({ error: "rate_limit" }, { status: 429, headers: { ...headers, "Retry-After": String(rl.retryAfter) } });
   }

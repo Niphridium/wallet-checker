@@ -1,4 +1,5 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
+import { chainByFormat } from "@/lib/chains/address";
 
 export const CASE_ANNOTATION_LIMIT = 24;
 export const CASE_ANNOTATION_TEXT = 240;
@@ -7,13 +8,9 @@ const coordinate = z.number().finite().min(-maxCoordinate).max(maxCoordinate);
 const address = z.string().regex(/^[A-Za-z0-9]{1,100}$/);
 const transfer = z.object({ asset: z.enum(["USDT", "TRX", "BTC"]), from: address, to: address, txId: z.string().regex(/^[a-f0-9]{64}$/i) });
 export type AnnotationTransfer = z.infer<typeof transfer>;
-export function hypothesisChain(address: string) {
-  if (/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(address)) return "tron";
-  if (/^(?:[13][1-9A-HJ-NP-Za-km-z]{25,34}|bc1[ac-hj-np-z02-9]{11,87})$/.test(address)) return "bitcoin";
-}
 export function canDrawHypothesis(from: string, to: string) {
-  const chain = hypothesisChain(from);
-  return Boolean(chain && from !== to && hypothesisChain(to) === chain);
+  const chain = chainByFormat(from);
+  return Boolean(chain && from !== to && chainByFormat(to) === chain);
 }
 const hypothesis = z.object({ from: address, to: address }).refine(({ from, to }) => canDrawHypothesis(from, to));
 export type GraphHypothesis = z.infer<typeof hypothesis>;

@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useSelectedLayoutSegments } from "next/navigation";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import {
-  ArrowUpRight, Bell, BookOpen, Building2, ClipboardCheck, ClipboardList, FileSearch, FolderOpen, History, LayoutDashboard,
-  ArrowLeftRight, Radar, KeyRound, MessagesSquare, Layers, List, Menu, Network, Plus, ScanSearch, ShieldCheck, UserRound, X,
+  ArrowUpRight, Bell, ClipboardList, FileSearch, FolderOpen, History, LayoutDashboard,
+  ArrowLeftRight, Radar, MessagesSquare, Layers, List, Menu, Network, Plus, ScanSearch, ShieldCheck, X,
 } from "lucide-react";
 import { LangSwitch, Mark } from "@/components/SiteHeader";
 import { WorkspaceSearchLink } from "@/components/WorkspaceSearch";
@@ -25,18 +25,12 @@ const sections = [
     { path: "/graphs/new", key: "graphs/new", title: { ru: "Графы", en: "Graphs" }, icon: Network },
     { path: "/graphs", key: "graphs", title: { ru: "Сохранённые графы", en: "Saved graphs" }, icon: FolderOpen },
     { path: "/cases", key: "cases", title: { ru: "Кейсы", en: "Cases" }, icon: FolderOpen },
-    { path: "/review/case/inbox", key: "review/case", title: { ru: "Входящие рецензии", en: "Review inbox" }, icon: ClipboardCheck },
   ] },
   { title: { ru: "Контроль", en: "Compliance" }, items: [
     { path: "/radar", key: "radar", title: { ru: "Радар кошельков", en: "Wallet radar" }, icon: Radar },
     { path: "/monitoring/alerts", key: "monitoring/alerts", title: { ru: "Алерты", en: "Alerts" }, icon: Bell },
     { path: "/entities", key: "entities", title: { ru: "Метки адресов", en: "Address labels" }, icon: ShieldCheck },
     { path: "/lists", key: "lists", title: { ru: "Личные списки", en: "Personal lists" }, icon: List },
-    { path: "/travel-rule", key: "travel-rule", title: { ru: "Демо Travel Rule", en: "Travel Rule demo" }, icon: BookOpen },
-    { path: "/review/kyc", key: "review/kyc", title: { ru: "Демо KYC", en: "KYC demo" }, icon: UserRound },
-    { path: "/review/kyb", key: "review/kyb", title: { ru: "Демо KYB", en: "KYB demo" }, icon: Building2 },
-    { path: "/settings/risk", key: "settings/risk", title: { ru: "Профиль риска", en: "Risk profile" }, icon: ShieldCheck },
-    { path: "/integrations", key: "integrations", title: { ru: "Интеграции", en: "Integrations" }, icon: KeyRound },
   ] },
 ];
 
@@ -79,7 +73,7 @@ function WorkspaceMenu({ lang, active, close }: { lang: Lang; active?: string; c
 function ActiveWorkspaceMenu({ lang, close }: { lang: Lang; close?: () => void }) {
   const [section, subsection] = useSelectedLayoutSegments();
   const active = section === "report" ? "risk-reports"
-    : (section === "graphs" && subsection === "new") || section === "review" || (section === "settings" && subsection === "risk") || (section === "monitoring" && subsection === "alerts")
+    : (section === "graphs" && subsection === "new") || (section === "settings" && subsection === "risk") || (section === "monitoring" && subsection === "alerts")
       || (section === "analysis" && (subsection === "transaction" || subsection === "history" || subsection === "batch"))
       ? `${section}/${subsection}` : section;
   return <WorkspaceMenu lang={lang} active={active} close={close} />;

@@ -7,6 +7,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fmtDateTime, href, type Lang } from "@/lib/i18n";
 import { ALERT_LABELS, ALERT_STATUSES, alertQueuePath, type AlertStatus, type MonitorAlert, type MonitoredWallet } from "@/lib/monitor/model";
 import { graphAlertTransfers, shortAddr, type GraphEdge, type ReportGraph } from "@/lib/risk/graph";
+import { chainLabel } from "@/lib/chains/chain";
+import { ownerFetch } from "@/lib/api/client";
 
 function useMonitorRead<T>(path: string, token: string, revision: number, retainWhileLoading = false) {
   const [result, setResult] = useState<{ path: string; revision: number; data?: T }>();
@@ -14,7 +16,7 @@ function useMonitorRead<T>(path: string, token: string, revision: number, retain
     const controller = new AbortController();
     async function read() {
       try {
-        const response = await fetch(path, { signal: controller.signal, cache: "no-store", headers: { Authorization: "Bearer " + token } });
+        const response = await ownerFetch(path, token, { signal: controller.signal });
         if (!response.ok) throw new Error("monitor_read");
         const data: T = await response.json();
         if (!controller.signal.aborted) setResult({ path, revision, data });
@@ -115,7 +117,7 @@ export function GraphMonitorAlerts({ graph, core, token, lang, onTransfer, revis
       <ul className="divide-y divide-rule">{wallets?.map(wallet => {
         const latest = wallet.latest_alert;
         return <li key={wallet.id} className="space-y-1 py-2">
-          <p className="break-all">{wallet.chain === "bitcoin" ? "BTC" : "TRON"} · {wallet.label && wallet.label + " · "}<span className="font-mono">{wallet.address}</span>
+          <p className="break-all">{chainLabel(wallet.chain)} · {wallet.label && wallet.label + " · "}<span className="font-mono">{wallet.address}</span>
             {!wallet.active && <span className="ml-2 text-ink-soft">{ru ? "На паузе" : "Paused"}</span>}</p>
           <div className="flex flex-wrap items-center gap-x-4">
             {wallet.new_alerts > 0 && <a className="text-brand underline" target="_blank" rel="noopener noreferrer" href={href(alertQueuePath(undefined, wallet.id, "new"), lang)}>

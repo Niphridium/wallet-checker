@@ -8,6 +8,7 @@ import { emptyTransferFilter, formatGraphUnits, parseTransferFilter, transferTim
 import type { CaseAnnotation } from "@/lib/cases/annotations";
 import { savedTransferEstimate } from "@/lib/cases/transfer-estimate";
 import { TransferUsdEstimate } from "./TransferUsdEstimate";
+import { downloadBlob } from "@/lib/browser/download";
 
 type Props = {
   links: ReturnType<typeof graphNodeTransfers>["links"];
@@ -54,12 +55,7 @@ export function GraphNodeTransactions({ links, address, lang, open, annotations,
     : { all: "All", in: "Incoming", out: "Outgoing", self: "Self-transfers" };
   const locale = getDict(lang).locale;
   function download() {
-    const url = URL.createObjectURL(new Blob([graphTransferRowsCsv(matches, annotations)], { type: "text/csv;charset=utf-8" }));
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `transfers-${address}.csv`;
-    anchor.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadBlob(new Blob([graphTransferRowsCsv(matches, annotations)], { type: "text/csv;charset=utf-8" }), `transfers-${address}.csv`);
   }
   return <div className="mt-2 min-w-0 space-y-2">
     <p className="text-xs text-ink-soft">{scoped

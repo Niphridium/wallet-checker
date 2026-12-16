@@ -1,10 +1,11 @@
 import { z } from "zod";
-import { caseBody, caseRequest, caseResponse } from "@/lib/cases/server";
+import { ownerRoute, privateJson, readJsonBody } from "@/lib/api/owner-route";
 import type { CaseDocument } from "@/lib/cases/model";
 import { ALERT_CLOSE_REASON_MAX, ALERT_HISTORY_PAGE_SIZE, ALERT_PAGE_SIZE, ALERT_STATUSES } from "@/lib/monitor/model";
 import { buildCaseReportGraph } from "@/lib/risk/graph";
 import type { RiskReport } from "@/lib/risk/types";
 import { storageClient } from "@/lib/storage/server";
+import { chainLabel } from "@/lib/chains/chain";
 
 const fields = "id,report_id,case_id,status,status_revision,close_reason,created_at,changes,monitor:wallet_monitors!inner(address,chain)";
 const status = z.enum(ALERT_STATUSES);
@@ -18,21 +19,21 @@ const mutation = z.discriminatedUnion("action", [
 ]);
 
 export async function GET(request: Request) {
-  return caseRequest(request, async owner => {
+  return ownerRoute(request, async owner => {
     const search = new URL(request.url).searchParams;
     const filter = z.enum([...ALERT_STATUSES, "all"]).safeParse(search.get("status") ?? "new");
     const monitor = search.get("monitor");
     const alert = search.get("alert");
     const history = search.get("history");
     const page = Number(search.get("page") ?? 0);
-    if (!filter.success || !Number.isSafeInteger(page) || page < 0 || page > 10000) return caseResponse({ error: "invalid_alert" }, 400);
-    if ([alert, monitor, history].some(id => id !== null && !z.uuid().safeParse(id).success)) return caseResponse({ error: "invalid_alert" }, 400);
-    if (filter.data === "all" && !monitor) return caseResponse({ error: "invalid_alert" }, 400);
+    if (!filter.success || !Number.isSafeInteger(page) || page < 0 || page > 10000) return privateJson({ error: "invalid_alert" }, 400);
+    if ([alert, monitor, history].some(id => id !== null && !z.uuid().safeParse(id).success)) return privateJson({ error: "invalid_alert" }, 400);
+    if (filter.data === "all" && !monitor) return privateJson({ error: "invalid_alert" }, 400);
     const before = search.get("before");
     const beforeId = search.get("beforeId");
     if (before !== null || beforeId !== null) {
       if (!monitor || alert || history || page !== 0 || !z.iso.datetime({ offset: true }).safeParse(before).success || !z.uuid().safeParse(beforeId).success) {
-        return caseResponse({ error: "invalid_alert" }, 400);
+        return privateJson({ error: "invalid_alert" }, 400);
       }
     }
     const db = storageClient();
@@ -41,18 +42,18 @@ export async function GET(request: Request) {
         .select("id,monitor:wallet_monitors!inner(id)", { count: "exact", head: true })
         .eq("owner_id", owner).eq("monitor.owner_id", owner).eq("status", "new");
       if (error || count === null) throw new Error("alert_count");
-      return caseResponse({ count });
+      return privateJson({ count });
     }
     if (history) {
       const { data: item, error: alertError } = await db.from("wallet_monitor_events").select("id")
         .eq("id", history).eq("owner_id", owner).maybeSingle();
       if (alertError) throw alertError;
-      if (!item) return caseResponse({ error: "not_found" }, 404);
+      if (!item) return privateJson({ error: "not_found" }, 404);
       const start = page * ALERT_HISTORY_PAGE_SIZE;
       const { data, error } = await db.from("wallet_monitor_alert_history").select("revision,previous_status,status,reason,changed_at")
         .eq("alert_id", history).eq("owner_id", owner).order("revision", { ascending: false }).range(start, start + ALERT_HISTORY_PAGE_SIZE);
       if (error) throw error;
-      return caseResponse({ history: data.slice(0, ALERT_HISTORY_PAGE_SIZE), more: data.length > ALERT_HISTORY_PAGE_SIZE });
+      return privateJson({ history: data.slice(0, ALERT_HISTORY_PAGE_SIZE), more: data.length > ALERT_HISTORY_PAGE_SIZE });
     }
     const start = page * ALERT_PAGE_SIZE;
     let query = db.from("wallet_monitor_events").select(fields)
@@ -64,41 +65,41 @@ export async function GET(request: Request) {
     const { data, error } = await query.order("created_at", { ascending: false })
       .order("id", { ascending: false }).range(start, start + ALERT_PAGE_SIZE);
     if (error) throw error;
-    return caseResponse({ alerts: data.slice(0, ALERT_PAGE_SIZE), more: data.length > ALERT_PAGE_SIZE });
+    return privateJson({ alerts: data.slice(0, ALERT_PAGE_SIZE), more: data.length > ALERT_PAGE_SIZE });
   });
 }
 
 export async function POST(request: Request) {
-  return caseRequest(request, async owner => {
-    const parsed = mutation.safeParse(await caseBody(request));
-    if (!parsed.success) return caseResponse({ error: "invalid_alert" }, 400);
+  return ownerRoute(request, async owner => {
+    const parsed = mutation.safeParse(await readJsonBody(request));
+    if (!parsed.success) return privateJson({ error: "invalid_alert" }, 400);
     const input = parsed.data;
     const db = storageClient();
     if (input.action === "status") {
-      if ((input.status === "closed") !== Boolean(input.reason)) return caseResponse({ error: "invalid_alert" }, 400);
+      if ((input.status === "closed") !== Boolean(input.reason)) return privateJson({ error: "invalid_alert" }, 400);
       const { data, error } = await db.rpc("set_wallet_monitor_alert_status", {
         p_owner: owner, p_alert: input.id, p_revision: input.revision, p_status: input.status, p_reason: input.reason ?? null,
       });
       if (error) throw error;
-      if (data === "ok") return caseResponse({ ok: true });
-      if (data === "conflict") return caseResponse({ error: data }, 409);
-      if (data === "not_found") return caseResponse({ error: data }, 404);
-      if (data === "invalid_alert") return caseResponse({ error: data }, 400);
+      if (data === "ok") return privateJson({ ok: true });
+      if (data === "conflict") return privateJson({ error: data }, 409);
+      if (data === "not_found") return privateJson({ error: data }, 404);
+      if (data === "invalid_alert") return privateJson({ error: data }, 400);
       throw new Error("Alert status update failed");
     }
 
     const { data: alert, error } = await db.from("wallet_monitor_events").select("id,case_id,report_id,created_at")
       .eq("id", input.id).eq("owner_id", owner).maybeSingle();
     if (error) throw error;
-    if (!alert) return caseResponse({ error: "not_found" }, 404);
-    if (alert.case_id) return caseResponse({ id: alert.case_id });
+    if (!alert) return privateJson({ error: "not_found" }, 404);
+    if (alert.case_id) return privateJson({ id: alert.case_id });
     const { data: saved, error: reportError } = await db.from("wallet_reports").select("report")
       .eq("id", alert.report_id).eq("owner_id", owner).maybeSingle();
     if (reportError) throw reportError;
-    if (!saved) return caseResponse({ error: "not_found" }, 404);
+    if (!saved) return privateJson({ error: "not_found" }, 404);
     const report = saved.report as RiskReport;
     const { address, chain, generatedAt } = report;
-    const title = `${input.lang === "ru" ? "Алерт" : "Alert"} ${chain === "bitcoin" ? "BTC" : "TRON"} · ${address}`.slice(0, 100);
+    const title = `${input.lang === "ru" ? "Алерт" : "Alert"} ${chainLabel(chain)} · ${address}`.slice(0, 100);
     const document: CaseDocument = {
       title, notes: "", addresses: [{ address, chain }], positions: {},
       snapshots: [{ id: alert.report_id, address, chain, checkedAt: generatedAt, graph: buildCaseReportGraph(report) }],
@@ -108,6 +109,6 @@ export async function POST(request: Request) {
       p_owner: owner, p_event: input.id, p_document: document,
     });
     if (caseError) throw caseError;
-    return caseId ? caseResponse({ id: caseId }) : caseResponse({ error: "not_found" }, 404);
+    return caseId ? privateJson({ id: caseId }) : privateJson({ error: "not_found" }, 404);
   });
 }

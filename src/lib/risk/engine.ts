@@ -20,24 +20,25 @@ import {
   poisoningFlag,
   serviceVolumeFlag,
 } from "@/lib/risk/heuristics";
-import type { AddressFacts, RiskEvidence, RiskFlag, RiskLevel, RiskReport, SourceStatus, VerdictCode } from "@/lib/risk/types";
+import type { AddressFacts, RiskEvidence, RiskFlag, RiskLevel, RiskReport, SourceErrorReason, SourceStatus, VerdictCode } from "@/lib/risk/types";
 import { counterpartyTransactions } from "./evidence";
-
-const MAX_TRANSFERS = 400;
-const COUNTERPARTIES_TO_CHECK = process.env.TRONGRID_API_KEY ? 10 : 6;
-const COUNTERPARTIES_TO_SHOW = 12;
-
-export { levelFromScore, scoreFromFlags } from "./scoring";
+import { isTransient, screeningFailure, sourceErrorReason, transientFailure } from "./source-errors";
 import { levelFromScore, scoreFromFlags, WEIGHT } from "./scoring";
 import { sumUsdt } from "./usdt";
 import { readTronTransferIndex } from "@/lib/tron/transfer-index";
 import { buildBitcoinReport } from "./bitcoin-engine";
 
-async function settle<T>(p: Promise<T>): Promise<{ ok: true; value: T } | { ok: false; error: string }> {
+export { levelFromScore, scoreFromFlags };
+
+const MAX_TRANSFERS = 400;
+const COUNTERPARTIES_TO_CHECK = process.env.TRONGRID_API_KEY ? 10 : 6;
+const COUNTERPARTIES_TO_SHOW = 12;
+
+async function settle<T>(p: Promise<T>): Promise<{ ok: true; value: T } | { ok: false; error: string; reason: SourceErrorReason }> {
   try {
     return { ok: true, value: await p };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    return { ok: false, error: e instanceof Error ? e.message : String(e), reason: sourceErrorReason(e) };
   }
 }
 
@@ -57,7 +58,8 @@ export function buildReport(address: string, opts: { fresh?: boolean; monitoring
   const forget = () => { if (cache.get(key)?.report === report) cache.delete(key); };
   report.then(result => {
     // Monitoring may share in-flight requests only. Each completed run advances last_checked_at.
-    if (opts.monitoring || result.tronTransferConflicts?.length || result.facts.historyStatus === "error" || result.facts.indexedHistory || (result.nativeTrxHistory && result.nativeTrxHistory.status !== "checked")) forget();
+    // A failure that a retry can fix (timeout, rate limit, provider error) is not kept either.
+    if (opts.monitoring || result.tronTransferConflicts?.length || result.facts.historyStatus === "error" || result.facts.indexedHistory || (result.nativeTrxHistory && result.nativeTrxHistory.status !== "checked") || transientFailure(result.sources)) forget();
   }, forget);
   if (cache.size > 500) cache.delete(cache.keys().next().value!);
   return report;
@@ -147,7 +149,7 @@ async function buildReportUncached(address: string, maxTransfers = MAX_TRANSFERS
       }
       sources.push({ id: "opensanctions", status: "checked", note: { kind: "opensanctions", matched: w.matched } });
     } else {
-      sources.push({ id: "opensanctions", status: "error", note: { kind: "error" } });
+      sources.push(screeningFailure(screened.reason));
     }
   }
 
@@ -163,7 +165,7 @@ async function buildReportUncached(address: string, maxTransfers = MAX_TRANSFERS
     }
     sources.push({ id: "tether_blacklist", status: "checked", note: { kind: "checked_now" } });
   } else {
-    sources.push({ id: "tether_blacklist", status: "error", note: { kind: "error" } });
+    sources.push({ id: "tether_blacklist", status: "error", note: { kind: "error", reason: frozen.reason } });
   }
 
   const acc: TronAccount | undefined = account.ok ? account.value : undefined;
@@ -232,9 +234,15 @@ async function buildReportUncached(address: string, maxTransfers = MAX_TRANSFERS
   });
 
   const checked = frozenChecks.filter((r) => r.ok).length;
+  // A reason that a retry can fix comes first: the advice then suggests a quick retry.
+  const blacklistFailures = [frozen, ...frozenChecks].flatMap((r) => r.ok ? [] : [r.reason]);
+  const blacklistFailure = blacklistFailures.find(isTransient) ?? blacklistFailures[0];
   const blacklistSource = sources.find((s) => s.id === "tether_blacklist")!;
-  blacklistSource.status = frozen.ok && checked === top.length ? "checked" : "error";
-  blacklistSource.note = { kind: "blacklist_coverage", addressChecked: frozen.ok, checked, attempted: top.length, total: counterparties.length };
+  blacklistSource.status = blacklistFailure ? "error" : "checked";
+  blacklistSource.note = {
+    kind: "blacklist_coverage", addressChecked: frozen.ok, checked, attempted: top.length, total: counterparties.length,
+    ...(blacklistFailure && { reason: blacklistFailure }),
+  };
 
   const serviceParties = counterparties.filter((c) => c.serviceLabels?.length && c.inUsdt + c.outUsdt >= 1);
   if (serviceParties.length) flags.push({
@@ -291,10 +299,14 @@ async function buildReportUncached(address: string, maxTransfers = MAX_TRANSFERS
         : { kind: "no_transfers", truncated },
     });
   } else {
-    sources.push({ id: "onchain", status: "error", note: { kind: "error" } });
+    // Name the failed TronGrid requests, so a missing balance is not reported as missing history.
+    const failed = ([["history", transfers], ["account", account], ["balance", balance]] as const)
+      .flatMap(([part, r]) => r.ok ? [] : [{ part, reason: r.reason }]);
+    sources.push({ id: "onchain", status: "error", note: { kind: "error", parts: failed } });
   }
 
-  const complete = sources.every((s) => s.status === "checked") && (scope?.from === undefined || !truncated);
+  // "unavailable" sources are listed as not checked but do not make the report incomplete.
+  const complete = sources.every((s) => s.status !== "error") && (scope?.from === undefined || !truncated);
   const score = scoreFromFlags(flags);
   const level = levelFromScore(score);
 

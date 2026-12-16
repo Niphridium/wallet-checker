@@ -1,5 +1,3 @@
-import { ReportRuleBuilder } from "@/components/ReportRuleBuilder";
-import { decisionFacts } from "@/lib/risk/decision-rules";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { headers } from "next/headers";
@@ -8,8 +6,6 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { AddressGroups } from "@/components/AddressGroups";
 import { Disclaimer } from "@/components/Disclaimer";
-import { CommunitySection } from "@/components/CommunitySection";
-import { communityDict } from "@/lib/community/i18n";
 import { EntityCard } from "@/components/EntitySection";
 import { RelationGraph } from "@/components/RelationGraph";
 import { Hint } from "@/components/Hint";
@@ -23,15 +19,19 @@ import { RiskScale } from "@/components/RiskScale";
 import { validateAddress } from "@/lib/chains/address";
 import { fmtBalance, fmtDate, fmtDateTime, fmtUsdt, getDict, href, type Lang } from "@/lib/i18n";
 import { langFrom } from "@/lib/i18n/params";
-import { addressErrorText, adviceFor, findingsSummary, flagText, reportPresentation, riskEvidenceItems, verdictText } from "@/lib/i18n/report";
+import { addressErrorText, adviceFor, findingsSummary, flagText, reportPresentation, riskEvidenceItems, usdtTotalsAvailable, verdictText } from "@/lib/i18n/report";
 import { clientIp, LIMITS, rateLimit } from "@/lib/rate-limit";
+import { mayBuildFromLink } from "@/lib/api/cross-site";
 import { buildReport } from "@/lib/risk/engine";
 import { buildGraph } from "@/lib/risk/graph";
 import type { Counterparty, RiskFlag, RiskLevel, RiskReport, Severity } from "@/lib/risk/types";
+import { chainLabel } from "@/lib/chains/chain";
 
 // Страница отчёта всегда динамическая (адрес в URL): язык берём из params при запросе,
 // а сама проверка стримится внутри <Suspense>.
 export const instant = false;
+// The report is built here; TronGrid suspension waits are bounded for this limit (src/lib/tron/client.ts).
+export const maxDuration = 300;
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/report/[id]">): Promise<Metadata> {
   const lang = await langFrom(params);
@@ -86,6 +86,9 @@ async function ReportContent({
   const d = getDict(lang);
   const { id } = await params;
   if (isCheckId(id)) {
+    // Each view is a database read; one client may not page through stored checks without limit.
+    const view = rateLimit(`view:${clientIp(await headers())}`, LIMITS.reportView);
+    if (!view.ok) return <RateLimited lang={lang} limit={LIMITS.reportView} retryAfter={view.retryAfter} />;
     const snapshot = await readCheckSnapshot(id).catch(() => undefined);
     if (snapshot) return <Report report={snapshot.report} lang={lang} />;
     return <ReportUnavailable lang={lang} missing={snapshot === null} />;
@@ -105,15 +108,19 @@ async function ReportContent({
     );
   }
 
-  const rl = rateLimit(`check:${clientIp(await headers())}`, LIMITS.check);
-  if (!rl.ok) {
+  const requestHeaders = await headers();
+  // Another site's image, frame or prefetch of this link must not spend provider credits or store a snapshot.
+  if (!mayBuildFromLink(requestHeaders)) {
     return (
       <section className="mt-6 max-w-2xl">
-        <h1 className="text-2xl font-semibold">{d.report.rateLimitTitle}</h1>
-        <p className="mt-2 text-ink-soft">{d.report.rateLimitText(LIMITS.check, rl.retryAfter)}</p>
+        <a href={href(`/report/${encodeURIComponent(check.address)}`, lang)} className="inline-block rounded-lg bg-brand px-5 py-3 text-sm font-semibold text-brand-ink">
+          {d.report.startCheck}
+        </a>
       </section>
     );
   }
+  const rl = rateLimit(`check:${clientIp(requestHeaders)}`, LIMITS.check);
+  if (!rl.ok) return <RateLimited lang={lang} limit={LIMITS.check} retryAfter={rl.retryAfter} />;
 
   const report = await buildReport(check.address, { fresh: fresh === "1" });
   const snapshot = await storeCheckSnapshot(report).catch(() => undefined);
@@ -155,6 +162,7 @@ function Report({ report, lang }: { report: RiskReport; lang: Lang }) {
   const { risks, notes, historyWindow: windowNote } = summary;
   const advice = adviceFor(report, lang);
   const verdict = verdictText(report, lang);
+  const usdtTotals = usdtTotalsAvailable(report);
 
   return (
     <>
@@ -220,7 +228,7 @@ function Report({ report, lang }: { report: RiskReport; lang: Lang }) {
         </section>
 
         <div className="mt-6">
-          <ReportActions checkId={report.id} address={report.address} level={report.level} verdict={verdict} lang={lang} complete={report.complete} />
+          <ReportActions checkId={report.id} address={report.address} level={report.level} verdict={verdict} verdictCode={report.verdict} lang={lang} complete={report.complete} />
           {accountAvailable && <SaveReport address={report.address} checkId={report.id} url={process.env.SUPABASE_URL!} publicKey={process.env.SUPABASE_PUBLISHABLE_KEY!} lang={lang} />}
         </div>
 
@@ -238,7 +246,6 @@ function Report({ report, lang }: { report: RiskReport; lang: Lang }) {
         </div>
       </section>
 
-      <div className="mt-5"><ReportRuleBuilder key={report.id} facts={decisionFacts(report)} lang={lang} /></div>
       {/* Факты */}
       <section className="mt-10">
         <dl className="glass grid grid-cols-2 gap-x-6 gap-y-5 rounded-2xl p-5 sm:grid-cols-3 sm:p-6 lg:grid-cols-6">
@@ -253,8 +260,8 @@ function Report({ report, lang }: { report: RiskReport; lang: Lang }) {
           </> : <>
           <Fact label={r.facts.usdtBalance} value={fmtBalance(facts.usdtBalance, "USDT", lang)} hintLabel={r.whatHint} />
           <Fact label={r.facts.trxBalance} value={fmtBalance(facts.trxBalance, "TRX", lang)} hint={r.facts.trxHint} hintLabel={r.whatHint} />
-          <Fact label={r.facts.usdtIn} value={report.sources.some((s) => s.id === "onchain" && s.status === "error") ? "—" : fmtUsdt(facts.usdtIn, lang)} hint={windowNote} hintLabel={r.whatHint} />
-          <Fact label={r.facts.usdtOut} value={report.sources.some((s) => s.id === "onchain" && s.status === "error") ? "—" : fmtUsdt(facts.usdtOut, lang)} hint={windowNote} hintLabel={r.whatHint} />
+          <Fact label={r.facts.usdtIn} value={usdtTotals ? fmtUsdt(facts.usdtIn, lang) : "—"} hint={windowNote} hintLabel={r.whatHint} />
+          <Fact label={r.facts.usdtOut} value={usdtTotals ? fmtUsdt(facts.usdtOut, lang) : "—"} hint={windowNote} hintLabel={r.whatHint} />
           </>}
         </dl>
       </section>
@@ -267,15 +274,6 @@ function Report({ report, lang }: { report: RiskReport; lang: Lang }) {
           ) : (
             <p className="text-ink-soft">{d.entity.noOwner}</p>
           )}
-        </Section>
-      )}
-
-      {/* Сообщения сообщества — только проверенные модератором */}
-      {!btc && (
-        <Section title={communityDict(lang).sectionTitle} aside={communityDict(lang).sectionAside}>
-          <Suspense fallback={<p className="text-sm text-ink-soft">…</p>}>
-            <CommunitySection address={report.address} lang={lang} />
-          </Suspense>
         </Section>
       )}
 
@@ -311,7 +309,7 @@ function Report({ report, lang }: { report: RiskReport; lang: Lang }) {
           </div>
           <RelationGraph key={report.id} graph={buildGraph(report)} checkId={report.id} lang={lang}
             monitorAccess={process.env.SUPABASE_URL && process.env.SUPABASE_PUBLISHABLE_KEY ? { url: process.env.SUPABASE_URL, publicKey: process.env.SUPABASE_PUBLISHABLE_KEY } : undefined}
-            pngSource={{ title: `${report.chain === "bitcoin" ? "BTC" : "TRON"} · ${report.address}`, filename: `wallet-graph-check-${report.id}.png`,
+            pngSource={{ title: `${chainLabel(report.chain)} · ${report.address}`, filename: `wallet-graph-check-${report.id}.png`,
               details: `${lang === "ru" ? "Проверено" : "Checked"} ${fmtDateTime(report.generatedAt, lang)} UTC · ${report.id}` }} />
         </section>
       )}
@@ -324,7 +322,7 @@ function Report({ report, lang }: { report: RiskReport; lang: Lang }) {
           {summary.sources.map((s) => (
             <li key={s.id} className="flex flex-col gap-0.5 py-3 first:pt-0 sm:flex-row sm:justify-between sm:gap-6">
               <span className="font-medium">{s.label}</span>
-              <span className={s.status === "error" ? "text-danger" : "text-ink-soft"}>{s.text}</span>
+              <span className={s.status === "error" ? "text-danger" : s.status === "unavailable" ? "text-warn" : "text-ink-soft"}>{s.text}</span>
             </li>
           ))}
         </ul>
@@ -473,4 +471,14 @@ function CounterpartyTable({ rows, lang, chain }: { rows: Counterparty[]; lang: 
 
 function Tag({ children }: { children: React.ReactNode }) {
   return <span className="ml-2 rounded px-1.5 py-0.5 text-[11px] font-medium bg-danger-tint text-danger">{children}</span>;
+}
+
+function RateLimited({ lang, limit, retryAfter }: { lang: Lang; limit: number; retryAfter: number }) {
+  const d = getDict(lang);
+  return (
+    <section className="mt-6 max-w-2xl">
+      <h1 className="text-2xl font-semibold">{d.report.rateLimitTitle}</h1>
+      <p className="mt-2 text-ink-soft">{d.report.rateLimitText(limit, retryAfter)}</p>
+    </section>
+  );
 }

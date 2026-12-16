@@ -1,8 +1,8 @@
 import type { PersonalCategory } from "@/lib/lists/model";
 
-export const reviewDecisions = ["confirmed", "disputed", "outdated"] as const;
+export const labelReviewDecisions = ["confirmed", "disputed", "outdated"] as const;
 export const reviewConfidence = ["low", "medium", "high"] as const;
-export type ReviewDecision = typeof reviewDecisions[number];
+export type LabelReviewDecision = typeof labelReviewDecisions[number];
 export type ReviewConfidence = typeof reviewConfidence[number];
 
 export type EntityReview = {
@@ -12,7 +12,7 @@ export type EntityReview = {
   label_category: PersonalCategory;
   label_source: string;
   label_updated_at: string;
-  decision: ReviewDecision;
+  decision: LabelReviewDecision;
   confidence: ReviewConfidence | null;
   rationale: string;
   evidence_url: string | null;

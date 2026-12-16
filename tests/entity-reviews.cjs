@@ -22,9 +22,9 @@ const stamp = '2026-12-01T02:00:00.000000+00:00';
 const response = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } });
 function loadRoutes(db) {
   return load('app/api/entities/reviews/route.ts', {
-    '@/lib/cases/server': {
-      caseBody: request => request.json(), caseResponse: response,
-      caseRequest: (request, action) => request.headers.has('Authorization') ? action(request.headers.get('Authorization')) : response({ error: 'sign_in' }, 401),
+    '@/lib/api/owner-route': {
+      readJsonBody: request => request.json(), privateJson: response,
+      ownerRoute: (request, action) => request.headers.has('Authorization') ? action(request.headers.get('Authorization')) : response({ error: 'sign_in' }, 401),
     },
     '@/lib/chains/address': { validateAddress: async address => address === tron || address === btc
       ? { ok: true, chain: address === tron ? 'tron' : 'bitcoin', address } : { ok: false } },

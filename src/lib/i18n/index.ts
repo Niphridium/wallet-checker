@@ -1,3 +1,4 @@
+import type { Chain } from "@/lib/risk/types";
 import { en } from "./en";
 import { ru, type Dict } from "./ru";
 
@@ -16,7 +17,7 @@ export function getDict(lang: Lang): Dict {
   return DICTS[lang];
 }
 
-export function sourceDisplayName(id: keyof Dict["sourceName"], chain: "bitcoin" | "tron" | undefined, lang: Lang) {
+export function sourceDisplayName(id: keyof Dict["sourceName"], chain: Chain | undefined, lang: Lang) {
   if (id === "onchain" && chain === "bitcoin") return lang === "ru" ? "История транзакций Bitcoin" : "Bitcoin transaction history";
   return getDict(lang).sourceName[id];
 }

@@ -10,6 +10,7 @@ import { pathAsset, pathCriteriaText } from "@/lib/cases/paths";
 import { fmtDateTime, getDict, href, type Lang } from "@/lib/i18n";
 import { flagText, reportPresentation } from "@/lib/i18n/report";
 import { transactionUrl } from "@/lib/risk/evidence";
+import { chainLabel } from "@/lib/chains/chain";
 
 export const questions: Record<CaseQuestionKind, Record<Lang, string>> = {
   overview: { ru: "Что есть в кейсе?", en: "What is in this case?" },
@@ -111,7 +112,7 @@ export function AssistantAnswer({ answer, base, lang }: { answer: Answer; base: 
   const time = (timestamp: number | undefined) => timestamp ? ` · ${fmtDateTime(new Date(timestamp).toISOString(), lang, true)} UTC` : "";
   switch (answer.kind) {
     case "overview": return <div className="space-y-2">
-      <p>{answer.networks.map(({ chain, count }) => `${chain === "tron" ? "TRON" : "BTC"} · ${count}`).join(" / ")} {ru ? "адресов в кейсе" : "addresses in the case"}</p>
+      <p>{answer.networks.map(({ chain, count }) => `${chainLabel(chain)} · ${count}`).join(" / ")} {ru ? "адресов в кейсе" : "addresses in the case"}</p>
       <ul className="space-y-1">
         <li>{ru ? "Прикреплённые снимки" : "Attached snapshots"} · {answer.snapshots}</li>
         <li>{ru ? "Глубокие проверки" : "Deep checks"} · {answer.checks}</li>

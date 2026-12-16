@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { connectionKeySchema } from "./connection-colors";
 import { emptyTransferFilter, parseTransferFilter, type TransferFilter, type TransferFilterInput } from "@/lib/risk/graph-transfer-filter";
 

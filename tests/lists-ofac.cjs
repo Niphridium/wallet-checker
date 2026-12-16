@@ -19,11 +19,13 @@ test('CSV checksum, duplicate and chain validation cannot be bypassed',async()=>
 });
 test('Manual list mutations authenticate, normalize TRON and BTC, and preserve conflict and duplicate outcomes', async () => {
  const calls=[];
- const route=load('src/app/api/lists/route.ts',name=>{
+ const resolveFixture=name=>{
   if(name==='@/lib/chains/address')return address;
+  if(name==='@/lib/chains/chain')return load('src/lib/chains/chain.ts',require);
   if(name==='@/lib/lists/csv')return csv;
   if(name==='@/lib/lists/model')return listModel;
-  if(name==='@/lib/rate-limit')return {clientIp:()=> 'fixture',rateLimit:()=>({ok:true})};
+  if(name==='@/lib/rate-limit')return {LIMITS:{},clientIp:()=> 'fixture',rateLimit:()=>({ok:true})};
+  if(name==='@/lib/api/owner-route')return load('src/app/../lib/api/owner-route.ts',n=>n==='server-only'?{}:resolveFixture(n));
   if(name==='@/lib/storage/server')return {
    storageConfigured:()=>true,
    requestOwner:async request=>request.headers.get('authorization') ? {id:request.headers.get('authorization')} : null,
@@ -33,7 +35,8 @@ test('Manual list mutations authenticate, normalize TRON and BTC, and preserve c
    }}),
   };
   return require(name);
- });
+ };
+ const route=load('src/app/api/lists/route.ts',resolveFixture);
  const entry='80100000-0000-4000-8000-000000000061';
  const tronAddress='TA4Wt1DUCqz6YegbnsmqsWC5uUfbdBqPxm';
  const fields={category:'trusted',label:' Test label ',reason:' Source note ',source:'https://example.org/record'};
@@ -69,6 +72,13 @@ test('OFAC extracts official crypto entries for both chains and rejects truncate
  const withAliases=await parse.parseOfacXml(aliasXml);
  for(const chain of ['tron','bitcoin'])assert.deepEqual(Object.values(withAliases[chain])[0].aliases,['First Alias']);
  await assert.rejects(parse.parseOfacXml(xml.slice(0,-20)));await assert.rejects(parse.parseOfacXml(xml.replace('Digital Currency Address - XBT','Other ID')));
+});
+test('OFAC keeps a TRON address whatever currency it is listed under, and a Bitcoin address only as XBT or BTC',async()=>{
+ const second='TUCsTq7TofTCJRRoHk6RvhMoS2mJLm5Yzq'; // public OFAC entry 45404, published as XBT
+ const more=xml.replace('<idList>',`<idList><id><idType>Digital Currency Address - XBT</idType><idNumber>${second}</idNumber></id><id><idType>Digital Currency Address - BCH</idType><idNumber>1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2</idNumber></id>`);
+ const result=await parse.parseOfacXml(more);
+ assert.equal(result.tron[second].uid,42);
+ assert.deepEqual(Object.keys(result.bitcoin),[valid]);
 });
 test('Personal monitoring changes detect labels but ignore bookkeeping dates',()=>{
  const {reportChanges}=load('src/lib/storage/changes.ts');const p={flags:[],verdict:'clean',level:'low',evidence:[],personalMatches:[{address:valid,category:'blacklist',label:'One',reason:'Reason',source:'Source',updated_at:'old'}]};
@@ -118,26 +128,65 @@ const named = load('src/lib/lists/named-input.ts', key => {
  if (key === './named') return namedModel;
  return require(key);
 });
-test('named lists normalize identifiers and use owner-specific document hashes', async () => {
- const entry = (kind, value) => named.normalizeEntry('owner', {kind, value});
- const doc = await entry('document_number', 'DEMO-ID-101');
- assert.equal(doc.value, named.documentHash('owner', 'demo id 101'));
- assert.notEqual(doc.value, named.documentHash('other', 'demo id 101'));
- assert.equal(JSON.stringify(doc).includes('DEMO-ID-101'), false);
- assert.equal((await entry('phone','+1 202 555 0101')).value, '+12025550101');
- assert.equal((await entry('ip','2001:0db8::1/64')).value, '2001:db8::1/64');
- assert.equal(await entry('ip','192.0.2.1/33'), undefined);
- assert.equal((await entry('wallet_address', valid)).chain,'bitcoin');
- assert.equal(await entry('wallet_address','bad'), undefined);
- assert.equal((await entry('email','DEMO@EXAMPLE.COM')).value,'demo@example.com');
- assert.equal((await entry('country','kz')).value,'KZ');
- assert.equal(await entry('country','ZZ'), undefined);
+test('named lists accept wallet addresses only and reject the removed entry kinds', async () => {
+ const entry = raw => named.normalizeEntry(raw);
+ assert.deepEqual(await entry({value: valid, reason: 'Demo', network: 'BTC'}),
+  {kind: 'wallet_address', value: valid, chain: 'bitcoin', reason: 'Demo', valid_until: null});
+ assert.equal((await entry({value: 'TA4Wt1DUCqz6YegbnsmqsWC5uUfbdBqPxm'})).chain, 'tron');
+ assert.equal(await entry({value: 'bad'}), undefined);
+ assert.equal(await entry({value: valid, network: 'TRON'}), undefined);
+ for (const [kind, value] of [['email','demo@example.com'],['phone','+12025550101'],['document_number','DEMO-ID-101'],
+  ['ip','203.0.113.0/24'],['country','KZ'],['application','DEMO-KYC-101']]) {
+  assert.equal(await entry({kind, value}), undefined, kind);
+ }
+ assert.equal(Object.hasOwn(namedModel, 'entryKinds'), false);
 });
-test('mixed CSV supports optional headers and rejects wrong networks and impossible dates', async () => {
- const parsed = await named.parseNamedCsv('owner', 'kind,value,reason,network,valid_until\nwallet_address,'+valid+',Demo,BTC,2028-02-29\nwallet_address,'+valid+',Demo,TRON,\ncountry,GB,,,2027-02-29');
+test('address CSV supports an optional header and rejects wrong networks, impossible dates and old kind rows', async () => {
+ const parsed = await named.parseNamedCsv('address,reason,network,valid_until\n'+valid+',Demo,BTC,2028-02-29\n'+valid+',Demo,TRON,\n'+valid+',,,2027-02-29');
  assert.equal(parsed.rows.length, 1);
+ assert.equal(parsed.rows[0].valid_until, '2028-02-29');
  assert.deepEqual(parsed.invalid,[2,3]);
- assert.equal((await named.parseNamedCsv('owner','application,DEMO-KYC-101')).rows.length, 1);
+ assert.equal((await named.parseNamedCsv(valid)).rows.length, 1);
+ const legacy = await named.parseNamedCsv('kind,value,reason,network,valid_until\nwallet_address,'+valid+',Demo,BTC,\napplication,DEMO-KYC-101');
+ assert.equal(legacy.rows.length, 0);
+ assert.deepEqual(legacy.invalid,[1,2,3]);
+});
+
+test('stored named list rows of removed kinds are ignored in search and exact wallet links', async () => {
+ const list='c4bd34cd-cd40-4507-973c-4f21adaf888a';
+ const stamp='2026-12-01T00:00:00Z';
+ const wallet={id:'c4bd34cd-cd40-4507-973c-4f21adaf8881',kind:'wallet_address',value:valid,chain:'bitcoin',reason:'Kept',valid_until:null,created_at:stamp,total:3};
+ const stored=[wallet,
+  {id:'c4bd34cd-cd40-4507-973c-4f21adaf8882',kind:'email',value:'demo@example.com',chain:null,reason:'',valid_until:null,created_at:stamp,total:3},
+  {id:'c4bd34cd-cd40-4507-973c-4f21adaf8883',kind:'document_number',value:null,chain:null,reason:'',valid_until:null,created_at:stamp,total:3}];
+ const calls=[];
+ let single=stored[1];
+ const db={
+  rpc(name,args){calls.push({name,args});return {data:stored}},
+  from(){return {select(){return this},eq(){return this},maybeSingle(){return {data:single}}}},
+ };
+ const route=load('src/app/api/lists/named/route.ts',name=>{
+  if(name==='@/lib/chains/address')return address;
+  if(name==='@/lib/lists/model')return listModel;
+  if(name==='@/lib/lists/named')return namedModel;
+  if(name==='@/lib/lists/named-input')return named;
+  if(name==='@/lib/storage/server')return {storageClient:()=>db};
+  if(name==='@/lib/api/owner-route')return {ownerRoute:(_,fn)=>fn('owner'),privateJson:(data,status=200)=>({data,status})};
+  return require(name);
+ });
+ const post=body=>route.POST(new Request('https://example.org',{method:'POST',body:JSON.stringify(body)}));
+ const found=await post({action:'search',list,query:'demo'});
+ assert.equal(found.status,200);
+ assert.deepEqual(found.data.rows,[{id:wallet.id,value:valid,chain:'bitcoin',reason:'Kept',created_at:stamp,valid_until:null}]);
+ assert.ok(!JSON.stringify(found.data).includes('demo@example.com'));
+ assert.deepEqual(calls.splice(0),[{name:'wallet_named_search_v2',args:{p_owner:'owner',p_list:list,p_kind:'wallet_address',p_search:'demo',p_hash:null,p_offset:0}}]);
+ assert.equal((await post({action:'search',list,kind:'email'})).status,200);
+ assert.equal(calls.splice(0)[0].args.p_kind,'wallet_address');
+ assert.deepEqual((await post({action:'walletEntry',list,address:valid})).data,{rows:[],total:0});
+ single=wallet;
+ assert.equal((await post({action:'walletEntry',list,address:valid})).data.total,1);
+ assert.equal((await post({action:'add',list,entry:{kind:'email',value:'demo@example.com'}})).status,400);
+ assert.equal(calls.length,0);
 });
 
 test('Graph list status limits both sources to the owner and selected wallet, and fails closed', async () => {
@@ -158,8 +207,7 @@ test('Graph list status limits both sources to the owner and selected wallet, an
   if(name==='@/lib/lists/named')return named;
   if(name==='@/lib/lists/named-input')return {namedInput:require('zod').z.object({})};
   if(name==='@/lib/storage/server')return {storageClient:()=>db};
-  if(name==='@/lib/onboarding/demo-review')return {};
-  if(name==='@/lib/cases/server')return {caseRequest:(_,fn)=>fn('owner'),caseResponse:(data,status=200)=>({data,status})};
+  if(name==='@/lib/api/owner-route')return {ownerRoute:(_,fn)=>fn('owner'),privateJson:(data,status=200)=>({data,status})};
   return require(name);
  });
  const read=value=>route.POST(new Request('https://example.org',{method:'POST',body:JSON.stringify({action:'walletStatus',address:value})}));

@@ -12,6 +12,7 @@ import { TransferUsdEstimate } from "./TransferUsdEstimate";
 import { CASE_ANNOTATION_TEXT, CASE_ANNOTATION_LIMIT, type CaseAnnotation, type TransferUsdQuote } from "@/lib/cases/annotations";
 
 import { savedTransferEstimate } from "@/lib/cases/transfer-estimate";
+import { downloadBlob } from "@/lib/browser/download";
 
 type SearchHit = { txId?: string };
 
@@ -96,12 +97,7 @@ export function GraphEdgeTransactions({ edge, lang, hit, annotate, annotations =
   const allChecked = matches.length > 0 && marked.length === matches.length;
   function download(transactions: GraphTransaction[]) {
     const blob = new Blob([graphTransactionsCsv(edge, transactions, annotations)], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `transfers-${edge.asset ?? "snapshot"}.csv`;
-    anchor.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadBlob(blob, `transfers-${edge.asset ?? "snapshot"}.csv`);
   }
   const max = days.reduce((largest, group) => group.units !== undefined && group.units > largest ? group.units : largest, BigInt(0));
   const dateLabel = (day: number | null) => day === null ? (ru ? "Без даты" : "Undated") : fmtDate(day || 1, lang);

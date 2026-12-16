@@ -1,8 +1,9 @@
+import type { Chain } from "@/lib/risk/types";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { parseBatchCsv } from "@/lib/batch/input";
 import { batchCsv, type Batch, type BatchRow, type BatchSummary } from "@/lib/batch/model";
-import { caseBody, caseRequest, caseResponse } from "@/lib/cases/server";
+import { ownerRoute, privateJson, readJsonBody } from "@/lib/api/owner-route";
 import { href, isLang } from "@/lib/i18n";
 import { withPersonalMatches } from "@/lib/lists/server";
 import { clientIp, LIMITS, rateLimit } from "@/lib/rate-limit";
@@ -21,7 +22,7 @@ const mutation = z.discriminatedUnion("action", [
 
 type Claim = { state: "not_found" | "done" | "report_limit" }
   | { state: "waiting"; retry_at: string }
-  | { state: "running"; position: number; address: string; chain: "tron" | "bitcoin"; lease_id: string };
+  | { state: "running"; position: number; address: string; chain: Chain; lease_id: string };
 
 async function readBatch(owner: string, id: string): Promise<Batch | null> {
   const db = storageClient();
@@ -36,19 +37,19 @@ async function readBatch(owner: string, id: string): Promise<Batch | null> {
 }
 
 export async function GET(request: Request) {
-  return caseRequest(request, async owner => {
+  return ownerRoute(request, async owner => {
     const url = new URL(request.url);
     const batchId = url.searchParams.get("batch");
     if (batchId === null) {
       const { data: batches, error } = await storageClient().from("wallet_check_batches").select(batchFields)
         .eq("owner_id", owner).order("created_at", { ascending: false }).limit(30);
       if (error) throw error;
-      return caseResponse({ batches });
+      return privateJson({ batches });
     }
-    if (!z.uuid().safeParse(batchId).success) return caseResponse({ error: "invalid_batch" }, 400);
+    if (!z.uuid().safeParse(batchId).success) return privateJson({ error: "invalid_batch" }, 400);
     const batch = await readBatch(owner, batchId);
-    if (!batch) return caseResponse({ error: "not_found" }, 404);
-    if (url.searchParams.get("format") !== "csv") return caseResponse({ batch });
+    if (!batch) return privateJson({ error: "not_found" }, 404);
+    if (url.searchParams.get("format") !== "csv") return privateJson({ batch });
     const language = url.searchParams.get("lang") ?? undefined;
     const lang = isLang(language) ? language : "en";
     // Next.js can build Request.url from the listening address instead of the browser's host.
@@ -63,33 +64,33 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  return caseRequest(request, async owner => {
-    const parsed = mutation.safeParse(await caseBody(request));
-    if (!parsed.success) return caseResponse({ error: "invalid_batch" }, 400);
+  return ownerRoute(request, async owner => {
+    const parsed = mutation.safeParse(await readJsonBody(request));
+    if (!parsed.success) return privateJson({ error: "invalid_batch" }, 400);
     const { action, id } = parsed.data;
     const db = storageClient();
     if (action === "start") {
       const csv = await parseBatchCsv(parsed.data.text);
-      if ("error" in csv) return caseResponse({ error: csv.error }, 400);
+      if ("error" in csv) return privateJson({ error: csv.error }, 400);
       const digest = createHash("sha256").update(JSON.stringify(csv.rows)).digest("hex");
       const { data, error } = await db.rpc("create_wallet_check_batch", {
         p_owner: owner, p_batch: id, p_digest: digest, p_rows: csv.rows,
       });
       if (error) throw error;
-      if (data === "conflict") return caseResponse({ error: "conflict" }, 409);
+      if (data === "conflict") return privateJson({ error: "conflict" }, 409);
       if (data !== "ok") throw new Error("Batch creation returned an unexpected result");
-      return caseResponse({ batch: await readBatch(owner, id) }, 201);
+      return privateJson({ batch: await readBatch(owner, id) }, 201);
     }
 
     const rate = rateLimit(`check:${clientIp(request.headers)}`, LIMITS.check);
-    if (!rate.ok) return caseResponse({ error: "rate_limit" }, 429, { "Retry-After": String(rate.retryAfter) });
+    if (!rate.ok) return privateJson({ error: "rate_limit" }, 429, { "Retry-After": String(rate.retryAfter) });
     const { data, error } = await db.rpc("claim_wallet_check_batch_row", { p_owner: owner, p_batch: id });
     if (error) throw error;
     const claim = data as Claim;
-    if (claim.state === "not_found") return caseResponse({ error: "not_found" }, 404);
-    if (claim.state === "report_limit") return caseResponse({ error: "report_limit" }, 409);
-    if (claim.state === "waiting") return caseResponse({ state: claim.state, retryAt: claim.retry_at });
-    if (claim.state === "done") return caseResponse({ state: "done", batch: await readBatch(owner, id) });
+    if (claim.state === "not_found") return privateJson({ error: "not_found" }, 404);
+    if (claim.state === "report_limit") return privateJson({ error: "report_limit" }, 409);
+    if (claim.state === "waiting") return privateJson({ state: claim.state, retryAt: claim.retry_at });
+    if (claim.state === "done") return privateJson({ state: "done", batch: await readBatch(owner, id) });
     if (claim.state !== "running") throw new Error("Batch claim returned an unexpected result");
     let report: RiskReport | null = null;
     try {
@@ -101,8 +102,8 @@ export async function POST(request: Request) {
       p_report: report, p_digest: report && reportDigest(report),
     });
     if (finished.error) throw finished.error;
-    if (finished.data === "report_limit") return caseResponse({ error: "report_limit" }, 409);
+    if (finished.data === "report_limit") return privateJson({ error: "report_limit" }, 409);
     if (finished.data !== "ok" && finished.data !== "stale") throw new Error("Batch completion returned an unexpected result");
-    return caseResponse({ state: finished.data === "stale" ? "stale" : "progress", batch: await readBatch(owner, id) });
+    return privateJson({ state: finished.data === "stale" ? "stale" : "progress", batch: await readBatch(owner, id) });
   });
 }

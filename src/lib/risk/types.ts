@@ -5,7 +5,8 @@
  * тексты собираются из словаря (src/lib/i18n) на сайте и в PDF.
  */
 
-export type Chain = "tron" | "bitcoin";
+import type { Chain } from "@/lib/chains/chain";
+export type { Chain };
 
 export type RiskLevel = "low" | "medium" | "high";
 
@@ -85,20 +86,36 @@ export interface Counterparty {
   blacklistStatus?: "checked" | "error" | "not_checked";
 }
 
+/** Why a source request failed. Snapshots saved before 2026-12-16 have no reason. */
+export type SourceErrorReason =
+  | "timeout"
+  | "network"
+  | "rate_limited"
+  | "quota_exhausted"
+  | "auth_or_blocked"
+  | "upstream_error"
+  | "invalid_response"
+  | "unknown";
+
+/** TronGrid requests behind the "onchain" source. */
+export type OnchainPart = "history" | "account" | "balance";
+
 export type SourceNote =
   | { kind: "services"; count: number; importedAt: string }
   | { kind: "ofac"; publishDate: string | null; count: number }
   | { kind: "opensanctions"; matched: boolean }
   | { kind: "checked_now" }
-  | { kind: "blacklist_coverage"; addressChecked: boolean; checked: number; attempted: number; total: number }
+  | { kind: "blacklist_coverage"; addressChecked: boolean; checked: number; attempted: number; total: number; reason?: SourceErrorReason }
   | { kind: "transfers"; count: number; truncated: boolean; from: number; to: number }
   | { kind: "transfer_conflicts"; excluded: number; retained: number }
   | { kind: "no_transfers"; truncated?: boolean }
-  | { kind: "error" };
+  /** parts: the failed on-chain requests, each with its own reason (then the note has no single reason). */
+  | { kind: "error"; reason?: SourceErrorReason; parts?: { part: OnchainPart; reason: SourceErrorReason }[] };
 
 export interface SourceStatus {
   id: SourceId;
-  status: "checked" | "error";
+  /** unavailable: an optional source was not checked for a lasting reason; the report stays complete without it. */
+  status: "checked" | "error" | "unavailable";
   note: SourceNote;
 }
 

@@ -1,3 +1,4 @@
+import type { Chain } from "@/lib/risk/types";
 import "server-only";
 import { connectionColorKey, type ConnectionColors } from "@/lib/cases/connection-colors";
 import writeXlsxFile, { type SheetData } from "write-excel-file/node";
@@ -10,6 +11,7 @@ import { pathAsset, pathCriteriaText, type SavedCasePath } from "@/lib/cases/pat
 import { transactionUrl } from "./evidence";
 import { rankGraphCounterparties, TRON_VISIBLE_COUNTERPARTIES, type ReportGraph } from "./graph";
 import { graphConnectionCount, graphDecimalAmount, graphTxUnits, graphVolumeUnits, type GraphAsset } from "./graph-transfer-filter";
+import { chainLabel } from "@/lib/chains/chain";
 
 export const GRAPH_XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
@@ -41,7 +43,7 @@ function sheet(name: string, headers: string[], rows: SheetCell[][], widths: num
   return { sheet: name, data, columns: widths.map(width => ({ width })), stickyRowsCount: 1 };
 }
 
-type Snapshot = { id: string; createdAt: string; version?: number; digest?: string; chains?: readonly ("bitcoin" | "tron")[]; transferDecisions?: TransferDecision[] };
+type Snapshot = { id: string; createdAt: string; version?: number; digest?: string; chains?: readonly Chain[]; transferDecisions?: TransferDecision[] };
 
 export function graphXlsx(graph: ReportGraph, snapshot: Snapshot, lang: "ru" | "en", nodeViews?: CaseNodeViews,
   paths: SavedCasePath[] = [], evidence: CaseEvidenceItem[] = [], conclusion?: CaseConclusion, annotations: CaseAnnotation[] = [], connectionColors?: ConnectionColors) {
@@ -85,7 +87,7 @@ export function graphXlsx(graph: ReportGraph, snapshot: Snapshot, lang: "ru" | "
     }
   }
   const metadata = [
-    [ru ? "ID снимка" : "Snapshot ID", snapshot.id],
+    [ru ? "Номер отчёта" : "Report ID", snapshot.id],
     [ru ? "Версия кейса" : "Case version", snapshot.version ?? null],
     [ru ? "Создан, UTC" : "Created, UTC", snapshot.createdAt],
     ["SHA-256", snapshot.digest ?? null],
@@ -145,7 +147,7 @@ export function graphXlsx(graph: ReportGraph, snapshot: Snapshot, lang: "ru" | "
     ...(evidence.length ? [sheet(ru ? "Доказательства" : "Evidence", ru
       ? ["Номер", "Тип", "ID источника", "Сеть", "Дата UTC", "Адрес", "Получатель"]
       : ["Reference", "Type", "Source ID", "Network", "Date UTC", "Address", "Recipient"],
-    evidence.map(item => [item.reference, item.type, item.id, item.chain === "bitcoin" ? "BTC" : "TRON", item.at,
+    evidence.map(item => [item.reference, item.type, item.id, chainLabel(item.chain), item.at,
       item.address ?? null, item.destination ?? null]), [12, 23, 45, 11, 33, 48, 48])] : []),
     ...(conclusion ? [sheet(ru ? "Вывод аналитика" : "Analyst conclusion",
       ru ? ["Поле", "Значение", "Ссылка"] : ["Field", "Value", "Link"],

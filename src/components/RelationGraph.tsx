@@ -17,7 +17,6 @@ import { GraphWalletMonitor } from "@/components/GraphWalletMonitor";
 import { nodeConnectionGroups, changeHiddenConnections, type ConnectionGroup } from "@/lib/cases/connection-groups";
 import { categoryNames, observationsByPeer } from "@/lib/risk/graph-counterparties";
 import { GraphAddressCommands, GraphAddressCopy } from "@/components/GraphAddressCommands";
-import { graphNodeActivity } from "@/lib/risk/graph-counterparties";
 import { graphTransferLeg, joinGraphTransfers, type GraphRouteSelection } from "@/lib/risk/graph-indirect";
 import { GraphIndirectExposure } from "@/components/GraphIndirectExposure";
 import { GraphNodeTabs } from "@/components/GraphNodeTabs";
@@ -30,21 +29,26 @@ import { GraphAnnotations, GraphArrowForm } from "@/components/GraphAnnotations"
 import { GraphSearch } from "@/components/GraphSearch";
 import type { CanvasMatch, SnapshotCanvasSearch } from "@/lib/cases/canvas-search";
 import { GraphMinimap } from "@/components/GraphMinimap";
-import { fmtBalance, fmtDate, fmtDateTime, getDict, href, sourceDisplayName, type Lang } from "@/lib/i18n";
-import { connectionUsdEstimate, connectionUsdLabel, visibleUsdFlows } from "@/lib/cases/transfer-estimate";
-import { annotationPosition, CASE_ANNOTATION_LIMIT, transferUsdLabel, type TransferUsdQuote, type CaseAnnotation, type AnnotationTransfer, type GraphHypothesis, canDrawHypothesis, hypothesisChain } from "@/lib/cases/annotations";
-import { MIN_CASE_ZOOM, MAX_HIDDEN_CONNECTIONS, activeViewFilter, captureCaseGraphView, captureGraphCamera, caseGraphViewsEqual, defaultGraphLabels, restoreGraphCamera, type CaseGraphView, type GraphLabelOptions } from "@/lib/cases/graph-view";
+import { fmtDateTime, getDict, href, type Lang } from "@/lib/i18n";
+import { connectionUsdEstimate, connectionUsdLabel } from "@/lib/cases/transfer-estimate";
+import { chainByFormat } from "@/lib/chains/address";
+import { annotationPosition, CASE_ANNOTATION_LIMIT, transferUsdLabel, type TransferUsdQuote, type CaseAnnotation, type AnnotationTransfer, type GraphHypothesis, canDrawHypothesis } from "@/lib/cases/annotations";
+import { MIN_CASE_ZOOM, MAX_HIDDEN_CONNECTIONS, captureCaseGraphView, captureGraphCamera, caseGraphViewsEqual, defaultGraphLabels, restoreGraphCamera, type CaseGraphView, type GraphLabelOptions } from "@/lib/cases/graph-view";
 import { spaceTransferLabels, uniqueAddressLabels } from "@/lib/cases/graph-label-spacing";
 import { casePathElements } from "@/lib/cases/graph-path";
 import { CASE_LIMITS, type CaseNodeView, type CaseNodeViews } from "@/lib/cases/model";
 import type { SavedCasePath } from "@/lib/cases/paths";
 import { graphFocusMatches, type GraphLibraryFocus } from "@/lib/cases/graph-library";
-import { canExpandAddress, expandGraph, filterGraph, graphNodeTransfers, rankTronCounterparties, shortAddr, TRON_VISIBLE_COUNTERPARTIES, visibleTronGraph, type GraphAssessment, type GraphBalance, type GraphEdge, type GraphNode, type ReportGraph } from "@/lib/risk/graph";
+import { canExpandAddress, expandGraph, filterGraph, graphNodeTransfers, rankTronCounterparties, shortAddr, TRON_VISIBLE_COUNTERPARTIES, visibleTronGraph, type GraphEdge, type GraphNode, type ReportGraph } from "@/lib/risk/graph";
 import { categoryPriority, graphCategoryBadge, graphNetworkBadges } from "@/lib/risk/graph-network-badge";
 import { renderGraphSvg } from "@/lib/risk/graph-svg";
-import { reactorPositions } from "@/lib/risk/graph-reactor";
-import { graphPngFilters, renderGraphPng, wrapGraphText, type GraphPngSource } from "@/lib/risk/graph-png";
-import { connectionCountText, dateFilterOmissions, edgeAmount, graphConnectionCount, filterGraphTransfers, formatGraphUnits } from "@/lib/risk/graph-transfer-filter";
+import { columnPositions } from "@/lib/risk/graph-columns";
+import { graphPngFilters, renderGraphPng, type GraphPngSource } from "@/lib/risk/graph-png";
+import { connectionCountText, dateFilterOmissions, edgeAmount, filterGraphTransfers, formatGraphUnits } from "@/lib/risk/graph-transfer-filter";
+import { downloadBlob } from "@/lib/browser/download";
+import { chainLabel } from "@/lib/chains/chain";
+import { canvasBalanceLabel, displayNodeLabel, NodeActivity, NodeAssessment, NodeBalance, NodeClassification, NodeTransferCounts } from "@/components/GraphNodeDetails";
+import { annotationNodeId, applyGraphLabels, canvasElementsForId, flowCanvasPalette, graphViewSettings, syncAnnotations, transferArrowLabel } from "@/components/relation-graph-canvas";
 
 const narrowCanvasWidth = 510;
 const selectedAddressHalo = { "overlay-shape": "ellipse", "overlay-padding": 4, "overlay-opacity": 0.16 } as const;
@@ -55,243 +59,7 @@ const connectionPalette = [
   ["#62d6c2", "Бирюзовый", "Teal"], ["#e5eaf2", "Белый", "White"],
 ] as const;
 
-function canvasElementsForId(cy: Core, id: string) {
-  const direct = cy.getElementById(id);
-  return direct.empty() && id ? cy.edges().filter(edge => edge.data("connectionId") === id) : direct;
-}
-
-const activityThresholds = [1, 10, 100, 1000, 10000];
-
-function NodeTransferCounts({ summary, ru, unloaded, assessment, showScale }: {
-  summary: ReturnType<typeof graphNodeTransfers>; ru: boolean; unloaded?: boolean; assessment?: GraphAssessment; showScale: boolean;
-}) {
-  const quality = assessment?.quality;
-  const reported = quality?.history === "checked" && typeof quality.count === "number" && Number.isSafeInteger(quality.count) && quality.count >= 0
-    ? quality.count : undefined;
-  const count = reported ?? (summary.hashes > 0 ? summary.hashes : undefined);
-  const scale = showScale && count !== undefined;
-  const noLinksLoaded = unloaded && !summary.links.length;
-  const locale = ru ? "ru-RU" : "en-US";
-  const metric = reported === undefined ? (ru ? "Транзакции на видимых связях" : "Transactions on visible links")
-    : assessment?.chain === "bitcoin" ? (ru ? "Транзакции BTC в отчёте" : "BTC transactions in report")
-    : (ru ? "Переводы USDT в отчёте" : "USDT transfers in report");
-  return <div className="space-y-2 text-xs text-ink-soft">
-    {scale && <section aria-label={ru ? "Шкала активности" : "Activity scale"} className="rounded-md border border-rule bg-paper/60 px-2 py-1.5">
-      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-        <span>{metric}</span>
-        <span className="inline-flex items-center gap-2 text-ink">
-          <span aria-hidden="true" className="inline-flex gap-0.5" title={activityThresholds.map(n => n.toLocaleString(locale)).join(" · ")}>
-            {activityThresholds.map(min => <span key={min} className={`size-1.5 rounded-full ${count >= min ? "bg-brand" : "border border-ink-soft/50"}`} />)}
-          </span>
-          <strong className="tabular-nums">{count.toLocaleString(locale)}</strong>
-        </span>
-      </div>
-      {reported !== undefined && quality?.period && <p>{quality.period.from} — {quality.period.to} UTC</p>}
-      {reported !== undefined && quality?.truncated && <p>{ru ? "Достигнут предел выборки" : "History sample limit reached"}</p>}
-      {reported === undefined && quality?.history === "error" && <p>{ru ? "История адреса была недоступна при проверке" : "Wallet history was unavailable during the check"}</p>}
-    </section>}
-    {noLinksLoaded ? <p>{ru ? "История переводов адреса пока не загружена." : "Transfer history for this address has not loaded yet."}</p>
-      : <dl className="space-y-1">
-        <div className="flex justify-between gap-3"><dt>{ru ? "Контрагенты" : "Counterparties"}</dt><dd className="tabular-nums text-ink">{summary.peers}</dd></div>
-        <div className="flex justify-between gap-3"><dt>{ru ? "Связи переводов" : "Transfer links"}</dt><dd className="tabular-nums text-ink">{summary.links.length}</dd></div>
-        {(!scale || reported !== undefined) && <div className="flex justify-between gap-3"><dt>{ru ? "Хеши на видимых связях" : "Hashes on visible links"}</dt><dd className="tabular-nums text-ink">{summary.hashes}</dd></div>}
-        {summary.links.some(({ edge }) => edge.asset === "USDT") && <>
-          <div className="flex justify-between gap-3"><dt>{ru ? "События USDT с индексом" : "Indexed USDT events"}</dt><dd>{summary.indexedEvents}</dd></div>
-          {summary.unindexedHashes > 0 && <div>{ru ? "Хеши с неполным перечнем индексов" : "Hashes with incomplete event indexes"} · {summary.unindexedHashes}</div>}
-        </>}
-      </dl>}
-  </div>;
-}
-
-function NodeActivity({ summary, lang, usdAnnotations, open }: { summary: ReturnType<typeof graphNodeTransfers>; lang: Lang; usdAnnotations?: CaseAnnotation[]; open?: (edge: GraphEdge) => void }) {
-  const { totals, first, last } = useMemo(() => graphNodeActivity(summary.links), [summary]);
-  const usdFlows = useMemo(() => usdAnnotations && visibleUsdFlows(usdAnnotations, summary.links), [usdAnnotations, summary]);
-  if (!totals.length && !usdFlows?.length) return null;
-  const ru = lang === "ru";
-  const start = fmtDate(first, lang);
-  const end = fmtDate(last, lang);
-  return <section aria-label={ru ? "Оборот на графе" : "Flow on canvas"} className="mt-2 border-t border-rule pt-2 text-xs">
-    <h4 className="mb-1 font-semibold">{ru ? "На видимых связях" : "On visible links"}</h4>
-    <dl className="space-y-1">
-      {usdFlows ? usdFlows.map(({ direction, links, valued, estimate }) => <div key={direction} className="flex items-baseline justify-between gap-2">
-        <dt className="text-ink-soft">{direction === "in" ? (ru ? "Получено" : "Received") : direction === "out" ? (ru ? "Отправлено" : "Sent") : (ru ? "Себе" : "Self-transfer")}</dt>
-        <dd className="min-w-0 text-right tabular-nums">
-          {connectionUsdLabel(estimate, ru)}
-          {open && <details className="mt-1"><summary className="cursor-pointer text-brand">{ru ? "Из чего сумма" : "Amount breakdown"}</summary>
-            <p>{ru ? "Связи с сохранённым курсом" : "Links with a saved rate"} · {valued} / {links.length}</p>
-            {links.map(({ edge }) => <button type="button" key={edge.id} className="block text-brand underline" onClick={() => open(edge)}>
-              {shortAddr((direction === "out" ? edge.target : edge.source).replace(/^a:/, ""))} · {edge.asset} · {connectionUsdLabel(connectionUsdEstimate(usdAnnotations ?? [], edge), ru)}
-            </button>)}
-          </details>}
-        </dd>
-      </div>) : totals.map(({ direction, asset, units }) => <div key={direction + (asset ?? "")} className="flex items-baseline justify-between gap-2">
-        <dt className="text-ink-soft">{direction === "out" ? (ru ? "Отправлено" : "Sent") : direction === "in"
-          ? (ru ? "Получено" : "Received") : (ru ? "Себе" : "Self-transfer")}</dt>
-        <dd className="min-w-0 text-right tabular-nums [overflow-wrap:anywhere]">{units !== undefined && asset
-          ? formatGraphUnits(units.toString(), asset, getDict(lang).locale) : (ru ? "Нет суммы" : "Amount unavailable")}{asset && " " + asset}
-          {open && <details className="mt-1"><summary className="cursor-pointer text-brand">{ru ? "Из чего сумма" : "Amount breakdown"}</summary>
-            <p>{ru ? "Сумма видимых связей одного актива и направления. Каждая связь учтена один раз." : "Sum of visible links for this asset and direction. Each link counts once."}</p>
-            {summary.links.filter(link => link.direction === direction && link.edge.asset === asset).map(({ edge, peer }) =>
-              <button className="block text-brand underline" type="button" key={edge.id} onClick={() => open(edge)}>{shortAddr(peer.replace(/^a:/, ""))} · {ru ? "Переводы" : "Transfers"}</button>)}
-          </details>}
-        </dd>
-      </div>)}
-    </dl>
-    <p className="mt-1 text-ink-soft">{first === undefined ? (ru ? "Даты переводов не сохранены" : "No saved transfer dates") :
-      <>{ru ? "Переводы с датой" : "Dated transfers"} · {start}{start !== end && " – " + end} UTC</>}</p>
-  </section>;
-}
-
-function balanceAmount({ asset, amount }: GraphBalance, lang: Lang, compact = false) {
-  return fmtBalance(amount, asset, lang, compact) + " " + asset;
-}
-
-function canvasBalanceLabel(balances: GraphBalance[], lang: Lang, narrow: boolean) {
-  if (narrow && balances.length > 1) {
-    const primary = balances.find(b => b.asset === "USDT" && b.amount > 0) ?? balances.find(b => b.amount > 0) ?? balances[0];
-    return balanceAmount(primary, lang, true) + ` +${balances.length - 1}`;
-  }
-  return balances.map(b => balanceAmount(b, lang, true)).join("\n");
-}
-
-function NodeBalance({ assessment, lang }: { assessment?: GraphAssessment; lang: Lang }) {
-  const ru = lang === "ru";
-  if (!assessment?.balances?.length) return <p className="text-xs text-ink-soft">{ru ? "Баланс в графе не сохранён" : "No balance saved in this graph"}</p>;
-  return <section aria-label={ru ? "Баланс в снимке" : "Snapshot balance"} className="space-y-1 text-xs">
-    <p className="font-semibold">{ru ? "Баланс в снимке" : "Snapshot balance"}</p>
-    <p className="break-words text-sm tabular-nums">{assessment.balances.map(balance => balanceAmount(balance, lang)).join(" · ")}</p>
-    <p className="text-ink-soft"><time dateTime={assessment.generatedAt}>{fmtDateTime(assessment.generatedAt, lang)} UTC</time>
-      {assessment.chain === "bitcoin" && (ru ? " · Подтверждённый баланс" : " · Confirmed balance")}</p>
-  </section>;
-}
-
-function NodeAssessment({ assessment, node, lang }: { assessment?: GraphAssessment; node: GraphNode; lang: Lang }) {
-  const ru = lang === "ru";
-  const d = getDict(lang);
-  if (!assessment && !node.address && node.risk === "none") return null;
-  if (!assessment) return <p className="text-xs text-ink-soft">
-    {node.risk !== "none" && <>{d.level[node.risk]}{node.address && " · "}</>}
-    {node.address && (ru ? "Балл для адреса не сохранён" : "No saved score for this address")}
-  </p>;
-  return <div className="space-y-0.5 text-xs">
-    <p className="font-semibold">{assessment.score === null ? d.verdict.insufficient : <>
-      {ru ? "Балл риска" : "Risk score"} {assessment.score}/100{assessment.level && <> · {d.level[assessment.level]}</>}
-    </>}</p>
-    <p className="text-ink-soft"><time dateTime={assessment.generatedAt}>{fmtDateTime(assessment.generatedAt, lang)} UTC</time>
-      {assessment.methodologyVersion && <> · {assessment.methodologyVersion}</>}
-    </p>
-    {assessment.quality?.sources?.filter(s => s.status === "error").map(s =>
-      <p key={s.id} className="text-warn">{sourceDisplayName(s.id, assessment.chain, lang)} · {ru ? "недоступно на момент снимка" : "unavailable at snapshot time"}</p>)}
-    {assessment.complete === false && assessment.score !== null && <p className="text-warn">{ru ? "Неполный охват" : "Partial coverage"}</p>}
-  </div>;
-}
-
-function NodeClassification({ node, categories, lang }: { node: GraphNode; categories: ReturnType<typeof observationsByPeer>; lang: Lang }) {
-  const chain = node.address && hypothesisChain(node.address);
-  const observations = categories.get(node.id) ?? [];
-  const ru = lang === "ru";
-  return <div className="text-xs text-ink-soft">
-    {chain && <p>{chain === "bitcoin" ? "BTC" : "TRON"}</p>}
-    {observations.map(item => <p key={item.category}>{categoryNames[item.category][lang]} · {ru ? "сохранено" : "recorded"}
-      {item.observedAt && <> · {fmtDateTime(item.observedAt, lang)} UTC</>}</p>)}
-    {node.type === "entity" && <p>OpenSanctions · {ru ? "Имя из сохранённого профиля" : "Name from saved entity profile"}{node.entityObservedAt && <> · {fmtDateTime(node.entityObservedAt, lang)} UTC</>}</p>}
-    {(observations.length > 0 || node.type === "entity") && <p>{ru ? "Для установления владельца нужны отдельные доказательства." : "Ownership requires separate evidence."}</p>}
-  </div>;
-}
-
-function displayNodeLabel(node: GraphNode, views?: CaseNodeViews) {
-  return views?.[node.id]?.label?.trim() || node.label;
-}
-
-function transferArrowLabel(edge: GraphEdge, amount: string, individual: boolean, ru: boolean) {
-  const measure = graphConnectionCount(edge);
-  if (!measure) return individual ? (ru ? "Итого " : "Total ") + amount : amount + " (?)";
-  if (individual && measure.exact && measure.count === 1) return amount;
-  return amount + " (" + (measure.exact ? "×" : "≥") + measure.count.toLocaleString(ru ? "ru-RU" : "en-US") + ")";
-}
-
-function applyGraphLabels(cy: Core, views: CaseNodeViews | undefined, options: GraphLabelOptions, usdLabels: ReadonlyMap<string, string>) {
-  cy.batch(() => {
-    cy.nodes().filter(node => !node.hasClass("case-annotation")).forEach(node => {
-      const view = views?.[node.id()];
-      const label = (view?.label?.trim() || node.data("sourceLabel")) as string;
-      const scoreLabel = node.data("scoreLabel") as string | undefined;
-      const address: string | undefined = node.data("address");
-      let name = options.names === "hidden" ? "" : label;
-      if (options.names === "full" && address) {
-        name = label === address || label === shortAddr(address) || label === node.data("compactAddress") ? address : label + "\n" + address;
-      }
-      const categoryLabel = options.categories !== false && node.data("categoryLabel");
-      const icon = options.categoryIcons !== false && node.data(options.networks === false ? "categoryIcon" : "categoryNetworkIcon");
-      const canvasLabel = [name, node.data("flowRole"), categoryLabel, options.scores && scoreLabel, options.balances !== false && node.data(node.hasClass("narrow-graph") ? "narrowBalanceLabel" : "balanceLabel")].filter(Boolean).join("\n");
-      node.data({ label, canvasLabel, icon: icon || "", labelWidth: Math.max(40, name.length * 7) });
-      node.toggleClass("graph-balance-caption", Boolean(options.balances !== false && node.data("balanceLabel")));
-      node.toggleClass("graph-category-caption", Boolean(categoryLabel));
-      node.toggleClass("graph-category-icon", Boolean(icon));
-      node.toggleClass("graph-network-badge", Boolean(node.data("network")) && options.networks !== false);
-      if (!views) return;
-      if (view?.pinned) node.lock();
-      else if (node.locked()) node.unlock();
-      node.toggleClass("graph-pinned", Boolean(view?.pinned));
-      node.toggleClass("graph-note", Boolean(view?.note?.trim()));
-    });
-    cy.edges('[kind = "transfer"]').forEach(edge => {
-      const amountLabel = edge.data("amountLabel") ?? "";
-      const show = options.amounts === "show" || (options.amounts !== "hide" && Boolean(edge.data("defaultLabel")));
-      const label = show ? (options.currency === "usd" ? usdLabels.get(edge.id()) ?? "" : amountLabel) : "";
-      edge.data("label", label);
-    });
-  });
-}
-
-const flowCanvasPalette = {
-  "--ink": "#172d3c", "--ink-soft": "#516570", "--paper": "#f8fafb", "--surface-2": "#82939d",
-  "--brand": "#086c62", "--warn": "#9b550a", "--rule": "#cdd5db", "--safe": "#21837e",
-  "--danger": "#b74038",
-} as React.CSSProperties;
 const noAnnotations: CaseAnnotation[] = [];
-const annotationNodeId = (id: string) => `annotation:${id}`;
-
-function graphViewSettings(source?: CaseGraphView | null, revision = 0, initialFocus = false) {
-  const camera = initialFocus ? undefined : source ?? undefined;
-  return { source, revision, camera, flowPreview: source ? source.flowPreview : true, labels: source?.labels ?? defaultGraphLabels, direction: camera?.direction ?? "all", riskOnly: camera?.riskOnly ?? false,
-    lastHidden: [] as string[], hiddenConnections: new Set(source?.hiddenConnections), individualTransfers: Boolean(camera?.individualTransfers), transferFilter: activeViewFilter(camera), revealed: new Set(camera?.revealed) };
-}
-
-function syncAnnotations(cy: Core, items: CaseAnnotation[], editable: boolean, ru: boolean) {
-  const ids = new Set(items.map(item => annotationNodeId(item.id)));
-  const ruler = items.length ? document.createElement("canvas").getContext("2d") : null;
-  if (ruler) ruler.font = "500 15px system-ui, sans-serif";
-  const width = cy.width() < 510 ? 154 : 210;
-  cy.batch(() => {
-    cy.nodes(".case-annotation").filter(node => !ids.has(node.id())).remove();
-    cy.edges(".case-hypothesis").remove();
-    for (const { id, text, x, y, hypothesis } of items) {
-      const key = annotationNodeId(id);
-      if (hypothesis) {
-        const source = "a:" + hypothesis.from;
-        const target = "a:" + hypothesis.to;
-        if (cy.getElementById(source).nonempty() && cy.getElementById(target).nonempty()) {
-          cy.add({ group: "edges", classes: "case-hypothesis", data: { id: "hypothesis:" + id,
-            annotationId: id, source, target, w: 2, label: ru ? "Гипотеза" : "Hypothesis" } });
-        }
-      }
-      const current = cy.getElementById(key);
-      const node = current.empty() ? cy.add({ group: "nodes", classes: "case-annotation",
-        data: { id: key, annotationId: id }, position: { x, y } }) : current;
-      if (node.data("annotationText") !== text || node.data("wrapWidth") !== width) {
-        const lines = ruler ? text.split("\n").flatMap(line => line.trim() ? wrapGraphText(ruler, line, width) : [""]) : [text];
-        const cardWidth = ruler ? Math.max(48, ...lines.map(line => ruler.measureText(line).width)) + 20 : width + 20;
-        node.data({ annotationText: text, wrapWidth: width, label: lines.join("\n"),
-          cardWidth, cardHeight: lines.length * 18 + 18 });
-      }
-      if (!node.grabbed()) node.position({ x, y });
-      if (editable) node.grabify();
-      else node.ungrabify();
-    }
-  });
-}
-
 /**
  * Интерактивная карта связей. Раскладка приходит готовой с сервера (buildGraph),
  * поэтому сайт и PDF показывают одну и ту же картину. Cytoscape грузится только в браузере.
@@ -358,7 +126,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
   const [toolsOpen, setToolsOpen] = useState(false);
   const [showMinimap, setShowMinimap] = useState(false);
   // Вид «поток средств»: светлое полотно, отправители слева, получатели справа, суммы на стрелках.
-  const [reactorView, setReactorView] = useState(true);
+  const [columnView, setColumnView] = useState(true);
   const [showViewControls, setShowViewControls] = useState(false);
   const [hiddenNodes, setHiddenNodes] = useState<ReadonlySet<string>>(() => new Set());
   const [shownTemporarily, setShownTemporarily] = useState<ReadonlySet<string>>(() => new Set());
@@ -546,7 +314,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
   const activeEvidence = activeEdge && evidenceLinks?.get(selected);
   const activeNode = visibleNodes.get(selected);
   const annotationAddresses = useMemo(() => visible.nodes.flatMap(n =>
-    n.address && n.id === "a:" + n.address && hypothesisChain(n.address) ? [n.address] : []), [visible.nodes]);
+    n.address && n.id === "a:" + n.address && chainByFormat(n.address) ? [n.address] : []), [visible.nodes]);
   const arrowSource = activeNode?.address;
   const arrowTargets = useMemo(() => arrowSource && (selection.commands || selection.arrow)
     ? annotationAddresses.filter(to => canDrawHypothesis(arrowSource, to)) : [], [arrowSource, selection.commands, selection.arrow, annotationAddresses]);
@@ -983,19 +751,19 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
       }
 
       const flowPositions = layoutFlow(compact);
-      const reactorRoot = previewFlow?.root.id ?? visible.nodes.find(n => n.type === "address")?.id;
-      const reactorFlat = reactorView && !simpleFlow ? reactorPositions(visible.nodes, visible.edges, reactorRoot) : undefined;
+      const columnRoot = previewFlow?.root.id ?? visible.nodes.find(n => n.type === "address")?.id;
+      const columnFlat = columnView && !simpleFlow ? columnPositions(visible.nodes, visible.edges, columnRoot) : undefined;
       // На узком экране поток идёт сверху вниз: отправители сверху, получатели снизу.
-      const reactorVertical = box.current.clientWidth < 640;
-      const reactorOrigin = visible.nodes.find(n => n.id === reactorRoot) ?? { x: 0, y: 0 };
-      const reactorPos = reactorFlat && new Map([...reactorFlat].map(([id, p]) => [id, reactorVertical
-        ? { x: reactorOrigin.x + p.y * 1.25, y: reactorOrigin.y + p.x * 0.8 } : { x: reactorOrigin.x + p.x, y: reactorOrigin.y + p.y }]));
+      const columnVertical = box.current.clientWidth < 640;
+      const columnOrigin = visible.nodes.find(n => n.id === columnRoot) ?? { x: 0, y: 0 };
+      const columnPos = columnFlat && new Map([...columnFlat].map(([id, p]) => [id, columnVertical
+        ? { x: columnOrigin.x + p.y * 1.25, y: columnOrigin.y + p.x * 0.8 } : { x: columnOrigin.x + p.x, y: columnOrigin.y + p.y }]));
       cy = cytoscape({
         container: box.current,
         elements: [
           ...visible.nodes.map(n => {
             const assessment = n.address ? assessments.get(n.address) : undefined;
-            const network = (workspace || reactorView) && n.address && n.type !== "entity" ? assessment?.chain ?? hypothesisChain(n.address) : undefined;
+            const network = (workspace || columnView) && n.address && n.type !== "entity" ? assessment?.chain ?? chainByFormat(n.address) : undefined;
             const observations = workspace && n.address ? categories.get(n.id) : undefined;
             const recorded = observations && categoryPriority.filter(category => observations.some(item => item.category === category));
             const primary = recorded?.[0];
@@ -1004,7 +772,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
             const balanceLabel = balances && canvasBalanceLabel(balances, ru ? "ru" : "en", false);
             const narrowBalanceLabel = balances && canvasBalanceLabel(balances, ru ? "ru" : "en", true);
             const scoreLabel = assessment?.score != null
-              ? `${workspace ? "" : (assessment.chain === "tron" ? "TRON" : "BTC") + " · "}${assessment.score}/100` : "";
+              ? `${workspace ? "" : chainLabel(assessment.chain) + " · "}${assessment.score}/100` : "";
             let flowRole: string | undefined;
             if (simpleFlow && previewFlow) {
               const sends = previewFlow.incoming.has(n.id), receives = previewFlow.outgoing.has(n.id);
@@ -1012,10 +780,10 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
               else if (sends && receives) flowRole = ru ? "Оба направления" : "Both directions";
               else if (sends) flowRole = ru ? "Отправитель" : "Sender";
               else if (receives) flowRole = ru ? "Получатель" : "Recipient";
-            } else if (reactorPos && reactorRoot) {
-              const sends = visible.edges.some(e => e.kind === "transfer" && e.source === n.id && e.target === reactorRoot);
-              const receives = visible.edges.some(e => e.kind === "transfer" && e.source === reactorRoot && e.target === n.id);
-              if (n.id === reactorRoot) flowRole = ru ? "Проверяемый адрес" : "Checked address";
+            } else if (columnPos && columnRoot) {
+              const sends = visible.edges.some(e => e.kind === "transfer" && e.source === n.id && e.target === columnRoot);
+              const receives = visible.edges.some(e => e.kind === "transfer" && e.source === columnRoot && e.target === n.id);
+              if (n.id === columnRoot) flowRole = ru ? "Проверяемый адрес" : "Checked address";
               else if (sends && receives) flowRole = ru ? "Оба направления" : "Both directions";
               else if (sends) flowRole = ru ? "Отправитель" : "Sender";
               else if (receives) flowRole = ru ? "Получатель" : "Recipient";
@@ -1024,15 +792,15 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
               data: { id: n.id, flowRole, address: n.address, network, label: n.label, compactAddress: n.address && compactAddresses.get(n.address), sourceLabel: n.address && n.label === shortAddr(n.address) ? compactAddresses.get(n.address) ?? n.label : n.label, scoreLabel,
                 balanceLabel, narrowBalanceLabel, categoryLabel, categoryIcon: primary && graphCategoryBadge(primary),
                 categoryNetworkIcon: primary && graphCategoryBadge(primary, network),
-                canvasLabel: [n.label, reactorPos && flowRole, scoreLabel].filter(Boolean).join("\n"), type: n.type,
+                canvasLabel: [n.label, columnPos && flowRole, scoreLabel].filter(Boolean).join("\n"), type: n.type,
                 color: riskColor[n.risk], risk: n.risk, labelWidth: Math.max(40, n.label.length * 7) },
-              position: flowPositions.get(n.id) ?? manualPositions?.[n.id] ?? reactorPos?.get(n.id) ?? { x: n.x, y: n.y },
-              classes: [pathElements.nodes.has(n.id) && "graph-path", reactorPos && network && "graph-network-badge"].filter(Boolean).join(" ") || undefined,
+              position: flowPositions.get(n.id) ?? manualPositions?.[n.id] ?? columnPos?.get(n.id) ?? { x: n.x, y: n.y },
+              classes: [pathElements.nodes.has(n.id) && "graph-path", columnPos && network && "graph-network-badge"].filter(Boolean).join(" ") || undefined,
             };
           }),
           ...arrows.map(e => {
             const text = edgeLabel(e);
-            const defaultLabel = e.kind === "transfer" && !workspace && !activeFilter && !individualTransfers && !reactorView ? "" : text;
+            const defaultLabel = e.kind === "transfer" && !workspace && !activeFilter && !individualTransfers && !columnView ? "" : text;
             return {
               data: {
                 id: e.id, colorKey: connectionColorKey(e), connectionId: e.connectionId ?? e.id, txId: e.txId,
@@ -1042,7 +810,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
                 direction: e.direction,
                 label: defaultLabel, defaultLabel, amountLabel: e.kind === "transfer" ? text : undefined,
                 // в виде «поток» сумма стоит у дальнего от проверяемого адреса конца стрелки, чтобы подписи не сходились в центре
-                labelAt: reactorPos && e.kind === "transfer" ? e.source === reactorRoot ? "target" : e.target === reactorRoot ? "source" : "mid" : undefined,
+                labelAt: columnPos && e.kind === "transfer" ? e.source === columnRoot ? "target" : e.target === columnRoot ? "source" : "mid" : undefined,
                 w: simpleFlow && e.kind === "transfer" ? 2.6 : e.volume ? 1.5 + 5 * Math.sqrt(e.volume / maxByAsset.get(e.asset)!) : 1.5,
               },
               classes: pathElements.edges.has(e.connectionId ?? e.id) && (!e.txId || highlightedPath?.hops.some(hop =>
@@ -1162,7 +930,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
           { selector: 'edge[kind = "transfer"]:selected', style: { "line-color": C.warn, "target-arrow-color": C.warn, color: C.ink, "overlay-opacity": 0.12 } },
           { selector: "edge[analystColor]", style: { "line-color": "data(analystColor)", "target-arrow-color": "data(analystColor)" } },
           { selector: "edge[analystColor].graph-path", style: { "overlay-color": C.warn, "overlay-opacity": 0.35, "overlay-padding": 4 } },
-          ...(reactorView && !simpleFlow ? [
+          ...(columnView && !simpleFlow ? [
             // Поток средств: белые круглые узлы с цветным кольцом, подпись под узлом, плавные стрелки с суммой.
             { selector: "node[address]", style: { "background-color": "#8b98a3", "border-width": 3, "border-color": "#6f7f8b", width: workspace ? 44 : 38, height: workspace ? 44 : 38,
               color: "#172d3c", "text-outline-width": 0, "text-background-color": "#f8fafb", "text-background-opacity": 0.92, "text-background-padding": "2px",
@@ -1297,7 +1065,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
       cy?.destroy();
       cyRef.current = null;
     };
-  }, [reactorView, manualPositions, simpleFlow, previewFlow, layoutFlow, visible, arrows, individualTransfers, highlightedPath, ru, visibleNodes, compactAddresses, assessments, categories, d, selectNode, selectAnnotation, checkId, onMove, onChangeAnnotation, workspace, frameGraph,
+  }, [columnView, manualPositions, simpleFlow, previewFlow, layoutFlow, visible, arrows, individualTransfers, highlightedPath, ru, visibleNodes, compactAddresses, assessments, categories, d, selectNode, selectAnnotation, checkId, onMove, onChangeAnnotation, workspace, frameGraph,
     focusSelection, positionNodeAction, pathElements, activeFilter, camera, revision, initialFocus, keepPreview, leavePreview]);
 
   const flowEdges = visible.edges.filter(edge => edge.kind === "transfer");
@@ -1395,9 +1163,9 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
   const minimapButton = <button type="button" ref={minimapToggle} className={`${controls} aria-expanded:border-brand`}
     aria-expanded={showMinimap} aria-controls={minimapId} disabled={!hasCanvasContent || !ready || mapError}
     onClick={() => setShowMinimap(value => !value)}>{ru ? "Мини-карта" : "Minimap"}</button>;
-  const reactorButton = <button type="button" className={`${controls} aria-pressed:border-brand`} aria-pressed={reactorView}
+  const layoutButton = <button type="button" className={`${controls} aria-pressed:border-brand`} aria-pressed={columnView}
     title={ru ? "Поток средств: отправители слева, получатели справа" : "Fund flow: senders left, recipients right"}
-    onClick={() => setReactorView(value => !value)}>{reactorView ? (ru ? "Вид: поток" : "View: flow") : (ru ? "Вид: звезда" : "View: radial")}</button>;
+    onClick={() => setColumnView(value => !value)}>{columnView ? (ru ? "Вид: поток" : "View: flow") : (ru ? "Вид: звезда" : "View: radial")}</button>;
 
   function rememberView() {
     const cy = cyRef.current;
@@ -1473,12 +1241,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
       const history = indexedDates[0] ? `${ru ? "Сохранённая история TRON · Самое раннее обновление" : "Saved TRON history · Oldest update"} ${fmtDateTime(indexedDates[0], lang)} UTC` : "";
       const metadata = [pngSource.details, graphCounts, filters, history];
       const blob = format === "SVG" ? renderGraphSvg(cy, pngSource.title, metadata) : await renderGraphPng(cy, pngSource.title, metadata);
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = pngSource.filename.replace(/\.png$/i, "." + format.toLowerCase());
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      downloadBlob(blob, pngSource.filename.replace(/\.png$/i, "." + format.toLowerCase()));
       setImageState(undefined);
     } catch {
       setImageState({ format, error: true });
@@ -1589,7 +1352,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
             onClick={() => { setSelection({ id: "" }); setAddingAnnotation(true); }}>
             {ru ? "+ Аннотация" : "+ Annotation"}</button>}
           {minimapButton}
-          {reactorButton}
+          {layoutButton}
           {viewButton}
           {imageButtons}
         </div>
@@ -1803,8 +1566,8 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
         <span className="text-xs text-ink-soft" role="status">{ru ? "Контрагентов на полотне" : "Counterparties on canvas"} · {visible.nodes.filter(n => previewFlow.peers.has(n.id)).length} / {previewFlow.peers.size}</span>
       </div>}
       <div onPointerLeave={workspace ? leavePreview : undefined} className={workspace ? "relative overflow-hidden rounded-xl border border-rule bg-paper" : "glass relative overflow-hidden rounded-2xl"}
-        style={simpleFlow || reactorView ? { ...flowCanvasPalette, color: "#172d3c", backgroundColor: "#f8fafb", backgroundImage: "radial-gradient(circle, #cdd5db 1px, transparent 1.2px)", backgroundSize: "24px 24px" } : workspace ? { backgroundImage: "radial-gradient(circle, color-mix(in srgb, var(--ink-soft) 30%, transparent) 1px, transparent 1.25px)", backgroundSize: "21px 21px", backgroundPosition: "center" } : undefined}>
-        <div ref={box} data-flow-preview={simpleFlow || undefined} style={simpleFlow || reactorView ? flowCanvasPalette : undefined} tabIndex={workspace ? 0 : -1}
+        style={simpleFlow || columnView ? { ...flowCanvasPalette, color: "#172d3c", backgroundColor: "#f8fafb", backgroundImage: "radial-gradient(circle, #cdd5db 1px, transparent 1.2px)", backgroundSize: "24px 24px" } : workspace ? { backgroundImage: "radial-gradient(circle, color-mix(in srgb, var(--ink-soft) 30%, transparent) 1px, transparent 1.25px)", backgroundSize: "21px 21px", backgroundPosition: "center" } : undefined}>
+        <div ref={box} data-flow-preview={simpleFlow || undefined} style={simpleFlow || columnView ? flowCanvasPalette : undefined} tabIndex={workspace ? 0 : -1}
           // Sync the renderer before hit testing if scrolling or toolbars moved the canvas.
           onPointerDownCapture={() => cyRef.current?.resize()} aria-keyshortcuts={onPasteAddress ? "Control+V Meta+V" : undefined} onPointerEnter={() => cyRef.current?.resize()}
           className={workspace
@@ -1944,7 +1707,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
           {mapError ? (ru ? "Граф недоступен. Связи можно выбрать в списке ниже." : "Map unavailable. Select a connection from the list below.") : d.graph.loading}
         </p>}
         {!workspace && <div className="absolute top-3 right-3 flex flex-wrap items-center justify-end gap-2">
-          {reactorButton}
+          {layoutButton}
           {minimapButton}
           <button type="button" className={controls} onClick={() => fitGraph()}>{d.graph.reset}</button>
         </div>}

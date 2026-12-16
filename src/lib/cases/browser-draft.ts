@@ -1,6 +1,7 @@
+import { CHAINS } from "@/lib/chains/chain";
 import { graphRouteInput, type GraphDraftDocument } from "./graph-route-input";
 import { caseJsonKey } from "./json-key";
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { CASE_LIMITS, type CaseDocument, type CaseSnapshot } from "./model";
 import { connectionColorsSchema } from "./connection-colors";
 import { caseAnnotations } from "./annotations";
@@ -33,7 +34,7 @@ const checkpointSchema = z.object({
   editable: z.object({
     title: z.string().max(CASE_LIMITS.title),
     notes: z.string().max(CASE_LIMITS.notes),
-    addresses: z.array(z.object({ address: z.string().min(1).max(100), chain: z.enum(["bitcoin", "tron"]) })).max(CASE_LIMITS.addresses),
+    addresses: z.array(z.object({ address: z.string().min(1).max(100), chain: z.enum(CHAINS) })).max(CASE_LIMITS.addresses),
     positions: z.record(z.string(), point),
     connectionColors: connectionColorsSchema.optional(),
     annotations: caseAnnotations.optional(),
@@ -123,6 +124,12 @@ export function openBrowserCaseDraft(key: string, slots: Slots) {
 
 export function caseDraftStorageKey(ownerId: string, scope: string) {
   return `wallet-checker:case-draft:v1:${encodeURIComponent(ownerId)}:${encodeURIComponent(scope)}`;
+}
+
+/** Keys of this owner's unsaved case drafts (titles, notes, addresses) in one browser storage. */
+export function ownerCaseDraftKeys(ownerId: string, storage: Pick<Storage, "length" | "key">) {
+  const prefix = caseDraftStorageKey(ownerId, "");
+  return Array.from({ length: storage.length }, (_, i) => storage.key(i)).filter((key): key is string => !!key?.startsWith(prefix));
 }
 
 export function captureCaseDraft(document: GraphDraftDocument, baseline: CaseDocument | undefined, baseVersion: number,

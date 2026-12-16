@@ -8,6 +8,7 @@ import { counterpartyCsv } from "@/lib/risk/graph-counterparties-csv";
 import { categoryNames, observationsByPeer, graphCounterpartyRows, peerMonth, sortCounterpartyRows, type Peer, type PeerOrder } from "@/lib/risk/graph-counterparties";
 import { formatGraphUnits } from "@/lib/risk/graph-transfer-filter";
 import type { CaseNodeViews } from "@/lib/cases/model";
+import { downloadBlob } from "@/lib/browser/download";
 
 export function GraphCounterparties({ id, edges, nodes, views, observations, assessments, visible, lang, toggle, locked, inspect, showTransfers, open: selectConnection, branch, usdAnnotations }: {
   id: string; edges: GraphEdge[]; nodes: ReadonlyMap<string, GraphNode>; views?: CaseNodeViews;
@@ -49,12 +50,7 @@ export function GraphCounterparties({ id, edges, nodes, views, observations, ass
       return { address: node?.address ?? row.id, label: views?.[row.id]?.label || node?.label,
         observations: byPeer.get(row.id) ?? [], visible: visible.has(row.id) };
     });
-    const url = URL.createObjectURL(new Blob([content], { type: "text/csv;charset=utf-8" }));
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `counterparties-${id.replace(/^a:/, "")}.csv`;
-    anchor.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadBlob(new Blob([content], { type: "text/csv;charset=utf-8" }), `counterparties-${id.replace(/^a:/, "")}.csv`);
   }
   if (!rows.length && !expanded) return <p role="status" className="mt-2 text-sm text-ink-soft">{ru
     ? "Для этого адреса в текущем виде графа нет контрагентов." : "No counterparties for this address in the current graph view."}</p>;
