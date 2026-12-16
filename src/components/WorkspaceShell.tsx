@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
-  ArrowUpRight, FileText, FolderOpen, Inbox, ListChecks, LogOut, Menu, MessagesSquare, Network, Radar, ScanSearch, ScrollText, X, type LucideIcon,
+  ArrowUpRight, FileText, FolderOpen, GitBranch, Inbox, ListChecks, LogOut, Menu, MessagesSquare, Network, Radar, ScanSearch, ScrollText, X, type LucideIcon,
 } from "lucide-react";
 import { BrandMark, BrandName } from "@/components/ui/Brand";
 import { Button } from "@/components/ui/Button";
@@ -21,7 +21,7 @@ import { useBrowserSession } from "@/lib/storage/use-session";
 
 const ICONS: Record<WorkspaceItem["icon"], LucideIcon> = {
   check: ScanSearch, investigations: Network, radar: Radar, reports: FileText, lists: ListChecks, cases: FolderOpen, assistant: MessagesSquare,
-  audit: ScrollText, inbox: Inbox,
+  audit: ScrollText, inbox: Inbox, flows: GitBranch,
 };
 
 type Located = (location: NavLocation, home: boolean) => ReactNode;

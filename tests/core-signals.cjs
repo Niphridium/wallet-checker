@@ -85,8 +85,9 @@ async function substituteCaps(db, caps) {
     language sql stable set search_path = '' as $$ values ${values} $$;`);
   return () => db.exec(original);
 }
+// D1a adds the part of schemes (20261217040000_relay_flows.sql), which keeps every part of C2.
 const CAPS = { database: 400 * MiB, reserve: 450 * MiB, guest_copies: 60 * MiB, cases: 100 * MiB, cases_day: 20 * MiB, audit: 20 * MiB,
-  signals: 30 * MiB, other: 60 * MiB };
+  signals: 30 * MiB, flows: 50 * MiB, other: 60 * MiB };
 
 const FUNCTIONS = ['core_signals_append_only', 'core_signal_fault', 'core_task_title', 'core_signal_allowance', 'core_cap_notice', 'emit_signal',
   'open_todo', 'task_transition', 'task_comment', 'task_link_case', 'task_open_case', 'core_inbox_badge', 'list_core_tasks', 'read_core_task',
@@ -635,7 +636,7 @@ test('core 23 (C2): above the 400 MB mark a signal is not saved while closing a 
   await db.exec('set role service_role');
   const parts = await rows(db, 'select part, cap::bigint / 1048576 as mib from public.core_space() order by part');
   assert.deepEqual(parts.map(row => [row.part, Number(row.mib)]),
-    [['audit', 20], ['cases', 100], ['database', 400], ['guest_copies', 60], ['other', 60], ['signals', 30]]);
+    [['audit', 20], ['cases', 100], ['database', 400], ['flows', 50], ['guest_copies', 60], ['other', 60], ['signals', 30]]);
   const opened = await emit(db, owner, envelope());
   const caseId = randomUUID();
   assert.equal(await one(db, `select public.commit_wallet_case($1, 'owner', $2, 0, '{"title":"Mark"}'::jsonb)`, [owner, caseId]), 1);

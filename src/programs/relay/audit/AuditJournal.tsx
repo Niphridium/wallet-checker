@@ -12,6 +12,7 @@ import { ACTION_LABELS, ACTOR_LABELS, auditDetail, type AuditCheck, type AuditHe
 import { APPROVAL_LABEL, DISPOSITION_LABELS, PRIORITY_LABELS, type Priority, type StoredDisposition } from "@/core/codes";
 import { LEGACY_STATUS_LABELS, legacyLines, readLegacyAlert } from "@/core/tasks/legacy";
 import { STATE_ONE, taskPath } from "@/core/tasks/model";
+import { QUALITY_LABELS } from "@/core/evidence/run";
 import { ownerJson } from "@/lib/api/client";
 import { statusText } from "@/lib/cases/workspace-text";
 import { fmtDateTime, href, type Lang } from "@/lib/i18n";
@@ -90,21 +91,39 @@ export function detailLines(row: Pick<AuditRow, "action" | "detail">, lang: Lang
   if (text(detail.case) && (row.action === "task.attach_case" || row.action === "task.open_case")) lines.push(`${ru ? "Кейс" : "Case"} ${text(detail.case).slice(0, 8)}`);
   if (row.action === "evidence.backfill") lines.push(ru ? `Версий кейсов: ${text(detail.caseVersions)} · отчётов: ${text(detail.reports)}`
     : `Case versions: ${text(detail.caseVersions)} · reports: ${text(detail.reports)}`);
+  // Schemes and runs (D1a): the version, «одобрено автором», the comment of a rejection, the outcome of a run.
+  if (row.action.startsWith("flow.") && text(detail.n)) lines.push(`${ru ? "Версия" : "Version"} ${text(detail.n)}`
+    + `${detail.approval === "self" ? ` · ${APPROVAL_LABEL[lang]}` : ""}${text(detail.replaced) ? ` · ${ru ? "заменила версию" : "replaced version"} ${text(detail.replaced)}` : ""}`);
+  if (row.action === "flow.reject" && text(detail.note)) lines.push(`${ru ? "Комментарий" : "Comment"}: ${text(detail.note)}`);
+  if (row.action === "run.decision") lines.push(`${ru ? "Итог" : "Outcome"}: ${text(detail.outcome) || "—"} · ${ru ? "версия" : "version"} ${text(detail.n)}`
+    + ` · ${QUALITY_LABELS[detail.quality === "complete" ? "complete" : "partial"][lang]}`);
+  if (row.action === "list.change") lines.push(LIST_CHANGES[text(detail.op)]?.[lang] ?? text(detail.op));
+  if (row.action === "list.change" && text(detail.entries)) lines.push(`${ru ? "Записей" : "Entries"}: ${text(detail.entries)}`);
   // The sums of what an export gave out (security review of C1, F5): the owner compares them with the downloaded file.
-  if (row.action === "case.export") for (const [key, label] of [["manifestSha256", ru ? "описи" : "of the manifest"],
+  if (row.action === "case.export" || row.action === "flow.export") for (const [key, label] of [["manifestSha256", ru ? "описи" : "of the manifest"],
     ["archiveSha256", ru ? "архива" : "of the archive"], ["fileSha256", ru ? "файла" : "of the file"]]) {
     if (text(detail[key])) lines.push(`SHA-256 ${label}: ${text(detail[key])}`);
   }
   return lines;
 }
 
-/** Where a row's object lives: a case, a task of «Входящие» or an address of the radar. */
+const LIST_CHANGES: Record<string, Record<Lang, string>> = {
+  create: { ru: "Создан список", en: "List created" },
+  add: { ru: "Добавлены записи", en: "Entries added" },
+  expire: { ru: "Срок записи закончен", en: "Entry ended" },
+  archive: { ru: "Список убран в архив, срок записей закончен", en: "List archived, its entries ended" },
+};
+
+/** Where a row's object lives: a case, a task of «Входящие», an address of the radar, a scheme, a run, a personal list. */
 function objectLink(row: AuditRow, lang: Lang) {
   const ru = lang === "ru";
   const short = <span translate="no">{row.object_id.slice(0, 8)}</span>;
   if (row.object_kind === "case") return <a className="link" href={href(`/cases/${row.object_id}`, lang)}>{ru ? "кейс" : "case"} {short}</a>;
   if (row.object_kind === "task") return <a className="link" href={href(taskPath(row.object_id), lang)}>{ru ? "задача" : "task"} {short}</a>;
   if (row.object_kind === "monitor") return <a className="link" href={href(`/radar?wallet=${row.object_id}`, lang)}>{ru ? "адрес радара" : "radar address"} {short}</a>;
+  if (row.object_kind === "flow") return <a className="link" href={href(`/flows/${row.object_id}`, lang)}>{ru ? "схема" : "scheme"} {short}</a>;
+  if (row.object_kind === "run") return <a className="link" href={href(`/runs/${row.object_id}`, lang)}>{ru ? "запуск" : "run"} {short}</a>;
+  if (row.object_kind === "list") return <a className="link" href={href(`/lists?${new URLSearchParams({ list: row.object_id })}`, lang)}>{ru ? "список" : "list"} {short}</a>;
   return null;
 }
 
@@ -244,8 +263,8 @@ function Journal({ token, lang }: { token: string; lang: Lang }) {
   const head = check?.head ?? (rows[0] ? { seq: rows[0].seq, hash: rows[0].hash } : null);
   return <>
     <PageHeader title={ru ? "Журнал" : "Journal"}
-      purpose={ru ? "Все действия с кейсами, задачами и адресами радара по порядку. Каждая строка связана с предыдущей хешем: изменить или убрать строку незаметно нельзя."
-        : "Every action on cases, tasks and radar addresses in order. Each row is linked to the one before by a hash, so no row can be changed or removed unnoticed."}
+      purpose={ru ? "Все действия с кейсами, задачами, адресами радара, схемами и личными списками по порядку. Каждая строка связана с предыдущей хешем: изменить или убрать строку незаметно нельзя."
+        : "Every action on cases, tasks, radar addresses, schemes and personal lists in order. Each row is linked to the one before by a hash, so no row can be changed or removed unnoticed."}
       action={<Button variant="primary" loading={check?.running && !check.recorded} loadingLabel={ru ? "Проверяем…" : "Checking…"}
         disabled={check?.running} onClick={() => void verifyChain()}>{ru ? "Проверить цепочку" : "Verify the chain"}</Button>} />
     <div className="space-y-5">

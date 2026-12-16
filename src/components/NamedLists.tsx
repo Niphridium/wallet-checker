@@ -154,20 +154,23 @@ function Entries({ token, lang, list, refresh, deleted, wallet, record, showAll 
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="min-w-0 break-words text-xl font-semibold">{list.name} · {list.entries}</h2>
       {wallet ? <Button size="sm" onClick={showAll} disabled={busy}>{ru ? "Весь список" : "Show full list"}</Button>
-        : <Button size="sm" disabled={busy} onClick={() => setConfirm("list")}>{ru ? "Удалить список…" : "Delete list…"}</Button>}
+        : <Button size="sm" disabled={busy} onClick={() => setConfirm("list")}>{ru ? "В архив…" : "Archive…"}</Button>}
     </div>
     <ConfirmDialog open={confirm === "list"} busy={busy} cancelLabel={ru ? "Отмена" : "Cancel"}
-      title={ru ? `Удалить список «${list.name}»?` : `Delete “${list.name}”?`}
-      confirmLabel={ru ? "Удалить со всеми записями" : "Delete with all entries"}
+      title={ru ? `Убрать список «${list.name}» в архив?` : `Archive “${list.name}”?`}
+      confirmLabel={ru ? "Убрать в архив" : "Archive"}
       onCancel={() => setConfirm(undefined)} onConfirm={() => void change("delete")}>
-      <p>{ru ? `Вместе со списком удалятся все его записи · ${list.entries}.` : `All its entries are deleted with it · ${list.entries}.`}</p>
+      <p>{ru ? `Список уйдёт из выбора, его записи · ${list.entries} получат срок «по вчера» и перестанут совпадать. Строки не удаляются: запуск схемы, который их назвал, называет их и дальше.`
+        : `The list leaves the choice, and its entries · ${list.entries} get the expiry mark “through yesterday” and stop matching. No row is removed: a scheme run that named one still names it.`}</p>
       {error && <p role="alert" className="mt-2 text-danger-text">{error}</p>}
     </ConfirmDialog>
     <ConfirmDialog open={Boolean(confirm && confirm !== "list")} busy={busy} cancelLabel={ru ? "Отмена" : "Cancel"}
-      title={ru ? "Убрать запись из списка?" : "Remove this entry from the list?"}
-      confirmLabel={ru ? "Убрать запись" : "Remove entry"}
+      title={ru ? "Закончить срок записи?" : "End this entry?"}
+      confirmLabel={ru ? "Закончить срок" : "End entry"}
       onCancel={() => setConfirm(undefined)} onConfirm={() => { if (confirm) void change("remove", { id: confirm }); }}>
       <p className="break-all font-mono text-sm">{page?.rows.find(row => row.id === confirm)?.value}</p>
+      <p className="mt-2">{ru ? "Запись получит срок «по вчера» и перестанет совпадать. Строка остаётся: запуск схемы, который её назвал, называет её и дальше."
+        : "The entry gets the expiry mark “through yesterday” and stops matching. The row stays: a scheme run that named it still names it."}</p>
       {error && <p role="alert" className="mt-2 text-danger-text">{error}</p>}
     </ConfirmDialog>
     {notice && <Notice kind="info" live>{notice}</Notice>}
@@ -225,7 +228,8 @@ function Entries({ token, lang, list, refresh, deleted, wallet, record, showAll 
               <p className="break-all font-mono text-sm">{row.value}</p>
               <p className="text-xs text-ink-soft">{chainLabel(row.chain)} · {fmtDateTime(row.created_at, lang)} UTC</p>
             </div>
-            <Button size="sm" disabled={busy} onClick={() => setConfirm(row.id)}>{ru ? "Убрать…" : "Remove…"}</Button>
+            {!(row.valid_until && row.valid_until < new Date().toISOString().slice(0, 10))
+              && <Button size="sm" disabled={busy} onClick={() => setConfirm(row.id)}>{ru ? "Закончить срок…" : "End entry…"}</Button>}
           </div>
           <Link className="link inline-block text-sm"
             href={href("/address-history?" + new URLSearchParams({ address: row.value }), lang)}>{ru ? "Где встречался адрес" : "Where the address appears"}</Link>

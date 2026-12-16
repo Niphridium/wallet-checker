@@ -15,6 +15,7 @@ import { GRAPH_REPORT_FORMAT, graphReportFilename } from "@/core/cases/graph-rep
 import { graphReportContent, GraphReportDocument } from "@/core/cases/GraphReportDocument";
 import { taskSignalLines, taskSignalSheet } from "@/core/tasks/dossier";
 import { caseTasks } from "@/core/tasks/server";
+import { runSheet } from "@/core/evidence/run";
 
 const query = z.object({
   version: z.string().regex(/^[1-9][0-9]{0,9}$/).transform(Number).pipe(z.number().max(2_147_483_647)),
@@ -62,6 +63,8 @@ async function exportDossier(request: Request, { params }: { params: Promise<{ i
         if (error instanceof RangeError && error.message === "package_proof") return privateJson({ error: "audit_mismatch" }, 409);
         if (error instanceof RangeError && error.message === "package_personal") return privateJson({ error: "case_personal_data" }, 409);
         if (error instanceof RangeError && error.message === "package_layout") return privateJson({ error: "package_layout" }, 409);
+        // A scheme run the version cites no longer gives its sums: the package would not verify (C-22).
+        if (error instanceof RangeError && error.message === "package_evidence") return privateJson({ error: "evidence_mismatch" }, 409);
         throw error;
       }
     } else {
@@ -73,8 +76,8 @@ async function exportDossier(request: Request, { params }: { params: Promise<{ i
           chains: dossier.addresses.map(entry => entry.chain), transferDecisions: dossier.transferDecisions,
           decision: decisionRows(decision, lang) }, lang,
           dossier.nodeViews, dossier.paths, dossier.evidence, dossier.conclusion, dossier.annotations, dossier.connectionColors,
-          [nodeMarkSheet(dossier, dossier.graph, lang), taskSignalSheet(taskSignalLines(dossier.tasks ?? [], dossier.signals ?? [], lang), lang)]
-            .filter(sheet => sheet !== undefined))), GRAPH_XLSX_TYPE);
+          [nodeMarkSheet(dossier, dossier.graph, lang), taskSignalSheet(taskSignalLines(dossier.tasks ?? [], dossier.signals ?? [], lang), lang),
+            runSheet(dossier.runs ?? [], lang)].filter(sheet => sheet !== undefined))), GRAPH_XLSX_TYPE);
       } else built = file(new Uint8Array(await renderToBuffer(CaseDossierDocument({ dossier, lang }))), "application/pdf");
     }
     // The journal row comes after a successful build and holds the sums of what is given out (security review of C1, F5).

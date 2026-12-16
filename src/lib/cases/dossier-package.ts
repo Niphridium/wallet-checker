@@ -9,6 +9,8 @@ import type { CaseDecision } from "@/core/cases/decision";
 import type { CaseView } from "./model";
 import { buildDossier, dossierCsv } from "./dossier";
 import { fromEvidence } from "./dossier-collections";
+import { caseRuns, RUN_PROOF_FILE, type RunProof } from "@/core/evidence/run";
+import { runProof } from "@/core/evidence/run-server";
 
 const digest = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 const json = (value: unknown) => Buffer.from(JSON.stringify(value) + "\n");
@@ -20,7 +22,7 @@ const json = (value: unknown) => Buffer.from(JSON.stringify(value) + "\n");
  * be shared (security review of C1, F2). The export row comes after the build and holds the sums of the package (F5).
  * Each package is built anew, so it shows the decision of the case at export time.
  */
-export type PackageProof = { owner: string; versionText: string; versionSha256: string; rows: AuditRow[] };
+export type PackageProof = { owner: string; versionText: string; versionSha256: string; rows: AuditRow[]; runs: RunProof | null };
 
 /** The row that saved a version. Versions are saved in order, so the search stops at an older one: then there is none. */
 async function savingRow(owner: string, object: { kind: "case"; id: string }, version: number) {
@@ -46,7 +48,11 @@ export async function readPackageProof(owner: string, view: CaseView, close?: Au
   const saved = recent.find(row => row.action === "case.version" && auditDetail(row).version === view.version)
     ?? await savingRow(owner, object, view.version);
   const rows = new Map([...recent, ...(close ? [close] : []), ...(saved ? [saved] : [])].map(row => [row.seq, row]));
-  return { owner, versionText: data.document_text, versionSha256: data.sha256, rows: [...rows.values()].sort((a, b) => a.seq - b.seq) };
+  // The scheme runs the version cites: the texts of their segments and versions (02-decisions.md «Доказательство run»).
+  // Only texts go in, never journal rows of the runs: the package keeps rows of this case only.
+  const runs = caseRuns(view.document);
+  return { owner, versionText: data.document_text, versionSha256: data.sha256, rows: [...rows.values()].sort((a, b) => a.seq - b.seq),
+    runs: runs.length ? await runProof(owner, runs) : null };
 }
 
 /**
@@ -118,6 +124,7 @@ export function createCasePackage(view: CaseView, dossier: ReturnType<typeof bui
   }
   files["version.json"] = Buffer.from(proof.versionText);
   files["audit.json"] = json({ ...identity, ownerId: proof.owner, rows: proof.rows });
+  if (proof.runs) files[RUN_PROOF_FILE] = json({ ...identity, ...proof.runs });
   if (Object.values(files).reduce((n, bytes) => n + bytes.length, 0) > 100 * 1024 * 1024) throw new RangeError("package_size");
   const head = proof.rows.at(-1);
   const manifest = json({ ...identity, schema: 4, calculator: "case-history-units-v1", savedAt: dossier.versionCreatedAt,

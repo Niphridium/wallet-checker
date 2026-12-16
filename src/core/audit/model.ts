@@ -8,7 +8,8 @@ export type AuditRow = {
   actor_kind: "owner" | "system";
   actor_id: string | null;
   action: string;
-  object_kind: "case" | "evidence" | "task" | "monitor";
+  /** `task` and `monitor` since C2; `flow`, `run` and `list` since D1a: a scheme, a run of a scheme, a personal list. */
+  object_kind: "case" | "evidence" | "task" | "monitor" | "flow" | "run" | "list";
   object_id: string;
   /** JSON text of the decision; the hash covers its SHA-256, not the text. */
   detail: string;
@@ -74,6 +75,14 @@ export const ACTION_LABELS: Record<string, Record<Lang, string>> = {
   "monitor.change": { ru: "Изменён список радара", en: "Radar list changed" },
   "legacy.alert_status": { ru: "Статус сигнала до переноса (человек не записан)", en: "Signal status before the move (person not recorded)" },
   "legacy.alert": { ru: "Сигнал радара до переноса", en: "Radar signal before the move" },
+  "flow.request": { ru: "Запрошен выпуск схемы", en: "Scheme release requested" },
+  "flow.approve": { ru: "Версия схемы одобрена и работает", en: "Scheme version approved and live" },
+  "flow.reject": { ru: "Версия схемы отклонена", en: "Scheme version rejected" },
+  "flow.offline": { ru: "Схема снята с работы", en: "Scheme taken offline" },
+  "flow.archive": { ru: "Схема в архиве", en: "Scheme archived" },
+  "flow.export": { ru: "Выгрузка схемы", en: "Scheme export" },
+  "run.decision": { ru: "Решение схемы", en: "Scheme decision" },
+  "list.change": { ru: "Изменён личный список", en: "Personal list changed" },
 };
 
 export const ACTOR_LABELS: Record<AuditRow["actor_kind"], Record<Lang, string>> = {

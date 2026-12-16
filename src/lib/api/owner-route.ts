@@ -65,6 +65,8 @@ async function answered(run: () => Promise<Response>) {
     if (code === "WC429") return privateJson({ error: "audit_daily_limit" }, 429);
     // WC415: the database has reached 450 MB, past which no journal row is written (C-39).
     if (code === "WC415") return privateJson({ error: "audit_storage_limit" }, 409);
+    // WC416: the part «Схемы: версии и запуски» (50 MiB) or the 400 MB mark is reached; no new run starts (20261217040000_relay_flows.sql).
+    if (code === "WC416") return privateJson({ error: "flow_storage_limit" }, 409);
     return privateJson({ error: "unavailable" }, 503);
   }
 }

@@ -16,6 +16,8 @@ import { chainLabel } from "@/lib/chains/chain";
 import { Input, Select, Field } from "@/components/ui/Field";
 import { Button } from "@/components/ui/Button";
 import { Disclosure } from "@/components/ui/Disclosure";
+import { APPROVAL_LABEL } from "@/core/codes";
+import { caseRuns, POLICY_LABEL, QUALITY_LABELS, RUN_STATE_LABELS, type RunEvidence } from "@/core/evidence/run";
 
 const pageSize = 10;
 
@@ -32,6 +34,7 @@ export function CaseEvidence({ view, lang, initialSearch = "", threadId }: { thr
   const items = useMemo(() => caseEvidenceItems(document), [document]);
   const transfers = useMemo(() => caseEvidenceTransfers(buildCaseGraph(document)), [document]);
   const snapshots = useMemo(() => new Map(document.snapshots.map(snapshot => [snapshot.id, snapshot])), [document]);
+  const runs = useMemo(() => new Map(caseRuns(document).map(run => [run.id, run])), [document]);
   const sourceHashes = useMemo(() => new Map<string, string[]>([
     ...document.snapshots.map(item => [`attached_check:${item.id}`, item.graph.edges.flatMap(edge => (edge.transactions ?? []).map(tx => tx.txId))] as const),
     ...(document.deepChecks ?? []).map(item => [`deep_check:${item.id}`, (item.evidence ?? []).map(tx => tx.txId)] as const),
@@ -123,7 +126,8 @@ export function CaseEvidence({ view, lang, initialSearch = "", threadId }: { thr
               <ul>{qualityLines(quality, entry.chain, document.receiptReviews?.find(review => review.runId === entry.id), lang,
                 document.tronReceipts?.filter(r => r.runId === entry.id).length).map(line => <li key={line}>{line}</li>)}</ul>
             </Disclosure></div>}
-            {snapshot ? <AttachedEvidence snapshot={snapshot} lang={lang} />
+            {entry.type === "run" ? <RunEvidenceLine run={runs.get(entry.id)} lang={lang} />
+              : snapshot ? <AttachedEvidence snapshot={snapshot} lang={lang} />
               : signal ? <SignalEvidence signal={signal} lang={lang} />
               : <a className="link inline-block text-sm" href={`${base}#${entry.type === "deep_check" ? `deep-check-${entry.id}` : casePathAnchor(entry.id)}`}>
                 {entry.type === "deep_check" ? (ru ? "Открыть проверку" : "Open check") : (ru ? "Открыть путь" : "Open path")}
@@ -152,6 +156,18 @@ function SignalEvidence({ signal, lang }: { signal: CaseSignal; lang: Lang }) {
     {envelope && <ul>{signalLines(envelope, lang).map((line, index) => <li key={index} className="break-words">{line}</li>)}</ul>}
     <p className="break-all font-mono text-xs text-ink-soft" translate="no">SHA-256 {signal.sha256}</p>
     <a className="link inline-block" href={href(`/inbox?signal=${signal.id}`, lang)}>{ru ? "Задача сигнала" : "The signal's task"}</a>
+  </div>;
+}
+
+/** A scheme run the version cites: the fields of the export list and the way to the run itself (D1a). */
+function RunEvidenceLine({ run, lang }: { run?: RunEvidence; lang: Lang }) {
+  if (!run) return null;
+  const ru = lang === "ru";
+  return <div className="space-y-1 text-sm">
+    <p>{run.scheme.name} · {ru ? "версия" : "version"} {run.scheme.n}{run.scheme.approval === "self" && ` · ${APPROVAL_LABEL[lang]}`}</p>
+    <p className="text-ink-soft">{run.outcome === null ? RUN_STATE_LABELS[run.state][lang] : `${ru ? "Итог" : "Outcome"}: ${run.outcome} (${POLICY_LABEL[lang]})`}
+      {" · "}{QUALITY_LABELS[run.quality][lang]}</p>
+    <Link className="link inline-block" href={href(`/runs/${run.id}`, lang)}>{ru ? "Открыть запуск" : "Open run"}</Link>
   </div>;
 }
 
