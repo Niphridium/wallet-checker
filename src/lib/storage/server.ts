@@ -22,6 +22,11 @@ export async function requestOwner(request: Request, access: OwnerAccess): Promi
   } catch { /* Refused below. */ }
   if (!claims || typeof claims !== "object") return { refusal: "sign_in" };
   const refusal = ownerRefusal({ user: data.user, claims }, access, Math.floor(Date.now() / 1000));
+  // A changed factor also opens a high notice in «Входящие», one a day; core_notice writes its own journal row (C-36,
+  // wave C2). The owner reads it once the factors are pinned again. The refusal stands whatever the notice does.
+  if (refusal === "factor_changed") {
+    try { await storageClient().rpc("core_notice", { p_owner: data.user.id, p_what: "factor_changed" }); } catch { /* Refused all the same. */ }
+  }
   return refusal ? { refusal } : { id: data.user.id };
 }
 export function reportDigest(report: RiskReport) {

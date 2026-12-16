@@ -5,7 +5,7 @@ import type { Lang } from "@/lib/i18n";
 import { formatGraphUnits, graphTxUnits } from "@/lib/risk/graph-transfer-filter";
 
 type EvidenceItem = {
-  type: "attached_check" | "deep_check" | "path_saved";
+  type: "attached_check" | "deep_check" | "path_saved" | "signal";
   id: string;
   chain: Chain;
   at: string;
@@ -17,7 +17,22 @@ export const evidenceKindLabels = {
   attached_check: { ru: "Прикреплённая проверка", en: "Attached check" },
   deep_check: { ru: "Глубокая проверка", en: "Deep check" },
   path_saved: { ru: "Сохранённый путь", en: "Saved path" },
+  signal: { ru: "Сигнал", en: "Signal" },
 } satisfies Record<EvidenceItem["type"], Record<Lang, string>>;
+
+/**
+ * The wallet a cited signal is about, from the group key of its exact text (`wallet:<network>:<address>`, which the
+ * database checks before it keeps a signal). Only the key is read, so the numbers of the evidence stay the same whatever a
+ * later reader makes of the rest.
+ * src/core/signals/model.ts reads the whole envelope; this file stays out of the core, since the public report's XLSX
+ * reaches it (core test 14).
+ */
+function signalWallet(body: string) {
+  let key: unknown;
+  try { key = (JSON.parse(body) as { groupKey?: unknown } | null)?.groupKey; } catch { return null; }
+  const match = typeof key === "string" ? /^wallet:(tron|btc):([A-Za-z0-9]{1,100})$/.exec(key) : null;
+  return match ? { chain: match[1] === "btc" ? "bitcoin" as const : "tron" as const, address: match[2] } : null;
+}
 
 export function caseEvidenceItems(document: CaseDocument) {
   const items: EvidenceItem[] = [
@@ -25,6 +40,11 @@ export function caseEvidenceItems(document: CaseDocument) {
     ...(document.deepChecks ?? []).map(({ id, address, chain, generatedAt }) => ({ type: "deep_check" as const, id, address, chain, at: generatedAt })),
     ...(document.paths ?? []).map(({ id, chain, savedAt, hops }) => ({ type: "path_saved" as const, id, chain, at: savedAt,
       address: hops[0]?.from, destination: hops.at(-1)?.to })),
+    // Signals come last, so the references of older versions keep their numbers.
+    ...(document.signals ?? []).flatMap(signal => {
+      const wallet = signalWallet(signal.body);
+      return wallet ? [{ type: "signal" as const, id: signal.id, chain: wallet.chain, at: signal.receivedAt, address: wallet.address }] : [];
+    }),
   ];
   return items.map((item, index) => ({ ...item, reference: `E${index + 1}` }));
 }

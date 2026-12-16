@@ -104,7 +104,6 @@ const TRANSITION = {
   'src/components/Graph': 'graph',
   'src/components/WalletRadar.tsx': 'graph',
   'src/components/Monitor': 'graph',
-  'src/components/AlertStatusHistory.tsx': 'graph',
   'src/components/Account.tsx': 'graph',
   'src/components/AddressEntities.tsx': 'graph',
   'src/components/AddressHistory.tsx': 'graph',
@@ -130,7 +129,6 @@ const TRANSITION = {
   'src/components/TransferDecisionForm.tsx': 'relay',
   // app: the frame of the workspace, where the programs stand side by side.
   'src/components/WorkspaceShell.tsx': 'app',
-  'src/components/WorkspaceAlerts.tsx': 'app',
   'src/components/WorkspaceSearch.tsx': 'app',
 };
 
@@ -182,7 +180,7 @@ const KNOWN = [
   'src/lib/risk/types.ts -> src/lib/cases/deep-check-jobs.ts',
   'src/lib/tron/client.ts -> src/lib/cases/deep-check-jobs.ts',
   'src/lib/tron/receipt-proof.d.cts -> src/lib/cases/deep-check-jobs.ts',
-  // check may not import graph (39): the report canvas and the report exports reach the investigation desk; TR1 splits RelationGraph.
+  // check may not import graph (38): the report canvas and the report exports reach the investigation desk; TR1 splits RelationGraph.
   'src/components/PersonalMatches.tsx -> src/lib/lists/server.ts',
   'src/components/RelationGraph.tsx -> src/components/GraphAddressCommands.tsx',
   'src/components/RelationGraph.tsx -> src/components/GraphAnnotations.tsx',
@@ -192,7 +190,6 @@ const KNOWN = [
   'src/components/RelationGraph.tsx -> src/components/GraphEdgeTransactions.tsx',
   'src/components/RelationGraph.tsx -> src/components/GraphIndirectExposure.tsx',
   'src/components/RelationGraph.tsx -> src/components/GraphMinimap.tsx',
-  'src/components/RelationGraph.tsx -> src/components/GraphMonitorAlerts.tsx',
   'src/components/RelationGraph.tsx -> src/components/GraphNodeDetails.tsx',
   'src/components/RelationGraph.tsx -> src/components/GraphNodeTabs.tsx',
   'src/components/RelationGraph.tsx -> src/components/GraphNodeTransactions.tsx',
@@ -252,8 +249,7 @@ const KNOWN = [
   'src/lib/cases/version-changes.ts -> src/lib/cases/connection-colors.ts',
   'src/lib/cases/version-changes.ts -> src/lib/cases/graph-library.ts',
   'src/lib/cases/workspace-text.ts -> src/lib/cases/graph-import.ts',
-  // graph may not import relay (2): Граф links into Relay screens.
-  'src/components/MonitorAlerts.tsx -> src/lib/cases/assistant-location.ts',
+  // graph may not import relay (1): Граф links into Relay screens.
   'src/components/SnapshotRiskProfile.tsx -> src/components/CaseRiskPreview.tsx',
   // relay may not import graph (17): the case screens draw the graph canvas; rule 1: programs meet only in src/app.
   'src/components/CaseDraftComparison.tsx -> src/lib/cases/graph-view.ts',
@@ -587,13 +583,12 @@ test('probe: a computed module name, an unplaced file, an unresolved import and 
 });
 
 test('probe: a fixed violation must leave KNOWN, and a new one must not hide behind it', () => {
-  const file = 'src/components/MonitorAlerts.tsx';
-  const fixed = text(file).replace('import { caseVersionPath } from "@/lib/cases/assistant-location";\n',
-    'const caseVersionPath = (id: string, version: number) => `/cases/${id}?version=${version}`;\n');
+  const file = 'src/components/SnapshotRiskProfile.tsx';
+  const fixed = text(file).replace('import { CaseRiskPreview } from "./CaseRiskPreview";\n', 'const CaseRiskPreview = () => null;\n');
   assert.notEqual(fixed, text(file));
   const result = probe({ [file]: fixed, 'src/programs/relay/probe.ts': 'import { graphNav } from "@/programs/graph/nav";\nexport const nav = graphNav;\n' });
   assert.deepEqual(compare(result.pairs, KNOWN), {
     added: ['src/programs/relay/probe.ts -> src/programs/graph/nav.ts'],
-    gone: ['src/components/MonitorAlerts.tsx -> src/lib/cases/assistant-location.ts'],
+    gone: ['src/components/SnapshotRiskProfile.tsx -> src/components/CaseRiskPreview.tsx'],
   });
 });

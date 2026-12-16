@@ -8,7 +8,7 @@ export type AuditRow = {
   actor_kind: "owner" | "system";
   actor_id: string | null;
   action: string;
-  object_kind: "case" | "evidence";
+  object_kind: "case" | "evidence" | "task" | "monitor";
   object_id: string;
   /** JSON text of the decision; the hash covers its SHA-256, not the text. */
   detail: string;
@@ -59,6 +59,20 @@ export const ACTION_LABELS: Record<string, Record<Lang, string>> = {
   "evidence.mismatch": { ru: "Сумма не совпала", en: "Sum mismatch" },
   "legacy.close": { ru: "Закрыт прежним выпуском сайта", en: "Closed by the previous release" },
   "legacy.reopen": { ru: "Открыт прежним выпуском сайта", en: "Reopened by the previous release" },
+  "task.open": { ru: "Задача открыта", en: "Task opened" },
+  "task.start": { ru: "Задача взята в работу", en: "Task started" },
+  "task.release": { ru: "Задача возвращена в очередь", en: "Task released" },
+  "task.close": { ru: "Задача закрыта", en: "Task closed" },
+  "task.reopen": { ru: "Задача открыта снова", en: "Task reopened" },
+  "task.priority": { ru: "Изменена важность", en: "Priority changed" },
+  "task.due": { ru: "Изменён срок", en: "Deadline changed" },
+  "task.comment": { ru: "Комментарий", en: "Comment" },
+  "task.attach_case": { ru: "Задача привязана к кейсу", en: "Task linked to a case" },
+  "task.open_case": { ru: "Из задачи открыт кейс", en: "Case opened from the task" },
+  "task.acknowledge": { ru: "Уведомление прочитано", en: "Notice acknowledged" },
+  "signal.capped": { ru: "Сигналы не сохранены", en: "Signals not saved" },
+  "monitor.change": { ru: "Изменён список радара", en: "Radar list changed" },
+  "legacy.alert_status": { ru: "Статус сигнала до переноса (человек не записан)", en: "Signal status before the move (person not recorded)" },
 };
 
 export const ACTOR_LABELS: Record<AuditRow["actor_kind"], Record<Lang, string>> = {

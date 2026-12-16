@@ -3,7 +3,9 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { MonitoringCoverage } from "@/components/MonitoringCoverage";
 import { fmtDate, fmtDateTime, href, type Lang } from "@/lib/i18n";
-import { ALERT_LABELS, monitorAddressPath, monitorActionError, type MonitoredWallet } from "@/lib/monitor/model";
+import { monitorAddressPath, monitorActionError, type MonitoredWallet } from "@/lib/monitor/model";
+import { STATE_ONE, taskPath } from "@/core/tasks/model";
+import { taskListPath } from "@/core/tasks/TaskList";
 import { failureText } from "@/lib/monitor/failure";
 import { monitorWindow } from "@/lib/monitor/schedule";
 import { useBrowserSession } from "@/lib/storage/use-session";
@@ -19,7 +21,7 @@ import { Field, Input, Select } from "@/components/ui/Field";
 import { Notice } from "@/components/ui/Notice";
 
 const filters = {
-  all: { ru: "Все", en: "All" }, alerts: { ru: "С новыми сигналами", en: "New signals" },
+  all: { ru: "Все", en: "All" }, signals: { ru: "С открытыми сигналами", en: "With open signals" },
   error: { ru: "С ошибкой", en: "With errors" }, paused: { ru: "На паузе", en: "Paused" },
 } as const;
 const riskLabels = { low: { ru: "Низкий", en: "Low" }, medium: { ru: "Средний", en: "Medium" }, high: { ru: "Высокий", en: "High" } };
@@ -87,11 +89,12 @@ function WalletList({ token, lang, selected, focusAddress }: { token: string; la
         throw new Error(error ?? "unavailable");
       }
       if (body.action === "check") {
-        const { changed } = await response.json();
-        window.dispatchEvent(new Event("wallet-alerts-changed"));
-        setFeedback({ id: body.id, text: changed
-          ? (ru ? "Есть изменения: создан новый сигнал." : "Changes detected. New signal created.")
-          : (ru ? "Проверка завершена. Новых сигналов нет." : "Check complete. No new signals.") });
+        const { changed, signal } = await response.json();
+        window.dispatchEvent(new Event("tasks-changed"));
+        setFeedback({ id: body.id, text: signal
+          ? (ru ? "Риск вырос: сигнал отправлен во «Входящие»." : "The risk rose: a signal went to the inbox.")
+          : changed ? (ru ? "Отчёт изменился, но риск не вырос: сигнала нет." : "The report changed, but the risk did not rise: no signal.")
+            : (ru ? "Проверка завершена. Изменений нет." : "Check complete. No changes.") });
         setFilter("all");
       }
       if (body.action === "add") { setAddress(focusAddress ?? ""); setWallets(undefined); setLabel(""); setFilter("all"); }
@@ -112,7 +115,7 @@ function WalletList({ token, lang, selected, focusAddress }: { token: string; la
 
   const date = (value: string | null) => value ? `${fmtDateTime(value, lang)} UTC` : "—";
   const rows = wallets?.filter(wallet => selected ? wallet.id === selected
-    : focusAddress ? wallet.address === focusAddress : filter === "all" || (filter === "alerts" ? wallet.new_alerts > 0 : filter === "error" ? wallet.last_error : !wallet.active));
+    : focusAddress ? wallet.address === focusAddress : filter === "all" || (filter === "signals" ? wallet.task !== null : filter === "error" ? wallet.last_error : !wallet.active));
 
   const targetMissing = Boolean(focusAddress && wallets && !readError && !rows?.length);
   const removing = wallets?.find(wallet => wallet.id === confirm);
@@ -173,9 +176,8 @@ function WalletList({ token, lang, selected, focusAddress }: { token: string; la
         </dl>
         {wallet.last_error && !(feedback?.id === wallet.id && feedback.text === failureText(wallet.last_error, ru)) &&
           <Notice kind="warn">{failureText(wallet.last_error, ru)}</Notice>}
-        <p className="text-sm">{ru ? "Новые сигналы" : "New signals"} · {wallet.new_alerts}
-          {wallet.latest_alert && ` · ${ru ? "Последний" : "Latest"} ${ALERT_LABELS[wallet.latest_alert.status][lang]} · ${date(wallet.latest_alert.created_at)}`}
-        </p>
+        <p className="text-sm">{wallet.task ? `${ru ? "Открытая задача" : "Open task"} · ${STATE_ONE[wallet.task.state][lang]} · ${ru ? "сигналов" : "signals"} ${wallet.task.signal_count} · ${date(wallet.task.updated_at)}`
+          : (ru ? "Открытых сигналов нет" : "No open signals")}</p>
         {wallet.cases.length > 0 && <ul className="flex flex-wrap gap-x-4 gap-y-1">
           {wallet.cases.map(item => <li key={item.id} className="min-w-0"><a className="link break-words text-sm" href={href(`/cases/${item.id}`, lang)}>{item.title}</a></li>)}
         </ul>}
@@ -184,7 +186,7 @@ function WalletList({ token, lang, selected, focusAddress }: { token: string; la
             onClick={() => void act({ action: "check", id: wallet.id, baseline, checkedAt })}>
             {checking === wallet.id ? (ru ? "Проверяем…" : "Checking…") : (ru ? "Проверить сейчас" : "Check now")}
           </Button>}
-          <ButtonLink size="sm" href={`${href("/monitoring/alerts", lang)}?monitor=${wallet.id}&status=${wallet.new_alerts ? "new" : wallet.latest_alert?.status ?? "new"}`}>{ru ? "Сигналы" : "Signals"}</ButtonLink>
+          <ButtonLink size="sm" href={href(wallet.task ? taskPath(wallet.task.id, true) : taskListPath("radar", "open"), lang)}>{ru ? "Сигналы" : "Signals"}</ButtonLink>
           <MoreMenu label={ru ? "Ещё" : "More"}>
             {wallet.report_id && <ButtonLink variant="quiet" size="sm" href={`${href("/account", lang)}?report=${wallet.report_id}#saved-report`}>{ru ? "Последний отчёт" : "Latest report"}</ButtonLink>}
             <Button variant="quiet" size="sm" disabled={busy} onClick={() => setEditing({ id: wallet.id, label: wallet.label ?? "" })}>{ru ? "Изменить подпись" : "Edit label"}</Button>

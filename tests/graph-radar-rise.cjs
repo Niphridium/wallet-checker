@@ -171,11 +171,9 @@ function memoryDatabase(tables, rpcs) {
       const filters = [], orders = [];
       let fields = '*', options = {}, patch, slice, single;
       const run = () => {
-        const rows = (tables[table] ?? []).filter(row => filters.every(match => match(table === 'wallet_monitor_events'
-          ? { ...row, monitor: tables.wallet_monitors.find(monitor => monitor.id === row.monitor_id) } : row)));
+        const rows = (tables[table] ?? []).filter(row => filters.every(match => match(row)));
         if (patch) rows.forEach(row => Object.assign(row, patch));
-        const views = rows.map(row => table === 'wallet_monitor_events' ? { ...row, monitor: tables.wallet_monitors.find(monitor => monitor.id === row.monitor_id) } : row)
-          .sort((a, b) => {
+        const views = [...rows].sort((a, b) => {
             for (const [column, ascending] of orders) {
               const x = read(a, column), y = read(b, column);
               if (x !== y) return (x < y ? -1 : 1) * (ascending ? 1 : -1);
@@ -219,7 +217,7 @@ function memoryDatabase(tables, rpcs) {
   };
 }
 
-test('done when: an invented history of 6 checks gives 2 signals instead of 5; the history keeps all 5 entries', async () => {
+test('done when: an invented history of 7 checks gives 2 signals in one task instead of 6 alerts; every change keeps its report (wave C2)', async () => {
   const MONITOR = '00000000-0000-4000-8000-000000000001';
   const day = n => new Date(Date.UTC(2026, 11, 1 + n, 3)).toISOString();
   let now = day(0);
@@ -233,12 +231,15 @@ test('done when: an invented history of 6 checks gives 2 signals instead of 5; t
       { id: 'report-other', owner_id: 'owner-b', chain: 'tron', address: TRON, report: report(0, { generatedAt: day(0) }), created_at: day(0) },
       { id: 'report-0', owner_id: OWNER, chain: 'tron', address: TRON, report: report(40, { generatedAt: day(0) }), created_at: day(0) },
     ],
-    wallet_monitor_events: [],
+    core_signals: [],
+    core_tasks: [],
     wallet_source_snapshots: [],
     wallet_cases: [],
   };
+  const changesOf = [];
   const db = memoryDatabase(tables, {
-    // finish_wallet_monitor(_scheduled): new transfers are deduplicated; any change saves a report and one event with status "new".
+    // finish_wallet_monitor_scheduled with p_signal (20261217030000): new transfers are deduplicated; any change saves a report;
+    // a rise hands its envelope to emit_signal, which names that report and puts the signal in the one open task of the wallet.
     finish_wallet_monitor_scheduled(args) {
       const monitor = tables.wallet_monitors.find(row => row.id === args.p_monitor);
       if (!monitor.active || monitor.check_lease_until !== args.p_lease || monitor.current_report_id !== args.p_baseline) return { data: -1 };
@@ -249,25 +250,40 @@ test('done when: an invented history of 6 checks gives 2 signals instead of 5; t
       fresh.forEach(txId => seen.add(txId));
       if (fresh.length) changes.transactions = fresh;
       const changed = Object.keys(changes).length > 0;
+      if (args.p_signal) assert.ok(changes.rise, 'a signal comes only with a rise');
       if (changed) {
         const saved = { id: 'report-' + tables.wallet_reports.length, owner_id: monitor.owner_id, chain: monitor.chain, address: monitor.address, report: args.p_report, created_at: now };
+        if (args.p_signal) {
+          assert.equal(args.p_signal.sourceRef, undefined, 'the SQL adds sourceRef');
+          const body = JSON.stringify({ ...args.p_signal, sourceRef: { kind: 'report', id: saved.id, sha256: 'f'.repeat(64) } });
+          let task = tables.core_tasks.find(row => row.owner_id === monitor.owner_id && row.origin_ref === args.p_signal.groupKey && row.state !== 'done' && row.signal_count < 150);
+          if (!task) {
+            task = { id: crypto.randomUUID(), owner_id: monitor.owner_id, kind: 'triage', source: 'monitor', origin_ref: args.p_signal.groupKey, state: 'open',
+              priority: 'low', signal_count: 0, due_at: day(30), created_at: now, updated_at: now };
+            tables.core_tasks.push(task);
+          }
+          if (args.p_signal.severity === 'high') task.priority = 'high';
+          task.signal_count++;
+          task.updated_at = now;
+          tables.core_signals.push({ id: crypto.randomUUID(), owner_id: monitor.owner_id, source: 'monitor', group_key: args.p_signal.groupKey,
+            received_at: now, body, task_id: task.id });
+        }
         tables.wallet_reports.push(saved);
-        tables.wallet_monitor_events.push({ id: crypto.randomUUID(), owner_id: monitor.owner_id, monitor_id: monitor.id, report_id: saved.id, changes,
-          status: 'new', status_revision: 0, close_reason: null, case_id: null, created_at: now });
+        changesOf.push(changes);
         monitor.current_report_id = saved.id;
       }
       Object.assign(monitor, { last_checked_at: args.p_report.generatedAt, last_error: null, check_lease_until: null, next_check_at: args.p_next });
       return { data: changed ? 1 : 0 };
     },
-    // The SQL list counts every event with status "new" (20261130031857_wallet_monitored_wallets.sql).
     list_monitored_wallets({ p_owner }) {
-      return { data: tables.wallet_monitors.filter(monitor => monitor.owner_id === p_owner).map(monitor => {
-        const events = tables.wallet_monitor_events.filter(event => event.monitor_id === monitor.id).sort((a, b) => b.created_at.localeCompare(a.created_at));
-        return { id: monitor.id, chain: monitor.chain, address: monitor.address, active: monitor.active, label: monitor.label,
-          last_checked_at: monitor.last_checked_at, next_check_at: monitor.next_check_at, last_error: monitor.last_error, report_id: monitor.current_report_id,
-          level: null, score: null, cases: [], new_alerts: events.filter(event => event.status === 'new').length,
-          latest_alert: events[0] ? { id: events[0].id, status: events[0].status, created_at: events[0].created_at } : null };
-      }) };
+      return { data: tables.wallet_monitors.filter(monitor => monitor.owner_id === p_owner).map(monitor => ({ id: monitor.id, chain: monitor.chain,
+        address: monitor.address, active: monitor.active, label: monitor.label, last_checked_at: monitor.last_checked_at, next_check_at: monitor.next_check_at,
+        last_error: monitor.last_error, report_id: monitor.current_report_id, level: null, score: null, cases: [] })) };
+    },
+    // core_inbox_badge: an open high task, an open notice or an overdue task.
+    core_inbox_badge({ p_owner }) {
+      return { data: tables.core_tasks.filter(task => task.owner_id === p_owner && task.state !== 'done'
+        && ((task.state === 'open' && (task.priority === 'high' || task.kind === 'notice')) || task.due_at < now)).length, error: null };
     },
   });
   let next;
@@ -290,14 +306,13 @@ test('done when: an invented history of 6 checks gives 2 signals instead of 5; t
     '@/lib/cron-auth': { rejectUnlessCron: () => undefined },
     '@/lib/monitor/server': { startMonitor: async () => ({}), monitorLimitError: () => false },
     '@/lib/storage/check-snapshots': {},
-    '@/lib/risk/graph': { buildCaseReportGraph: () => ({ nodes: [], edges: [] }) },
   });
   const { checkMonitorNow } = app('src/lib/monitor/run-schedule.ts');
-  const alerts = app('src/app/api/monitor-alerts/route.ts');
   const account = app('src/app/api/account/route.ts');
   const monitoring = app('src/app/api/monitoring/route.ts');
 
   const tx = 'c'.repeat(64);
+  const blocklist = { address: TRON, category: 'blacklist', label: 'TRAP-LABEL', reason: 'TRAP-NOTE', source: 'TRAP-SOURCE', scope: 'address', updated_at: 'old' };
   const checks = [
     report(38),                                               // 1: a fall: history
     report(41),                                               // 2: 3 points over the reference 38: history
@@ -305,49 +320,49 @@ test('done when: an invented history of 6 checks gives 2 signals instead of 5; t
     { ...report(0), complete: false, sources: [{ id: 'onchain', status: 'error', note: { kind: 'error' } }] }, // 4: incomplete
     report(43, { evidence: [{ txId: tx }] }),                  // 5: 2 points over yesterday, 5 over the reference 38: signal
     report(92, { flags: [OFAC], evidence: [{ txId: tx }] }),   // 6: an OFAC match: signal
+    report(92, { flags: [OFAC], evidence: [{ txId: tx }], personalMatches: [blocklist] }), // 7: a personal list match alone: no signal (C-33)
   ];
+  const results = [];
   for (const [index, checked] of checks.entries()) {
     now = day(index + 1);
     next = { ...checked, generatedAt: now };
     const monitor = tables.wallet_monitors[0];
-    const before = { reports: tables.wallet_reports.length, events: tables.wallet_monitor_events.length, current: monitor.current_report_id };
-    const result = await checkMonitorNow(OWNER, MONITOR, monitor.current_report_id, monitor.last_checked_at);
-    if (checked.complete) {
-      assert.equal(result, 'changed', 'check ' + (index + 1));
-    } else {
-      // An incomplete check changes nothing: no report, no event, the same baseline.
-      assert.deepEqual(result, { reason: 'onchain' });
-      assert.deepEqual({ reports: tables.wallet_reports.length, events: tables.wallet_monitor_events.length, current: monitor.current_report_id }, before);
-    }
+    const before = { reports: tables.wallet_reports.length, signals: tables.core_signals.length, current: monitor.current_report_id };
+    results.push(await checkMonitorNow(OWNER, MONITOR, monitor.current_report_id, monitor.last_checked_at));
+    // An incomplete check changes nothing: no report, no signal, the same baseline.
+    if (!checked.complete) assert.deepEqual({ reports: tables.wallet_reports.length, signals: tables.core_signals.length, current: tables.wallet_monitors[0].current_report_id }, before);
   }
+  assert.deepEqual(results, ['changed', 'changed', 'changed', { reason: 'onchain' }, 'signal', 'signal', 'changed']);
 
-  const events = tables.wallet_monitor_events;
-  // The old rule: every change was an alert with status "new".
-  assert.equal(events.length, 5);
-  assert.equal(events.filter(event => event.status === 'new').length, 5);
-  assert.deepEqual(events.map(event => event.changes.rise), [undefined, undefined, undefined,
-    [{ kind: 'score', reference: 38, score: 43 }],
-    // After the signal at 43 the reference starts again from 43.
-    [{ kind: 'list', code: 'OFAC_SDN_MATCH' }, { kind: 'level', before: 'medium', after: 'high' }, { kind: 'score', reference: 43, score: 92 }]]);
-  assert.deepEqual(events.slice(0, 3).map(event => event.changes), [
+  // The old rule made an alert of every change: 6. Every change still keeps its report, the address history.
+  assert.equal(changesOf.length, 6);
+  assert.equal(tables.wallet_reports.filter(row => row.owner_id === OWNER).length, 2 + 6);
+  assert.deepEqual(changesOf.slice(0, 3), [
     { risk: { before: 'medium', after: 'medium', score: 38, previousScore: 40 } },
     { risk: { before: 'medium', after: 'medium', score: 41, previousScore: 38 } },
     { transactions: [tx] },
   ]);
+  assert.deepEqual(changesOf[6 - 1].rise, [{ kind: 'personal_list', scope: 'address' }]);
+  // Two signals, both in the one task of the wallet; each names the report its check saved.
+  const signals = tables.core_signals.map(row => JSON.parse(row.body));
+  assert.deepEqual(signals.map(signal => [signal.kind, signal.severity, signal.facts.reasons]), [
+    ['wallet.risk_changed', 'low', [{ kind: 'score', reference: 38, score: 43 }]],
+    // After the signal at 43 the reference starts again from 43.
+    ['wallet.listed', 'high', [{ kind: 'list', code: 'OFAC_SDN_MATCH' }, { kind: 'level', before: 'medium', after: 'high' }, { kind: 'score', reference: 43, score: 92 }]],
+  ]);
+  assert.deepEqual(signals.map(signal => signal.sourceRef.id), ['report-6', 'report-7']);
+  assert.ok(signals.every(signal => signal.groupKey === 'wallet:tron:' + TRON && signal.subjects[0] === signal.groupKey && signal.source === 'monitor'));
+  assert.equal(JSON.stringify(tables.core_signals).includes('wallet.new_transfer'), false);
+  assert.equal(JSON.stringify(tables.core_signals).includes('TRAP'), false, 'no personal list data in a signal');
+  assert.equal(tables.core_tasks.length, 1);
+  assert.deepEqual([tables.core_tasks[0].signal_count, tables.core_signals.every(row => row.task_id === tables.core_tasks[0].id)], [2, true]);
 
   const get = (route, url, owner = OWNER) => route.GET(new Request('https://wallet.example' + url, { headers: owner ? { authorization: owner } : {} })).then(response => response.json());
-  // The counter, the queue and the account tile show 2 signals.
-  assert.deepEqual(await get(alerts, '/api/monitor-alerts?count=new'), { count: 2 });
-  assert.deepEqual((await get(alerts, '/api/monitor-alerts?status=new')).alerts.map(alert => alert.id), [events[4].id, events[3].id]);
-  assert.equal((await get(alerts, `/api/monitor-alerts?status=new&monitor=${MONITOR}`)).alerts.length, 2);
-  assert.equal((await get(account, '/api/account')).newAlertCount, 2);
+  // The account tile and the radar list show the open task; the strong signal made it high, so it needs the owner now.
+  assert.equal((await get(account, '/api/account')).inboxCount, 1);
   const [wallet] = (await get(monitoring, '/api/monitoring')).wallets;
-  assert.equal(wallet.new_alerts, 2);
-  assert.deepEqual(wallet.latest_alert, { id: events[4].id, status: 'new', created_at: events[4].created_at });
-  // The address history keeps every entry, and a direct link to an older entry still opens it.
-  assert.deepEqual((await get(alerts, `/api/monitor-alerts?status=all&monitor=${MONITOR}`)).alerts.map(alert => alert.id), events.map(event => event.id).reverse());
-  assert.deepEqual((await get(alerts, `/api/monitor-alerts?alert=${events[2].id}`)).alerts.map(alert => alert.id), [events[2].id]);
+  assert.deepEqual(wallet.task, { id: tables.core_tasks[0].id, state: 'open', signal_count: 2, updated_at: day(6) });
   // Another owner sees nothing.
-  assert.deepEqual(await get(alerts, '/api/monitor-alerts?count=new', 'owner-b'), { count: 0 });
+  assert.equal((await get(account, '/api/account', 'owner-b')).inboxCount, 0);
   assert.deepEqual((await get(monitoring, '/api/monitoring', 'owner-b')).wallets, []);
 });
