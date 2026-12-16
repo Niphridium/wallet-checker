@@ -1057,7 +1057,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
           { selector: 'edge[kind = "transfer"][direction = "in"]', style: { "target-arrow-color": GRAPH.edge, "line-color": GRAPH.edge } },
           { selector: 'edge[kind][kind != "transfer"][kind != "owner"][kind != "wallet"]', style: { "line-color": GRAPH.nodeFill, "target-arrow-shape": "triangle", "target-arrow-color": GRAPH.nodeBorder, "arrow-scale": 0.8 } },
           ...(simpleFlow ? [
-            { selector: "node[address]", style: { "font-size": 14, "line-height": workspace ? 1.25 : 1.15 } },
+            { selector: "node[address]", style: { "font-size": 14 } },
             { selector: "node[address].narrow-graph", style: { "font-size": 13, "text-valign": "center", "text-halign": "right", "text-margin-x": 7, "text-margin-y": 0 } },
             { selector: 'edge[kind = "transfer"]', style: { "control-point-step-size": 85, "text-rotation": "none", "font-weight": 500 } },
             { selector: 'edge.narrow-graph[kind = "transfer"]', style: { "font-size": 12 } },

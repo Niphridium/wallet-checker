@@ -1,6 +1,6 @@
 /* Investigation desk (wave G1, 05-app.md §г; CA-4 and CA-5 of §з). Node groups and node colours of the case document,
    «По времени», expanding counterparties with a choice, undo, and groups and colours in the SVG and XLSX exports.
-   Untrusted text has one cleaner (C-15 of 00-security.md). */
+   Untrusted text has one cleaner (C-15 of 00-security.md). The public report graph exports stay byte for byte those of nexus. */
 /* eslint-disable @typescript-eslint/no-require-imports */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -424,4 +424,50 @@ test('CA-4: a hostile group name is a text cell in the XLSX export, never a form
   assert.equal(nodeMarkSheet({}, graph, 'en'), undefined);
   const plain = workbookSheets(await graphXlsx(graph, { id: 'case', createdAt: '2026-12-16T00:00:00Z' }, 'en'));
   assert.ok(!Object.values(plain).some(text => text.includes('Node groups and colours')));
+});
+
+/** The public report graph as its canvas computes it: column labels (line height 1.2), a plain node and an entity card (Cytoscape's default 1). */
+function reportCore() {
+  const label = { 'font-size': '12', 'font-family': 'Inter', 'font-weight': '500', color: '#1F2421', 'text-valign': 'bottom', 'text-margin-y': '7', 'text-max-width': '260' };
+  const node = (id, x, text, style = {}) => fakeElement({ id, position: { x, y: 0 }, size: [38, 38], data: { address: id.slice(2) },
+    style: { label: text, 'background-color': '#C9CEC6', 'background-opacity': '1', 'border-color': '#6E776F', 'border-width': '3', ...label, ...style } });
+  const edge = (id, from, to, text) => fakeElement({ id, edge: [{ x: from, y: 0 }, { x: to, y: 0 }], style: { label: text, 'line-color': '#6E776F',
+    'line-style': 'solid', width: '2.5', 'target-arrow-shape': 'triangle', 'target-arrow-color': '#6E776F', 'font-size': '12', 'font-family': 'Inter', color: '#1F2421' } });
+  return fakeCore([
+    node('a:root', 0, 'Fixture label\nПроверяемый адрес\nTRON · 90/100', { 'line-height': '1.2', 'border-color': '#9E3B2F', 'border-width': '6', 'font-weight': '600' }),
+    node('a:sender', -320, 'Fixture exchange\nОтправитель', { 'line-height': '1.2' }),
+    node('a:recipient', 320, 'TNiq9…QZH81\nПолучатель', { 'line-height': '1' }),
+    fakeElement({ id: 'e:entity', position: { x: 0, y: 160 }, size: [120, 44], style: { label: 'Entity name\nOFAC SDN', shape: 'round-rectangle',
+      'background-color': '#FFFFFF', 'background-opacity': '1', 'border-color': '#2F4A6B', 'border-width': '2', 'font-size': '12', 'font-family': 'Inter', 'text-valign': 'center', 'line-height': '1', color: '#1F2421' } }),
+  ], [edge('t:in', -300, -20, '520 USDT (≥5)'), edge('t:out', 20, 300, '525 USDT (≥5)')]);
+}
+const reportGraph = {
+  nodes: [
+    { id: 'a:root', type: 'address', address: 'root', label: 'Fixture label', risk: 'high', x: 0, y: 0 },
+    { id: 'a:sender', type: 'wallet', address: 'sender', label: 'Fixture exchange', risk: 'none', x: -320, y: 0 },
+    { id: 'a:recipient', type: 'wallet', address: 'recipient', label: 'TNiq9…QZH81', risk: 'high', x: 320, y: 0 },
+  ],
+  edges: [
+    { id: 't:in', kind: 'transfer', source: 'a:sender', target: 'a:root', asset: 'USDT', volume: 520,
+      transactions: [{ txId: 'a'.repeat(64), amount: 500, timestamp: 1789000000000 }, { txId: 'b'.repeat(64), amount: 20, timestamp: 1789100000000 }] },
+    { id: 't:out', kind: 'transfer', source: 'a:root', target: 'a:recipient', asset: 'USDT', volume: 525,
+      transactions: [{ txId: 'c'.repeat(64), amount: 525, timestamp: 1789200000000 }] },
+  ],
+};
+
+test('the public report graph: without desk marks the SVG and XLSX exports are byte for byte those of nexus 078a59b', async () => {
+  const sha = text => require('node:crypto').createHash('sha256').update(text).digest('hex');
+  // Recorded from nexus 078a59b, before the desk. A new value changes every public report export: record it on purpose only.
+  Object.assign(globalThis, fakeDom());
+  try {
+    const { renderGraphSvg } = sources({ 'server-only': {} })('src/lib/risk/graph-svg.ts');
+    const svg = await renderGraphSvg(reportCore(), 'Brand', 'Report', ['TRON · 90/100']).text();
+    assert.equal(sha(svg), 'c1bc23da2693fed9cce782822259824a5d5af852603b366ddd2c89a94c6aecc6');
+  } finally {
+    delete globalThis.document;
+    delete globalThis.XMLSerializer;
+  }
+  const { graphXlsx } = load('src/lib/risk/graph-xlsx.ts');
+  const files = workbookSheets(await graphXlsx(reportGraph, { id: 'report', createdAt: '2026-12-16T00:00:00Z' }, 'ru'));
+  assert.equal(sha(Object.keys(files).sort().map(name => name + '\n' + files[name]).join('\n')), 'dc0cfda650eb3d90bda41ff394522ee2c776a7ee8b0bfbd2c18bd438f5aece01');
 });

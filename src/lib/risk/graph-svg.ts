@@ -20,7 +20,8 @@ function drawLabel(group: Element, node: Label, ruler: CanvasRenderingContext2D,
   const font = node.numericStyle("font-size");
   const family = node.style("font-family");
   const weight = node.style("font-weight");
-  const lineHeight = node.numericStyle("line-height") || 1.2;
+  // Line spacing as on the canvas, never under the 1.2 the export has always used, so report labels keep their place.
+  const lineHeight = Math.max(1.2, node.numericStyle("line-height"));
   ruler.font = `${weight} ${font}px ${family}`;
   const lines: string[] = String(node.style("label")).split("\n").flatMap(line =>
     node.data("address") && line ? wrapGraphText(ruler, line, node.numericStyle("text-max-width")) : [line]);
