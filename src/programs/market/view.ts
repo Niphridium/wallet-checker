@@ -105,6 +105,7 @@ export function marketError(code: string, ru: boolean, line?: number) {
       : "The database is almost full: new actions are not recorded. The «Database space» line on «Today» shows how much is used.";
     case "not_found": return ru ? "Такой загрузки нет среди ваших. Откройте её из списка загрузок." : "There is no such upload among yours. Open it from the list of uploads.";
     case "fresh_second_factor": case "second_factor": return ru ? "Нужен свежий код из приложения. Введите его и повторите." : "A fresh app code is needed. Enter it and try again.";
+    case "sign_in": return ru ? "Войдите в аккаунт заново." : "Sign in to your account again.";
     default: return ru ? "Действие не выполнено. Попробуйте ещё раз." : "The action failed. Try again.";
   }
 }
