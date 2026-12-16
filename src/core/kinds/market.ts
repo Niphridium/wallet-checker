@@ -108,17 +108,18 @@ export function marketLines(signal: MarketEnvelope, lang: Lang) {
   const { facts } = signal;
   const [, venue, symbol] = signal.subjects[0].split(":");
   const versions = new Map([signal.rule, ...signal.coRules].map(item => [item.code, item.version]));
-  return [
+  // A «·» stays at the end of its line: the space before it does not break.
+  return ([
     `${ru ? "Пара" : "Pair"} ${symbol} · ${ru ? "площадка" : "venue"} ${venue}${signal.dataKind === "synthetic" ? ` · ${ru ? "выдуманные данные" : "invented data"}` : ""}`,
     `${ru ? "Время UTC" : "Time UTC"} ${facts.start.slice(0, 10)}\u00a0${time(facts.start)}–${facts.end.slice(0, 10) === facts.start.slice(0, 10) ? "" : `${facts.end.slice(0, 10)}\u00a0`}`
-      + `${time(facts.end)} · ${ru ? "пик" : "peak"} ${time(facts.peak)} · ${facts.minutes} ${ru ? "мин" : "min"}`,
+      + `${time(facts.end)} · ${ru ? "пик" : "peak"} ${time(facts.peak)} · ${facts.minutes}\u00a0${ru ? "мин" : "min"}`,
     ...facts.rules.map(item => `${ru ? "Правило" : "Rule"} ${item.code} (${ru ? "версия" : "version"} ${versions.get(item.code) ?? "—"}) · `
-      + `${item.minutes} ${ru ? "мин" : "min"} · ×${item.excess} ${ru ? "к порогу" : "of the threshold"}`),
+      + `${item.minutes}\u00a0${ru ? "мин" : "min"} · ×${item.excess} ${ru ? "к порогу" : "of the threshold"}`),
     `${ru ? "Балл движка" : "Engine score"} ${facts.engineRisk}/100 (${ru ? "только для порядка разбора, не вероятность" : "for the order of triage only, not a probability"}) · `
       + `${ru ? "других пар в то же время" : "other pairs at the same time"} ${facts.concurrentPairs}`,
     signal.coverage.state === "complete" ? (ru ? "Данные полные" : "Complete data")
       : `${ru ? "Данные неполные" : "Incomplete data"}: ${signal.coverage.notes.map(note => COVERAGE_LABELS[note][lang]).join("; ")}`,
     `${ru ? "Отбор, версия" : "Selection, version"} ${facts.selection.version} · ${ru ? "место" : "place"} ${facts.selection.rank} · `
       + (facts.selection.reason === "ranked" ? (ru ? "по рангу" : "by rank") : (ru ? "случайная строка" : "random line")),
-  ];
+  ]).map(line => line.replaceAll(" · ", "\u00a0· "));
 }

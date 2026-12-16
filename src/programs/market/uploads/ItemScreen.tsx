@@ -12,7 +12,7 @@ import { SEVERITY_LABELS } from "@/core/signals/model";
 import { taskPath } from "@/core/tasks/model";
 import { ownerJson } from "@/lib/api/client";
 import { fmtDateTime, href, type Lang } from "@/lib/i18n";
-import { marketError, minuteText, type ItemView } from "../view";
+import { headingDate, marketError, minuteText, type ItemView } from "../view";
 import { CheckLines } from "./BatchScreen";
 
 /**
@@ -41,7 +41,7 @@ export function ItemScreen({ batch, item, token, lang }: { batch: string; item: 
   const symbol = signal?.subjects[0].split(":")[2];
   return <>
     <PageHeader back={back} kicker={ru ? `Строка ${view.line} файла` : `Line ${view.line} of the file`}
-      title={signal ? `${symbol} · ${minuteText(signal.occurredAt)}\u00a0UTC` : (ru ? "Ситуация" : "Situation")}
+      title={signal ? `${symbol} · ${headingDate(minuteText(signal.occurredAt))}\u00a0UTC` : (ru ? "Ситуация" : "Situation")}
       purpose={ru ? "Значения одной ситуации так, как их записал файл. Разбирают её в задаче «Входящих»: одна задача на пару и день."
         : "The values of one situation as the file wrote them. It is triaged in its inbox task: one task per pair and day."}
       action={task ? <ButtonLink variant="primary" href={href(taskPath(task), lang)}>{ru ? "Открыть задачу" : "Open the task"}</ButtonLink> : undefined} />

@@ -96,7 +96,7 @@ async function substituteCaps(db, caps) {
   return () => db.exec(original);
 }
 const CAPS = { database: 400 * MiB, reserve: 450 * MiB, guest_copies: 60 * MiB, cases: 100 * MiB, cases_day: 20 * MiB, audit: 20 * MiB,
-  signals: 30 * MiB, other: 60 * MiB, market: 40 * MiB };
+  signals: 30 * MiB, flows: 50 * MiB, other: 60 * MiB, market: 40 * MiB };
 
 // The route: the session of Supabase Auth is a fixture (as in tests/second-factor.cjs); every query goes to PGlite.
 const OWNER = '00000000-0000-4000-8000-0000000000a1', OTHER = '00000000-0000-4000-8000-0000000000b2';

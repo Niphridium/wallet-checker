@@ -65,6 +65,11 @@ export function minuteText(time: string) {
   return `${iso.slice(0, 10)}\u00a0${iso.slice(11, 16)}`;
 }
 
+/** A date in a heading does not break at its hyphens: they become U+2011, as in «SHA\u2011256» elsewhere on the site. */
+export function headingDate(text: string) {
+  return text.replace(/-/g, "\u2011");
+}
+
 /** From one minute to another: `2026-11-02 14:37–15:02`, with the second date only when the day changes. */
 export function spanText(from: string, to: string) {
   const [start, end] = [minuteText(from), minuteText(to)];

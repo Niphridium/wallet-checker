@@ -11,7 +11,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { SEVERITY_LABELS } from "@/core/signals/model";
 import { ownerJson } from "@/lib/api/client";
 import { fmtDateTime, href, type Lang } from "@/lib/i18n";
-import { marketError, minuteText, spanText, type BatchCheck, type BatchView } from "../view";
+import { headingDate, marketError, minuteText, spanText, type BatchCheck, type BatchView } from "../view";
 import { DataBadge } from "./Market";
 
 /** Facts as a list of terms and values; on a phone each value sits under its term. */
@@ -53,7 +53,7 @@ export function BatchScreen({ batch, token, lang }: { batch: string; token: stri
   const { batch: row, check, header, situations } = view;
   const { notSelected, pairs } = row.counts;
   return <>
-    <PageHeader back={back} kicker={ru ? "Загрузка" : "Upload"} title={`${row.venue} · ${minuteText(row.observedFrom).slice(0, 10)} – ${minuteText(row.observedUntil).slice(0, 10)}`}
+    <PageHeader back={back} kicker={ru ? "Загрузка" : "Upload"} title={`${row.venue} · ${headingDate(minuteText(row.observedFrom).slice(0, 10))} – ${headingDate(minuteText(row.observedUntil).slice(0, 10))}`}
       purpose={ru ? "Ситуации одного файла: каждая строка стала сигналом во «Входящих». Откройте строку, чтобы увидеть её значения и задачу."
         : "The situations of one file: every line became a signal in the inbox. Open a line to see its values and its task."} />
     <div className="space-y-6">
