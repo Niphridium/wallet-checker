@@ -119,6 +119,10 @@ function CardView({ id, token, lang, back }: { id: string; token: string; lang: 
       <Counterparties latest={latest} wallet={wallet} lang={lang} />
       <Disclosure tone="panel" summary={ru ? "Все проверки адреса" : "All checks of the address"} count={entries.length}>
         <History entries={entries} lang={lang} />
+        {/* Radar signals from before the move into «Входящие» stay in the address history, read-only (ADR-047). */}
+        <p className="text-sm text-ink-soft">{ru ? "Сигналы радара до переноса и другие упоминания адреса:" : "Radar signals before the move and other mentions:"}{" "}
+          <Link className="link inline-flex min-h-11 items-center" href={href(`/address-history?${new URLSearchParams({ address: wallet.address })}`, lang)}>
+            {ru ? "где встречался адрес" : "address mentions"}</Link></p>
       </Disclosure>
       <Disclosure tone="panel" summary={ru ? "Как считается рост" : "How a rise is counted"}><RiseRules lang={lang} /></Disclosure>
     </div>
