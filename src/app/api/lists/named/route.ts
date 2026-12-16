@@ -20,16 +20,23 @@ const actions = z.discriminatedUnion("action", [
   z.object({ action: z.literal("delete"), list: z.uuid() }),
 ]);
 
+async function readAction(request: Request): Promise<{ input: z.infer<typeof actions> } | { reply: Response }> {
+  if (Number(request.headers.get("content-length")) > 600000) return { reply: privateJson({ error: "too_large" }, 413) };
+  const text = await request.text();
+  if (Buffer.byteLength(text) > 600000) return { reply: privateJson({ error: "too_large" }, 413) };
+  let body: unknown;
+  try { body = JSON.parse(text); }
+  catch { return { reply: privateJson({ error: "invalid_input" }, 400) }; }
+  const parsed = actions.safeParse(body);
+  return parsed.success ? { input: parsed.data } : { reply: privateJson({ error: "invalid_input" }, 400) };
+}
+
 export async function POST(request: Request) {
-  return ownerRoute(request, async owner => {
-    const text = await request.text();
-    if (Buffer.byteLength(text) > 600000) return privateJson({ error: "too_large" }, 413);
-    let body: unknown;
-    try { body = JSON.parse(text); }
-    catch { return privateJson({ error: "invalid_input" }, 400); }
-    const parsed = actions.safeParse(body);
-    if (!parsed.success) return privateJson({ error: "invalid_input" }, 400);
-    const input = parsed.data;
+  // Read first: an import needs a fresher code than the other actions. A refusal is still answered only after sign-in.
+  const read = await readAction(request);
+  return ownerRoute(request, { path: "/api/lists/named", action: "input" in read ? read.input.action : undefined }, async owner => {
+    if (!("input" in read)) return read.reply;
+    const { input } = read;
     const db = storageClient();
     if (input.action === "walletLists" || input.action === "walletStatus" || input.action === "walletEntry") {
       const wallet = await validateAddress(input.address);

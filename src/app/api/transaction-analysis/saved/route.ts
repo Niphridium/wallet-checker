@@ -9,7 +9,7 @@ const saveInput = z.object({
 const maxBodyBytes = 3 * 1024 * 1024;
 
 export async function GET(request: Request) {
-  return ownerRoute(request, async owner => {
+  return ownerRoute(request, "/api/transaction-analysis/saved", async owner => {
     const id = z.uuid().safeParse(new URL(request.url).searchParams.get("id"));
     if (!id.success) return privateJson({ error: "not_found" }, 404);
     const snapshot = await readTransactionSnapshot(owner, id.data);
@@ -18,7 +18,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  return ownerRoute(request, async owner => {
+  return ownerRoute(request, "/api/transaction-analysis/saved", async owner => {
     if (Number(request.headers.get("Content-Length")) > maxBodyBytes) return privateJson({ error: "too_large" }, 413);
     const text = await request.text();
     if (Buffer.byteLength(text) > maxBodyBytes) return privateJson({ error: "too_large" }, 413);

@@ -12,7 +12,7 @@ const input = z.object({
 }).strict();
 
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  return ownerRoute(request, async owner => {
+  return ownerRoute(request, "/api/cases/[id]/conclusion", async owner => {
     const { id } = await params;
     if (!z.uuid().safeParse(id).success) return privateJson({ error: "not_found" }, 404);
     const parsed = input.safeParse(await readJsonBody(request));

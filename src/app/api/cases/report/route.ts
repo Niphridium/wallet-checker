@@ -4,7 +4,7 @@ import { ownerRoute, privateJson } from "@/lib/api/owner-route";
 import { parseCaseReportSource, readCaseReportSnapshot } from "@/lib/cases/server";
 
 export async function GET(request: Request) {
-  return ownerRoute(request, async owner => {
+  return ownerRoute(request, "/api/cases/report", async owner => {
     const query = new URL(request.url).searchParams;
     if (query.has("historyAddress")) {
       const address = query.get("historyAddress") ?? "";

@@ -24,7 +24,7 @@ function loadRoutes(db) {
   return load('app/api/entities/reviews/route.ts', {
     '@/lib/api/owner-route': {
       readJsonBody: request => request.json(), privateJson: response,
-      ownerRoute: (request, action) => request.headers.has('Authorization') ? action(request.headers.get('Authorization')) : response({ error: 'sign_in' }, 401),
+      ownerRoute: (request, _route, action) => request.headers.has('Authorization') ? action(request.headers.get('Authorization')) : response({ error: 'sign_in' }, 401),
     },
     '@/lib/chains/address': { validateAddress: async address => address === tron || address === btc
       ? { ok: true, chain: address === tron ? 'tron' : 'bitcoin', address } : { ok: false } },

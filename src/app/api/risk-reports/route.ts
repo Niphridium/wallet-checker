@@ -16,7 +16,7 @@ const searchInput = z.object({
 });
 
 export async function GET(request: Request) {
-  return ownerRoute(request, async owner => {
+  return ownerRoute(request, "/api/risk-reports", async owner => {
     const params = new URL(request.url).searchParams;
     if (params.has("id")) {
       const id = z.uuid().safeParse(params.get("id"));

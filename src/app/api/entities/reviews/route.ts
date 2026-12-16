@@ -18,7 +18,7 @@ const body = z.object({
 });
 
 export async function GET(request: Request) {
-  return ownerRoute(request, async owner => {
+  return ownerRoute(request, "/api/entities/reviews", async owner => {
     const query = parameters.safeParse(Object.fromEntries(new URL(request.url).searchParams));
     if (!query.success) return privateJson({ error: "invalid_query" }, 400);
     const valid = await validateAddress(query.data.address);
@@ -38,7 +38,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  return ownerRoute(request, async owner => {
+  return ownerRoute(request, "/api/entities/reviews", async owner => {
     const parsed = body.safeParse(await readJsonBody(request));
     if (!parsed.success) return privateJson({ error: "invalid_review" }, 400);
     const review = parsed.data;

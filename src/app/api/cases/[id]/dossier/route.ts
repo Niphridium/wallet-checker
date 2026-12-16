@@ -15,11 +15,11 @@ const query = z.object({
 });
 
 async function exportDossier(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  return ownerRoute(request, async owner => {
+  const search = new URL(request.url).searchParams;
+  const parsed = query.safeParse({ version: search.get("version"), format: search.get("format"), lang: search.get("lang") });
+  return ownerRoute(request, { path: "/api/cases/[id]/dossier", action: parsed.data?.format }, async owner => {
     const { id } = await params;
     if (!z.uuid().safeParse(id).success) return privateJson({ error: "not_found" }, 404);
-    const search = new URL(request.url).searchParams;
-    const parsed = query.safeParse({ version: search.get("version"), format: search.get("format"), lang: search.get("lang") });
     if (!parsed.success) return privateJson({ error: "invalid_case" }, 400);
     const { version, format, lang } = parsed.data;
     if ((format === "zip") !== (request.method === "POST")) return privateJson({ error: "method" }, 405);

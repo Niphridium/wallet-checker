@@ -19,7 +19,7 @@
 - **Verdict in plain language** — risk level, a 0–100 score, every finding explained, and concrete advice on what to do.
 - **PDF report** — A4, with sources, dates, methodology and a SHA-256 checksum, in English or Russian.
 - **Connection map** — directional TRON/USDT and BTC transfers, direction and risk filters, transaction details per link, and on-demand expansion of first-hop counterparties. The original snapshot stays fixed. The PDF shows the original graph with arrows. Older BTC snapshots can show saved direction totals, while individual output attribution is recorded by new checks.
-- **Optional account** — saved reports and daily monitoring of addresses (Supabase + Vercel Cron). Registration is closed; existing accounts can still sign in.
+- **Owner account** — saved reports and daily monitoring of addresses (Supabase + Vercel Cron). Registration is closed; the workspace serves only the owner, signed in with a password and a code from an authenticator app.
 
 ## How it works
 
@@ -124,6 +124,12 @@ Use **Case dossier** to download PDF, CSV or JSON for the saved version shown on
 ### Browser protection
 
 `next.config.ts` sends a Content-Security-Policy and related headers on every path. Scripts, styles, images, fonts and connections are limited to this site; connections also to the Supabase origin from `SUPABASE_URL`, which must be set at build time or sign-in is blocked. Frames of the site and plugins are refused. Inline scripts stay allowed because prerendered pages cannot carry a per-request nonce, so the policy does not stop an injected inline script; it limits where such a script could load code from or send data to. The browser sign-in uses PKCE, so a link with session tokens after `#` cannot replace a session. `supabase/migrations/20261216120000_revoke_browser_reads.sql` removes the old direct table reads of signed-in browsers; every read goes through the server.
+
+### Sign-in code
+
+Every workspace page and signed-in API needs a code from an authenticator app (Supabase Auth MFA, TOTP). A password-only session sees the code step; an account without an authenticator adds one there from a QR code. The server serves only the account whose `app_metadata.role` is `owner`, at assurance level `aal2`, with a code entered in the last 12 hours and exactly the authenticators pinned in `app_metadata.factors`: an authenticator added with a stolen session cannot renew it. Imports (batch start, list imports) and data files (dossier CSV, JSON, XLSX and ZIP, batch CSV) also need a code from the last 15 minutes; otherwise the page asks for a new code. PDF downloads need no new code. `src/app/routes.manifest.ts` lists every route handler with its access level, and `tests/routes-manifest.cjs` fails when a handler is missing from it.
+
+After adding the first and a backup authenticator, the owner runs `node --env-file=.env.local scripts/owner/pin-factors.mjs <owner email>` on their own computer. It sets the owner role and pins the verified authenticators; after adding or removing one, the workspace stops with `factor_changed` until it runs again. `supabase/migrations/20261216150000_named_entries_wallet_address_only.sql` limits named list entries to wallet addresses, and `20261216150100_close_browser_grants.sql` closes browser access to two trigger functions and a sequence. Apply both after `20261216140000`.
 
 ### Environment variables
 

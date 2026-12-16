@@ -232,8 +232,9 @@ test('peer links count each address against the limit and scan at most two batch
 function ownerFixtures(db, extra = {}) {
   return {
     '@/lib/rate-limit': extra.limiter ?? noLimit,
+    '@/app/routes.manifest': real('src/app/routes.manifest.ts'),
     '@/lib/storage/server': { storageConfigured: () => true, storageClient: () => db, requestOwner: async request =>
-      request.headers.get('authorization') === 'Bearer owner' ? { id: 'owner-id' } : null, saveReport: async () => 'saved-id' },
+      request.headers.get('authorization') === 'Bearer owner' ? { id: 'owner-id' } : { refusal: 'sign_in' }, saveReport: async () => 'saved-id' },
     ...extra,
   };
 }
@@ -284,7 +285,7 @@ test('the saved-report PDF is rate limited before the database is read', async (
 
 test('a case save over the storage budget of its owner answers 409', async () => {
   const owner = load('src/lib/api/owner-route.ts', using(ownerFixtures({})));
-  const reply = await owner.ownerRoute(new Request('https://wallet.example/api/cases/x', { headers: { authorization: 'Bearer owner' } }), async () => {
+  const reply = await owner.ownerRoute(new Request('https://wallet.example/api/cases/x', { method: 'PUT', headers: { authorization: 'Bearer owner' } }), '/api/cases/[id]', async () => {
     throw Object.assign(new Error('case_storage_limit'), { code: 'WC413' });
   });
   assert.equal(reply.status, 409);

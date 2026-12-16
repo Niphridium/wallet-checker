@@ -7,7 +7,7 @@ import { commitCase, readCase, readVersionBalances, updateCaseInput, updateDocum
 type Context = { params: Promise<{ id: string }> };
 
 export async function GET(request: Request, { params }: Context) {
-  return ownerRoute(request, async owner => {
+  return ownerRoute(request, "/api/cases/[id]", async owner => {
     const { id } = await params;
     if (!z.uuid().safeParse(id).success) return privateJson({ error: "not_found" }, 404);
     const raw = new URL(request.url).searchParams.get("version");
@@ -24,7 +24,7 @@ export async function GET(request: Request, { params }: Context) {
 }
 
 export async function PUT(request: Request, { params }: Context) {
-  return ownerRoute(request, async owner => {
+  return ownerRoute(request, "/api/cases/[id]", async owner => {
     const { id } = await params;
     if (!z.uuid().safeParse(id).success) return privateJson({ error: "not_found" }, 404);
     const input = updateCaseInput.safeParse(await readJsonBody(request));

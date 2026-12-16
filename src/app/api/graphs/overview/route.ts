@@ -2,7 +2,7 @@ import { ownerRoute, privateJson } from "@/lib/api/owner-route";
 import { storageClient } from "@/lib/storage/server";
 
 export async function GET(request: Request) {
-  return ownerRoute(request, async owner => {
+  return ownerRoute(request, "/api/graphs/overview", async owner => {
     const db = storageClient();
     const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
     const [library, recent] = await Promise.all([

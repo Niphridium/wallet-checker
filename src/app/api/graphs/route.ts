@@ -30,7 +30,7 @@ function summary(graph: ReturnType<typeof buildCaseGraph>, document: CaseDocumen
 }
 
 export async function GET(request: Request) {
-  return ownerRoute(request, async owner => {
+  return ownerRoute(request, "/api/graphs", async owner => {
     const parsed = input.safeParse(Object.fromEntries(new URL(request.url).searchParams));
     if (!parsed.success) return privateJson({ error: "invalid_query" }, 400);
     const { q, title, mode = q === undefined ? "title" : "auto", page } = parsed.data;

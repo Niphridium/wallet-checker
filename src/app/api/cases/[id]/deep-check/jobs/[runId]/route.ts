@@ -6,7 +6,7 @@ type Context = { params: Promise<{ id: string; runId: string }> };
 const ids = z.object({ id: z.uuid(), runId: z.uuid() });
 
 export async function PATCH(request: Request, { params }: Context) {
-  return ownerRoute(request, async owner => {
+  return ownerRoute(request, "/api/cases/[id]/deep-check/jobs/[runId]", async owner => {
     const parsed = ids.safeParse(await params);
     if (!parsed.success) return privateJson({ error: "not_found" }, 404);
     const { data, error } = await storageClient().rpc("stop_wallet_deep_check", {
@@ -19,7 +19,7 @@ export async function PATCH(request: Request, { params }: Context) {
 }
 
 export async function GET(request: Request, { params }: Context) {
-  return ownerRoute(request, async owner => {
+  return ownerRoute(request, "/api/cases/[id]/deep-check/jobs/[runId]", async owner => {
     const parsed = ids.safeParse(await params);
     if (!parsed.success) return privateJson({ error: "not_found" }, 404);
     const { data, error } = await storageClient().from("wallet_deep_check_jobs").select("checkpoint_rows")

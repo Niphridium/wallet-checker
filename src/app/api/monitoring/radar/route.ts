@@ -5,7 +5,7 @@ import type { MonitoredWallet } from "@/lib/monitor/model";
 import type { RadarPoint, RadarWallet } from "@/lib/monitor/radar";
 
 export async function GET(request: Request) {
-  return ownerRoute(request, async owner => {
+  return ownerRoute(request, "/api/monitoring/radar", async owner => {
     const db = storageClient();
     const { data, error } = await db.rpc("list_monitored_wallets", { p_owner: owner });
     if (error) throw error;

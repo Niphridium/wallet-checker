@@ -258,7 +258,7 @@ function loadApp(db, { fetchSolidReceipt, waitForTron, bitcoinOutage, tronHistor
       storageConfigured: () => true,
       requestOwner: async request => {
         const token = request.headers.get('authorization');
-        return token ? { id: token } : null;
+        return token ? { id: token } : { refusal: 'sign_in' };
       },
       storageClient: db.storageClient,
       reportDigest: () => "fixture-digest",

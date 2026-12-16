@@ -16,7 +16,7 @@ const search = z.object({
   || ((value.kind === "wallet" ? walletFilters : transactionFilters) as readonly string[]).includes(value.filter));
 
 export async function GET(request: Request) {
-  return ownerRoute(request, async owner => {
+  return ownerRoute(request, "/api/analysis-history", async owner => {
     const parsed = search.safeParse(Object.fromEntries(new URL(request.url).searchParams));
     if (!parsed.success) return privateJson({ error: "invalid_query" }, 400);
     const { kind, chain, q, period, filter, page, size } = parsed.data;

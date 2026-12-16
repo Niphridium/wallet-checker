@@ -6,7 +6,7 @@ import { storageClient } from "@/lib/storage/server";
 const input = z.object({ action: z.enum(["close", "reopen", "archive", "restore"]), baseVersion: z.number().int().positive().max(2147483646) });
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  return ownerRoute(request, async owner => {
+  return ownerRoute(request, "/api/cases/[id]/lifecycle", async owner => {
     const { id } = await params;
     if (!z.uuid().safeParse(id).success) return privateJson({ error: "not_found" }, 404);
     const body = input.safeParse(await readJsonBody(request));

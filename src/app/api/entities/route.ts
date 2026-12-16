@@ -25,7 +25,7 @@ function activePersonalLabels(owner: string, chain: Chain) {
 }
 
 export async function GET(request: Request) {
-  return ownerRoute(request, async owner => {
+  return ownerRoute(request, "/api/entities", async owner => {
     const query = queryInput.safeParse(Object.fromEntries(new URL(request.url).searchParams));
     if (!query.success) return privateJson({ error: "invalid_query" }, 400);
     const { address, chain, page, source, name: search } = query.data;

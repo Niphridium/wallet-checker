@@ -5,11 +5,11 @@ import type { CaseDocument } from "@/lib/cases/model";
 import { copyCaseGraph } from "@/lib/cases/graph-import";
 
 export async function GET(request: Request) {
-  return ownerRoute(request, async owner => privateJson({ cases: await listCases(owner, new URL(request.url).searchParams.get("archived") === "1") }));
+  return ownerRoute(request, "/api/cases", async owner => privateJson({ cases: await listCases(owner, new URL(request.url).searchParams.get("archived") === "1") }));
 }
 
 export async function POST(request: Request) {
-  return ownerRoute(request, async owner => {
+  return ownerRoute(request, "/api/cases", async owner => {
     const input = createCaseInput.safeParse(await readJsonBody(request));
     if (!input.success) return privateJson({ error: "invalid_case" }, 400);
     const { id, title, notes, graph } = input.data;

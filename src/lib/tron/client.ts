@@ -1,4 +1,5 @@
 import "server-only";
+import { outboundFetch } from "@/lib/outbound";
 import type { HistoryScope, TronHistoryCursor } from "../cases/deep-check-jobs";
 import type { NativeTrxHistory, TronTransferConflict, TronTransferObservation } from "../risk/types";
 import bs58 from "bs58";
@@ -15,7 +16,6 @@ import { TransferObservations, USDT_CONTRACT } from "../risk/usdt";
  * Перед коммерческим запуском — прочитать ToS TronGrid.
  */
 
-const BASE = "https://api.trongrid.io";
 export { USDT_CONTRACT } from "../risk/usdt";
 /** Converts a 20-byte address, optionally prefixed with TRON's network byte, to Base58Check. */
 export function hexToTron(address: string): string {
@@ -155,7 +155,7 @@ async function tronResponse(path: string, init?: RequestInit, retries = 3): Prom
     const held = await startSlot(budget, gapAfter(path), signal);
     if (held === undefined) throw new Error(`TronGrid 429 ${path}`);
     budget -= held;
-    const res = await fetch(BASE + path, {
+    const res = await outboundFetch("trongrid", path, {
       ...init,
       headers: {
         "content-type": "application/json",

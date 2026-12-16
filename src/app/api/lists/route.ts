@@ -34,7 +34,7 @@ function response(body: unknown, status = 200, headers: Record<string, string> =
 }
 
 export async function GET(request: Request) {
-  return ownerRoute(request, owner => readEntries(request, owner));
+  return ownerRoute(request, "/api/lists", owner => readEntries(request, owner));
 }
 
 async function readEntries(request: Request, owner: string) {
@@ -70,19 +70,24 @@ async function readEntries(request: Request, owner: string) {
 export async function POST(request: Request) {
   const limit = rateLimit(`lists:${clientIp(request.headers)}`, LIMITS.personalLists);
   if (!limit.ok) return response({ error: "rate_limit" }, 429, { "Retry-After": String(limit.retryAfter) });
-  return ownerRoute(request, owner => changeEntries(request, owner));
+  // Read first: an import needs a fresher code than the other actions. A refusal is still answered only after sign-in.
+  const read = await readChange(request);
+  return ownerRoute(request, { path: "/api/lists", action: "input" in read ? read.input.action : undefined },
+    async owner => "input" in read ? changeEntries(read.input, owner) : read.reply);
 }
 
-async function changeEntries(request: Request, owner: string) {
-  if (Number(request.headers.get("content-length")) > 600_000) return response({ error: "too_large" }, 413);
+async function readChange(request: Request): Promise<{ input: z.infer<typeof bodyInput> } | { reply: Response }> {
+  if (Number(request.headers.get("content-length")) > 600_000) return { reply: response({ error: "too_large" }, 413) };
   const text = await request.text();
-  if (Buffer.byteLength(text) > 600_000) return response({ error: "too_large" }, 413);
+  if (Buffer.byteLength(text) > 600_000) return { reply: response({ error: "too_large" }, 413) };
   let body: unknown;
   try { body = JSON.parse(text); }
-  catch { return response({ error: "invalid_input" }, 400); }
+  catch { return { reply: response({ error: "invalid_input" }, 400) }; }
   const parsed = bodyInput.safeParse(body);
-  if (!parsed.success) return response({ error: "invalid_input" }, 400);
-  const input = parsed.data;
+  return parsed.success ? { input: parsed.data } : { reply: response({ error: "invalid_input" }, 400) };
+}
+
+async function changeEntries(input: z.infer<typeof bodyInput>, owner: string) {
   const db = storageClient();
 
   if ("csv" in input) {

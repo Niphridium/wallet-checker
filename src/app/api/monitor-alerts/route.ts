@@ -19,7 +19,7 @@ const mutation = z.discriminatedUnion("action", [
 ]);
 
 export async function GET(request: Request) {
-  return ownerRoute(request, async owner => {
+  return ownerRoute(request, "/api/monitor-alerts", async owner => {
     const search = new URL(request.url).searchParams;
     const filter = z.enum([...ALERT_STATUSES, "all"]).safeParse(search.get("status") ?? "new");
     const monitor = search.get("monitor");
@@ -70,7 +70,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  return ownerRoute(request, async owner => {
+  return ownerRoute(request, "/api/monitor-alerts", async owner => {
     const parsed = mutation.safeParse(await readJsonBody(request));
     if (!parsed.success) return privateJson({ error: "invalid_alert" }, 400);
     const input = parsed.data;
