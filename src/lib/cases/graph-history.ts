@@ -1,5 +1,6 @@
 import type { GraphDraftDocument } from "./graph-route-input";
 import type { CaseDocument } from "./model";
+import { sameGraphReport, type CaseGraphReport } from "@/core/cases/graph-report";
 
 type GraphFields = Pick<GraphDraftDocument, "pendingRoutes" | "addresses" | "snapshots" | "positions" | "nodeViews" | "connectionColors" | "groups" | "nodeColors" | "annotations" | "graphView" | "riskProfile">;
 type GraphRevision = GraphFields & { addressText: string };
@@ -16,6 +17,7 @@ type GraphHistory = {
 type HistoryAction =
   | { type: "reset"; document?: GraphDraftDocument; addressText?: string }
   | { type: "caseText"; field: "title" | "notes"; text: string }
+  | { type: "report"; report: CaseGraphReport }
   | { type: "edit"; apply: (draft: Draft) => Draft; group?: string }
   | { type: "endGroup" }
   | { type: "undo" | "redo" };
@@ -35,6 +37,7 @@ function sameRevision(a: GraphRevision, b: GraphRevision) {
 
 export function hasCaseDraftEdits(draft: Draft, baseline: CaseDocument) {
   return draft.document.title !== baseline.title || draft.document.notes !== baseline.notes
+    || !sameGraphReport(draft.document.graphReport, baseline.graphReport)
     || !sameRevision(graphRevision(draft), graphRevision({ document: baseline,
       addressText: baseline.addresses.map(entry => entry.address).join("\n") }));
 }
@@ -50,6 +53,11 @@ export function caseGraphHistory(state: GraphHistory, action: HistoryAction): Gr
   if (action.type === "caseText") {
     if (draft.document[action.field] === action.text) return state;
     return { ...state, draft: { ...draft, document: { ...draft.document, [action.field]: action.text } }, group: undefined };
+  }
+  // The report composition is a form next to the canvas: like the case text, it is saved with the version and not undone.
+  if (action.type === "report") {
+    if (sameGraphReport(draft.document.graphReport, action.report)) return state;
+    return { ...state, draft: { ...draft, document: { ...draft.document, graphReport: action.report } }, group: undefined };
   }
   if (action.type === "endGroup") return group ? { ...state, group: undefined } : state;
 

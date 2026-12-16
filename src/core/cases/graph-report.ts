@@ -1,7 +1,7 @@
 import { z } from "@/lib/zod";
 import { chainByFormat } from "@/lib/chains/address";
 import { chainLabel } from "@/lib/chains/chain";
-import { caseDossierGraph } from "@/lib/cases/dossier";
+import { caseConnectionColor, caseDossierGraph } from "@/lib/cases/dossier";
 import { caseEvidenceTransfers, formatEvidenceAmount } from "@/lib/cases/evidence";
 import type { CaseDocument, CaseNodeViews, CaseView } from "@/lib/cases/model";
 import { getDict, sourceDisplayName, type Lang } from "@/lib/i18n";
@@ -97,7 +97,8 @@ export type GraphReportContent = {
   conclusion: string[];
   scheme: {
     nodes: { id: string; x: number; y: number; label: string; risk: NodeRisk; type: NodeType; ring?: NodeMark }[];
-    edges: { id: string; from: string; to: string; transfer: boolean; incoming: boolean }[];
+    /** `color`: the owner's colour of the connection, a checked #rrggbb. */
+    edges: { id: string; from: string; to: string; transfer: boolean; incoming: boolean; color?: string }[];
     hypotheses: { from: string; to: string }[];
     groups: { id: string; name: string; color: NodeMark; members: string[] }[];
   };
@@ -168,7 +169,11 @@ export function graphReportContent(view: CaseView, lang: Lang): GraphReportConte
     scheme: {
       nodes: nodes.map(node => ({ id: node.id, x: node.x, y: node.y, label: name(node) ?? clean(node.label, 60), risk: node.risk, type: node.type,
         ...(document.nodeColors?.[node.id] && { ring: document.nodeColors[node.id] }) })),
-      edges: edges.map(edge => ({ id: edge.id, from: edge.source, to: edge.target, transfer: edge.kind === "transfer", incoming: edge.direction === "in" })),
+      edges: edges.map(edge => {
+        const color = caseConnectionColor(document, edge);
+        return { id: edge.id, from: edge.source, to: edge.target, transfer: edge.kind === "transfer", incoming: edge.direction === "in",
+          ...(color && /^#[0-9a-f]{6}$/.test(color) && { color }) };
+      }),
       hypotheses: (notes ?? []).flatMap(note => note.hypothesis && shown.has("a:" + note.hypothesis.from) && shown.has("a:" + note.hypothesis.to)
         ? [{ from: "a:" + note.hypothesis.from, to: "a:" + note.hypothesis.to }] : []),
       groups: (document.groups ?? []).flatMap(group => {

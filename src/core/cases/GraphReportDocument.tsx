@@ -63,7 +63,7 @@ function Scheme({ scheme }: { scheme: GraphReportContent["scheme"] }) {
       {scheme.edges.map(edge => {
         const a = at.get(edge.from), b = at.get(edge.to);
         if (!a || !b) return null;
-        return edge.transfer ? arrow(a, b, edge.incoming ? GRAPH.edge : GRAPH.selected, false, edge.id)
+        return edge.transfer ? arrow(a, b, edge.color ?? (edge.incoming ? GRAPH.edge : PALETTE.brand), false, edge.id)
           : <Line key={edge.id} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={GRAPH.nodeBorder} strokeWidth={0.6} strokeDasharray="2,2" />;
       })}
       {scheme.hypotheses.map(({ from, to }) => {
@@ -110,8 +110,8 @@ export function GraphReportDocument({ content }: { content: GraphReportContent }
       <Text style={s.section}>{ru ? "Схема" : "Scheme"}</Text>
       <Text style={[s.muted, s.paragraph]}>{nodes.shown < nodes.total ? (ru ? `Показано ${nodes.shown} из ${nodes.total} узлов. ` : `Showing ${nodes.shown} of ${nodes.total} nodes. `)
         : (ru ? `Узлов: ${nodes.shown} из ${nodes.graph} в графе. ` : `Nodes: ${nodes.shown} of ${nodes.graph} in the graph. `)}
-        {ru ? "Стрелка — направление перевода; пунктирная стрелка — гипотеза автора; рамка — группа; кольцо — цвет узла."
-          : "An arrow shows the direction of a transfer; a dashed arrow is an author's hypothesis; a box is a group; a ring is a node colour."}</Text>
+        {ru ? "Стрелка — направление перевода, цвета — как на холсте; пунктирная стрелка — гипотеза автора; рамка — группа; кольцо — цвет узла."
+          : "An arrow shows the direction of a transfer, in the canvas colours; a dashed arrow is an author's hypothesis; a box is a group; a ring is a node colour."}</Text>
       <Scheme scheme={content.scheme} />
       </View>
 
