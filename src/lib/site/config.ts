@@ -1,5 +1,5 @@
 /** Имя сайта на русском и английском. */
-export const BRAND = { name: { ru: "Wallet Checker", en: "Wallet Checker" } } as const;
+export const BRAND = { name: { ru: "Nexus", en: "Nexus" } } as const;
 
 /** Технические сведения о сайте. Тексты — в словарях src/lib/i18n. Домен и контакт — из переменных окружения на Vercel. */
 export const SITE = {
@@ -12,12 +12,12 @@ export const SITE = {
   githubRepo: process.env.NEXT_PUBLIC_GITHUB_REPO ?? "https://github.com/Niphridium/wallet-checker",
 };
 
-/** Пункты меню — ключ в словаре nav + путь без языкового префикса. */
+/** Пункты публичной шапки и подвала — ключ в словаре nav + путь без языкового префикса. */
 export const NAV = [
-  { href: "/#checks", key: "checks" },
-  { href: "/project", key: "project" },
+  { href: "/", key: "check" },
   { href: "/about", key: "about" },
   { href: "/guide", key: "guide" },
+  { href: "/project", key: "project" },
 ] as const;
 
 export const LEGAL_NAV = [

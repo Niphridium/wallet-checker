@@ -21,14 +21,14 @@ export default async function GuideIndexPage({ params }: PageProps<"/[lang]/guid
   const guides = getGuides(lang);
   return (
     <Prose title={t.title} lede={t.lede}>
-      <ul className="not-prose grid gap-5">
+      <ul className="grid gap-3">
         {guides.map((g) => (
-          <li key={g.slug} className="rounded-2xl border border-rule p-6">
-            <h2 className="text-xl font-semibold tracking-tight text-balance">
-              <Link href={href(`/guide/${g.slug}`, lang)} className="transition-colors hover:text-brand">{g.title}</Link>
-            </h2>
-            <p className="mt-2 text-ink-soft">{g.description}</p>
-            <p className="mt-3 text-sm text-ink-soft">{t.updated} {fmtDate(Date.parse(g.updated), lang, "long")}</p>
+          <li key={g.slug}>
+            <Link href={href(`/guide/${g.slug}`, lang)} className="group block rounded-md border border-rule bg-surface p-4 transition-colors duration-150 hover:border-ink sm:p-5">
+              <h2 className="type-h3 text-balance text-ink group-hover:underline">{g.title}</h2>
+              <p className="mt-1 text-ink-soft">{g.description}</p>
+              <p className="mt-2 text-sm text-ink-mute">{t.updated} {fmtDate(Date.parse(g.updated), lang, "long")}</p>
+            </Link>
           </li>
         ))}
       </ul>

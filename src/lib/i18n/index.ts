@@ -47,18 +47,21 @@ export function fmtBalance(amount: number | undefined, asset: "BTC" | "TRX" | "U
   return amount.toLocaleString(DICTS[lang].locale, { maximumFractionDigits: asset === "BTC" ? 8 : 6 });
 }
 
+/** Дата и время не рвутся на строки: пробелы внутри — неразрывные (spec 3.9). */
+const keepTogether = (text: string) => text.replace(/\s/g, "\u00a0");
+
 export function fmtDate(ms: number | undefined, lang: Lang, style: "short" | "long" = "short"): string {
   if (!ms) return "—";
-  return new Date(ms).toLocaleDateString(DICTS[lang].locale, {
+  return keepTogether(new Date(ms).toLocaleDateString(DICTS[lang].locale, {
     day: "numeric",
     month: style === "long" ? "long" : "short",
     year: "numeric",
     timeZone: "UTC",
-  });
+  }));
 }
 
 export function fmtDateTime(iso: string, lang: Lang, showSeconds = false): string {
-  return new Date(iso).toLocaleString(DICTS[lang].locale, {
+  return keepTogether(new Date(iso).toLocaleString(DICTS[lang].locale, {
     timeZone: "UTC",
     day: "numeric",
     month: "long",
@@ -66,7 +69,7 @@ export function fmtDateTime(iso: string, lang: Lang, showSeconds = false): strin
     hour: "2-digit",
     minute: "2-digit",
     second: showSeconds ? "2-digit" : undefined,
-  });
+  }));
 }
 
 /** Русская множественная форма: [1, 2–4, 5+]; английская: [1, many, many]. */

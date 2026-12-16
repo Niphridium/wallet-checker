@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense } from "react";
 import { Prose } from "@/components/Prose";
-import { fmtDate, getDict, href } from "@/lib/i18n";
+import { DataTable } from "@/components/ui/DataTable";
+import { fmtDate, getDict, href, type Lang } from "@/lib/i18n";
 import { langFrom } from "@/lib/i18n/params";
 import { currentOfac } from "@/lib/ofac/runtime";
-import { Suspense } from "react";
-import { connection } from "next/server";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/about">): Promise<Metadata> {
   const d = getDict(await langFrom(params));
@@ -15,60 +16,87 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/about">): 
 export default async function AboutPage({ params }: PageProps<"/[lang]/about">) {
   const lang = await langFrom(params);
   const t = getDict(lang).about;
+  const toc = [
+    { id: "sources", title: t.sourcesTitle },
+    { id: "checks", title: t.checksTitle },
+    { id: "score", title: t.scoreTitle },
+    { id: "limits", title: t.notTitle },
+    { id: "privacy", title: t.privacyTitle },
+  ];
 
   return (
     <Prose title={t.title} lede={t.lede}>
-      <h2>{t.sourcesTitle}</h2>
-      <p>{t.sourcesLede}</p>
-      <table>
-        <thead>
-          <tr>
-            {t.th.map((h) => (
-              <th key={h}>{h}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          <Suspense fallback={null}><SourceRows lang={lang} /></Suspense>
-        </tbody>
-      </table>
+      <nav aria-labelledby="toc-title" className="mb-10 border-y border-rule py-4">
+        <p id="toc-title" className="text-sm font-semibold">{t.tocTitle}</p>
+        <ol className="mt-1">
+          {toc.map((item) => (
+            <li key={item.id}>
+              <a href={`#${item.id}`} className="link inline-flex min-h-11 items-center">{item.title}</a>
+            </li>
+          ))}
+        </ol>
+      </nav>
 
-      <h2>{t.checksTitle}</h2>
-      <ol>
-        {t.checks.map(([strong, rest]) => (
-          <li key={strong}>
-            <strong>{strong}</strong>
-            {rest}
-          </li>
-        ))}
-      </ol>
+      <div className="prose-wc">
+        <h2 id="sources" className="scroll-mt-20">{t.sourcesTitle}</h2>
+        <p>{t.sourcesLede}</p>
+      </div>
+      <div className="mt-4">
+        <Suspense fallback={null}><SourcesTable lang={lang} /></Suspense>
+      </div>
 
-      <h2>{t.scoreTitle}</h2>
-      <p>{t.scoreText}</p>
-      <p>{t.sourceLimits}</p>
-      <p>
-        <strong>{t.scoreWarnStrong}</strong>
-        {t.scoreWarn}
-      </p>
+      <div className="prose-wc mt-10">
+        <h2 id="checks" className="scroll-mt-20">{t.checksTitle}</h2>
+        <ol>
+          {t.checks.map(([strong, rest]) => (
+            <li key={strong}>
+              <strong>{strong}</strong>
+              {rest}
+            </li>
+          ))}
+        </ol>
 
-      <h2>{t.notTitle}</h2>
-      <ul>
-        {t.not.map((n) => (
-          <li key={n}>{n}</li>
-        ))}
-      </ul>
+        <h2 id="score" className="scroll-mt-20">{t.scoreTitle}</h2>
+        <p>{t.scoreText}</p>
+        <p>{t.sourceLimits}</p>
+        <p>
+          <strong>{t.scoreWarnStrong}</strong>
+          {t.scoreWarn}
+        </p>
 
-      <h2>{t.privacyTitle}</h2>
-      <p>
-        {t.privacyText} <Link href={href("/privacy", lang)}>{t.privacyLink}</Link>.
-      </p>
+        <h2 id="limits" className="scroll-mt-20">{t.notTitle}</h2>
+        <ul>
+          {t.not.map((n) => (
+            <li key={n}>{n}</li>
+          ))}
+        </ul>
+
+        <h2 id="privacy" className="scroll-mt-20">{t.privacyTitle}</h2>
+        <p>
+          {t.privacyText} <Link href={href("/privacy", lang)}>{t.privacyLink}</Link>.
+        </p>
+      </div>
     </Prose>
   );
 }
 
-async function SourceRows({lang}: {lang: "ru" | "en"}) {
+/** The OFAC row names the live count and publication date, so the table is read at request time. */
+async function SourcesTable({ lang }: { lang: Lang }) {
   await connection();
+  const t = getDict(lang).about;
   const ofac = await currentOfac("tron");
   const published = fmtDate(ofac.publishDate ? Date.parse(ofac.publishDate) : undefined, lang, "long");
-  return getDict(lang).about.rows.map(r => <tr key={r.src}><td><strong>{r.src}</strong>{r.srcNote}</td><td>{r.gives}</td><td>{r.update(ofac.count, published)}</td></tr>);
+  return (
+    <DataTable
+      caption={t.sourcesTitle}
+      rows={[...t.rows]}
+      rowKey={(row) => row.src}
+      empty={null}
+      columns={[
+        { key: "src", header: t.th[0], primary: true, render: (row) => <><span className="font-semibold">{row.src}</span><span className="text-ink-soft">{row.srcNote}</span></> },
+        { key: "gives", header: t.th[1], render: (row) => row.gives },
+        { key: "update", header: t.th[2], render: (row) => row.update(ofac.count, published) },
+      ]}
+    />
+  );
 }

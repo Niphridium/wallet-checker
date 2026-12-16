@@ -3,12 +3,12 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { langFrom } from "@/lib/i18n/params";
 import type { ReactNode } from "react";
 
+/** Публичная часть: шапка, содержимое, подвал. Отчёт берёт этот же layout (см. (report)/layout.tsx). */
 export default async function SiteLayout({ children, params }: { children: ReactNode; params: Promise<{ lang: string }> }) {
   const lang = await langFrom(params);
   return <>
-    <SiteHeader lang={lang} />
-    <div className="h-20" aria-hidden />
-    {children}
+    <SiteHeader lang={lang} url={process.env.SUPABASE_URL} publicKey={process.env.SUPABASE_PUBLISHABLE_KEY} />
+    <main id="main" className="flex flex-1 flex-col">{children}</main>
     <SiteFooter lang={lang} />
   </>;
 }

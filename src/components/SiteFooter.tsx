@@ -1,49 +1,45 @@
 import Link from "next/link";
 import { Disclaimer } from "@/components/Disclaimer";
-import { BrandMark } from "@/components/ui/Brand";
+import { BrandMark, BrandName } from "@/components/ui/Brand";
 import { getDict, href, type Lang } from "@/lib/i18n";
-import { LEGAL_NAV, NAV, SITE } from "@/lib/site/config";
+import type { Dict } from "@/lib/i18n/ru";
+import { LEGAL_NAV, NAV } from "@/lib/site/config";
 
+type Column = { title: string; links: readonly { href: string; key: keyof Dict["nav"] }[] };
+
+/** Подвал: имя и назначение, колонки «Сервис» и «Документы», оговорка. */
 export function SiteFooter({ lang }: { lang: Lang }) {
   const d = getDict(lang);
-  const service = NAV.map((n) => ({ href: href(n.href, lang), label: d.nav[n.key] }));
-  const docs = [
-    ...LEGAL_NAV.map((n) => ({ href: href(n.href, lang), label: d.nav[n.key] })),
-    ...(SITE.contactEmail ? [{ href: `mailto:${SITE.contactEmail}`, label: d.nav.contact }] : []),
+  const columns: Column[] = [
+    { title: d.nav.service, links: NAV },
+    { title: d.nav.documents, links: LEGAL_NAV },
   ];
   return (
-    <footer className="relative mt-auto overflow-hidden border-t border-rule">
-      <div className="relative mx-auto grid w-full max-w-6xl gap-10 px-5 py-16 sm:grid-cols-[1fr_auto_auto] sm:gap-20 sm:px-7">
+    <footer className="mt-auto border-t border-rule bg-surface">
+      <div className="mx-auto grid w-full max-w-6xl gap-8 px-5 py-10 sm:grid-cols-[1fr_auto_auto] sm:gap-16 sm:px-7">
         <div>
-          <p className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">
-            <BrandMark size={24} />
-            {d.site.name}
+          <p translate="no" className="flex items-center gap-2 text-lg font-semibold">
+            <BrandMark size={22} />
+            <BrandName lang={lang} />
           </p>
-          <p className="mt-3 max-w-[40ch] text-ink-soft">
-            {d.site.tagline}.
-          </p>
-          <Disclaimer lang={lang} className="mt-6" />
+          <p className="mt-2 max-w-[40ch] text-ink-soft">{d.site.tagline}.</p>
+          <Disclaimer lang={lang} className="mt-4" />
         </div>
-        <FooterCol title={d.nav.service} links={service} />
-        <FooterCol title={d.nav.documents} links={docs} />
+        {columns.map((column) => (
+          <nav key={column.title} aria-label={column.title}>
+            <p className="text-sm font-semibold">{column.title}</p>
+            <ul className="mt-2">
+              {column.links.map((link) => (
+                <li key={link.href}>
+                  <Link href={href(link.href, lang)} className="inline-flex min-h-11 min-w-11 items-center text-ink-soft transition-colors duration-150 hover:text-ink">
+                    {d.nav[link.key]}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ))}
       </div>
     </footer>
-  );
-}
-
-function FooterCol({ title, links }: { title: string; links: { href: string; label: string }[] }) {
-  return (
-    <nav aria-label={title}>
-      <p className="text-lg font-medium">{title}</p>
-      <ul className="mt-4 space-y-3">
-        {links.map((l) => (
-          <li key={l.href}>
-            <Link href={l.href} className="text-ink-soft transition-colors hover:text-brand">
-              {l.label}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </nav>
   );
 }

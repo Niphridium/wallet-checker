@@ -928,12 +928,12 @@ test('the tab title follows the verdict, so an incomplete sanctioned or frozen r
  const insufficient = await engine({ outage: true }).buildReport('target');
  const clean = await engine().buildReport('target');
  assert.deepEqual([sanctioned, frozen, insufficient].map(r => [r.verdict, r.complete]), [['sanctioned', false], ['frozen', false], ['insufficient', false]]);
- assert.equal(reportTabTitle(sanctioned, 'ru'), 'Под санкциями США: target…rget — Wallet Checker');
- assert.equal(reportTabTitle(frozen, 'ru'), 'USDT заморожены: target…rget — Wallet Checker');
- assert.equal(reportTabTitle(insufficient, 'ru'), 'Недостаточно данных: target…rget — Wallet Checker');
- assert.equal(reportTabTitle(clean, 'ru'), 'Низкий риск: target…rget — Wallet Checker');
- assert.equal(reportTabTitle(sanctioned, 'en'), 'Under US sanctions: target…rget — Wallet Checker');
- assert.equal(reportTabTitle(frozen, 'en'), 'USDT frozen: target…rget — Wallet Checker');
+ assert.equal(reportTabTitle(sanctioned, 'ru'), 'Под санкциями США: target…rget — Nexus');
+ assert.equal(reportTabTitle(frozen, 'ru'), 'USDT заморожены: target…rget — Nexus');
+ assert.equal(reportTabTitle(insufficient, 'ru'), 'Недостаточно данных: target…rget — Nexus');
+ assert.equal(reportTabTitle(clean, 'ru'), 'Низкий риск: target…rget — Nexus');
+ assert.equal(reportTabTitle(sanctioned, 'en'), 'Under US sanctions: target…rget — Nexus');
+ assert.equal(reportTabTitle(frozen, 'en'), 'USDT frozen: target…rget — Nexus');
 });
 
 /** Moves mocked time forward in small steps and lets pending promises settle before each step. */

@@ -64,10 +64,42 @@ test('the brand name is written only in src/lib/site/config.ts', { todo: 'про
   assert.deepEqual(matches(/Wallet Checker/, ['src/lib/site/config.ts', 'src/lib/risk/types.ts']), []);
 });
 
-test('no template images and no motion import', { todo: 'проход 2' }, () => {
+test('no template images and no motion import', () => {
   assert.deepEqual(matches(/images\/tpl|from ["']motion(?:\/[^"']*)?["']/), []);
+  assert.equal(fs.existsSync(path.join(root, 'public/images/tpl')), false);
+  const { dependencies = {}, devDependencies = {} } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  assert.equal('motion' in { ...dependencies, ...devDependencies }, false);
 });
 
 test('no banned phrases', { todo: 'проходы 2–3' }, () => {
   assert.deepEqual(matches(/Войти через|Email<|Войди(?![а-яё])|Проверь /), []);
+});
+
+/* Pass 2 (spec 8): the rules above that are still todo for the whole tree already hold for the public pages and the report. */
+const PASS2_COMPONENTS = ['SiteHeader', 'SiteFooter', 'AddressForm', 'HeroVisual', 'RecentChecks', 'Prose', 'LegalSections', 'Disclaimer', 'Hint',
+  'RiskScale', 'EntitySection', 'Evidence', 'TronReportTransfers', 'TronTransferConflicts', 'PersonalMatches', 'ReportActions', 'ReportOwnerActions', 'SaveReport'];
+const pass2 = ({ file }) => /^src\/app\/\[lang\]\/(?:\((?:site|report)\)\/|(?:error|not-found)\.tsx$)/.test(file)
+  || PASS2_COMPONENTS.some(name => file === `src/components/${name}.tsx`)
+  || /^src\/lib\/(?:i18n\/(?:ru|en|report|index)\.ts$|guides\/|site\/config\.ts$)/.test(file);
+const pass2Matches = pattern => sources.filter(pass2)
+  .flatMap(({ file, text }) => { const found = text.match(pattern); return found ? [`${file}: ${found[0]}`] : []; });
+
+test('pass 2 covers its files', () => {
+  assert.equal(sources.filter(pass2).filter(({ file }) => file.startsWith('src/components/')).length, PASS2_COMPONENTS.length);
+});
+
+test('pass 2: no rounded-lg, -xl, -2xl or -3xl', () => {
+  assert.deepEqual(pass2Matches(/\brounded-(?:lg|xl|2xl|3xl)\b/), []);
+});
+
+test('pass 2: <button> only through ui/Button', () => {
+  assert.deepEqual(pass2Matches(/<button\b/), []);
+});
+
+test('pass 2: the brand name comes from BRAND', () => {
+  assert.deepEqual(pass2Matches(/Wallet Checker/), []);
+});
+
+test('pass 2: no banned phrases', () => {
+  assert.deepEqual(pass2Matches(/Войти через|Email<|Войди(?![а-яё])|Проверь /), []);
 });

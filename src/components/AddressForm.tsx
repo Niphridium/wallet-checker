@@ -1,7 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ClipboardPaste } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { Field, Input } from "@/components/ui/Field";
 import { normalizeAddress } from "@/lib/chains/tron";
 import { validateAddress } from "@/lib/chains/address";
 import { getDict, href, type Lang } from "@/lib/i18n";
@@ -12,18 +15,26 @@ const EXAMPLES = [
   { key: "clean", address: "TJvy8hFC2BBRLutKd4mYasLJezUFV4vPW3" },
 ] as const;
 
-export function AddressForm({ lang, autoFocus = false, showExamples = false }: { lang: Lang; autoFocus?: boolean; showExamples?: boolean }) {
+/** Форма проверки на главной: поле адреса, «Проверить адрес», «Вставить» и два примера; ошибка — под полем, с тем, что сделать. */
+export function AddressForm({ lang }: { lang: Lang }) {
   const d = getDict(lang);
   const router = useRouter();
+  const input = useRef<HTMLInputElement>(null);
   const [address, setAddress] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+
+  // Focus on load only with a mouse or trackpad: on a phone it would open the keyboard over the page.
+  useEffect(() => {
+    if (window.matchMedia("(pointer: fine)").matches) input.current?.focus();
+  }, []);
 
   async function submit(value: string) {
     setError(null);
     const check = await validateAddress(value);
     if (!check.ok) {
       setError(addressErrorText(check, lang));
+      input.current?.focus();
       return;
     }
     setPending(true);
@@ -37,6 +48,7 @@ export function AddressForm({ lang, autoFocus = false, showExamples = false }: {
       if (text) await submit(text);
     } catch {
       setError(d.form.clipboardDenied);
+      input.current?.focus();
     }
   }
 
@@ -45,22 +57,17 @@ export function AddressForm({ lang, autoFocus = false, showExamples = false }: {
       id="check"
       onSubmit={(e) => {
         e.preventDefault();
-        submit(address);
+        void submit(address);
       }}
       noValidate
-      className="w-full scroll-mt-28"
+      className="w-full scroll-mt-20"
     >
-      <label htmlFor="address" className="mb-2 block text-sm font-medium text-ink-soft">
-        {d.form.label}
-      </label>
-      <div
-        className={`flex flex-col gap-2 rounded-md border bg-surface p-2 transition-colors sm:flex-row sm:items-center ${
-          error ? "border-danger/60" : "focus-within:border-brand/60"
-        }`}
-      >
-        <input
+      <Field label={d.form.label} hint={error ? undefined : d.form.hint} error={error ?? undefined}>
+        <Input
+          ref={input}
           id="address"
           name="address"
+          mono
           value={address}
           onChange={(e) => {
             setAddress(e.target.value);
@@ -72,64 +79,45 @@ export function AddressForm({ lang, autoFocus = false, showExamples = false }: {
             if (check.ok) {
               e.preventDefault();
               setAddress(check.address);
-              submit(check.address);
+              void submit(check.address);
             }
           }}
           inputMode="text"
           enterKeyHint="go"
-          placeholder="T…"
+          placeholder={d.form.placeholder}
           autoComplete="off"
           autoCorrect="off"
+          autoCapitalize="none"
           spellCheck={false}
-          autoFocus={autoFocus}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? "address-error" : "address-hint"}
-          className="h-12 min-w-0 flex-1 bg-transparent px-3 font-mono text-base text-ink outline-none placeholder:text-ink-mute"
+          className="w-full"
         />
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={paste}
-            className="h-12 flex-1 rounded-xl border border-rule px-4 text-sm text-ink-soft transition-colors hover:border-ink-soft hover:text-ink sm:flex-none"
-          >
-            {d.form.paste}
-          </button>
-          <button
-            type="submit"
-            disabled={pending}
-            className="h-12 flex-[2] rounded-xl bg-brand px-6 text-sm font-semibold text-brand-ink transition-colors hover:bg-brand/85 disabled:opacity-60 sm:flex-none"
-          >
-            {pending ? d.form.submitting : d.form.submit}
-          </button>
-        </div>
+      </Field>
+      {/* The visible error sits under the field; this line reads it out when it appears. */}
+      <p role="alert" className="sr-only">{error}</p>
+      <div className="mt-3 flex flex-col gap-3 sm:flex-row">
+        <Button type="submit" variant="primary" loading={pending} loadingLabel={d.form.submitting}>
+          {d.form.submit}
+        </Button>
+        <Button onClick={() => void paste()} icon={<ClipboardPaste aria-hidden className="size-4" />}>
+          {d.form.paste}
+        </Button>
       </div>
-      {error ? (
-        <p id="address-error" role="alert" className="mt-2 text-sm text-danger-text">
-          {error}
-        </p>
-      ) : (
-        <p id="address-hint" className="mt-2 text-sm text-ink-soft">
-          {d.form.hint}
-        </p>
-      )}
-      {showExamples && (
-        <p className="mt-4 flex flex-wrap items-center gap-2 text-sm text-ink-soft">
-          {d.form.tryExample}
-          {EXAMPLES.map((ex) => (
-            <button
-              key={ex.address}
-              type="button"
-              onClick={() => {
-                setAddress(ex.address);
-                submit(ex.address);
-              }}
-              className="rounded-full border border-rule bg-brand-tint px-3 py-1 text-brand transition-colors hover:border-brand/50"
-            >
-              {d.form.examples[ex.key]}
-            </button>
-          ))}
-        </p>
-      )}
+      <div className="mt-4 flex flex-wrap items-center gap-x-1">
+        <p className="mr-1 text-sm text-ink-soft">{d.form.tryExample}</p>
+        {EXAMPLES.map((ex) => (
+          <Button
+            key={ex.address}
+            variant="quiet"
+            size="sm"
+            onClick={() => {
+              setAddress(ex.address);
+              void submit(ex.address);
+            }}
+          >
+            {d.form.examples[ex.key]}
+          </Button>
+        ))}
+      </div>
     </form>
   );
 }
