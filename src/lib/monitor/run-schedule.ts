@@ -6,7 +6,7 @@ import { rejectUnlessCron } from "@/lib/cron-auth";
 import { NextResponse } from "next/server";
 import { reportDigest, storageClient, storageConfigured } from "@/lib/storage/server";
 import { buildReport } from "@/lib/risk/engine";
-import { reportChanges } from "@/programs/graph/radar/changes";
+import { monitorChanges } from "@/programs/graph/radar/server";
 import { monitorWindow } from "@/lib/monitor/schedule";
 import type { RiskReport } from "@/lib/risk/types";
 export async function runMonitorSchedule(request: Request, retries = false) {
@@ -69,7 +69,7 @@ async function finishCheck(monitor: MonitorClaim, lease: string) {
     const { data: baseline, error: baselineError } = await db.from("wallet_reports").select("report").eq("id", monitor.current_report_id).eq("owner_id", monitor.owner_id).single();
     if (baselineError || !baseline) throw new Error("Baseline missing");
     reason = "compare";
-    const changes = reportChanges(baseline.report as RiskReport, current);
+    const changes = await monitorChanges(monitor, baseline.report as RiskReport, current);
     reason = "save";
     const { data: outcome, error: finishError } = await db.rpc("finish_wallet_monitor_scheduled", {
       p_monitor: monitor.id, p_baseline: monitor.current_report_id, p_lease: lease,

@@ -8,6 +8,7 @@ import { monitorLimitError, startMonitor } from "@/lib/monitor/server";
 import { buildReport } from "@/lib/risk/engine";
 import { rateLimit, LIMITS } from "@/lib/rate-limit";
 import { storageClient } from "@/lib/storage/server";
+import { withRiseSignals } from "@/programs/graph/radar/server";
 
 export const maxDuration = 120;
 
@@ -33,7 +34,8 @@ export async function GET(request: Request) {
     }
     const { data, error } = await storageClient().rpc("list_monitored_wallets", { p_owner: owner });
     if (error) throw error;
-    return privateJson({ wallets: data.map((row: { last_error: string | null }) => ({
+    // The SQL list counts every event; the counts and the latest link come from signals only (ADR-047).
+    return privateJson({ wallets: (await withRiseSignals(owner, data as { id: string; last_error: string | null }[])).map(row => ({
       ...row, last_error: row.last_error ? safeFailure(row.last_error) : null,
     })) });
   });

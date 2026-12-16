@@ -3,6 +3,7 @@ import { ownerRoute, privateJson, readJsonBody } from "@/lib/api/owner-route";
 import type { CaseDocument } from "@/lib/cases/model";
 import { ALERT_CLOSE_REASON_MAX, ALERT_HISTORY_PAGE_SIZE, ALERT_PAGE_SIZE, ALERT_STATUSES } from "@/lib/monitor/model";
 import { buildCaseReportGraph } from "@/lib/risk/graph";
+import { riseSignals } from "@/programs/graph/radar/signals";
 import type { RiskReport } from "@/lib/risk/types";
 import { storageClient } from "@/lib/storage/server";
 import { chainLabel } from "@/lib/chains/chain";
@@ -38,9 +39,9 @@ export async function GET(request: Request) {
     }
     const db = storageClient();
     if (search.get("count") === "new") {
-      const { count, error } = await db.from("wallet_monitor_events")
+      const { count, error } = await riseSignals(db.from("wallet_monitor_events")
         .select("id,monitor:wallet_monitors!inner(id)", { count: "exact", head: true })
-        .eq("owner_id", owner).eq("monitor.owner_id", owner).eq("status", "new");
+        .eq("owner_id", owner).eq("monitor.owner_id", owner).eq("status", "new"));
       if (error || count === null) throw new Error("alert_count");
       return privateJson({ count });
     }
@@ -58,8 +59,9 @@ export async function GET(request: Request) {
     const start = page * ALERT_PAGE_SIZE;
     let query = db.from("wallet_monitor_events").select(fields)
       .eq("owner_id", owner).eq("monitor.owner_id", owner);
+    // The queue lists signals only; the address history ("all") and a link to one event show every event.
     if (alert) query = query.eq("id", alert);
-    else if (filter.data !== "all") query = query.eq("status", filter.data);
+    else if (filter.data !== "all") query = riseSignals(query.eq("status", filter.data));
     if (monitor) query = query.eq("monitor_id", monitor);
     if (before && beforeId) query = query.or(`created_at.lt.${before},and(created_at.eq.${before},id.lt.${beforeId})`);
     const { data, error } = await query.order("created_at", { ascending: false })
