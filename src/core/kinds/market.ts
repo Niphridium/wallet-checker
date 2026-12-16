@@ -110,11 +110,12 @@ export function marketLines(signal: MarketEnvelope, lang: Lang) {
   const versions = new Map([signal.rule, ...signal.coRules].map(item => [item.code, item.version]));
   return [
     `${ru ? "Пара" : "Pair"} ${symbol} · ${ru ? "площадка" : "venue"} ${venue}${signal.dataKind === "synthetic" ? ` · ${ru ? "выдуманные данные" : "invented data"}` : ""}`,
-    `${ru ? "Время UTC" : "Time UTC"} ${facts.start.slice(0, 10)} ${time(facts.start)}–${facts.end.slice(0, 10) === facts.start.slice(0, 10) ? "" : `${facts.end.slice(0, 10)} `}`
+    `${ru ? "Время UTC" : "Time UTC"} ${facts.start.slice(0, 10)}\u00a0${time(facts.start)}–${facts.end.slice(0, 10) === facts.start.slice(0, 10) ? "" : `${facts.end.slice(0, 10)}\u00a0`}`
       + `${time(facts.end)} · ${ru ? "пик" : "peak"} ${time(facts.peak)} · ${facts.minutes} ${ru ? "мин" : "min"}`,
     ...facts.rules.map(item => `${ru ? "Правило" : "Rule"} ${item.code} (${ru ? "версия" : "version"} ${versions.get(item.code) ?? "—"}) · `
       + `${item.minutes} ${ru ? "мин" : "min"} · ×${item.excess} ${ru ? "к порогу" : "of the threshold"}`),
-    `${ru ? "Оценка движка для порядка" : "Engine ordering score"} ${facts.engineRisk}/100 · ${ru ? "других пар в то же время" : "other pairs at the same time"} ${facts.concurrentPairs}`,
+    `${ru ? "Балл движка" : "Engine score"} ${facts.engineRisk}/100 (${ru ? "только для порядка разбора, не вероятность" : "for the order of triage only, not a probability"}) · `
+      + `${ru ? "других пар в то же время" : "other pairs at the same time"} ${facts.concurrentPairs}`,
     signal.coverage.state === "complete" ? (ru ? "Данные полные" : "Complete data")
       : `${ru ? "Данные неполные" : "Incomplete data"}: ${signal.coverage.notes.map(note => COVERAGE_LABELS[note][lang]).join("; ")}`,
     `${ru ? "Отбор, версия" : "Selection, version"} ${facts.selection.version} · ${ru ? "место" : "place"} ${facts.selection.rank} · `

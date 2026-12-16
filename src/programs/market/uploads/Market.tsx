@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Upload } from "lucide-react";
+import { CircleAlert, Upload } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Badge } from "@/components/ui/Badge";
 import { Button, ButtonLink } from "@/components/ui/Button";
@@ -39,6 +39,11 @@ export function Market({ lang, url, publicKey, batch, item }: { lang: Lang; url:
 type Pages = { rows: BatchRow[]; next: string | null; state: "loading" | "ready" | "more" | "error"; error: string };
 const failed = (reason: unknown) => reason instanceof Error ? reason.message : "unavailable";
 const SUM = /^[0-9a-f]{64}$/;
+/** Where an answer of the import is shown: at the file, at the sum, or under both. */
+type Problem = { at: "file" | "sum" | "form"; text: string };
+const AT_SUM = new Set(["digest_format", "digest_mismatch"]);
+const AT_FILE = new Set(["too_large", "bad_bytes", "line_breaks", "too_many_lines", "line_too_large", "not_json", "unknown_contract", "unknown_field",
+  "bad_value", "unknown_rule", "data_kind", "period", "situation", "partial_high", "selection", "counts"]);
 
 /** The kind of data of a batch; synthetic data says so on every screen (03-market.md, C-32). */
 export function DataBadge({ kind, lang }: { kind: BatchRow["dataKind"]; lang: Lang }) {
@@ -64,10 +69,18 @@ function Uploads({ token, lang }: { token: string; lang: Lang }) {
   const [file, setFile] = useState<File>();
   const [sum, setSum] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [problem, setProblem] = useState<Problem>();
   const [done, setDone] = useState<ImportAnswer>();
   const picker = useRef<HTMLInputElement>(null);
+  const chooser = useRef<HTMLButtonElement>(null);
+  const sumInput = useRef<HTMLInputElement>(null);
   const fileLine = useId();
+  const fileError = useId();
+  // The first problem takes the focus: the file button or the sum field.
+  useEffect(() => {
+    if (problem?.at === "file") chooser.current?.focus();
+    if (problem?.at === "sum") sumInput.current?.focus();
+  }, [problem]);
 
   const page = useCallback((cursor?: string) => ownerJson<BatchPage>(`/api/market?${new URLSearchParams({ batches: "", ...(cursor && { cursor }) })}`, token), [token]);
   const load = useCallback(() => page().then(first => setPages({ rows: first.rows, next: first.next, state: "ready", error: "" }),
@@ -82,26 +95,28 @@ function Uploads({ token, lang }: { token: string; lang: Lang }) {
   }
 
   function close() {
-    setOpen(false); setFile(undefined); setSum(""); setError("");
+    setOpen(false); setFile(undefined); setSum(""); setProblem(undefined);
   }
+  const refuse = (code: string, line?: number) =>
+    setProblem({ at: AT_SUM.has(code) ? "sum" : AT_FILE.has(code) ? "file" : "form", text: marketError(code, ru, line) });
   async function upload() {
     const digest = sum.trim().toLowerCase();
-    if (!file) return setError(ru ? "Выберите файл." : "Choose a file.");
-    if (file.size > BUNDLE_LIMITS.bytes) return setError(marketError("too_large", ru));
-    if (!SUM.test(digest)) return setError(marketError("digest_format", ru));
-    setBusy(true); setError("");
+    if (!file) return setProblem({ at: "file", text: ru ? "Выберите файл." : "Choose a file." });
+    if (file.size > BUNDLE_LIMITS.bytes) return refuse("too_large");
+    if (!SUM.test(digest)) return refuse("digest_format");
+    setBusy(true); setProblem(undefined);
     try {
       const response = await ownerFetch("/api/market", token, {
         method: "POST", body: file, headers: { "Content-Type": "application/x-ndjson", "X-Bundle-Sha256": digest },
       });
       const answer = await response.json().catch(() => ({ error: "unavailable" }));
-      if (!response.ok) return setError(marketError(answer.error ?? "unavailable", ru, typeof answer.line === "number" ? answer.line : undefined));
+      if (!response.ok) return refuse(typeof answer.error === "string" ? answer.error : "unavailable", typeof answer.line === "number" ? answer.line : undefined);
       setDone(answer as ImportAnswer);
       close();
       if (answer.result === "imported") window.dispatchEvent(new Event("tasks-changed"));
       void load();
     } catch {
-      setError(marketError("unavailable", ru));
+      refuse("unavailable");
     } finally {
       setBusy(false);
     }
@@ -125,9 +140,9 @@ function Uploads({ token, lang }: { token: string; lang: Lang }) {
           <code className="font-mono" translate="no">data/market/invented.ndjson</code>.</li>
           <li>{ru ? "Сумму печатает скрипт выгрузки. Для выдуманного файла её считает команда в терминале: " : "The export script prints the sum. For the invented file a terminal command computes it: "}
             <code className="break-all font-mono" translate="no">shasum -a 256 data/market/invented.ndjson</code>.</li>
-          <li>{ru ? "Загрузка просит свежий код из приложения: не старше 15 минут." : "An upload asks for a fresh app code: at most 15 minutes old."}</li>
-          <li>{ru ? "Пределы: файл до 1 МиБ, до 45 ситуаций, 5 загрузок в сутки UTC. Тот же файл второй раз ничего не добавит."
-            : "Limits: a file up to 1 MiB, up to 45 situations, 5 uploads a UTC day. The same file again adds nothing."}</li>
+          <li>{ru ? "Загрузка просит свежий код из приложения: не старше 15\u00a0минут." : "An upload asks for a fresh app code: at most 15\u00a0minutes old."}</li>
+          <li>{ru ? "Пределы: файл до 1\u00a0МиБ, до 45 ситуаций, 5 загрузок в сутки UTC. Тот же файл второй раз ничего не добавит."
+            : "Limits: a file up to 1\u00a0MiB, up to 45 situations, 5 uploads a UTC day. The same file again adds nothing."}</li>
         </ol>
       </Disclosure>
       <section aria-labelledby="market-uploads" className="space-y-3">
@@ -145,7 +160,8 @@ function Uploads({ token, lang }: { token: string; lang: Lang }) {
             { key: "received", header: ru ? "Получен, UTC" : "Received, UTC", primary: true, render: row => fmtDateTime(row.receivedAt, lang) },
             { key: "venue", header: ru ? "Площадка" : "Venue", render: row => <span className="font-mono" translate="no">{row.venue}</span> },
             { key: "period", header: ru ? "Период, UTC" : "Period, UTC", render: row => `${minuteText(row.observedFrom)} – ${minuteText(row.observedUntil)}` },
-            { key: "items", header: ru ? "Ситуаций" : "Situations", align: "right", render: row => ru ? `${row.items} из ${row.counts.situations}` : `${row.items} of ${row.counts.situations}` },
+            { key: "items", header: ru ? "Ситуаций" : "Situations", align: "right", render: row => <span className="tabular-nums">
+              {ru ? `${row.items} из ${row.counts.situations}` : `${row.items} of ${row.counts.situations}`}</span> },
             { key: "data", header: ru ? "Данные" : "Data", render: row => <DataBadge kind={row.dataKind} lang={lang} /> },
             { key: "open", header: ru ? "Действие" : "Action", render: row => <ButtonLink size="sm" href={href(`/market?batch=${row.id}`, lang)}
               aria-label={`${ru ? "Открыть загрузку" : "Open the upload"} ${fmtDateTime(row.receivedAt, lang)}`}>{ru ? "Открыть" : "Open"}</ButtonLink> },
@@ -162,19 +178,23 @@ function Uploads({ token, lang }: { token: string; lang: Lang }) {
         <div className="flex flex-col gap-1">
           <p className="text-sm font-medium">{ru ? "Файл" : "File"}</p>
           <div className="flex flex-wrap items-center gap-3">
-            <Button size="sm" disabled={busy} aria-describedby={fileLine} onClick={() => picker.current?.click()}>
+            <Button ref={chooser} size="sm" disabled={busy} aria-describedby={problem?.at === "file" ? `${fileLine} ${fileError}` : fileLine}
+              onClick={() => picker.current?.click()}>
               {file ? (ru ? "Выбрать другой файл" : "Choose another file") : (ru ? "Выбрать файл" : "Choose a file")}</Button>
             <span id={fileLine} className="min-w-0 break-all text-sm text-ink-soft">
               {file ? `${file.name} · ${file.size.toLocaleString(ru ? "ru-RU" : "en-US")} ${ru ? "байт" : "bytes"}` : (ru ? "Файл не выбран" : "No file chosen")}</span>
           </div>
           <input ref={picker} type="file" accept=".ndjson,application/x-ndjson" className="sr-only" tabIndex={-1} aria-hidden
-            onChange={event => { setFile(event.currentTarget.files?.[0]); setError(""); event.currentTarget.value = ""; }} />
+            onChange={event => { setFile(event.currentTarget.files?.[0]); setProblem(undefined); event.currentTarget.value = ""; }} />
+          {problem?.at === "file" && <p id={fileError} role="alert" className="flex items-start gap-2 text-sm text-danger-text">
+            <span className="flex h-5 shrink-0 items-center"><CircleAlert aria-hidden className="size-4" /></span>{problem.text}</p>}
         </div>
-        <Field label={ru ? "Сумма SHA-256" : "SHA-256 sum"} hint={ru ? "64 знака из 0–9 и a–f." : "64 characters of 0–9 and a–f."}>
-          <Input mono className="w-full" value={sum} disabled={busy} spellCheck={false} autoComplete="off" autoCapitalize="off" name="bundle-sha256"
-            placeholder={ru ? "Вставьте сумму…" : "Paste the sum…"} onChange={event => { setSum(event.target.value); setError(""); }} />
+        <Field label={ru ? "Сумма SHA-256" : "SHA-256 sum"} hint={ru ? "64 знака из 0–9 и a–f." : "64 characters of 0–9 and a–f."}
+          error={problem?.at === "sum" ? problem.text : undefined}>
+          <Input ref={sumInput} mono className="w-full" value={sum} disabled={busy} spellCheck={false} autoComplete="off" autoCapitalize="off" name="bundle-sha256"
+            placeholder={ru ? "Вставьте сумму…" : "Paste the sum…"} onChange={event => { setSum(event.target.value); setProblem(undefined); }} />
         </Field>
-        {error && <Notice kind="error" live>{error}</Notice>}
+        {problem?.at === "form" && <Notice kind="error" live>{problem.text}</Notice>}
       </div>
     </ConfirmDialog>
   </>;

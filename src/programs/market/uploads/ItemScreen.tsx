@@ -54,8 +54,8 @@ export function ItemScreen({ batch, item, token, lang }: { batch: string; item: 
           <CheckLines check={check} lang={lang} />
           <p className="text-sm font-medium">{ru ? "Строка" : "Line"} {view.line}</p>
           <ul className="space-y-1 text-sm">
-            <li className="break-all"><span className="text-ink-soft">{ru ? "При загрузке: " : "At the upload: "}</span><span className="font-mono" translate="no">{check.line.stored}</span></li>
-            <li className="break-all"><span className="text-ink-soft">{ru ? "Сейчас: " : "Now: "}</span><span className="font-mono" translate="no">{check.line.computed}</span></li>
+            <li><span className="text-ink-soft">{ru ? "При загрузке: " : "At the upload: "}</span><span className="break-all font-mono" translate="no">{check.line.stored}</span></li>
+            <li><span className="text-ink-soft">{ru ? "Сейчас: " : "Now: "}</span><span className="break-all font-mono" translate="no">{check.line.computed}</span></li>
           </ul>
         </div>
       </Notice>}
@@ -74,10 +74,11 @@ export function ItemScreen({ batch, item, token, lang }: { batch: string; item: 
         <DataTable caption={ru ? "Правила ситуации" : "Rules of the situation"} rowKey={rule => rule.code} empty={null}
           rows={signal.facts.rules.map(rule => ({ ...rule, version: [signal.rule, ...signal.coRules].find(entry => entry.code === rule.code)?.version ?? "—" }))}
           columns={[
-            { key: "code", header: ru ? "Правило" : "Rule", primary: true, mono: true, render: rule => rule.code },
-            { key: "version", header: ru ? "Версия" : "Version", mono: true, render: rule => rule.version },
-            { key: "minutes", header: ru ? "Минут" : "Minutes", align: "right", render: rule => rule.minutes },
-            { key: "excess", header: ru ? "Превышение порога" : "Excess over the threshold", align: "right", mono: true, render: rule => `×${rule.excess}` },
+            { key: "code", header: ru ? "Правило" : "Rule", primary: true, mono: true, render: rule => <span translate="no">{rule.code}</span> },
+            { key: "version", header: ru ? "Версия" : "Version", mono: true, render: rule => <span translate="no">{rule.version}</span> },
+            { key: "minutes", header: ru ? "Минут" : "Minutes", align: "right", render: rule => <span className="tabular-nums">{rule.minutes}</span> },
+            { key: "excess", header: ru ? "Превышение порога" : "Excess over the threshold", align: "right", mono: true,
+              render: rule => <span className="tabular-nums">×{rule.excess}</span> },
           ]} />
       </Disclosure>}
       {signal && <Disclosure tone="panel" summary={ru ? "Полнота данных" : "Completeness of the data"}>
@@ -87,7 +88,7 @@ export function ItemScreen({ batch, item, token, lang }: { batch: string; item: 
               <p>{ru ? "Данные неполные. Поэтому ситуация не может быть сильным сигналом:" : "Incomplete data. So the situation cannot be a strong signal:"}</p>
               <ul className="list-disc space-y-1 pl-5">{signal.coverage.notes.map(note => <li key={note}>{COVERAGE_LABELS[note][lang]}</li>)}</ul>
             </>}
-          <p className="break-all text-ink-soft">{ru ? "SHA-256 строки: " : "SHA-256 of the line: "}<span className="font-mono" translate="no">{check.line.computed}</span>
+          <p className="break-words text-ink-soft">{ru ? "SHA-256 строки: " : "SHA-256 of the line: "}<span className="break-all font-mono" translate="no">{check.line.computed}</span>
             {" · "}{lineMatches ? (ru ? "совпадает с записанной при загрузке" : "matches the one recorded at the upload") : (ru ? "не совпала" : "does not match")}</p>
           <p className="text-ink-soft">{ru ? `Получен ${fmtDateTime(view.receivedAt, lang)}` : `Received ${fmtDateTime(view.receivedAt, lang)}`}&nbsp;UTC</p>
         </div>

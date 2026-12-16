@@ -29,7 +29,7 @@ export function CheckLines({ check, lang }: { check: BatchCheck; lang: Lang }) {
   const ru = lang === "ru";
   return <ul className="space-y-1 text-sm">
     {[[ru ? "При загрузке" : "At the upload", check.stored], [ru ? "Сейчас" : "Now", check.computed], [ru ? "В журнале" : "In the journal", check.journal ?? "—"]]
-      .map(([term, value]) => <li key={term} className="break-all"><span className="text-ink-soft">{term}: </span><span className="font-mono" translate="no">{value}</span></li>)}
+      .map(([term, value]) => <li key={term}><span className="text-ink-soft">{term}: </span><span className="break-all font-mono" translate="no">{value}</span></li>)}
   </ul>;
 }
 
@@ -76,12 +76,12 @@ export function BatchScreen({ batch, token, lang }: { batch: string; token: stri
         <DataTable caption={ru ? "Ситуации файла по порядку строк" : "Situations of the file in line order"} rows={situations} rowKey={item => String(item.line)}
           empty={<EmptyState title={ru ? "Ситуаций нет" : "No situations"} text={ru ? "В этом файле только заголовок: за период ничего не отобрано." : "This file holds only its header: nothing was selected in the period."} />}
           columns={[
-            { key: "line", header: ru ? "Строка" : "Line", align: "right", render: item => item.line },
+            { key: "line", header: ru ? "Строка" : "Line", align: "right", render: item => <span className="tabular-nums">{item.line}</span> },
             { key: "pair", header: ru ? "Пара" : "Pair", primary: true, render: item => <span className="font-mono" translate="no">{item.symbol}</span> },
-            { key: "time", header: ru ? "Время, UTC" : "Time, UTC", render: item => `${spanText(item.start, item.end)} · ${item.minutes} ${ru ? "мин" : "min"}` },
+            { key: "time", header: ru ? "Время, UTC" : "Time, UTC", render: item => `${spanText(item.start, item.end)} · ${item.minutes}\u00a0${ru ? "мин" : "min"}` },
             { key: "severity", header: ru ? "Сила" : "Strength", render: item => <Badge tone={item.promote.severity === "high" ? "danger" : item.promote.severity === "medium" ? "warn" : "neutral"}>
               {SEVERITY_LABELS[item.promote.severity][lang]}</Badge> },
-            { key: "rules", header: ru ? "Правила" : "Rules", mono: true, render: item => item.rules.join(", ") },
+            { key: "rules", header: ru ? "Правила" : "Rules", mono: true, render: item => <span translate="no">{item.rules.join(", ")}</span> },
             { key: "coverage", header: ru ? "Данные" : "Data", render: item => item.coverage.state === "complete" ? (ru ? "полные" : "complete") : (ru ? "неполные" : "incomplete") },
             { key: "open", header: ru ? "Действие" : "Action", render: item => <ButtonLink size="sm" href={href(`/market?batch=${row.id}&item=${item.line}`, lang)}
               aria-label={`${ru ? "Открыть строку" : "Open line"} ${item.line}: ${item.symbol}`}>{ru ? "Открыть" : "Open"}</ButtonLink> },
