@@ -222,17 +222,25 @@ export function AccountFactors({ url, publicKey, lang }: { url: string; publicKe
   const pinned: unknown[] = Array.isArray(user.app_metadata.factors) ? user.app_metadata.factors : [];
   const missing = pinned.filter(id => !verified.some(factor => factor.id === id));
   const changed = !verified.length || missing.length > 0 || verified.some(factor => !pinned.includes(factor.id));
+  // A stolen session can add an authenticator too (T-31): the owner pins only the ones they added themselves.
+  const notYours = ru
+    ? "Если в списке есть аутентификатор, который вы не добавляли сами, не закрепляйте: удалите его в Supabase (Authentication → Users → ваша учётная запись → MFA factors), выйдите на всех устройствах (кнопка «Выйти» завершает все сессии), смените пароль и только потом закрепите."
+    : "If the list has an authenticator you did not add yourself, do not pin: remove it in Supabase (Authentication → Users → your account → MFA factors), sign out everywhere (Sign out ends every session), change the password, and only then pin.";
   return <Panel as="section" title={ru ? "Второй фактор" : "Second factor"} titleId="second-factor">
     <div className="space-y-4">
       {changed && <Notice kind="warn" title={ru ? "Не совпадает с закреплённым списком" : "Differs from the pinned list"}>
-        {ru ? "Рабочее место остановлено, пока владелец не закрепит аутентификаторы снова локальным скриптом pin-factors."
-          : "The workspace stays stopped until the owner pins the authenticators again with the local pin-factors script."}
+        {ru ? "Рабочее место остановлено, пока список не закреплён снова скриптом pin-factors с номерами всех аутентификаторов. "
+          : "The workspace stays stopped until the list is pinned again with the pin-factors script and the IDs of all authenticators. "}
+        {notYours}
       </Notice>}
       <ul className="divide-y divide-rule">
-        {verified.map(factor => <li key={factor.id} className="flex flex-wrap items-baseline justify-between gap-2 py-2">
-          <span translate="no">{factor.friendly_name || factor.id}</span>
-          <span className="text-sm text-ink-soft">{fmtDateTime(factor.created_at, lang)} UTC · {pinned.includes(factor.id)
-            ? (ru ? "закреплён" : "pinned") : (ru ? "не закреплён" : "not pinned")}</span>
+        {verified.map(factor => <li key={factor.id} className="py-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <span translate="no">{factor.friendly_name || (ru ? "Без названия" : "No name")}</span>
+            <span className="text-sm text-ink-soft">{fmtDateTime(factor.created_at, lang)} UTC · {pinned.includes(factor.id)
+              ? (ru ? "закреплён" : "pinned") : (ru ? "не закреплён" : "not pinned")}</span>
+          </div>
+          <p className="break-all text-sm text-ink-soft">{ru ? "Номер" : "ID"} <code translate="no" className="font-mono text-ink">{factor.id}</code></p>
         </li>)}
         {missing.map(id => <li key={String(id)} className="py-2 text-sm text-warn-text">
           {ru ? "Закреплённого аутентификатора больше нет" : "A pinned authenticator is gone"} · <code translate="no">{String(id)}</code>
@@ -240,7 +248,8 @@ export function AccountFactors({ url, publicKey, lang }: { url: string; publicKe
       </ul>
       {adding ? <EnrolForm db={db} lang={lang} onDone={() => {
         setAdding(false);
-        setStatus(ru ? "Аутентификатор добавлен. Закрепите его скриптом pin-factors." : "Authenticator added. Pin it with the pin-factors script.");
+        setStatus(`${ru ? "Аутентификатор добавлен, его номер — в списке выше. Закрепите список скриптом pin-factors с номерами всех аутентификаторов."
+          : "Authenticator added; its ID is in the list above. Pin the list with the pin-factors script and the IDs of all authenticators."} ${notYours}`);
         setRevision(value => value + 1);
       }} /> : <Button onClick={() => { setStatus(""); setAdding(true); }}>{ru ? "Добавить запасной аутентификатор" : "Add a backup authenticator"}</Button>}
       <p aria-live="polite" className="text-sm">{status}</p>
