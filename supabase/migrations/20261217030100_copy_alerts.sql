@@ -19,15 +19,18 @@
 --    progress), at most 150 each. A closed event becomes a closed task with the code «не записан» (not_recorded). The
 --    case of an event stays on its task: an open event whose case differs from the case of the wallet's open task gets
 --    its own task, closed the same way, because a wallet has one open task (ADR-002, review L1); its case is not changed.
---    A case the previous release linked to an event after it was copied goes to the event's task if that has none.
 -- 4. Every row of wallet_monitor_alert_history becomes one journal row `legacy.alert_status` (actor system, «человек не
---    записан», the reason as it was): on the task of its signal, or on the monitor when the event is no signal. A status
---    changed after the copy is such a row too; the task keeps its state.
+--    записан», the reason as it was): on the task of its signal, or on the monitor when the event is no signal.
 -- 5. The copy takes emit_signal's lock of each owner (`core_signal:<owner>:monitor`), so a radar run waits (review L5).
 -- 6. The numbers are reconciled at the end: every event is one signal or one `legacy.alert` row, every event with a case
 --    has it on its task or its row, every status row is one `legacy.alert_status` row, every task counts the signals it
 --    holds, and what this run copied sits in the task of its event. Any difference stops the migration (WC409) and
 --    nothing is kept.
+-- 7. From here on the previous release links no case to an alert and changes none (security review of C2, round 2, N1):
+--    the server role loses open_wallet_monitor_case and set_wallet_monitor_alert_status, which the new release does not
+--    call. After a rollback to that release, opening a case from an alert or changing its status fails with an error
+--    instead of writing what 20261217030200 could not copy. Its radar keeps writing new events, which that migration
+--    copies.
 -- Only the owner of the tables (the migration) runs the function; no other role may call it.
 begin;
 
@@ -48,7 +51,6 @@ declare
   copied uuid[] := '{}';
   journaled integer := 0;
   history_rows integer := 0;
-  linked integer := 0;
   broken bigint;
 begin
   -- 5. Owner by owner, in one order, as emit_signal takes them for the radar.
@@ -159,19 +161,6 @@ begin
     copied := copied || s.id;
   end loop;
 
-  -- 3. A case the previous release linked to an already copied event (it links a case once): its task takes it when it
-  -- has none, and goes to work if it was open. Anything else is stopped by the reconciliation below.
-  for h in select distinct t.id, e.case_id from public.wallet_monitor_events e
-      join public.core_signals g on g.id = e.id and g.owner_id = e.owner_id
-      join public.core_tasks t on t.id = g.task_id and t.owner_id = e.owner_id
-      where e.case_id is not null and t.case_id is null
-      order by t.id loop
-    update public.core_tasks set case_id = h.case_id, state = case when state = 'open' then 'in_work' else state end, rev = rev + 1,
-        updated_at = now()
-      where id = h.id and case_id is null;
-    if found then linked := linked + 1; end if;
-  end loop;
-
   -- 4. Status history: one journal row each, in the order of the old revisions.
   for h in select h0.*, e.monitor_id, g.task_id as signal_task from public.wallet_monitor_alert_history h0
       join public.wallet_monitor_events e on e.id = h0.alert_id and e.owner_id = h0.owner_id
@@ -234,12 +223,15 @@ begin
   if broken > 0 then
     raise exception using errcode = 'WC409', message = 'copy_alerts: a task counts other signals than it holds';
   end if;
-  return pg_catalog.jsonb_build_object('signals', pg_catalog.cardinality(copied), 'journal', journaled, 'linked', linked,
-    'history', history_rows);
+  return pg_catalog.jsonb_build_object('signals', pg_catalog.cardinality(copied), 'journal', journaled, 'history', history_rows);
 end;
 $$;
 revoke all on function public.core_copy_legacy_alerts() from public, anon, authenticated, service_role;
 
 select public.core_copy_legacy_alerts();
+
+-- 7. The previous release's two ways to change a copied alert.
+revoke execute on function public.open_wallet_monitor_case(uuid, uuid, jsonb),
+  public.set_wallet_monitor_alert_status(uuid, uuid, integer, text, text) from service_role;
 
 commit;

@@ -1,10 +1,10 @@
 -- Wave C2 «Одни „Входящие“», migration 3 of 3: the removing one (01-core-cases.md, «Порядок миграций», step C2-5;
 -- «Что удаляется»). After the PT checks of step 4. Rollback after this step: forward or from the backup of step 0.
 --
--- First the copy of 20261217030100 runs again: the previous release may have written events, status changes and case
--- links after it (a rollback to that release, security review of C2, M1). Then every event must be one signal or one
--- journal row `legacy.alert`, and every status row one journal row `legacy.alert_status`; otherwise WC409 stops the
--- migration and nothing is removed.
+-- First the copy of 20261217030100 runs again: the previous release may have written new events after it (a rollback to
+-- that release, security review of C2, M1; it can no longer link a case to an alert or change one, N1). Then every
+-- event must be one signal or one journal row `legacy.alert`, and every status row one journal row
+-- `legacy.alert_status`; otherwise WC409 stops the migration and nothing is removed.
 -- Removed: the tables wallet_monitor_alert_history and wallet_monitor_events with their triggers
 -- record_wallet_monitor_alert_status and wallet_monitor_event_mentions; the functions core_copy_legacy_alerts,
 -- record_wallet_monitor_alert_status (SECURITY DEFINER), set_wallet_monitor_alert_status, open_wallet_monitor_case

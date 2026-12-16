@@ -460,9 +460,11 @@ async function beforeCopy() {
   /** The previous release opens a case from an event (open_wallet_monitor_case moves a new one to work). */
   const openCase = async (alert, title) => {
     await db.exec('set role service_role');
-    const id = await one(db, 'select public.open_wallet_monitor_case($1, $2, $3::jsonb)', [owner, alert, JSON.stringify({ title, monitorAlert: { id: alert } })]);
-    await db.exec('reset role');
-    return id;
+    try {
+      return await one(db, 'select public.open_wallet_monitor_case($1, $2, $3::jsonb)', [owner, alert, JSON.stringify({ title, monitorAlert: { id: alert } })]);
+    } finally {
+      await db.exec('reset role');
+    }
   };
   return { db, owner, report, monitor, event, openCase, key: `wallet:tron:${TRON}` };
 }
@@ -534,23 +536,18 @@ test('core 19 (review M1): what the previous release writes after the copy is co
   for (const role of ['anon', 'authenticated', 'service_role']) {
     assert.equal(await one(db, `select has_function_privilege($1, 'public.core_copy_legacy_alerts()', 'execute')`, [role]), false, role);
   }
-  // A rollback to the previous release: it writes new events and changes the status of copied ones.
+  // A rollback to the previous release: its radar writes new events (it can no longer change copied ones, review N1).
   const later = await event({ risk: { before: 'high', after: 'low', score: 10, previousScore: 80 } }, '2026-11-03T03:00:00.000Z');
   const strong = await event({ rise: [{ kind: 'list', code: 'OFAC_SDN_MATCH' }] }, '2026-11-04T03:00:00.000Z');
-  await db.query(`update public.wallet_monitor_events set status = 'in_progress' where id = $1`, [plain]);
-  await db.query(`update public.wallet_monitor_events set status = 'closed', close_reason = 'Known exchange' where id = $1`, [rise]);
   await apply(db, [REMOVING]);
   assert.deepEqual((await rows(db, 'select id from public.core_signals order by received_at')).map(row => row.id), [rise, strong]);
   assert.deepEqual((await rows(db, `select detail from public.core_audit_log where action = 'legacy.alert' order by seq`))
     .map(row => JSON.parse(row.detail).alert), [plain, later]);
-  const statuses = await rows(db, `select object_kind, detail from public.core_audit_log where action = 'legacy.alert_status' order by seq`);
-  assert.deepEqual(statuses.map(row => [row.object_kind, JSON.parse(row.detail).alert, JSON.parse(row.detail).to]).sort(),
-    [['monitor', plain, 'in_progress'], ['task', rise, 'closed']].sort());
-  // The status after the copy is what the address history shows.
+  // Both alerts without a signal are what the address history shows.
   await db.exec('set role service_role');
   const { readLegacyAlert } = load(path.join(root, 'src/core/tasks/legacy.ts'));
-  assert.equal(readLegacyAlert((await one(db, 'select public.read_legacy_alerts($1, null, $2, 0)', [owner, plain]))[0]).status, 'in_progress');
-  assert.equal((await one(db, 'select public.read_legacy_alerts($1, $2, null, 0)', [owner, key])).length, 2);
+  assert.deepEqual((await one(db, 'select public.read_legacy_alerts($1, $2, null, 0)', [owner, key])).map(readLegacyAlert).map(alert => [alert.id, alert.status]),
+    [[later, 'new'], [plain, 'new']]);
   await db.exec('reset role');
   assert.equal((await one(db, 'select public.verify_core_audit($1, 1)', [owner])).ok, true);
   await db.close();
@@ -569,6 +566,60 @@ test('core 19 (review M1): what the previous release writes after the copy is co
   assert.notEqual(await one(left.db, `select to_regprocedure('public.core_copy_legacy_alerts()')`), null);
   void monitor;
   await left.db.close();
+});
+
+test('core 19 (review N1): after the copy the previous release can no longer link a case to an alert or change one, so the removal never sticks', { timeout: 300_000 }, async () => {
+  // The review's probe p12: an alert without a rise (a), two open rises that the copy puts in one task without a case
+  // (b1), and the same with the first one's case on the task (b2). Each on a fresh database.
+  for (const scenario of ['a', 'b1', 'b2']) {
+    const { db, owner, report, monitor, event, openCase } = await beforeCopy();
+    const plain = await event({ risk: { before: 'low', after: 'medium', score: 40, previousScore: 10 } }, '2026-11-01T03:00:00.000Z');
+    const first = await event({ rise: [{ kind: 'score', reference: 40, score: 80 }] }, '2026-11-02T03:00:00.000Z');
+    const second = await event({ rise: [{ kind: 'list', code: 'OFAC_SDN_MATCH' }] }, '2026-11-03T03:00:00.000Z');
+    const caseA = scenario === 'b2' ? await openCase(first, 'Case A') : null;
+    await apply(db, [COPYING]);
+    // A rollback to the previous release: opening a case from a copied alert and changing its status fail with an error.
+    for (const alert of { a: [plain], b1: [first, second], b2: [second] }[scenario]) {
+      await assert.rejects(openCase(alert, 'Opened after the copy'), { code: '42501' }, `${scenario}: a case from ${alert}`);
+    }
+    await db.exec('set role service_role');
+    await assert.rejects(one(db, `select public.set_wallet_monitor_alert_status($1, $2, 0, 'closed', 'Explained by the client')`, [owner, plain]),
+      { code: '42501' }, `${scenario}: a status`);
+    // Its radar still writes: a new rise through its 7-argument finish, which the removal copies.
+    const lease = await one(db, `select (now() + interval '10 minutes')::text`);
+    await db.query('update public.wallet_monitors set next_check_at = $2, check_lease_until = $2 where id = $1', [monitor, lease]);
+    assert.equal(await one(db, `select public.finish_wallet_monitor_scheduled($1, $2, $3::timestamptz, $4::jsonb, 'd', $5::jsonb, now() + interval '1 day')`,
+      [monitor, report, lease, JSON.stringify({ chain: 'tron', address: TRON, level: 'high', score: 95, verdict: 'risk', complete: true,
+        generatedAt: new Date().toISOString() }), JSON.stringify({ rise: [{ kind: 'list', code: 'OFAC_SDN_MATCH' }] })]), 1);
+    await db.exec('reset role');
+    const third = await one(db, 'select id from public.wallet_monitor_events order by created_at desc limit 1');
+    await apply(db, [REMOVING]);
+    assert.deepEqual((await rows(db, 'select id from public.core_signals order by received_at')).map(row => row.id), [first, second, third], scenario);
+    assert.deepEqual((await one(db, 'select public.list_monitored_wallets($1)', [owner]))[0].cases,
+      scenario === 'b2' ? [{ id: caseA, title: 'Case A' }] : [], scenario);
+    assert.equal((await one(db, 'select public.verify_core_audit($1, 1)', [owner])).ok, true, scenario);
+    await db.close();
+  }
+});
+
+test('core 19 (review N2): the rows a migration copies leave the day\'s cap alone: after a large copy a radar rise and a notice are still written', { timeout: 300_000 }, async () => {
+  // The review's probe p11: 2,000 alerts without a rise become 2,000 journal rows `legacy.alert` of the actor system today.
+  const { db, owner, report, monitor } = await beforeCopy();
+  await db.query(`insert into public.wallet_monitor_events(owner_id, monitor_id, report_id, changes, created_at)
+    select $1, $2, $3, '{"risk": {"before": "low", "after": "medium", "score": 40, "previousScore": 10}}', now() - make_interval(mins => g)
+    from generate_series(1, 2000) g`, [owner, monitor, report]);
+  await apply(db, [COPYING]);
+  assert.equal(Number(await one(db, `select count(*) from public.core_audit_log where owner_id = $1 and actor_kind = 'system'
+    and action = 'legacy.alert' and at >= date_trunc('day', now() at time zone 'UTC') at time zone 'UTC'`, [owner])), 2000);
+  await db.exec('set role service_role');
+  assert.equal((await emit(db, owner, envelope({ address: BTC, net: 'btc' }))).result, 'stored');
+  assert.notEqual(await one(db, `select public.core_notice($1, 'space')`, [owner]), null);
+  // Only migrations write such rows: the site's role may not, so they open no way around the cap.
+  await assert.rejects(one(db, `select public.core_audit($1, 'system', 'legacy.alert', 'monitor', $2, '{}'::jsonb)`, [owner, monitor]), { code: 'WC403' });
+  await db.exec('reset role');
+  assert.deepEqual((await rows(db, `select action from public.core_audit_log where owner_id = $1 and action not like 'legacy.%' order by seq`, [owner]))
+    .map(row => row.action), ['task.open', 'task.open']);
+  await db.close();
 });
 
 test('core 19 (review L1): two open alerts of one wallet opened into two cases keep both: their own tasks, and the radar lists both cases', { timeout: 300_000 }, async () => {
