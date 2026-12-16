@@ -98,12 +98,19 @@ function layout(input,count,invalid){
       view.getUint16(local+6,true)===0 && view.getUint16(local+8,true)===view.getUint16(at+10,true) && view.getUint32(local+18,true)===size &&
       view.getUint16(local+26,true)===length && view.getUint16(local+28,true)===0 &&
       same(input.subarray(local+30,local+30+length),input.subarray(at+46,at+46+length)),invalid);
+    if(view.getUint16(at+10,true)===8)expect(size>0 && local+30+length+size<=start && endsLast(input.subarray(local+30+length,local+30+length+size)),invalid);
     headers.add(local);
     local+=30+length+size;
     at+=46+length;
   }
   expect(at===end && local===start,invalid);
   for(let i=0;i+4<=start;i++)expect(input[i]!==0x50 || view.getUint32(i,true)!==0x04034b50 || headers.has(i),invalid);
+}
+// A deflate stream must need its last byte. Bytes after its end, still inside the entry, are where ditto (Archive
+// Utility) reads the next record, so it would open fewer files than the directory lists (review C1, round 3).
+function endsLast(data){
+  try{fflate.inflateSync(data.subarray(0,data.length-1));}catch{return true;}
+  return false;
 }
 function stream(input,directory,invalid){
   const files=new Map(), started=new Set();

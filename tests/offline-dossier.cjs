@@ -315,3 +315,33 @@ test('review F1, second round: a hidden entry after a deflate stream, a ZIP64 re
       { level, mtime: new Date(2000, 0, 1) }), hash, () => {});
   }
 });
+
+// Third round (night/review-c1-r3.md, R3-1): bytes after the end of a deflate stream, inside the entry's declared size,
+// with no local header among them. unzip and fflate open every genuine file, but ditto (Archive Utility) reads on where
+// the stream ends: an end record there (V2) or a one-entry directory (V4) makes it stop after one file.
+test('review C1, third round: bytes after the end of a deflate stream are refused, even with the genuine manifest sum', async () => {
+  const verify = verifier();
+  const { files, hash } = fixture();
+  const texts = Object.fromEntries(await Promise.all(files.map(async f => [f.name, Buffer.from(await f.arrayBuffer()).toString()])));
+  const endRecord = (count, size, offset) => Buffer.concat([u32(0x06054b50), u16(0), u16(0), u16(count), u16(count), u32(size), u32(offset), u16(0)]);
+  /** dossier.pdf deflated, with `after(...)` right after its stream and counted in its compressed size. */
+  const trailing = after => craftZip(texts, 'dossier.pdf', (name, data, at) => {
+    const deflated = Buffer.from(fflate.deflateSync(data)), crc = zlib.crc32(data);
+    const extra = after({ name, data, crc, at, streamEnd: at + 30 + name.length + deflated.length, deflatedLength: deflated.length });
+    const size = deflated.length + extra.length;
+    return [Buffer.concat([localHeader(name, 8, crc, size, data.length), deflated, extra]), centralEntry(name, 8, crc, size, data.length, at)];
+  });
+  const v2 = trailing(() => endRecord(0, 0, 0));
+  const v4 = trailing(({ name, data, crc, at, streamEnd, deflatedLength }) => {
+    const one = centralEntry(name, 8, crc, deflatedLength, data.length, at);
+    return Buffer.concat([one, endRecord(1, one.length, streamEnd)]);
+  });
+  for (const [label, bytes] of [['an end record after the stream (V2)', v2], ['a one-entry directory after the stream (V4)', v4]]) {
+    assert.equal(Buffer.from(fflate.unzipSync(new Uint8Array(bytes))['dossier.pdf']).toString(), texts['dossier.pdf'], `${label}: what unzip opens`);
+    await assert.rejects(verify.bytes(bytes, hash, () => {}), /Invalid ZIP/, label);
+  }
+  // The same entry with nothing after its stream verifies.
+  const lines = [];
+  await verify.bytes(trailing(() => Buffer.alloc(0)), hash, line => lines.push(line));
+  assert.match(lines[0], /Integrity matches/);
+});
