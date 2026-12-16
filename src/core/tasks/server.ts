@@ -50,12 +50,24 @@ export async function signalTask(owner: string, signal: string) {
   return (data?.task_id as string | undefined) ?? null;
 }
 
+/**
+ * The tasks that hold signals with these repeat keys (at most 45, one market file): key → task. A key that is not the
+ * owner's is missing from the answer.
+ */
+export async function signalTasks(owner: string, keys: readonly string[]): Promise<Map<string, string>> {
+  if (!keys.length) return new Map();
+  const { data, error } = await storageClient().from("core_signals").select("dedupe_key, task_id").eq("owner_id", owner).in("dedupe_key", [...keys]);
+  if (error) throw error;
+  return new Map((data ?? []).map(row => [row.dedupe_key as string, row.task_id as string]));
+}
+
 /** Signals a new case keeps as evidence: the newest 20 of the task, with their exact text and sum. */
 const CASE_SIGNALS = 20;
 
 /**
  * The first version of a case opened from a task: the task's title, the wallet of its signals with the report of the newest
- * signal as the attached check, and the signals themselves as evidence (kind `signal`). An own task opens an empty case.
+ * signal as the attached check, and the signals themselves as evidence (kind `signal`). An own task and a market task open
+ * a case with the title only: a market situation becomes evidence of a case in MS3.
  */
 export async function taskCaseDocument(owner: string, view: TaskView, lang: Lang): Promise<CaseDocument> {
   const title = Array.from(taskTitle(view.task, lang)).slice(0, 100).join("");
@@ -64,7 +76,8 @@ export async function taskCaseDocument(owner: string, view: TaskView, lang: Lang
   const document: CaseDocument = { title, notes: "", addresses: wallet ? [wallet] : [], positions: {}, snapshots: [] };
   if (!wallet || !signals.length) return document;
   document.signals = signals.map(({ id, received_at, sha256, body }) => ({ id, receivedAt: received_at, sha256, body }));
-  const report = readSignal(signals[0]).envelope?.sourceRef.id;
+  const first = readSignal(signals[0]).envelope;
+  const report = first?.source === "monitor" ? first.sourceRef.id : undefined;
   if (!report) return document;
   const { data, error } = await storageClient().from("wallet_reports").select("report").eq("owner_id", owner).eq("id", report).maybeSingle();
   if (error) throw error;

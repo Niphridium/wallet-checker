@@ -5,47 +5,18 @@
  * - `dedupeKey` `market:<id>` holds no threshold, rule version or detection time: a new export of the same situation
  *   with other thresholds is a duplicate.
  * - `groupKey` `market:<venue>:<pair>:<UTC date of the start>`: one triage task per pair and day.
+ * - `subjects` are the keys `instrument:<venue>:<pair>` and `situation:<venue>:<pair>:<first minute>` (C2 keeps them as text).
  * - `sourceRef` points at the batch and at the exact line (its number and the SHA-256 of its text).
  * - The minute series stays in the batch; the facts carry what triage needs without opening it.
  */
-import { RULE_FAMILIES, situationParts, type BundleHeader, type BundleSituation, type RuleFamily, type Severity } from "./contract";
+import type { MarketEnvelope } from "@/core/kinds/market";
+import { RULE_FAMILIES, situationParts, type BundleHeader } from "./contract";
 import type { Bundle, BundleItem } from "./import";
 
 /** The stored batch the signals point at: its id and the SHA-256 of the whole file. */
 export type BatchRef = { id: string; sha256: string };
-type RuleRef = { code: string; version: string };
-
-export type SituationFacts = {
-  start: string;
-  end: string;
-  peak: string;
-  minutes: number;
-  rules: { code: string; minutes: number; excess: string }[];
-  families: RuleFamily[];
-  engineRisk: number;
-  concurrentPairs: number;
-  basis: BundleHeader["basis"];
-  selection: { version: BundleHeader["selection"]["version"]; rank: number; reason: BundleSituation["promote"]["reason"] };
-  engine: { version: string; state: BundleHeader["engine"]["state"] };
-};
-
-export type MarketSignal = {
-  v: 1;
-  source: "market";
-  sourceRef: { kind: "market_batch"; id: string; sha256: string; item: string; itemSha256: string };
-  kind: "market.situation";
-  rule: RuleRef;
-  coRules: RuleRef[];
-  severity: Severity;
-  dataKind: BundleHeader["dataKind"];
-  subjects: [{ type: "instrument"; venue: string; symbol: string }, { type: "situation"; venue: string; symbol: string; firstMinute: string }];
-  occurredAt: string;
-  detectedAt: string;
-  coverage: BundleSituation["coverage"];
-  dedupeKey: string;
-  groupKey: string;
-  facts: SituationFacts;
-};
+/** The envelope of one situation: the core's kind `market.situation` (core/kinds/market.ts). */
+export type MarketSignal = MarketEnvelope;
 
 export function situationSignal(batch: BatchRef, header: BundleHeader, item: BundleItem): MarketSignal {
   const { situation } = item;
@@ -66,7 +37,7 @@ export function situationSignal(batch: BatchRef, header: BundleHeader, item: Bun
     coRules: others,
     severity: situation.promote.severity,
     dataKind: header.dataKind,
-    subjects: [{ type: "instrument", venue, symbol }, { type: "situation", venue, symbol, firstMinute: minute }],
+    subjects: [`instrument:${venue}:${symbol}`, `situation:${venue}:${symbol}:${minute}`],
     occurredAt: situation.start,
     detectedAt: situation.detectedAt,
     coverage: { state: situation.coverage.state, notes: [...situation.coverage.notes] },

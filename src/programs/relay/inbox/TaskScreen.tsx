@@ -12,10 +12,10 @@ import { Notice } from "@/components/ui/Notice";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ACTION_LABELS, ACTOR_LABELS } from "@/core/audit/model";
 import { DISPOSITION_LABELS, PRIORITIES, PRIORITY_LABELS, reasonFits, type Priority } from "@/core/codes";
-import { readSignal, signalHeading, signalLines, type ShownSignal } from "@/core/signals/model";
+import { readSignal, signalHeading, signalLines, signalSource, type ShownSignal } from "@/core/signals/model";
 import {
   COMMENT_MAX, KIND_LABELS, noticeText, priorityReason, SOURCE_LABELS, STATE_ONE, TASK_CLOSE_CODES, TODO_TITLE_MAX, taskDispositionText,
-  taskError, taskOverdue, taskPath, taskTitle, taskWallet, type TaskHistoryRow, type TaskView,
+  taskError, taskMarket, taskOverdue, taskPath, taskTitle, taskWallet, type TaskHistoryRow, type TaskView,
 } from "@/core/tasks/model";
 import { taskListPath } from "@/core/tasks/TaskList";
 import { ownerJson } from "@/lib/api/client";
@@ -37,14 +37,14 @@ const dayUtc = (offset = 0) => new Date(Date.now() + offset * 86_400_000).toISOS
 export function SignalFacts({ signal, lang }: { signal: ShownSignal; lang: Lang }) {
   const ru = lang === "ru";
   const envelope = signal.envelope;
+  const source = envelope && signalSource(envelope, lang);
   return <li className="space-y-1 py-3">
     <p className="font-medium">{signalHeading(envelope, lang)}
       <span className="font-normal text-ink-soft"> · {fmtDateTime(signal.received_at, lang, true)}&nbsp;UTC</span></p>
     {envelope ? <ul className="space-y-1 text-sm">
       {signalLines(envelope, lang).map((line, index) => <li key={index} className="break-words">{line}</li>)}
     </ul> : <p className="text-sm text-ink-soft">{ru ? "Текст сигнала сохранён как есть; эта страница его не разбирает." : "The signal text is kept as it is; this page does not read it."}</p>}
-    {envelope && <p className="text-sm"><a className="link" href={`${href("/account", lang)}?report=${encodeURIComponent(envelope.sourceRef.id)}#saved-report`}>
-      {ru ? "Отчёт проверки" : "Check report"}</a></p>}
+    {source && <p className="text-sm"><a className="link" href={href(source.path, lang)}>{source.label}</a></p>}
     <p className="break-all font-mono text-xs text-ink-soft" translate="no">{signal.id} · SHA-256 {signal.sha256}</p>
   </li>;
 }
@@ -106,6 +106,7 @@ export function TaskScreen({ id, token, lang, fromRadar = false }: { id: string;
   const notice = task.kind === "notice";
   const live = task.state !== "done";
   const wallet = taskWallet(task);
+  const market = taskMarket(task);
   const name = taskTitle(task, lang);
   const signals = view.signals.map(readSignal);
   const late = taskOverdue(task);
@@ -243,6 +244,8 @@ export function TaskScreen({ id, token, lang, fromRadar = false }: { id: string;
     [ru ? "Срок" : "Due", task.due_at ? <>{fmtDateTime(task.due_at, lang)}&nbsp;UTC{late && <> <Badge tone="warn">{ru ? "Просрочено" : "Overdue"}</Badge></>}</> : "—"],
     [ru ? "Вид" : "Kind", `${KIND_LABELS[task.kind][lang]}${task.source ? ` · ${SOURCE_LABELS[task.source]?.[lang] ?? task.source}` : ""}`],
     ...(wallet ? [[ru ? "Кошелёк" : "Wallet", <><span className="break-all font-mono" translate="no">{wallet.address}</span> · {chainLabel(wallet.chain)}</>] as [string, ReactNode]] : []),
+    ...(market ? [[ru ? "Пара" : "Pair", <><span className="font-mono" translate="no">{market.symbol}</span> · {ru ? "площадка" : "venue"} <span translate="no">{market.venue}</span>
+      {" · "}{market.day}&nbsp;UTC</>] as [string, ReactNode]] : []),
     ...(task.kind === "triage" ? [[ru ? "Сигналов" : "Signals", `${task.signal_count} ${ru ? "из 150 в одной задаче" : "of 150 in one task"}`] as [string, ReactNode]] : []),
     ...(task.case_id ? [[ru ? "Кейс" : "Case", <><a className="link" href={href(`/cases/${task.case_id}`, lang)}>{ru ? "Открыть кейс" : "Open the case"}
       {task.repeat && <> · {ru ? "повтор: сигнал пришёл после закрытия кейса" : "repeat: the signal came after the case was closed"}</>}</a></>] as [string, ReactNode]] : []),
@@ -311,7 +314,8 @@ export function TaskScreen({ id, token, lang, fromRadar = false }: { id: string;
         {form === "case" && <fieldset className="space-y-2">
           <legend className="text-sm font-medium">{ru ? "Куда" : "Where"}</legend>
           <label className="flex min-h-11 items-center gap-2"><input type="radio" name="task-case" checked={target === "new"} onChange={() => setTarget("new")} />
-            {ru ? "Новый кейс: кошелёк, отчёт проверки и сигналы задачи станут доказательствами" : "A new case: the wallet, the check report and the task's signals become evidence"}</label>
+            {wallet ? (ru ? "Новый кейс: кошелёк, отчёт проверки и сигналы задачи станут доказательствами" : "A new case: the wallet, the check report and the task's signals become evidence")
+              : (ru ? "Новый кейс с названием задачи; задача будет привязана к нему" : "A new case with the task's title; the task is linked to it")}</label>
           <label className="flex min-h-11 items-center gap-2"><input type="radio" name="task-case" checked={target === "existing"} onChange={() => setTarget("existing")} />
             {ru ? "Существующий кейс" : "An existing case"}</label>
           {target === "existing" && (cases === undefined ? <p className="text-sm text-ink-soft">{ru ? "Загружаем кейсы…" : "Loading cases…"}</p>

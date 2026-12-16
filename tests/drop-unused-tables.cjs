@@ -5,7 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { randomUUID } = require('node:crypto');
+const { createHash, randomUUID } = require('node:crypto');
 
 const root = path.join(__dirname, '..');
 const migrations = path.join(root, 'supabase', 'migrations');
@@ -332,6 +332,16 @@ test('drop of unused tables: every function the site calls with rpc() still runs
   assert.equal(await one('core_source_slot', { p_source: 'tron', p_gap_ms: 340, p_max_wait_ms: 10_000 }), 0);
   assert.equal(await one('core_source_hold', { p_source: 'tron', p_ms: 0 }), 0);
   assert.ok((await call('core_space', {})).some(row => row.part === 'database' && Number(row.bytes) > 0));
+
+  // The market (wave MS1): a file of its header only, the page of uploads and its first line with the sums compared.
+  const marketBatch = randomUUID();
+  const marketBody = JSON.stringify({ contract: 'market-bundle/1', dataKind: 'synthetic', basis: 'synthetic', venue: 'syn-fixture',
+    observedFrom: '2026-11-02T00:00:00Z', observedUntil: '2026-11-03T00:00:00Z',
+    counts: { situations: 0, notSelected: { low: 0, below_cut: 0, open_not_settled: 0 }, pairs: [] } }) + '\n';
+  assert.equal((await one('import_market_batch', { p_owner: owner, p_id: marketBatch, p_body: marketBody,
+    p_sha256: createHash('sha256').update(marketBody).digest('hex'), p_signals: [] })).result, 'imported');
+  assert.equal((await one('list_market_batches', { p_owner: owner, p_cursor: null })).rows.length, 1);
+  assert.equal((await one('read_market_item', { p_owner: owner, p_batch: marketBatch, p_line: 1 })).matches, true);
 
   assert.deepEqual([...called].sort(), [...rpcNames()].sort(), 'the fixture calls exactly the functions src/ calls');
   await db.close();

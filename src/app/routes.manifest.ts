@@ -13,7 +13,7 @@
  */
 type Row = {
   path: string;
-  layer: "check" | "core" | "graph" | "relay";
+  layer: "check" | "core" | "graph" | "relay" | "market";
   method: "GET" | "POST" | "PUT" | "PATCH";
   access: "public" | "cron" | "owner" | "fresh";
   action?: string;
@@ -129,6 +129,9 @@ export const ROUTES = [
   { path: "/api/transaction-analysis/saved", layer: "graph", method: "GET", access: "owner" },
   { path: "/api/transaction-analysis/saved", layer: "graph", method: "POST", access: "owner" },
   { path: "/api/workspace-search", layer: "graph", method: "GET", access: "owner" },
+  // «Рынок» (wave MS1, 03-market.md «Маршруты»): the uploads, a batch and a line; the import of a file needs a fresh code.
+  { path: "/api/market", layer: "market", method: "GET", access: "owner" },
+  { path: "/api/market", layer: "market", method: "POST", access: "fresh", file: "import" },
 ] as const satisfies readonly Row[];
 
 type Signed = Extract<(typeof ROUTES)[number], { access: "owner" | "fresh" }>;

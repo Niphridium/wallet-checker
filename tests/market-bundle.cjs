@@ -228,7 +228,7 @@ test('8: public data is refused at import: with the basis synthetic, a syn- venu
   refusal(read(variant((_, rows) => { rows[1].person = 'P-001'; })), 'unknown_field', 3, 'person');
   refusal(read(variant((_, rows) => { rows[1].subjects = [{ type: 'account', id: 'A-001' }]; })), 'unknown_field', 3, 'subjects');
   const signals = bundleSignals({ id: '00000000-0000-4000-8000-000000000001', sha256: sha(inventedBytes) }, read(inventedBytes));
-  assert.deepEqual([...new Set(signals.flatMap(signal => signal.subjects.map(subject => subject.type)))], ['instrument', 'situation']);
+  assert.deepEqual([...new Set(signals.flatMap(signal => signal.subjects.map(subject => subject.split(':')[0])))], ['instrument', 'situation']);
   assert.deepEqual([...new Set(signals.map(signal => signal.dataKind))], ['synthetic']);
 });
 
@@ -329,7 +329,7 @@ test('1 (signals): the invented file gives one signal per line and one task per 
     assert.deepEqual(signal.coRules, situation.rules.slice(1).map(rule => ({ code: rule.code, version: '1/r1' })));
     assert.ok(signal.coRules.length <= 20);
     assert.equal(signal.severity, situation.promote.severity);
-    assert.deepEqual(signal.subjects, [{ type: 'instrument', venue, symbol }, { type: 'situation', venue, symbol, firstMinute: minute }]);
+    assert.deepEqual(signal.subjects, [`instrument:${venue}:${symbol}`, `situation:${venue}:${symbol}:${minute}`]);
     assert.deepEqual([signal.occurredAt, signal.detectedAt], [situation.start, situation.detectedAt]);
     assert.deepEqual(signal.coverage, situation.coverage);
     assert.equal(signal.dedupeKey, `market:${situation.id}`);

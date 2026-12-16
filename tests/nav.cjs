@@ -112,11 +112,11 @@ function pageProblems(locate, pages, outside) {
   return problems;
 }
 
-test('programs are Graph and Relay; Market waits for its first page', () => {
-  assert.deepEqual(WORKSPACE_NAV.map(program => program.id), ['graph', 'relay']);
-  assert.deepEqual(WORKSPACE_NAV.map(program => program.label.ru), ['Граф', 'Relay']);
+test('programs are Graph, Relay and Market, in this order of the top bar (wave MS1: Market with «Загрузки»)', () => {
+  assert.deepEqual(WORKSPACE_NAV.map(program => program.id), ['graph', 'relay', 'market']);
+  assert.deepEqual(WORKSPACE_NAV.map(program => program.label.ru), ['Граф', 'Relay', 'Рынок']);
   assert.deepEqual(WORKSPACE_NAV.flatMap(program => program.items.map(item => item.label.ru)),
-    ['Проверить', 'Расследования', 'Радар', 'Отчёты', 'Списки и метки', 'Входящие', 'Кейсы', 'Помощник', 'Журнал']);
+    ['Проверить', 'Расследования', 'Радар', 'Отчёты', 'Списки и метки', 'Входящие', 'Кейсы', 'Помощник', 'Журнал', 'Загрузки']);
   assert.equal(WORKSPACE_HOME.href, '/account');
   assert.equal(WORKSPACE_HOME.label.ru, 'Сегодня');
 });
@@ -129,8 +129,10 @@ test('each program keeps its menu in src/programs/<p>/nav.ts, and the switcher l
     assert.equal(found[0].id, folder, `the menu in src/programs/${folder} is the menu of ${folder}`);
     return found[0];
   });
-  assert.deepEqual([...WORKSPACE_NAV], menus);
-  for (const [index, program] of WORKSPACE_NAV.entries()) assert.equal(program, menus[index], program.id);
+  // The folders come in the order of their names; the order of the bar is the list's own (the test above).
+  const byId = list => [...list].sort((a, b) => a.id.localeCompare(b.id));
+  assert.deepEqual(byId(WORKSPACE_NAV), byId(menus));
+  for (const program of WORKSPACE_NAV) assert.equal(program, menus.find(menu => menu.id === program.id), program.id);
   const lists = [];
   (function walk(dir) {
     for (const entry of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
@@ -190,6 +192,7 @@ test('each tab of a page lights its menu item (spec 5.2)', () => {
     'relay/cases': ['/cases', '/cases/' + caseId],
     'relay/assistant': ['/assistant'],
     'relay/audit': ['/audit'],
+    'market/uploads': ['/market'],
   };
   for (const [location, pages] of Object.entries(expected)) {
     for (const page of pages) {

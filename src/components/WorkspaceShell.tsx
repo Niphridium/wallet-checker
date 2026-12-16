@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
-  ArrowUpRight, FileText, FolderOpen, Inbox, ListChecks, LogOut, Menu, MessagesSquare, Network, Radar, ScanSearch, ScrollText, X, type LucideIcon,
+  ArrowUpRight, FileText, FolderOpen, Inbox, ListChecks, LogOut, Menu, MessagesSquare, Network, Radar, ScanSearch, ScrollText, Upload, X, type LucideIcon,
 } from "lucide-react";
 import { BrandMark, BrandName } from "@/components/ui/Brand";
 import { Button } from "@/components/ui/Button";
@@ -21,7 +21,7 @@ import { useBrowserSession } from "@/lib/storage/use-session";
 
 const ICONS: Record<WorkspaceItem["icon"], LucideIcon> = {
   check: ScanSearch, investigations: Network, radar: Radar, reports: FileText, lists: ListChecks, cases: FolderOpen, assistant: MessagesSquare,
-  audit: ScrollText, inbox: Inbox,
+  audit: ScrollText, inbox: Inbox, uploads: Upload,
 };
 
 type Located = (location: NavLocation, home: boolean) => ReactNode;
@@ -72,7 +72,7 @@ function ProgramItems({ program, location, lang, onNavigate, heading }: {
   </div>;
 }
 
-/** Пункты текущей программы; на «Сегодня» и в поиске программы нет — тогда обе программы с заголовками. */
+/** Пункты текущей программы; на «Сегодня» и в поиске программы нет — тогда все программы с заголовками. */
 function SectionNav({ location, lang, onNavigate }: { location: NavLocation; lang: Lang; onNavigate?: () => void }) {
   const programs = location.program ? [location.program] : WORKSPACE_NAV;
   return <nav aria-label={lang === "ru" ? "Разделы" : "Sections"} className="space-y-6">
@@ -82,7 +82,7 @@ function SectionNav({ location, lang, onNavigate }: { location: NavLocation; lan
 
 function ProgramSwitcher({ location, lang, onNavigate, phone }: { location: NavLocation; lang: Lang; onNavigate?: () => void; phone?: boolean }) {
   return <nav aria-label={lang === "ru" ? "Программы" : "Programs"}>
-    <ul className={phone ? "grid grid-cols-2 gap-2" : "flex h-16 items-stretch"}>
+    <ul className={phone ? "grid grid-cols-3 gap-2" : "flex h-16 items-stretch"}>
       {WORKSPACE_NAV.map(program => {
         const current = location.program?.id === program.id;
         return <li key={program.id} className="flex">

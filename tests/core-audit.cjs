@@ -404,7 +404,7 @@ async function substituteCaps(db, caps) {
   return () => db.exec(original);
 }
 const CAPS = { database: 400 * MiB, reserve: 450 * MiB, guest_copies: 60 * MiB, cases: 100 * MiB, cases_day: 20 * MiB, audit: 20 * MiB,
-  signals: 30 * MiB, other: 60 * MiB };
+  signals: 30 * MiB, other: 60 * MiB, market: 40 * MiB };
 
 test('core 23: above the 400 MB mark a version is refused while closing and its journal row work; above 450 MB the journal stops too', { timeout: 300_000 }, async () => {
   const db = await migrated();
@@ -414,7 +414,7 @@ test('core 23: above the 400 MB mark a version is refused while closing and its 
   assert.equal(await commit(db, owner, id, 0, { title: 'Mark' }), 1);
   const parts = await rows(db, 'select part, cap::bigint / 1048576 as mib from public.core_space() order by part');
   assert.deepEqual(parts.map(row => [row.part, Number(row.mib)]),
-    [['audit', 20], ['cases', 100], ['database', 400], ['guest_copies', 60], ['other', 60], ['signals', 30]]);
+    [['audit', 20], ['cases', 100], ['database', 400], ['guest_copies', 60], ['market', 40], ['other', 60], ['signals', 30]]);
   await db.exec('reset role');
   let restore = await substituteCaps(db, { ...CAPS, database: 1 });
   await db.exec('set role service_role');

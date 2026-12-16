@@ -40,7 +40,7 @@ test('after every migration the browser roles hold no right on any table, sequen
     cross join (values ('anon'),('authenticated')) r(role) where ${schemas} and has_function_privilege(r.role, p.oid, 'execute') order by 1`);
   assert.deepEqual(functions.rows.map(row => row.grant), []);
   const count = (await db.query(`select count(*)::int as n from pg_class c join pg_namespace n on n.oid=c.relnamespace where c.relkind='r' and ${schemas}`)).rows[0].n;
-  assert.equal(count, 25, 'tables after all migrations');
+  assert.equal(count, 26, 'tables after all migrations');
   await db.close();
 });
 

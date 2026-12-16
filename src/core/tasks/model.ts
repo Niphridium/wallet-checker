@@ -1,11 +1,13 @@
 import { DISPOSITION_LABELS, DISPOSITIONS, PRIORITY_LABELS, type Disposition, type Priority, type StoredDisposition } from "@/core/codes";
+import { MARKET_TASK_LABEL, marketGroup } from "@/core/kinds/market";
 import { SIGNAL_KIND_LABELS, SIGNAL_KINDS, subjectWallet, type SignalSeverity, type StoredSignal } from "@/core/signals/model";
 import { chainLabel } from "@/lib/chains/chain";
 import type { Lang } from "@/lib/i18n";
 
 /**
  * Tasks of «Входящие» (01-core-cases.md, «Задачи»; ADR-002), as core_tasks keeps them (20261217030000_core_signals_tasks.sql).
- * triage: the signals of one wallet; todo: the owner's own; notice: what the site tells the owner. Every change is made by
+ * triage: the signals of one wallet, or the market situations of one pair and UTC day; todo: the owner's own; notice: what
+ * the site tells the owner. Every change is made by
  * a SQL function that writes its journal row in the same transaction; this file only names and shows.
  */
 export const TASK_STATES = ["open", "in_work", "done"] as const;
@@ -59,7 +61,7 @@ export const STATE_ONE: Record<TaskState, Record<Lang, string>> = {
 export const KIND_LABELS: Record<TaskKind, Record<Lang, string>> = {
   triage: { ru: "Сигналы", en: "Signals" }, todo: { ru: "Своя задача", en: "Own task" }, notice: { ru: "Уведомление", en: "Notice" },
 };
-export const SOURCE_LABELS: Record<string, Record<Lang, string>> = { monitor: { ru: "Радар", en: "Radar" } };
+export const SOURCE_LABELS: Record<string, Record<Lang, string>> = { monitor: { ru: "Радар", en: "Radar" }, market: { ru: "Рынок", en: "Market" } };
 export const TASK_DISPOSITION_LABELS: Partial<Record<TaskDisposition, Record<Lang, string>>> = {
   acknowledged: { ru: "Прочитано", en: "Acknowledged" },
 };
@@ -85,12 +87,17 @@ export function taskWallet(task: Pick<Task, "kind" | "origin_ref">) {
   return task.kind === "triage" && task.origin_ref ? subjectWallet(task.origin_ref) : null;
 }
 
+/** The pair and UTC day of a market triage task: its group key `market:<venue>:<pair>:<day>`. */
+export function taskMarket(task: Pick<Task, "kind" | "origin_ref">) {
+  return task.kind === "triage" && task.origin_ref ? marketGroup(task.origin_ref) : null;
+}
+
 /** A task not done whose deadline has passed. */
 export function taskOverdue(task: Pick<Task, "state" | "due_at">) {
   return task.state !== "done" && !!task.due_at && Date.parse(task.due_at) < Date.now();
 }
 
-/** The title in the reader's words: the kind and wallet of signals, the notice, or the owner's own title as typed. */
+/** The title in the reader's words: the kind and wallet of signals, the pair and day of market situations, the notice, or the owner's own title as typed. */
 export function taskTitle(task: Pick<Task, "kind" | "origin_ref" | "title" | "source">, lang: Lang) {
   const ru = lang === "ru";
   const wallet = taskWallet(task);
@@ -98,6 +105,8 @@ export function taskTitle(task: Pick<Task, "kind" | "origin_ref" | "title" | "so
     const kind = SIGNAL_KINDS.find(value => task.title.startsWith(value + " · "));
     return `${kind ? SIGNAL_KIND_LABELS[kind][lang] : KIND_LABELS.triage[lang]} · ${chainLabel(wallet.chain)} · ${wallet.address}`;
   }
+  const market = taskMarket(task);
+  if (market) return `${MARKET_TASK_LABEL[lang]} · ${market.symbol} · ${market.venue} · ${market.day}`;
   switch (noticeKind(task)) {
     case "factor_changed": return ru ? "Изменён второй фактор входа" : "The second sign-in factor changed";
     case "space": return ru ? "Место в базе заканчивается" : "Database space is running low";
@@ -129,8 +138,16 @@ export function noticeText(task: Pick<Task, "kind" | "origin_ref" | "capped_coun
 }
 
 /** Why the task has its priority (05-app.md, «Задача»: «Почему эта важность»). */
-export function priorityReason(task: Pick<Task, "kind" | "priority" | "repeat" | "max_severity">, lang: Lang) {
+export function priorityReason(task: Pick<Task, "kind" | "priority" | "repeat" | "max_severity" | "source">, lang: Lang) {
   const ru = lang === "ru";
+  if (task.kind === "triage" && task.source === "market") {
+    const repeat = task.repeat && task.priority === "high";
+    return ru
+      ? `${repeat ? "Новая ситуация по паре и дню, чей кейс уже закрыт: такую задачу открывают с высокой важностью и сроком в один день. " : ""}`
+        + "Силу ситуации ставит файл рынка (отбор, версия 1): сильная — высокая важность и срок 1 день; средняя — обычная, 7 дней; слабая — низкая, 20 дней. Сильная ситуация в задаче поднимает её важность. Неполные данные сильными не бывают."
+      : `${repeat ? "A new situation of a pair and day whose case is closed: such a task opens as high with one day to the deadline. " : ""}`
+        + "The market file sets the strength of a situation (selection, version 1): a strong one is high with 1 day; a medium one is normal with 7 days; a weak one is low with 20 days. A strong situation raises its task. Incomplete data is never strong.";
+  }
   if (task.kind === "triage" && task.repeat && task.priority === "high") return ru
     ? "Новый сигнал по кошельку, чей кейс уже закрыт: такую задачу открывают с высокой важностью и сроком в один день. Кейс сам не открывается."
     : "A new signal on a wallet whose case is closed: such a task opens as high with one day to the deadline. The case is not reopened by itself.";
@@ -153,7 +170,7 @@ export function taskError(code: string, ru: boolean) {
     case "invalid_reason": return ru ? "Причина — от 20 до 2000 знаков." : "The reason needs 20 to 2,000 characters.";
     case "invalid_disposition": return ru ? "Выберите код закрытия." : "Choose a closing code.";
     case "needs_case": return ru ? "Подозрение закрывают в кейсе: откройте кейс из задачи." : "A suspicion is closed in a case: open a case from the task.";
-    case "group_open": return ru ? "По этому кошельку уже есть открытая задача: продолжите в ней." : "This wallet already has an open task: continue there.";
+    case "group_open": return ru ? "По этому кошельку или паре рынка уже есть открытая задача: продолжите в ней." : "This wallet or market pair already has an open task: continue there.";
     case "invalid_transition": return ru ? "Это действие недоступно в текущем состоянии задачи." : "This action is not available in the task's current state.";
     case "invalid_due": return ru ? "Срок — в будущем, не дальше чем через год." : "The deadline must be in the future, within a year.";
     case "invalid_priority": return ru ? "Выберите важность." : "Choose a priority.";

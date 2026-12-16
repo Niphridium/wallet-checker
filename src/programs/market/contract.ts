@@ -35,6 +35,7 @@
  * - `series`: one-minute points from `from`: open, high, low, close and volume as decimal strings, at most 120; it covers
  *   the situation and at most 30 minutes on each side. `marks`: the points where a rule fired; for each rule as many as its minutes.
  */
+import { COVERAGE_NOTES, MARKET_PATTERNS, RULE_FAMILIES, type RuleFamily } from "@/core/kinds/market";
 import { z } from "@/lib/zod";
 
 export const CONTRACT = "market-bundle/1";
@@ -70,28 +71,15 @@ export const SIGNAL_LIMITS = {
   lowMedium: SELECTION_V1.rankedLowMedium + SELECTION_V1.sample,
 } as const;
 
-/** Completeness marks (03-market.md «Отметки полноты»). Any mark makes a situation `partial`; a partial one is never high. */
-export const COVERAGE_NOTES = ["late_fill", "backfilled", "gap_adjacent", "trades_missing", "baseline_short"] as const;
-
 /**
- * A rule code is a family and a number: `TRD-02`. The family says what the rule reads: PRC the price and VOL the volume of
- * minute candles, TRD single trades, CLS the close of the hour or day. Families of order and trade logs come with participants.
+ * The completeness marks (COVERAGE_NOTES), the rule families (RULE_FAMILIES) and the patterns of venue, pair, rule, version,
+ * minute, decimal and situation id are the core's (core/kinds/market.ts): a signal holds the same codes as the file.
  */
-export const RULE_FAMILIES = ["PRC", "VOL", "TRD", "CLS"] as const;
-export type RuleFamily = (typeof RULE_FAMILIES)[number];
-
-const VENUE = "[a-z0-9]+(?:-[a-z0-9]+){0,4}";
-const SYMBOL = "[A-Z0-9]{2,20}";
+export { COVERAGE_NOTES, RULE_FAMILIES, type RuleFamily };
 export const PATTERNS = {
-  venue: new RegExp(`^${VENUE}$`),
-  symbol: new RegExp(`^${SYMBOL}$`),
-  rule: new RegExp(`^(?:${RULE_FAMILIES.join("|")})-[0-9]{2}$`),
-  version: /^[0-9a-z]+(?:[./+_-][0-9a-z]+)*$/,
+  ...MARKET_PATTERNS,
   engine: /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/,
-  minute: /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:00Z$/,
   second: /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$/,
-  decimal: /^(?:0|[1-9][0-9]{0,17})(?:\.[0-9]{1,12})?$/,
-  situation: new RegExp(`^(${VENUE}):(${SYMBOL}):([0-9]{8}T[0-9]{4}Z)$`),
 } as const;
 
 /** A time that exists in the calendar: 2026-02-30 is refused even though it matches the pattern. */
