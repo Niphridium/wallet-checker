@@ -63,7 +63,11 @@ test('the trigger functions closed to the browser still guard reports and monito
   await db.exec('set role service_role');
   const report = (await db.query(`insert into public.wallet_reports(owner_id, chain, address, report, digest, generated_at)
     values ($1, 'tron', $2, '{}'::jsonb, $3, now()) returning id`, [owner, 'TFixtureAddress1' + '1'.repeat(18), 'c'.repeat(64)])).rows[0].id;
+  // Since C1 the server role may not update a report at all (20261217020000_core_audit.sql); the trigger still refuses the table owner.
+  await assert.rejects(db.query(`update public.wallet_reports set digest = $2 where id = $1`, [report, 'd'.repeat(64)]), { code: '42501' });
+  await db.exec('reset role');
   await assert.rejects(db.query(`update public.wallet_reports set digest = $2 where id = $1`, [report, 'd'.repeat(64)]), /Saved report snapshots are immutable/);
+  await db.exec('set role service_role');
   for (let n = 0; n < 5; n++) {
     await db.query(`insert into public.wallet_monitors(owner_id, chain, address, active) values ($1, 'tron', $2, true)`, [owner, `TFixtureMonitor${n}` + '1'.repeat(19)]);
   }

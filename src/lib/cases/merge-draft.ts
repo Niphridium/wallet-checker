@@ -1,6 +1,6 @@
 import type { GraphDraftDocument } from "./graph-route-input";
 import { matchesGraphRoute } from "./graph-route";
-import { buildCaseGraph, CASE_LIMITS, type CaseAddress, type CaseDocument, type CaseNodeView, type CaseSnapshot } from "./model";
+import { buildCaseGraph, CASE_LIMITS, type CaseAddress, type CaseDocument, type CaseNodeColors, type CaseNodeGroup, type CaseNodeView, type CaseSnapshot } from "./model";
 import { CASE_ANNOTATION_LIMIT, type CaseAnnotation } from "./annotations";
 import { sameRiskParameters } from "./risk-preview";
 import { colorsOnGraph, MAX_COLORED_CONNECTIONS } from "./connection-colors";
@@ -10,7 +10,7 @@ import { chainLabel } from "@/lib/chains/chain";
 type Choice = "local" | "saved";
 export type CaseMergeChoices = Partial<Record<string, Choice>>;
 type Field = "title" | "notes" | "address" | "order" | "position" | "label" | "note" | "pinned" | "hidden" | "missingNode"
-  | "missingConnection" | "connectionColor" | "annotation" | "annotationText" | "annotationPosition" | "graphView" | "riskProfile";
+  | "missingConnection" | "connectionColor" | "group" | "nodeColor" | "annotation" | "annotationText" | "annotationPosition" | "graphView" | "riskProfile";
 type Value = string | boolean | undefined;
 export type CaseMergeConflict = { id: string; field: Field; subject?: string; local: Value; saved: Value };
 
@@ -38,6 +38,8 @@ function describeLink(link: AnnotationLink) {
   return value && [value.from + " → " + value.to, link.transfer?.txId, link.usdQuote?.rate, link.usdQuote?.asOf, link.usdQuote?.source].filter(Boolean).join(" · ");
 }
 const describePoint = (point?: { x: number; y: number }) => point && `X ${Math.round(point.x)} · Y ${Math.round(point.y)}`;
+const sameGroup = (a?: CaseNodeGroup, b?: CaseNodeGroup) => a === b || Boolean(a && b && a.name === b.name && a.color === b.color
+  && Boolean(a.collapsed) === Boolean(b.collapsed) && a.members.length === b.members.length && a.members.every((id, i) => id === b.members[i]));
 
 function addressDescription(value?: AddressWithSnapshot) {
   return value && [chainLabel(value.entry.chain), value.snapshot?.checkedAt, value.snapshot?.id].filter(Boolean).join(" · ");
@@ -155,10 +157,28 @@ export function mergeCaseDraft(base: CaseDocument, local: GraphDraftDocument, sa
       conflicts.push({ id: `missingConnection:${key}`, field: "missingConnection", subject: key, local: colors[key], saved: undefined });
     }
   }
-  const exceedsLimit = Object.keys(connectionColors ?? {}).length > MAX_COLORED_CONNECTIONS || addresses.length > CASE_LIMITS.addresses || snapshots.length > CASE_LIMITS.snapshots
+  // Groups merge whole, by id; a node changed on both sides stays in the first group that holds it.
+  const groupsById = (document: CaseDocument) => new Map(document.groups?.map(group => [group.id, group]));
+  const [baseGroups, localGroups, savedGroups] = [base, local, saved].map(groupsById);
+  const grouped = new Set<string>();
+  const groups = [...new Set([...savedGroups.keys(), ...localGroups.keys(), ...baseGroups.keys()])].flatMap(id => {
+    const value = merge("group", baseGroups.get(id), localGroups.get(id), savedGroups.get(id), group => group && JSON.stringify(group), id, sameGroup);
+    const members = value?.members.filter(member => !grouped.has(member)) ?? [];
+    for (const member of members) grouped.add(member);
+    return value && members.length ? [{ ...value, members }] : [];
+  });
+  const nodeColors: CaseNodeColors = {};
+  const colored = new Set([base, local, saved].flatMap(doc => Object.keys(doc.nodeColors ?? {})));
+  for (const node of colored) {
+    const value = merge("nodeColor", base.nodeColors?.[node], local.nodeColors?.[node], saved.nodeColors?.[node], identity, node);
+    if (value) nodeColors[node] = value;
+  }
+  const exceedsLimit = groups.length > CASE_LIMITS.groups || Object.keys(nodeColors).length > CASE_LIMITS.nodeColors
+    || Object.keys(connectionColors ?? {}).length > MAX_COLORED_CONNECTIONS || addresses.length > CASE_LIMITS.addresses || snapshots.length > CASE_LIMITS.snapshots
     || positions.size > CASE_LIMITS.positions || nodeViews.size > CASE_LIMITS.nodeViews || annotations.length > CASE_ANNOTATION_LIMIT;
   const pendingRoutes = local.pendingRoutes?.filter(selection => !saved.paths?.some(path => matchesGraphRoute(path, selection)));
   const document: GraphDraftDocument = changed || pendingRoutes?.length ? { ...saved, ...(pendingRoutes?.length && { pendingRoutes }), title, notes, graphView, connectionColors, riskProfile, addresses: arranged, snapshots,
+    groups: groups.length || saved.groups ? groups : undefined, nodeColors: colored.size ? nodeColors : undefined,
     positions: Object.fromEntries(positions), nodeViews: Object.fromEntries(nodeViews),
     annotations: annotations.length || saved.annotations ? annotations : undefined } : saved;
   return { document, conflicts, exceedsLimit };

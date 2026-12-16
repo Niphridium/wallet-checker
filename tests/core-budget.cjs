@@ -233,12 +233,12 @@ test('the space line reads every part, and the parts fit under the 400 MB mark (
   const db = await migrated();
   await db.exec('set role service_role');
   const space = (await db.query('select part, bytes::bigint as bytes, cap::bigint as cap, added_30d from public.core_space() order by part')).rows;
-  assert.deepEqual(space.map(row => row.part), ['cases', 'database', 'guest_copies', 'other']);
+  assert.deepEqual(space.map(row => row.part), ['audit', 'cases', 'database', 'guest_copies', 'other']);
   const part = name => space.find(row => row.part === name);
-  assert.deepEqual(space.map(row => Number(row.cap) / MiB), [100, 400, 60, 60]);
+  assert.deepEqual(space.map(row => Number(row.cap) / MiB), [20, 100, 400, 60, 60]);
   assert.ok(Number(part('database').bytes) > 0);
-  assert.ok(Number(part('database').bytes) >= ['cases', 'guest_copies', 'other'].reduce((sum, name) => sum + Number(part(name).bytes), 0));
-  assert.ok(['cases', 'guest_copies', 'other'].reduce((sum, name) => sum + Number(part(name).cap), 0) <= Number(part('database').cap));
+  assert.ok(Number(part('database').bytes) >= ['audit', 'cases', 'guest_copies', 'other'].reduce((sum, name) => sum + Number(part(name).bytes), 0));
+  assert.ok(['audit', 'cases', 'guest_copies', 'other'].reduce((sum, name) => sum + Number(part(name).cap), 0) <= Number(part('database').cap));
   assert.equal(Number(part('cases').added_30d), 0);
   assert.equal((await db.query(`select public.core_space_ok('cases') as ok`)).rows[0].ok, true);
   await assert.rejects(db.query(`select public.core_space_ok('other')`), { code: '22023' });
@@ -253,8 +253,9 @@ async function substituteCaps(db, caps) {
     language sql stable set search_path = '' as $$ values ${values} $$;`);
   return () => db.exec(original);
 }
-const CAPS = { database: 400 * MiB, guest_copies: 60 * MiB, cases: 100 * MiB, cases_day: 20 * MiB, other: 60 * MiB };
-const commit = (db, owner, id, base, document) => db.query('select public.commit_wallet_case($1, $2, $3, $4::jsonb) as v', [owner, id, base, JSON.stringify(document)]);
+// C1 adds the journal part and the 450 MiB reserve up to which journal rows are written (20261217020000_core_audit.sql).
+const CAPS = { database: 400 * MiB, reserve: 450 * MiB, guest_copies: 60 * MiB, cases: 100 * MiB, cases_day: 20 * MiB, audit: 20 * MiB, other: 60 * MiB };
+const commit = (db, owner, id, base, document) => db.query(`select public.commit_wallet_case($1, 'owner', $2, $3, $4::jsonb) as v`, [owner, id, base, JSON.stringify(document)]);
 
 test('core 23: above the 400 MB mark (a substituted value) a case version is refused, while the limits keep writing (T-34)', { timeout: 300_000 }, async () => {
   const db = await migrated();

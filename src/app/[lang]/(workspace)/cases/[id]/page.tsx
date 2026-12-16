@@ -1,5 +1,6 @@
 import { CasesPage, type CasesRouteProps } from "@/components/CasesPage";
+import { GraphDeskFrame } from "../../graph-desk";
 
 export default function CasePage(props: CasesRouteProps) {
-  return <CasesPage {...props} detail />;
+  return <GraphDeskFrame><CasesPage {...props} detail /></GraphDeskFrame>;
 }

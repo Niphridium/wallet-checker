@@ -77,6 +77,8 @@ export const ROUTES = [
   { path: "/api/cases/[id]/report", layer: "core", method: "POST", access: "owner" },
   { path: "/api/cases/[id]/transfer-review", layer: "core", method: "POST", access: "owner" },
   { path: "/api/cases/report", layer: "core", method: "GET", access: "owner" },
+  { path: "/api/audit", layer: "core", method: "GET", action: "read", access: "owner" },
+  { path: "/api/audit", layer: "core", method: "GET", action: "verify", access: "owner" },
   { path: "/api/entities", layer: "graph", method: "GET", access: "owner" },
   { path: "/api/entities/reviews", layer: "graph", method: "GET", access: "owner" },
   { path: "/api/entities/reviews", layer: "graph", method: "POST", access: "owner" },

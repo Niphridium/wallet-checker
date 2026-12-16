@@ -214,13 +214,20 @@ test('drop of unused tables: every function the site calls with rpc() still runs
   const report = (address, extra = {}) => ({ chain: 'tron', address, complete: true, generatedAt, verdict: 'low', level: 'low', score: 5,
     evidence: [{ txId: tx, direction: 'incoming' }], ...extra });
 
-  // Cases, lifecycle, assistant threads and questions.
+  // Cases, their header and journal (wave C1), assistant threads and questions.
   const caseId = randomUUID(), thread = randomUUID();
-  assert.equal(await one('commit_wallet_case', { p_owner: owner, p_case: caseId, p_base: 0,
+  assert.equal(await one('commit_wallet_case', { p_owner: owner, p_actor: 'owner', p_case: caseId, p_base: 0,
     p_document: { title: 'Fixture case', addresses: [{ address: tron, chain: 'tron' }] } }), 1);
-  assert.equal(await one('transition_wallet_case', { p_owner: owner, p_case: caseId, p_base: 1, p_action: 'close' }), 'saved');
-  assert.equal(await one('transition_wallet_case', { p_owner: owner, p_case: caseId, p_base: 2, p_action: 'reopen' }), 'saved');
-  const version = 3;
+  const reason = 'Fixture reason of twenty characters or more';
+  assert.equal(await one('transition_case', { p_owner: owner, p_actor: 'owner', p_case: caseId, p_rev: 0, p_action: 'close',
+    p_detail: { disposition: 'insufficient_data', reason } }), 'saved');
+  assert.equal(await one('transition_case', { p_owner: owner, p_actor: 'owner', p_case: caseId, p_rev: 1, p_action: 'reopen',
+    p_detail: { reason, priority: 'high' } }), 'saved');
+  const version = 1;
+  assert.equal((await one('log_case_export', { p_owner: owner, p_case: caseId, p_version: version, p_format: 'json', p_lang: 'en' })).state, 'ok');
+  assert.equal((await call('read_core_audit', { p_owner: owner, p_object_kind: 'case', p_object_id: caseId, p_action: null, p_before: null, p_limit: 50 })).length, 4);
+  assert.deepEqual(await one('verify_core_audit', { p_owner: owner, p_from: 1 }), { ok: true, checked: 4, next: null,
+    head: { seq: 4, hash: (await call('read_core_audit', { p_owner: owner, p_object_kind: null, p_object_id: null, p_action: null, p_before: null, p_limit: 1 }))[0].hash } });
   assert.equal(await one('edit_wallet_assistant_thread', { p_owner: owner, p_case: caseId, p_version: version, p_thread: thread,
     p_revision: 0, p_title: 'Fixture thread', p_archived: null }), 'saved');
   assert.equal((await one('list_wallet_assistant_threads', { p_owner: owner, p_case: caseId, p_version: version })).length, 1);

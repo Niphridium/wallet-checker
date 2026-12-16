@@ -1,13 +1,16 @@
 import { buildGraph, graphTransferWindows, graphAssessments, graphCategoryObservations, mergeGraphTransaction, reconcileGraphTransfers, placeBitcoinTransfers, shortAddr, type GraphAssessment, type GraphEdge, type GraphNode, type GraphTransaction, type ReportGraph } from "@/lib/risk/graph";
 import { graphTransactionsUnits, graphVolumeUnits } from "@/lib/risk/graph-transfer-filter";
 import type { Chain, RiskReport } from "@/lib/risk/types";
+import type { CaseHeader } from "@/core/cases/decision";
 
 import type { SavedCasePath } from "./paths";
 import type { CaseEvidenceItem } from "./evidence";
 import type { CaseAnnotation } from "./annotations";
 import type { CaseGraphView } from "./graph-view";
+import type { NodeMark } from "@/lib/ui/palette";
 
-export const CASE_LIMITS = { addresses: 40, snapshots: 12, deepChecks: 20, paths: 40, positions: 300, nodeViews: 100, nodeLabel: 60, nodeNote: 300, notes: 12_000, title: 100 };
+export const CASE_LIMITS = { addresses: 40, snapshots: 12, deepChecks: 20, paths: 40, positions: 300, nodeViews: 100, nodeLabel: 60, nodeNote: 300, notes: 12_000, title: 100,
+  groups: 12, groupName: 60, groupMembers: 300, nodeColors: 300 };
 
 export const CASE_COORDINATE_LIMIT = 20_000;
 
@@ -15,6 +18,9 @@ export type CaseAddress = { address: string; chain: Chain };
 export type CasePosition = { x: number; y: number };
 export type CaseNodeView = { label?: string; note?: string; pinned?: boolean; hidden?: boolean };
 export type CaseNodeViews = Record<string, CaseNodeView>;
+/** A group of nodes on the investigation desk (G1): a name, one of six colours, its nodes, and whether it is closed into one node. */
+export type CaseNodeGroup = { id: string; name: string; color: NodeMark; members: string[]; collapsed?: true };
+export type CaseNodeColors = Record<string, NodeMark>;
 export type CaseSnapshot = CaseAddress & { id: string; checkedAt: string; graph: ReportGraph };
 export type SnapshotBalanceSource = { snapshotId: string; assessment: GraphAssessment };
 
@@ -68,6 +74,8 @@ export type CaseDocument = {
   positions: Record<string, CasePosition>;
   nodeViews?: CaseNodeViews;
   connectionColors?: import("./connection-colors").ConnectionColors;
+  groups?: CaseNodeGroup[];
+  nodeColors?: CaseNodeColors;
   annotations?: CaseAnnotation[];
   riskProfile?: import("./risk-preview").SavedRiskProfile;
   graphView?: CaseGraphView | null;
@@ -75,10 +83,14 @@ export type CaseDocument = {
   editReceipt?: { attemptId: string; version: number; digest: string };
   importedFrom?: { caseId: string; version: number };
 };
+/** The mark of a version that a status change copied before C1. Old versions keep it; nothing writes it now. */
 export type LifecycleAction = "close" | "reopen" | "archive" | "restore";
-export type CaseListItem = { closed?: boolean; archived?: boolean; id: string; title: string; current_version: number; updated_at: string };
+/** `closed` is computed from `status` (20261217020100); the header fields come from wallet_cases since C1 (ADR-003). */
+export type CaseListItem = { closed?: boolean; archived?: boolean; id: string; title: string; current_version: number; updated_at: string }
+  & Partial<CaseHeader>;
 export type CaseVersion = { lifecycle_action?: LifecycleAction | null; version: number; created_at: string };
-export type CaseView = { item: CaseListItem; version: number; versionCreatedAt: string; document: CaseDocument; history: CaseVersion[] };
+/** `sha256`: the sum the database keeps for the text of this version (ADR-005). */
+export type CaseView = { item: CaseListItem; version: number; versionCreatedAt: string; document: CaseDocument; history: CaseVersion[]; sha256?: string | null };
 
 // Snapshots can overlap or retain only a sample of the hashes behind a reported total.
 function keepLargerVolume(edge: GraphEdge, approximate: number | undefined, exact: bigint | undefined) {

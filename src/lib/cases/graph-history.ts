@@ -1,7 +1,7 @@
 import type { GraphDraftDocument } from "./graph-route-input";
 import type { CaseDocument } from "./model";
 
-type GraphFields = Pick<GraphDraftDocument, "pendingRoutes" | "addresses" | "snapshots" | "positions" | "nodeViews" | "connectionColors" | "annotations" | "graphView" | "riskProfile">;
+type GraphFields = Pick<GraphDraftDocument, "pendingRoutes" | "addresses" | "snapshots" | "positions" | "nodeViews" | "connectionColors" | "groups" | "nodeColors" | "annotations" | "graphView" | "riskProfile">;
 type GraphRevision = GraphFields & { addressText: string };
 type Draft = { document: GraphDraftDocument; addressText: string };
 
@@ -24,13 +24,13 @@ const HISTORY_LIMIT = 40;
 export const emptyGraphHistory: GraphHistory = { past: [], future: [] };
 
 function graphRevision({ document, addressText }: Draft): GraphRevision {
-  const { addresses, snapshots, positions, nodeViews, connectionColors, annotations, graphView, pendingRoutes, riskProfile } = document;
-  return { addresses, snapshots, positions, nodeViews, connectionColors, annotations, graphView, pendingRoutes, riskProfile, addressText };
+  const { addresses, snapshots, positions, nodeViews, connectionColors, groups, nodeColors, annotations, graphView, pendingRoutes, riskProfile } = document;
+  return { addresses, snapshots, positions, nodeViews, connectionColors, groups, nodeColors, annotations, graphView, pendingRoutes, riskProfile, addressText };
 }
 
 function sameRevision(a: GraphRevision, b: GraphRevision) {
   return a.pendingRoutes === b.pendingRoutes && a.addresses === b.addresses && a.snapshots === b.snapshots && a.positions === b.positions
-    && a.connectionColors === b.connectionColors && a.nodeViews === b.nodeViews && a.riskProfile === b.riskProfile && a.annotations === b.annotations && a.graphView === b.graphView && a.addressText === b.addressText;
+    && a.connectionColors === b.connectionColors && a.groups === b.groups && a.nodeColors === b.nodeColors && a.nodeViews === b.nodeViews && a.riskProfile === b.riskProfile && a.annotations === b.annotations && a.graphView === b.graphView && a.addressText === b.addressText;
 }
 
 export function hasCaseDraftEdits(draft: Draft, baseline: CaseDocument) {

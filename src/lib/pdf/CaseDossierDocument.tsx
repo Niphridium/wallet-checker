@@ -16,6 +16,7 @@ import { GraphSvg } from "./ReportDocument";
 import { chainLabel } from "@/lib/chains/chain";
 import { BRAND } from "@/lib/site/config";
 import { FONT, PALETTE } from "@/lib/ui/palette";
+import { decisionRows } from "@/core/cases/decision";
 
 const s = StyleSheet.create({
   page: { paddingHorizontal: 42, paddingTop: 52, paddingBottom: 52, fontFamily: FONT.sans, fontSize: 9, color: PALETTE.ink, lineHeight: 1.4 },
@@ -69,6 +70,8 @@ export function CaseDossierDocument({ dossier, lang }: { dossier: CaseDossier; l
       <Text style={s.muted}>{version} · {utc(dossier.versionCreatedAt)}</Text>
       <Text style={s.hash}>{dossier.caseId}</Text>
       <Text>{ru ? "Цель досье — исследование переводов и связей адресов этой версии кейса." : "Purpose of this dossier: examine transfers and address connections in this case version."}</Text>
+      <Text style={s.section} minPresenceAhead={28}>{ru ? "Решение по кейсу" : "Case decision"}</Text>
+      {decisionRows(dossier.decision, lang).map(([label, value]) => <Text key={label}>{label} · {value}</Text>)}
       {dossier.checks.map(check => <View key={check.type + check.id}>
         <Text style={s.section} minPresenceAhead={28}>{eventNames[check.type]} · {chainLabel(check.chain)}</Text>
         <Text style={s.hash}>{check.address} · {check.id}</Text>
