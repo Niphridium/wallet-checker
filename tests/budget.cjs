@@ -232,9 +232,9 @@ test('database space by part warns from 80 % with the day the cap is reached at 
   const parts = spaceParts([
     { part: 'other', bytes: MiB, cap: 60 * MiB, added_30d: null }, { part: 'database', bytes: 330 * MiB, cap: 400 * MiB, added_30d: null },
     { part: 'cases', bytes: 80 * MiB, cap: 100 * MiB, added_30d: 30 * MiB }, { part: 'guest_copies', bytes: 10 * MiB, cap: 60 * MiB, added_30d: null },
-    { part: 'unknown', bytes: 1, cap: 1 }, { part: 'other', bytes: 'x', cap: 1 },
+    { part: 'audit', bytes: MiB, cap: 20 * MiB, added_30d: null }, { part: 'unknown', bytes: 1, cap: 1 }, { part: 'other', bytes: 'x', cap: 1 },
   ]);
-  assert.deepEqual(parts.map(part => part.part), ['database', 'cases', 'guest_copies', 'other']);
+  assert.deepEqual(parts.map(part => part.part), ['database', 'cases', 'audit', 'guest_copies', 'other']);
   assert.equal(spaceParts([{ part: 'cases', bytes: 1, cap: 2, added_30d: 0 }]), null, 'no whole-database row');
   assert.equal(spaceParts({ error: 'x' }), null);
   const warnings = spaceWarnings(parts, now);
@@ -256,4 +256,9 @@ test('database space by part warns from 80 % with the day the cap is reached at 
     parts: parts.map(part => ({ ...part, bytes: part.cap / 2 })) }, lang: 'en' }));
   assert.match(calm, /Database space · used 200 MB of 400 MB/);
   assert.doesNotMatch(calm, /role="status"/);
+  // The journal past its 20 MB: an honest line, since its rows are still written from the reserve up to 450 MB (wave C1).
+  const journal = renderToStaticMarkup(jsx(SpaceLine, { space: { measuredAt: new Date(now).toISOString(),
+    parts: parts.map(part => part.part === 'audit' ? { ...part, bytes: 21 * MiB } : part) }, lang: 'ru' }));
+  assert.match(journal, /Журнал: занято 21\sМБ из 20\sМБ \(105\s%\)\. Часть журнала заполнена: новые строки пишутся из запаса базы до 450\sМБ\./);
+  assert.match(journal, /Журнал<\/span><span[^>]*>21\sМБ из 20\sМБ/);
 });

@@ -18,7 +18,8 @@ import { graphImportSource, retainCopiedEvidence } from "./graph-import";
 import type { GraphLibraryFocus } from "./graph-library";
 import type { CaseReportSource } from "./report-source";
 
-const columns = "id,title,current_version,updated_at,closed,archived";
+// The header of a case since C1: status, code, priority, deadline and the revision every change checks (ADR-003).
+const columns = "id,title,current_version,updated_at,closed,archived,status,disposition,priority,due_at,rev";
 const title = z.string().trim().min(1).max(CASE_LIMITS.title);
 const coordinate = z.number().finite().min(-CASE_COORDINATE_LIMIT).max(CASE_COORDINATE_LIMIT);
 const position = z.object({ x: coordinate, y: coordinate });
@@ -108,7 +109,7 @@ export async function readCase(owner: string, id: string, version?: number, incl
   const selected = version ?? item.current_version;
   if (selected > item.current_version) return null;
   const { data: snapshot, error: snapshotError } = await db.from("wallet_case_versions")
-    .select("version,document,created_at").eq("case_id", id).eq("version", selected).maybeSingle();
+    .select("version,document,created_at,sha256").eq("case_id", id).eq("version", selected).maybeSingle();
   if (snapshotError) throw new Error("Case version unavailable");
   if (!snapshot) return null;
   const { data: history, error: historyError } = includeHistory
@@ -116,12 +117,14 @@ export async function readCase(owner: string, id: string, version?: number, incl
       .lte("version", item.current_version).order("version", { ascending: false }).limit(50)
     : { data: [], error: null };
   if (historyError) throw new Error("Case history unavailable");
-  return { item, version: snapshot.version, versionCreatedAt: snapshot.created_at, document: snapshot.document, history: history ?? [] };
+  return { item, version: snapshot.version, versionCreatedAt: snapshot.created_at, document: snapshot.document, history: history ?? [],
+    sha256: snapshot.sha256 ?? null };
 }
 
 export async function commitCase(owner: string, id: string, baseVersion: number, document: CaseDocument): Promise<number> {
+  // Every version the site saves on a request is the signed-in owner's act; the journal row names him (C-23).
   const { data, error } = await storageClient().rpc("commit_wallet_case", {
-    p_owner: owner, p_case: id, p_base: baseVersion, p_document: document,
+    p_owner: owner, p_actor: "owner", p_case: id, p_base: baseVersion, p_document: document,
   });
   if (error) throw error;
   if (typeof data !== "number") throw new Error("Case save failed");

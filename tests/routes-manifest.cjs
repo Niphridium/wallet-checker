@@ -409,14 +409,14 @@ test('handlers without sign-in are exactly the seven public ones; the scheduler 
 test('every signed-in handler ends in its own ownerRoute call with its path; public and cron files never call it (test 17)', () => {
   assert.deepEqual(wrappers(routes, ROUTES), []);
   const handlers = routes.flatMap(route => route.handlers.filter(({ method }) => rowsOf(route.path, method).every(signed) && rowsOf(route.path, method).length));
-  assert.equal(handlers.length, 47); // file and method pairs
-  assert.equal(new Set(handlers.map(handler => handler.fn)).size, 46); // the dossier's one function serves GET and POST
+  assert.equal(handlers.length, 48); // file and method pairs
+  assert.equal(new Set(handlers.map(handler => handler.fn)).size, 47); // the dossier's one function serves GET and POST
 });
 
 test('every signed-in handler answers 401 without a session, and every cron handler without the secret, before storage or network', async () => {
   const before = calls.count;
   assert.deepEqual(await behaviour(files, routes, ROUTES), []);
-  assert.equal(calls.count - before, 47 + 4 * 2); // each signed-in file and method once; each cron handler without and with a wrong secret
+  assert.equal(calls.count - before, 48 + 4 * 2); // each signed-in file and method once; each cron handler without and with a wrong secret
 });
 
 test('no signed-in handler reads the request body before the sign-in check (review L-1 of S1)', () => {
@@ -595,6 +595,17 @@ test('the count of signed-in actions', () => {
   const pairs = new Set(ROUTES.filter(signed).map(row => `${row.method} ${row.path}`)).size;
   console.log(`routes.manifest: ${routes.length} route files; ${owner + fresh} signed-in actions (${owner} owner, ${fresh} fresh) in ${pairs} file-method pairs; `
     + `${ROUTES.filter(row => row.access === 'public').length} public, ${ROUTES.filter(row => row.access === 'cron').length} cron`);
-  assert.equal(owner + fresh, 79);
+  assert.equal(owner + fresh, 81);
   assert.equal(fresh, 8);
+});
+
+test('the route files of the core: the case routes from before and, from wave C1, /api/audit only (test 13)', () => {
+  // 01-core-cases.md allows the core four new route files in all: audit (C1), tasks and tasks/[id] (C2), core/status (C3).
+  const core = [...new Set(ROUTES.filter(row => row.layer === 'core').map(row => row.path))].sort();
+  assert.deepEqual(core, ['/api/audit', '/api/cases', '/api/cases/[id]', '/api/cases/[id]/conclusion', '/api/cases/[id]/deep-check/jobs',
+    '/api/cases/[id]/deep-check/jobs/[runId]', '/api/cases/[id]/deep-check/jobs/[runId]/resume', '/api/cases/[id]/dossier',
+    '/api/cases/[id]/lifecycle', '/api/cases/[id]/receipts', '/api/cases/[id]/report', '/api/cases/[id]/transfer-review', '/api/cases/report',
+    '/api/cron/deep-checks']);
+  // The journal is read and checked; nothing on the site writes it except the SQL functions of a change.
+  assert.deepEqual(ROUTES.filter(row => row.path === '/api/audit').map(row => `${row.method} ${row.action} ${row.access}`), ['GET read owner', 'GET verify owner']);
 });

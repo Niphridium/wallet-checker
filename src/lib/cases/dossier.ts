@@ -11,6 +11,7 @@ import { collectionAmount } from "./deep-check-jobs";
 import { caseEvidenceItems } from "./evidence";
 import { conclusionEvidenceUrl } from "./conclusion";
 import type { Lang } from "@/lib/i18n";
+import { decisionRows, type CaseDecision } from "@/core/cases/decision";
 
 export const DOSSIER_FORMATS = ["pdf", "csv", "json", "xlsx", "zip"] as const;
 export type DossierFormat = typeof DOSSIER_FORMATS[number];
@@ -30,7 +31,8 @@ type Event = {
   evidenceRef?: string;
 };
 
-export function buildDossier({ item, version, versionCreatedAt, document }: CaseView, collections: DossierCollection[] = []) {
+/** `decision`: the state of the case at export time, which every format prints (core test 7). */
+export function buildDossier({ item, version, versionCreatedAt, document }: CaseView, collections: DossierCollection[], decision: CaseDecision) {
   const { title, notes, addresses, snapshots, deepChecks = [], paths = [] } = document;
   const evidence = caseEvidenceItems(document);
   const refs = new Map(evidence.map(item => [`${item.type}:${item.id}`, item.reference]));
@@ -71,6 +73,7 @@ export function buildDossier({ item, version, versionCreatedAt, document }: Case
   chronology.sort((a, b) => time(a) - time(b));
   return {
     schemaVersion: 1,
+    decision,
     ...(document.travelRuleDemo && { travelRuleDemo: document.travelRuleDemo }),
     ...(document.importedFrom && { importedFrom: document.importedFrom }),
     ...(document.receiptReviews?.length && { receiptReviews: document.receiptReviews }),
@@ -108,6 +111,8 @@ export function dossierCsv(dossier: CaseDossier, lang: Lang = "en") {
   };
   const networkAsset = (chain: Chain) => chain === "bitcoin" ? "BTC" : "USDT";
   add("case", dossier.versionCreatedAt, undefined, caseId, undefined, undefined, undefined, undefined, undefined, undefined, dossier.title, dossier.notes);
+  add("case_decision", dossier.decision.decidedAt, undefined, caseId, undefined, undefined, undefined, undefined, undefined, undefined,
+    decisionRows(dossier.decision, lang).map(([label, value]) => `${label}: ${value}`).join("; "), JSON.stringify(dossier.decision));
   if (dossier.travelRuleDemo) add("travel_rule_demo", dossier.versionCreatedAt, undefined, dossier.travelRuleDemo.transferId);
   if (dossier.conclusion) {
     const { text, savedAt, savedInVersion, evidenceVersion, citations, id } = dossier.conclusion;
