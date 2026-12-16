@@ -50,6 +50,7 @@ async function exportDossier(request: Request, { params }: { params: Promise<{ i
         if (error instanceof RangeError && error.message === "package_size") return privateJson({ error: "package_size" }, 413);
         if (error instanceof RangeError && error.message === "package_proof") return privateJson({ error: "audit_mismatch" }, 409);
         if (error instanceof RangeError && error.message === "package_personal") return privateJson({ error: "case_personal_data" }, 409);
+        if (error instanceof RangeError && error.message === "package_layout") return privateJson({ error: "package_layout" }, 409);
         throw error;
       }
     } else {

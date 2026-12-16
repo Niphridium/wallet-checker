@@ -89,9 +89,10 @@ begin
     new.at := pg_catalog.date_trunc('milliseconds', new.at);
   end if;
   if not table_owner then
-    -- At most 2,000 rows of the owner's chain a UTC day, the site's rows included; closing a case has its own cap of
-    -- 2,500, so a case can still be closed on a full day (C-12; core test 25; review F7).
-    if (select count(*) from public.core_audit_log l where l.owner_id = new.owner_id
+    -- At most 2,000 rows of the owner's chain a UTC day for each kind of actor: the owner's rows and the site's rows
+    -- (finished deep checks, mismatches) count apart, so a full day of one does not stop the other (review N1). Closing
+    -- a case has its own cap of 2,500, so a case can still be closed on a full day (C-12; core test 25; review F7).
+    if (select count(*) from public.core_audit_log l where l.owner_id = new.owner_id and l.actor_kind = new.actor_kind
         and l.at >= (pg_catalog.date_trunc('day', new.at at time zone 'UTC') at time zone 'UTC'))
         >= (case when new.action = 'case.close' then 2500 else 2000 end) then
       raise exception using errcode = 'WC429', message = 'audit_daily_limit';
