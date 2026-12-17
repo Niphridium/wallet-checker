@@ -1,45 +1,89 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Form from "next/form";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { fmtDateTime, href, type Lang } from "@/lib/i18n";
+import { href, type Lang } from "@/lib/i18n";
 import { fundSourcePath, sourceLocation, type SourceLocation, type SnapshotMode } from "@/lib/reports/fund-source-location";
 import type { SavedRiskSummary } from "@/lib/reports/saved-risk";
+import type { Chain } from "@/lib/risk/types";
 import { useBrowserSession } from "@/lib/storage/use-session";
-import { ReadRiskSnapshot } from "./SavedRiskReports";
+import { ReadRiskSnapshot, SavedReportRow } from "./SavedRiskReports";
 import { ownerFetch } from "@/lib/api/client";
 import { Button, ButtonLink } from "@/components/ui/Button";
-import { Input, Select, Field } from "@/components/ui/Field";
+import { Input, Field } from "@/components/ui/Field";
 import { SignInPrompt } from "@/components/ui/EmptyState";
+import { Notice } from "@/components/ui/Notice";
+import { Panel } from "@/components/ui/Panel";
+import { Tabs } from "@/components/ui/Tabs";
+import { Choice, NETWORK_CHOICES } from "@/programs/graph/Choice";
+
+/**
+ * Отчёты → «Разборы» (раскладка 17.12): одна страница на три разбора сохранённого отчёта. Выбор «Источники средств · Куда ушли ·
+ * CoinJoin» — ссылки в виде сегментов внутри формы: они сохраняют адрес и открытый отчёт; ниже — адрес, его сохранённые отчёты и
+ * сам разбор.
+ */
+const ANALYSES = [
+  { mode: "fund-sources", ru: "Источники средств", en: "Where funds came from" },
+  { mode: "fund-destinations", ru: "Куда ушли", en: "Where funds went" },
+  { mode: "coinjoin", ru: "CoinJoin", en: "CoinJoin" },
+] as const;
 
 export function SourceAnalysis({ url, publicKey, lang, mode }: { url: string; publicKey: string; lang: Lang; mode: SnapshotMode }) {
   const session = useBrowserSession(url, publicKey);
   const params = sourceLocation(useSearchParams());
   const location = { ...params, chain: mode === "coinjoin" ? "bitcoin" as const : params.chain, mode };
   const ru = lang === "ru";
-  if (session === undefined) return <p role="status">{ru ? "Проверяем вход…" : "Checking your session…"}</p>;
-  if (!session) {
-    return <SignInPrompt lang={lang} next={fundSourcePath(location)} what={ru ? "Сохранённые отчёты" : "Saved reports"} />;
-  }
+  if (session === undefined) return <p role="status" className="text-ink-soft">{ru ? "Проверяем вход…" : "Checking your session…"}</p>;
+  if (!session) return <SignInPrompt lang={lang} next={fundSourcePath(location)} what={ru ? "Сохранённые отчёты" : "Saved reports"} />;
   const key = session.user.id + fundSourcePath(location);
-  if (location.report) return <ReadRiskSnapshot key={key} id={location.report} token={session.access_token} lang={lang}
-    mode={mode} sourcesBack={href(fundSourcePath({ ...location, report: undefined }), lang)} />;
-  return <div className="space-y-4">
-    <Form key={key} action={href(fundSourcePath({ chain: "tron", address: "", page: 0, mode }), lang)} className="rounded-md border border-rule bg-surface grid gap-3 p-5 text-sm sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-end">
-      <Field label={ru ? "Сеть" : "Network"}><Select className="w-full" name="chain" defaultValue={location.chain}>
-        {mode !== "coinjoin" && <option value="tron">TRON</option>}<option value="bitcoin">Bitcoin</option>
-      </Select></Field>
-      <Field label={ru ? "Адрес" : "Address"} required>
-        <Input mono className="w-full" name="address" defaultValue={location.address} maxLength={100} spellCheck={false} autoComplete="off" /></Field>
-      <Button type="submit" size="sm">{ru ? "Найти отчёты" : "Find reports"}</Button>
-    </Form>
-    {location.address && <SourceMatches key={key} location={location} token={session.access_token} lang={lang} />}
+  // CoinJoin reads Bitcoin reports only: a TRON report stays behind when the choice moves there.
+  const choices = ANALYSES.map(item => ({ id: item.mode, label: item[lang], href: href(fundSourcePath({ ...params, mode: item.mode, page: 0,
+    chain: item.mode === "coinjoin" ? "bitcoin" : params.chain, report: item.mode === "coinjoin" && params.chain !== "bitcoin" ? undefined : params.report }), lang) }));
+  return <div className="space-y-6">
+    <Panel as="section" title={ru ? "Разбор сохранённого отчёта" : "Review of a saved report"} titleId="analysis-choice">
+      <div className="space-y-4">
+        <AnalysisChoice mode={mode} items={choices} label={ru ? "Что показать" : "What to show"} />
+        {!location.report && <AnalysisForm key={key} location={location} lang={lang} />}
+      </div>
+    </Panel>
+    {location.report ? <ReadRiskSnapshot key={key} id={location.report} token={session.access_token} lang={lang}
+      mode={mode} sourcesBack={href(fundSourcePath({ ...location, report: undefined }), lang)} />
+      : location.address && <SourceMatches key={key} location={location} token={session.access_token} lang={lang} />}
   </div>;
 }
 
-function SourceMatches({ location, token, lang }: { location: SourceLocation; token: string; lang: Lang }) {
+/** The choice of the analysis. A phone's track is narrower than the three names, so the open one is scrolled into view. */
+function AnalysisChoice({ mode, items, label }: { mode: SnapshotMode; items: { id: string; label: string; href: string }[]; label: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current?.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [mode]);
+  return <div ref={box} className="space-y-2">
+    <p className="text-sm font-bold">{label}</p>
+    <Tabs label={label} current={mode} items={items} />
+  </div>;
+}
+
+/** The address of the analysis: the network (Bitcoin only for CoinJoin) and the address, sent as a plain form to this page. */
+function AnalysisForm({ location, lang }: { location: SourceLocation & { mode: SnapshotMode }; lang: Lang }) {
+  const ru = lang === "ru";
+  const [chain, setChain] = useState<Chain>(location.chain);
+  const coinjoin = location.mode === "coinjoin";
+  return <Form action={href(`/analysis/${location.mode}`, lang)} className="space-y-4 border-t border-rule pt-4">
+    {coinjoin ? <p className="type-small text-ink-soft"><input type="hidden" name="chain" value="bitcoin" />
+      {ru ? "Сеть — Bitcoin: признаки CoinJoin ищем только в Bitcoin." : "Network: Bitcoin. CoinJoin patterns are Bitcoin only."}</p>
+      : <Choice name="chain" label={ru ? "Сеть" : "Network"} value={chain} options={NETWORK_CHOICES} onChange={setChain} />}
+    <Field label={ru ? "Адрес" : "Address"} required>
+      <Input mono name="address" defaultValue={location.address} maxLength={100} spellCheck={false} autoComplete="off"
+        placeholder={coinjoin || chain === "bitcoin" ? "bc1… / 1… / 3…" : "T…"} />
+    </Field>
+    <Button type="submit" variant="primary" className="max-sm:w-full">{ru ? "Найти отчёты" : "Find reports"}</Button>
+  </Form>;
+}
+
+function SourceMatches({ location, token, lang }: { location: SourceLocation & { mode: SnapshotMode }; token: string; lang: Lang }) {
   const { chain, address, page } = location;
   const ru = lang === "ru";
   const [data, setData] = useState<{ reports: SavedRiskSummary[]; more: boolean }>();
@@ -58,30 +102,25 @@ function SourceMatches({ location, token, lang }: { location: SourceLocation; to
       });
     return () => controller.abort();
   }, [token, chain, address, page, attempt]);
-  if (error) return <div role="alert" className="space-y-2 text-sm">
-    <p>{error === "address" ? (ru ? "Проверьте адрес и выбранную сеть." : "Check the address and selected network.")
-      : (ru ? "Не удалось загрузить сохранённые отчёты." : "Could not load saved reports.")}</p>
-    {error !== "address" && <Button size="sm" onClick={() => { setError(""); setAttempt(n => n + 1); }}>{ru ? "Повторить" : "Retry"}</Button>}
-  </div>;
-  if (!data) return <p role="status">{ru ? "Ищем сохранённые отчёты…" : "Finding saved reports…"}</p>;
-  return <section className="rounded-md border border-rule bg-surface space-y-3 p-5">
-    <h2 className="text-lg font-semibold">{ru ? "Сохранённые отчёты" : "Saved reports"}</h2>
-    {!data.reports.length && <p>{page > 0 ? (ru ? "На этой странице отчётов нет." : "No reports on this page.")
-      : (ru ? "Сохранённых отчётов по этому адресу нет. Сначала проверьте адрес и сохраните отчёт." : "There are no saved reports for this address. Check the address and save a report first.")}</p>}
-    {!data.reports.length && page === 0 && <Link className="link inline-flex min-h-11 items-center text-sm"
-      href={href("/analysis/wallet?" + new URLSearchParams({ address }), lang)}>
-      {ru ? "Открыть форму проверки" : "Open wallet check form"}
-    </Link>}
-    <ul className="divide-y divide-rule">{data.reports.map(row => <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-      <div className="min-w-0"><p>{fmtDateTime(row.generated_at, lang)} UTC</p>
-        <p className="text-sm text-ink-soft">{row.complete === true ? (ru ? "Завершена в пределах охвата" : "Complete within scope")
-          : row.complete === false ? (ru ? "Частичный охват проверки" : "Partial check coverage") : (ru ? "Охват не указан" : "Coverage unrecorded")}</p>
-        <code className="break-all text-xs text-ink-soft">{row.id}</code></div>
-      <ButtonLink size="sm" href={href(fundSourcePath({ ...location, report: row.id }), lang)}>{location.mode === "coinjoin" ? (ru ? "Посмотреть признаки" : "Review patterns") : location.mode === "fund-destinations" ? (ru ? "Открыть списания" : "View outflows") : (ru ? "Открыть поступления" : "View inflows")}</ButtonLink>
-    </li>)}</ul>
-    {(page > 0 || data.more) && <nav className="flex gap-3">
+  if (error) return <Notice kind={error === "address" ? "warn" : "error"} live action={error !== "address"
+    ? <Button size="sm" onClick={() => { setError(""); setAttempt(n => n + 1); }}>{ru ? "Повторить" : "Retry"}</Button> : undefined}>
+    {error === "address" ? (ru ? "Проверьте адрес и выбранную сеть." : "Check the address and selected network.")
+      : (ru ? "Не удалось загрузить сохранённые отчёты." : "Could not load saved reports.")}</Notice>;
+  if (!data) return <p role="status" className="text-ink-soft">{ru ? "Ищем сохранённые отчёты…" : "Finding saved reports…"}</p>;
+  const open = location.mode === "coinjoin" ? (ru ? "Признаки ›" : "Patterns ›") : location.mode === "fund-destinations" ? (ru ? "Списания ›" : "Outflows ›") : (ru ? "Поступления ›" : "Inflows ›");
+  return <Panel as="section" title={ru ? "Сохранённые отчёты адреса" : "Saved reports of the address"} titleId="analysis-reports">
+    <p className="font-mono text-sm break-all text-ink-soft" translate="no">{address}</p>
+    {data.reports.length ? <ul className="divide-y divide-rule">{data.reports.map(row => <SavedReportRow key={row.id} report={row} lang={lang} showAddress={false}
+      action={<ButtonLink variant="quiet" size="sm" href={href(fundSourcePath({ ...location, report: row.id }), lang)}>{open}</ButtonLink>} />)}</ul>
+      : <div className="space-y-1 pt-3">
+        <p>{page > 0 ? (ru ? "На этой странице отчётов нет." : "No reports on this page.")
+          : (ru ? "Сохранённых отчётов по этому адресу нет. Сначала проверьте адрес и сохраните отчёт." : "There are no saved reports for this address. Check the address and save a report first.")}</p>
+        {page === 0 && <Link className="link inline-flex min-h-11 items-center text-sm font-semibold" href={href("/analysis/wallet?" + new URLSearchParams({ address }), lang)}>
+          {ru ? "Проверить адрес" : "Check the address"}</Link>}
+      </div>}
+    {(page > 0 || data.more) && <nav aria-label={ru ? "Страницы" : "Pages"} className="mt-3 flex gap-2">
       {page > 0 && <ButtonLink size="sm" href={href(fundSourcePath({ ...location, page: page - 1 }), lang)}>{ru ? "Назад" : "Previous"}</ButtonLink>}
       {data.more && <ButtonLink size="sm" href={href(fundSourcePath({ ...location, page: page + 1 }), lang)}>{ru ? "Далее" : "Next"}</ButtonLink>}
     </nav>}
-  </section>;
+  </Panel>;
 }

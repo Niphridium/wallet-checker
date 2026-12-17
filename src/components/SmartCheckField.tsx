@@ -14,6 +14,7 @@ import { validateAddress } from "@/lib/chains/address";
 import { getDict, href, type Lang } from "@/lib/i18n";
 import { addressErrorText } from "@/lib/i18n/report";
 import { useBrowserSession } from "@/lib/storage/use-session";
+import { Choice, NETWORK_CHOICES } from "@/programs/graph/Choice";
 import { transactionSearchQuery } from "@/lib/transactions/model";
 import type { Chain } from "@/lib/risk/types";
 
@@ -35,7 +36,6 @@ export function clearCheckList() {
   handedList = undefined;
 }
 
-const NETWORKS: { chain: Chain; label: string }[] = [{ chain: "tron", label: "TRON" }, { chain: "bitcoin", label: "Bitcoin" }];
 
 /**
  * One field for every check (layout 17.12, «Проверка»): an address opens its report, a 64-hex hash the transaction analysis,
@@ -187,12 +187,7 @@ function Recognized({ input, lang, network, onNetwork, deep }: {
     : input.kind === "hash" ? <>
       <Badge>{ru ? "Хеш транзакции" : "Transaction hash"}</Badge>
       <span aria-hidden className="type-small text-ink-soft">{ru ? "Сеть:" : "Network:"}</span>
-      <span role="radiogroup" aria-label={ru ? "Сеть транзакции" : "Transaction network"} className="inline-flex gap-1 rounded-full bg-surface-2 p-1">
-        {NETWORKS.map(({ chain, label }) => <label key={chain} className="inline-flex min-h-11 cursor-pointer items-center rounded-full px-4 text-sm font-semibold text-ink-soft transition-colors duration-150 hover:text-ink has-checked:bg-surface has-checked:font-bold has-checked:text-ink has-checked:shadow-plate has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent">
-          <input type="radio" name={name} value={chain} checked={network === chain} onChange={() => onNetwork(chain)} className="sr-only" />
-          {label}
-        </label>)}
-      </span>
+      <Choice name={name} label={ru ? "Сеть транзакции" : "Transaction network"} value={network} options={NETWORK_CHOICES} onChange={onNetwork} />
     </>
     : input.kind === "list" ? <>
       <Badge>{ru ? `Список · ${count(input.addresses.length, ["адрес", "адреса", "адресов"])}` : `List · ${input.addresses.length} ${input.addresses.length === 1 ? "address" : "addresses"}`}</Badge>
