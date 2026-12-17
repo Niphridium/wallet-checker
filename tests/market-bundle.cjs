@@ -283,6 +283,11 @@ test('the period, the times and the series of a situation agree with each other 
     [header => { header.gaps[0] = { from: '2026-11-01T23:00:00Z', to: '2026-11-02T00:10:00Z' }; }, 'period', 1, 'gaps.0'],
     [header => { header.gaps[0] = { from: '2026-11-03T09:25:00Z', to: '2026-11-03T09:10:00Z' }; }, 'period', 1, 'gaps.0'],
     [header => { header.observedFrom = '2026-02-30T00:00:00Z'; }, 'bad_value', 1, 'observedFrom'],
+    // PostgreSQL has no year 0000, which JavaScript reads: a time before 1970 is refused here, so the database never answers
+    // 22008 and the owner 503 (security review of MS1, L-1).
+    [header => { header.observedFrom = '0000-01-01T00:00:00Z'; header.observedUntil = '0000-01-02T00:00:00Z'; header.gaps = []; }, 'bad_value', 1, 'observedFrom'],
+    [header => { header.exportedAt = '1969-12-31T23:59:59Z'; }, 'bad_value', 1, 'exportedAt'],
+    [(_, rows) => { rows[0].detectedAt = '1969-12-31T23:59:00Z'; }, 'bad_value', 2, 'detectedAt'],
     [header => { header.exportedAt = '2026-12-16T20:00:00.000Z'; }, 'bad_value', 1, 'exportedAt'],
     [(_, rows) => { rows[0].start = rows[0].start.replace(':00Z', ':30Z'); }, 'bad_value', 2, 'start'],
     [(_, rows) => { rows[0].id = rows[0].id.replace('syn-demo', 'syn-other'); }, 'situation', 2, 'id'],

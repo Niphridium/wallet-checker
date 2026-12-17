@@ -5,10 +5,15 @@
 -- 1. market_batches: append-only; the exact text of the file and its sum, which the table checks (C-22); the columns of
 --    the header; the sum of every line, so a line read later is compared with the line that was imported.
 -- 2. import_market_batch: one transaction under the owner's lock (C-12). The same sum again answers `exists` and writes
---    nothing; otherwise the space (C-39), 5 batches a UTC day, the batch, emit_signal for every envelope and one journal
---    row `market.import`. Any `capped` answer rolls all of it back (market test 13).
+--    nothing. Before its first write it works out what the file would take: the part «market» (C-39), 5 batches a UTC
+--    day, step 1 of emit_signal for every envelope, the part «signals», the day's allowance of new tasks (C-38) and the
+--    day's journal. A file that does not fit is refused before anything is written, so a refused attempt leaves no row,
+--    not even a dead one that the parts would measure (security review of MS1, M-1). Then the batch, emit_signal for
+--    every envelope and one journal row `market.import`; a `capped` answer that comes all the same (another writer in
+--    between) rolls all of it back (market test 13).
 -- 3. list_market_batches: 30 headers a page. read_market_item: one exact line with its sum computed again; a difference
---    is answered and written to the journal as `evidence.mismatch` (market test 17).
+--    is answered and written to the journal as `evidence.mismatch`, a row of the site (market test 17). A full journal
+--    does not stop the read (security review of MS1, L-3).
 -- 4. The kind `market.situation` (contract §6; core/kinds/market.ts): core_signal_fault keeps the radar's checks under
 --    the name core_signal_fault_monitor, its body unchanged, and sends a market envelope to core_signal_fault_market.
 -- 5. Lists of C1, C2 and D1a that this wave extends, written as their union with the new value: the actions and objects
@@ -49,7 +54,9 @@ create table public.market_batches (
   sha256 text not null,
   contract text not null check (contract = 'market-bundle/1'),
   data_kind text not null check (data_kind in ('synthetic', 'public')),
-  basis text not null check (basis ~ '^[a-z][a-z0-9_]{1,30}$'),
+  -- The closed list of the file format (MARKET_BASES in core/kinds/market.ts): invented data only. The basis of public data
+  -- joins it only once the owner has recorded its terms (03-market.md; security review of MS1, L-2).
+  basis text not null check (basis in ('synthetic')),
   venue text not null check (char_length(venue) <= 32 and venue ~ '^[a-z0-9]+(-[a-z0-9]+){0,4}$'),
   observed_from timestamptz not null,
   observed_until timestamptz not null,
@@ -61,8 +68,8 @@ create table public.market_batches (
   counts text not null check (octet_length(counts) <= 4096),
   check (sha256 = public.core_sha256(body)),
   check (cardinality(line_sha256) = items + 1 and cardinality(string_to_array(left(body, -1), E'\n')) = items + 1),
-  check ((data_kind = 'synthetic') = (venue like 'syn-%')),
-  check ((data_kind = 'synthetic') = (basis = 'synthetic')),
+  constraint market_batches_synthetic_venue check ((data_kind = 'synthetic') = (venue like 'syn-%')),
+  constraint market_batches_synthetic_basis check ((data_kind = 'synthetic') = (basis = 'synthetic')),
   check (observed_until > observed_from and observed_until <= observed_from + interval '7 days'),
   unique (owner_id, sha256)
 );
@@ -159,7 +166,8 @@ alter function public.core_signal_fault(jsonb) rename to core_signal_fault_monit
 -- Step 1 of emit_signal for a market situation (contract §6; core/kinds/market.ts): every object is closed, every string
 -- matches its pattern, every number is a whole number in its range. Subjects, the group and the repeat key all come from
 -- one situation: its venue, pair and first minute. Synthetic data needs a `syn-` venue and the basis `synthetic`, and
--- the other way round (market test 8); incomplete data is never high (00-security.md, section 11). There is no free text.
+-- the other way round (market test 8); the basis comes from the closed list of market_batches.basis (security review of
+-- MS1, L-2); incomplete data is never high (00-security.md, section 11). There is no free text.
 create function public.core_signal_fault_market(p jsonb) returns text
 language plpgsql immutable security invoker set search_path = '' as $$
 declare
@@ -260,7 +268,7 @@ begin
       or pg_catalog.jsonb_typeof(facts->'minutes') is distinct from 'number' or facts->>'minutes' !~ minutes_re
       or pg_catalog.jsonb_typeof(facts->'engineRisk') is distinct from 'number' or facts->>'engineRisk' !~ '^([0-9]|[1-9][0-9]|100)$'
       or pg_catalog.jsonb_typeof(facts->'concurrentPairs') is distinct from 'number' or facts->>'concurrentPairs' !~ '^(0|[1-9][0-9]{0,3}|10000)$'
-      or pg_catalog.jsonb_typeof(facts->'basis') is distinct from 'string' or facts->>'basis' !~ '^[a-z][a-z0-9_]{1,30}$'
+      or pg_catalog.jsonb_typeof(facts->'basis') is distinct from 'string' or facts->>'basis' not in ('synthetic')
       or (facts->>'basis' = 'synthetic') <> synthetic
       or pg_catalog.jsonb_typeof(facts->'rules') is distinct from 'array'
       or pg_catalog.jsonb_typeof(facts->'selection') is distinct from 'object'
@@ -309,7 +317,8 @@ return case when p->>'source' = 'market' then public.core_signal_fault_market(p)
 
 -- The import of one file (03-market.md, «import_market_batch»). The route has read the bytes, checked them against the
 -- sum the owner pasted and built one envelope per situation line, in file order. Answers {result: imported | exists |
--- storage_limit | batch_limit | capped, …}; arguments that do not fit each other raise 22023 and write nothing.
+-- storage_limit | batch_limit | capped, …}; a full journal raises WC429, as the journal itself does; arguments that do
+-- not fit each other raise 22023. A refusal comes before the first write (security review of MS1, M-1).
 create function public.import_market_batch(p_owner uuid, p_id uuid, p_body text, p_sha256 text, p_signals jsonb) returns jsonb
 language plpgsql security invoker set search_path = '' as $$
 declare
@@ -322,12 +331,25 @@ declare
   failure jsonb;
   batch public.market_batches%rowtype;
   day_start timestamptz := pg_catalog.date_trunc('day', now() at time zone 'UTC') at time zone 'UTC';
+  journal_day timestamptz;
   used integer;
   stored integer := 0;
   repeated integer := 0;
   opened integer;
   held uuid[] := '{}';
   i integer;
+  -- What the signals of the file would write, worked out before anything is written.
+  allowance jsonb;
+  room jsonb := '{}';
+  left_in_task integer;
+  fresh integer := 0;
+  first_fresh integer;
+  added bigint := 0;
+  new_high integer := 0;
+  new_shared integer := 0;
+  over integer;
+  site_rows bigint;
+  owner_rows bigint;
 begin
   if p_owner is null or p_id is null or p_body is null or p_sha256 is null or p_sha256 !~ '^[0-9a-f]{64}$'
       or pg_catalog.jsonb_typeof(p_signals) is distinct from 'array' then
@@ -355,7 +377,8 @@ begin
     raise exception using errcode = '22023', message = 'import_market_batch: signals';
   end if;
   header := lines[1]::jsonb;
-  -- Every envelope belongs to its line: this batch, the line's number and sum, the situation, its strength and start.
+  -- Every envelope belongs to its line: this batch, the line's number and sum, the situation, its strength and start. It
+  -- also passes step 1 of emit_signal here, so a refused envelope stops the import before the batch is written.
   for i in 2 .. pg_catalog.cardinality(lines) loop
     envelope := p_signals->(i - 2);
     situation := lines[i]::jsonb;
@@ -364,11 +387,65 @@ begin
         or envelope->>'dedupeKey' is distinct from 'market:' || (situation->>'id')
         or envelope->>'severity' is distinct from situation->'promote'->>'severity'
         or envelope->>'occurredAt' is distinct from situation->>'start'
-        or envelope->>'dataKind' is distinct from header->>'dataKind' then
+        or envelope->>'dataKind' is distinct from header->>'dataKind'
+        or pg_catalog.octet_length(envelope::text) > 16384 or public.core_signal_fault(envelope) is not null then
       raise exception using errcode = '22023', message = 'import_market_batch: signal of line ' || i;
     end if;
   end loop;
-  -- All or nothing: a signal that is not saved undoes the batch, the signals before it and their tasks (market test 13).
+  -- Every line is another situation, as the reader requires.
+  if (select count(distinct e->>'dedupeKey') from pg_catalog.jsonb_array_elements(p_signals) e) <> pg_catalog.jsonb_array_length(p_signals) then
+    raise exception using errcode = '22023', message = 'import_market_batch: a situation twice';
+  end if;
+  -- What emit_signal would do with each envelope, in file order, worked out before anything is written: a dead row of an
+  -- undone import would still count in the parts and toward the 400 MiB mark (security review of MS1, M-1). A situation
+  -- already stored is a repeat and writes nothing. Any other is a new signal: it joins the open task of its pair and day
+  -- while that task holds fewer than 150 signals, or else opens a task, which spends the day's allowance of its class
+  -- (C-38) and writes one journal row of the site.
+  allowance := public.core_signal_allowance(p_owner, 'market');
+  for i in 0 .. pg_catalog.jsonb_array_length(p_signals) - 1 loop
+    envelope := p_signals->i;
+    continue when exists (select 1 from public.core_signals s where s.owner_id = p_owner and s.dedupe_key = envelope->>'dedupeKey');
+    fresh := fresh + 1;
+    first_fresh := coalesce(first_fresh, i + 2);
+    -- The text, and 2 KiB for its row, its share of a task and their index entries: the 43 signals of the invented file,
+    -- 56,415 bytes of text, take 106 to 123 KB of the part once its pages exist; counted so, 144 KB.
+    added := added + pg_catalog.octet_length(envelope::text) + 2048;
+    left_in_task := (room->>(envelope->>'groupKey'))::integer;
+    if left_in_task is null then
+      select 150 - t.signal_count into left_in_task from public.core_tasks t where t.owner_id = p_owner and t.kind = 'triage'
+        and t.origin_ref = envelope->>'groupKey' and t.state <> 'done' and t.signal_count < 150;
+      left_in_task := coalesce(left_in_task, 0);
+    end if;
+    if left_in_task = 0 then
+      if envelope->>'severity' = 'high' then
+        new_high := new_high + 1;
+        if new_high > (allowance->>'high')::integer then over := coalesce(over, i + 2); end if;
+      else
+        new_shared := new_shared + 1;
+        if new_shared > (allowance->>'shared')::integer then over := coalesce(over, i + 2); end if;
+      end if;
+      left_in_task := 150;
+    end if;
+    room := room || pg_catalog.jsonb_build_object(envelope->>'groupKey', left_in_task - 1);
+  end loop;
+  -- The part «signals» and the 400 MiB mark, before the allowance, as in emit_signal (C-39).
+  if fresh > 0 and not public.core_space_ok('signals', added) then
+    return pg_catalog.jsonb_build_object('result', 'capped', 'reason', 'space', 'line', first_fresh);
+  end if;
+  if over is not null then
+    return pg_catalog.jsonb_build_object('result', 'capped', 'reason', 'allowance', 'line', over, 'allowance', allowance);
+  end if;
+  -- The day's journal (the caps of core_audit_chain, 20261217020000): a row of the site for every new task, then the
+  -- owner's row of the import. The reserve of 450 MiB that journal rows are written from needs no check of its own: the
+  -- parts above already keep the database under its 400 MiB mark with this file.
+  journal_day := pg_catalog.date_trunc('day', pg_catalog.clock_timestamp() at time zone 'UTC') at time zone 'UTC';
+  select count(*) filter (where l.actor_kind = 'system'), count(*) filter (where l.actor_kind = 'owner') into site_rows, owner_rows
+    from public.core_audit_log l where l.owner_id = p_owner and l.action not like 'legacy.%' and l.at >= journal_day;
+  if (new_high + new_shared > 0 and site_rows + new_high + new_shared > 2000) or owner_rows >= 2000 then
+    raise exception using errcode = 'WC429', message = 'audit_daily_limit';
+  end if;
+  -- All or nothing: a signal that is not saved after all (another writer in between) undoes the batch, the signals before
+  -- it and their tasks (market test 13).
   begin
     insert into public.market_batches (id, owner_id, body, sha256, contract, data_kind, basis, venue, observed_from, observed_until,
         items, line_sha256, counts)
@@ -426,7 +503,10 @@ $$;
 
 -- One exact line of a batch (line 1 is the header) with its sum computed again, the header, and the sums of the whole
 -- file: as computed now, as the row keeps it and as the journal wrote it at the import. Null when the batch is not the
--- owner's or the line is not in it. A difference writes `evidence.mismatch` once a UTC day per line (market test 17).
+-- owner's or the line is not in it. A difference writes `evidence.mismatch` once a UTC day per line (market test 17), as a
+-- row of the site: the core counts mismatches with the site's rows (20261217020000). When the journal of the day or the
+-- database is full, the line is still answered as not matching, and a later read writes the row (security review of
+-- MS1, L-3).
 create function public.read_market_item(p_owner uuid, p_batch uuid, p_line integer) returns jsonb
 language plpgsql security invoker set search_path = '' as $$
 declare
@@ -453,9 +533,13 @@ begin
   if not matches and not exists (select 1 from public.core_audit_log l
       where l.owner_id = p_owner and l.object_kind = 'batch' and l.object_id = p_batch::text and l.action = 'evidence.mismatch'
         and l.detail::jsonb->>'line' = p_line::text and l.at >= pg_catalog.date_trunc('day', now() at time zone 'UTC') at time zone 'UTC') then
-    perform public.core_audit(p_owner, 'owner', 'evidence.mismatch', 'batch', p_batch::text, pg_catalog.jsonb_build_object(
-      'line', p_line, 'sha256', batch.sha256, 'computed', computed, 'journal', journaled, 'lineSha256', batch.line_sha256[p_line],
-      'lineComputed', line_sum));
+    begin
+      perform public.core_audit(p_owner, 'system', 'evidence.mismatch', 'batch', p_batch::text, pg_catalog.jsonb_build_object(
+        'line', p_line, 'sha256', batch.sha256, 'computed', computed, 'journal', journaled, 'lineSha256', batch.line_sha256[p_line],
+        'lineComputed', line_sum));
+    exception when sqlstate 'WC429' or sqlstate 'WC415' then
+      null;
+    end;
   end if;
   return pg_catalog.jsonb_build_object('batch', batch.id, 'line', p_line, 'items', batch.items, 'receivedAt', batch.received_at,
     'text', line_text, 'sha256', line_sum, 'stored', batch.line_sha256[p_line], 'header', header_text,

@@ -22,6 +22,12 @@ export type CoverageNote = (typeof COVERAGE_NOTES)[number];
 export const RULE_FAMILIES = ["PRC", "VOL", "TRD", "CLS"] as const;
 export type RuleFamily = (typeof RULE_FAMILIES)[number];
 
+/**
+ * Where the data of a file comes from: a closed list, the same as market_batches.basis and core_signal_fault_market
+ * (20261217050000). Invented data only; the basis of public data joins it once the owner has recorded its terms.
+ */
+export const MARKET_BASES = ["synthetic"] as const;
+
 const VENUE = "[a-z0-9]+(?:-[a-z0-9]+){0,4}";
 const SYMBOL = "[A-Z0-9]{2,20}";
 const COMPACT = "[0-9]{8}T[0-9]{4}Z";
@@ -73,7 +79,7 @@ export const marketEnvelope = z.strictObject({
     /** The engine's ordering score 0–100, not a probability. */
     engineRisk: z.int().min(0).max(100),
     concurrentPairs: z.int().min(0).max(10_000),
-    basis: z.string().regex(/^[a-z][a-z0-9_]{1,30}$/),
+    basis: z.enum(MARKET_BASES),
     selection: z.strictObject({ version: z.literal(1), rank: z.int().min(1).max(45), reason: z.enum(["ranked", "sample"]) }),
     engine: z.strictObject({ version, state: z.literal("none") }),
   }),

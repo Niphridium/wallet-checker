@@ -42,7 +42,8 @@ function sources(stubs = {}) {
 const pure = sources({ 'server-only': {} });
 const { readBundle } = pure('src/programs/market/import.ts');
 const { bundleSignals } = pure('src/programs/market/signal.ts');
-const { marketEnvelope } = pure('src/core/kinds/market.ts');
+const { bundleHeader } = pure('src/programs/market/contract.ts');
+const { marketEnvelope, MARKET_BASES } = pure('src/core/kinds/market.ts');
 
 async function supabase() {
   const { PGlite } = await import('@electric-sql/pglite');
@@ -69,6 +70,36 @@ const one = async (db, sql, args) => Object.values((await rows(db, sql, args))[0
 const counts = async db => Object.fromEntries(await Promise.all(['market_batches', 'core_signals', 'core_tasks', 'core_audit_log']
   .map(async table => [table, Number(await one(db, `select count(*) from public.${table}`))])));
 const refused = (promise, code) => promise.then(() => assert.fail(`expected SQLSTATE ${code}`), error => assert.equal(error.code, code, error.message));
+/** Every part of core_space() in bytes, the database included, and the rows of the four tables. */
+const measured = async db => ({ space: Object.fromEntries((await rows(db, 'select part, bytes from public.core_space()')).map(row => [row.part, Number(row.bytes)])),
+  rows: await counts(db) });
+/**
+ * PostgreSQL 19 (PGlite 0.6.3) makes the page of a table's visibility map the first time it reads rows freshly written: one
+ * plain read of each table an import reads, so a measurement taken after it changes only by what is written.
+ */
+const settle = async db => { for (const table of ['market_batches', 'core_signals', 'core_tasks', 'core_audit_log']) await one(db, `select count(*) from public.${table}`); };
+/** Triage tasks of the market as emit_signal opens them (table owner); created now, they spend the day's allowance. */
+async function marketTasks(db, owner, tasks) {
+  for (const { group, severity = 'low', count = 1, created = null } of tasks) {
+    await db.query(`insert into public.core_tasks (owner_id, kind, source, origin_ref, title, priority, opened_severity, max_severity, signal_count, created_at)
+      values ($1, 'triage', 'market', $2, 'market.situation', 'low', $3, $3, $4, coalesce($5::timestamptz, now()))`, [owner, group, severity, count, created]);
+  }
+}
+/** Spends `high` strong and `shared` other new tasks of the owner's allowance today, on pairs no file of this test names. */
+const spend = (db, owner, { high, shared }) => marketTasks(db, owner, [
+  ...Array.from({ length: high }, (_, n) => ({ group: `market:syn-spent:H${n}USDT:2026-12-17`, severity: 'high' })),
+  ...Array.from({ length: shared }, (_, n) => ({ group: `market:syn-spent:S${n}USDT:2026-12-17` })),
+]);
+/** Fills the owner's journal of today for one kind of actor up to the 2,000 rows of core_audit_chain (table owner). */
+async function fillJournal(db, owner, actor) {
+  const have = Number(await one(db, `select count(*) from public.core_audit_log where owner_id = $1 and actor_kind = $2 and action not like 'legacy.%'
+    and at >= date_trunc('day', now() at time zone 'UTC') at time zone 'UTC'`, [owner, actor]));
+  await db.query(actor === 'owner'
+    ? `insert into public.core_audit_log (owner_id, actor_kind, actor_id, action, object_kind, object_id, detail)
+        select $1, 'owner', $1, 'list.change', 'list', gen_random_uuid()::text, '{"probe":true}' from generate_series(1, $2::int)`
+    : `insert into public.core_audit_log (owner_id, actor_kind, actor_id, action, object_kind, object_id, detail)
+        select $1, 'system', null, 'evidence.mismatch', 'case', gen_random_uuid()::text, '{"probe":true}' from generate_series(1, $2::int)`, [owner, 2000 - have]);
+}
 
 /** The SQL call of the route: the checked file and one envelope per line, in file order. */
 function prepared(bytes = BYTES, id = crypto.randomUUID()) {
@@ -103,8 +134,11 @@ const OWNER = '00000000-0000-4000-8000-0000000000a1', OTHER = '00000000-0000-400
 const MAIN = '00000000-0000-4000-8000-0000000000f1', BACKUP = '00000000-0000-4000-8000-0000000000f2';
 const now = () => Math.floor(Date.now() / 1000);
 const b64 = value => Buffer.from(JSON.stringify(value)).toString('base64url');
-const token = (secondsAgo, sub = OWNER) => `${b64({ alg: 'ES256', typ: 'JWT' })}.${b64({ sub, role: 'authenticated', aal: 'aal2',
-  amr: [{ method: 'totp', timestamp: now() - secondsAgo }, { method: 'password', timestamp: now() - 86_400 }] })}.c2lnbmF0dXJl`;
+/** The one signature the Auth fixture takes, as Supabase Auth takes only its own. */
+const SIGNATURE = 'c2lnbmF0dXJl';
+const claims = (secondsAgo, sub) => ({ sub, role: 'authenticated', aal: 'aal2',
+  amr: [{ method: 'totp', timestamp: now() - secondsAgo }, { method: 'password', timestamp: now() - 86_400 }] });
+const token = (secondsAgo, sub = OWNER) => `${b64({ alg: 'ES256', typ: 'JWT' })}.${b64(claims(secondsAgo, sub))}.${SIGNATURE}`;
 const factor = id => ({ id, status: 'verified', factor_type: 'totp', friendly_name: id.slice(-2) });
 
 /** PostgREST as far as the route uses it: rpc(), and select with eq, in and maybeSingle. `log` names every call. */
@@ -131,7 +165,13 @@ function storage(db, log) {
   };
   return { createClient: () => ({
     auth: { getUser: async jwt => {
-      const { sub } = JSON.parse(Buffer.from(jwt.split('.')[1], 'base64url').toString('utf8'));
+      // As Supabase Auth: a token with another signature, or one that names the algorithm `none`, has no user, so the claims
+      // of a forged token never reach the owner check (security review of MS1, L-4).
+      const [head, body, signature] = jwt.split('.');
+      let alg = null;
+      try { alg = JSON.parse(Buffer.from(head, 'base64url').toString('utf8')).alg; } catch { /* Refused below. */ }
+      if (alg !== 'ES256' || signature !== SIGNATURE) return { data: { user: null }, error: { message: 'invalid JWT', status: 403 } };
+      const { sub } = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
       return { data: { user: { id: sub, app_metadata: { provider: 'email', role: 'owner', factors: [MAIN, BACKUP] }, factors: [factor(MAIN), factor(BACKUP)] } }, error: null };
     } },
     rpc: async (name, args) => {
@@ -148,6 +188,16 @@ function storage(db, log) {
   }) };
 }
 
+/** A body that never ends, 64 KiB a pull, made only when read; `state` says how much was pulled and whether it was let go. */
+function endless(chunk = 64 * 1024) {
+  const state = { bytes: 0, cancelled: false };
+  const stream = new ReadableStream({
+    pull(controller) { state.bytes += chunk; controller.enqueue(new Uint8Array(chunk).fill(0x41)); },
+    cancel() { state.cancelled = true; },
+  }, { highWaterMark: 0 });
+  return { stream, state };
+}
+
 /** The handlers of src/app/api/market/route.ts over this database; `call` answers status and JSON body. */
 async function route(db) {
   Object.assign(process.env, { SUPABASE_URL: 'https://fixture.supabase.co', SUPABASE_SECRET_KEY: 'fixture-secret', SUPABASE_PUBLISHABLE_KEY: 'fixture-public' });
@@ -156,7 +206,9 @@ async function route(db) {
   const log = [];
   const handlers = sources({ 'server-only': {}, '@supabase/supabase-js': storage(db, log) })('src/app/api/market/route.ts');
   const call = async ({ method = 'GET', query = '', jwt = token(60), body, headers = {} } = {}) => {
-    const request = new Request(`https://nexus.invalid/api/market${query}`, { method, body, headers: { authorization: `Bearer ${jwt}`, ...headers } });
+    const init = { method, body, headers: { authorization: `Bearer ${jwt}`, ...headers } };
+    if (body instanceof ReadableStream) init.duplex = 'half';
+    const request = new Request(`https://nexus.invalid/api/market${query}`, init);
     const reply = await handlers[method](request);
     return { status: reply.status, body: await reply.json() };
   };
@@ -276,13 +328,33 @@ test('market 10: no browser rights; the server role cannot change or delete a ba
   await refused(db.query('update public.market_batches set venue = \'syn-other\''), '42501');
   await refused(db.query('delete from public.market_batches'), '42501');
   // A row whose sum is not the sum of its text, or a text that is not printable ASCII, never goes in.
-  const insert = (body, sum) => db.query(`insert into public.market_batches (id, owner_id, body, sha256, contract, data_kind, basis, venue, observed_from,
-      observed_until, items, line_sha256, counts) values ($1, $2, $3, $4, 'market-bundle/1', 'synthetic', 'synthetic', 'syn-demo',
-      '2026-11-02T00:00:00Z', '2026-11-05T00:00:00Z', 0, $5::text[], '{}')`, [crypto.randomUUID(), owner, body, sum, `{${sha(body.slice(0, -1))}}`]);
+  const insert = (body, sum, dataKind = 'synthetic', basis = 'synthetic', venue = 'syn-demo') => db.query(`insert into public.market_batches (id, owner_id,
+      body, sha256, contract, data_kind, basis, venue, observed_from, observed_until, items, line_sha256, counts) values ($1, $2, $3, $4,
+      'market-bundle/1', $5, $6, $7, '2026-11-02T00:00:00Z', '2026-11-05T00:00:00Z', 0, $8::text[], '{}')`,
+    [crypto.randomUUID(), owner, body, sum, dataKind, basis, venue, `{${sha(body.slice(0, -1))}}`]);
   const header = headerOnly(1).toString('utf8');
   await refused(insert(header, 'f'.repeat(64)), '23514');
   await refused(insert(header.replace('syn-demo', 'syn-dеmo'), sha(header.replace('syn-demo', 'syn-dеmo'))), '23514');
   await refused(db.query('select public.import_market_batch($1, $2, $3, $4, \'[]\'::jsonb)', [owner, crypto.randomUUID(), header, 'f'.repeat(64)]), '22023');
+  // The table holds the rules of the format on its own (security review of MS1, L-2 and L-4): public data never with a
+  // `syn-` venue or the basis `synthetic`, invented data never without them, and the basis only from the format's closed
+  // list, so no basis of a licensed or unchecked source (binance_api, chainalysis) goes in.
+  const breaks = async (constraint, ...columns) => {
+    const error = await insert(header, sha(header), ...columns).then(() => null, caught => caught);
+    assert.ok(error, `${columns.join(' / ')} went in`);
+    assert.deepEqual([error.code, error.message.includes(`"${constraint}"`)], ['23514', true], `${columns.join(' / ')}: ${error.message}`);
+  };
+  await breaks('market_batches_synthetic_basis', 'public', 'synthetic', 'syn-demo');
+  await breaks('market_batches_synthetic_basis', 'public', 'synthetic', 'binance');
+  await breaks('market_batches_synthetic_venue', 'synthetic', 'synthetic', 'binance');
+  for (const basis of ['binance_api', 'chainalysis', 'binance_vision']) {
+    await breaks('market_batches_basis_check', 'public', basis, 'binance');
+    await breaks('market_batches_basis_check', 'synthetic', basis, 'syn-demo');
+  }
+  const listed = await one(db, `select pg_get_constraintdef(oid) from pg_constraint where conrelid = 'public.market_batches'::regclass
+    and conname = 'market_batches_basis_check'`);
+  assert.deepEqual([...listed.matchAll(/'([^']*)'/g)].map(match => match[1]), [...MARKET_BASES], 'the list of the table is the list of the format');
+  assert.deepEqual([...bundleHeader.shape.basis.options], [...MARKET_BASES]);
   // The table owner too: the trigger refuses every change of a stored batch.
   await db.exec('reset role');
   await refused(db.query('update public.market_batches set venue = \'syn-other\''), 'WC403');
@@ -427,6 +499,24 @@ test('market 14: GET at the owner level, POST a fresh import; a code older than 
   assert.equal(Number(await one(db, 'select count(*) from public.market_batches')), 0);
   // Reading needs the owner level only.
   assert.equal((await call({ query: '?batches', jwt: old })).status, 200);
+  // A forged token that names the algorithm `none`: without a signature it never reaches Supabase Auth, with one Auth has no
+  // user for it. 401 either way, before any query and before any byte of the body is read (security review of MS1, L-4).
+  const none = signature => `${b64({ alg: 'none', typ: 'JWT' })}.${b64(claims(10, OWNER))}.${signature}`;
+  for (const jwt of [none(''), none('x'), none(SIGNATURE)]) {
+    for (const method of ['GET', 'POST']) {
+      const { stream, state } = endless();
+      log.length = 0;
+      const answer = await call({ method, jwt, ...(method === 'GET' ? { query: '?batches' } : { body: stream, headers: { 'x-bundle-sha256': SUM } }) });
+      assert.deepEqual(answer, { status: 401, body: { error: 'sign_in' } }, `${method} with the signature «${jwt.split('.')[2]}»`);
+      assert.deepEqual([log, state.bytes], [[], 0]);
+    }
+  }
+  // A body that never ends is read up to 1 MiB and one chunk, then let go: 413, nothing kept and no query.
+  const { stream, state } = endless();
+  log.length = 0;
+  assert.deepEqual(await call({ method: 'POST', body: stream, headers: { 'x-bundle-sha256': SUM } }), { status: 413, body: { error: 'too_large' } });
+  assert.ok(state.bytes > MiB && state.bytes <= MiB + 64 * 1024 && state.cancelled, JSON.stringify(state));
+  assert.deepEqual(log, []);
   // A file over 1 MiB, by its header or by its bytes, answers 413; a wrong or missing sum, or a file with one byte changed,
   // answers 400; none of them reaches the database.
   log.length = 0;
@@ -441,6 +531,10 @@ test('market 14: GET at the owner level, POST a fresh import; a code older than 
   assert.deepEqual(await upload(changed, token(60), SUM), { status: 400, body: { error: 'digest_mismatch' } });
   const withNotes = Buffer.from(BYTES.toString('utf8').replace('"engine":', '"notes":"x","engine":'));
   assert.deepEqual(await upload(withNotes), { status: 400, body: { error: 'unknown_field', line: 1, path: 'notes' } });
+  // PostgreSQL has no year 0000: such a time is refused by the reader, not by the database with 503 (security review of MS1, L-1).
+  const yearZero = Buffer.from(`${JSON.stringify({ ...JSON.parse(headerOnly(9).toString('utf8')), observedFrom: '0000-01-01T00:00:00Z',
+    observedUntil: '0000-01-02T00:00:00Z', gaps: [] })}\n`);
+  assert.deepEqual(await upload(yearZero), { status: 400, body: { error: 'bad_value', line: 1, path: 'observedFrom' } });
   assert.deepEqual(log.filter(entry => !entry.startsWith('rpc core_notice')), [], 'refused before any query');
   assert.equal(Number(await one(db, 'select count(*) from public.market_batches')), 0);
   // A query the route does not know is refused, and so is a repeated key.
@@ -481,9 +575,10 @@ test('market 17: reading a line computes its sum again; a line changed in the da
   const page = await call({ query: `?batch=${batch}&item=5` });
   assert.equal(page.status, 200);
   assert.deepEqual([page.body.check.matches, page.body.signal, page.body.check.journal], [false, null, SUM]);
-  const rowsAfter = await rows(db, `select action, object_kind, object_id, detail from public.core_audit_log where seq > 0 order by seq desc limit 1`);
+  const rowsAfter = await rows(db, `select actor_kind, action, object_kind, object_id, detail from public.core_audit_log where seq > 0 order by seq desc limit 1`);
   assert.equal(Number(await one(db, 'select count(*) from public.core_audit_log')), journalBefore + 1);
-  assert.deepEqual([rowsAfter[0].action, rowsAfter[0].object_kind, rowsAfter[0].object_id], ['evidence.mismatch', 'batch', batch]);
+  // A row of the site, as the core counts mismatches (20261217020000; security review of MS1, L-3).
+  assert.deepEqual([rowsAfter[0].actor_kind, rowsAfter[0].action, rowsAfter[0].object_kind, rowsAfter[0].object_id], ['system', 'evidence.mismatch', 'batch', batch]);
   assert.deepEqual(JSON.parse(rowsAfter[0].detail), { line: 5, sha256: sha(forged), computed: sha(forged), journal: SUM, lineSha256: sha(LINES[4]),
     lineComputed: tampered.sha256 });
   // The whole file is no longer the one of the import: every line of it says so, and its page lists no line.
@@ -491,6 +586,118 @@ test('market 17: reading a line computes its sum again; a line changed in the da
   const whole = await call({ query: `?batch=${batch}` });
   assert.deepEqual([whole.body.check.matches, whole.body.situations, whole.body.header], [false, [], null]);
   assert.equal((await one(db, 'select public.verify_core_audit($1, 1)', [OWNER])).ok, true, 'the chain of the journal still holds');
+  await db.close();
+});
+
+test('market 17 on a full day: a changed line is still answered «не совпала» when the journal of the owner or of the site, or the database, is full', { timeout: 300_000 }, async () => {
+  const db = await migrated();
+  const { upload, call } = await route(db);
+  const { batch } = (await upload()).body;
+  // Someone with the owner's rights on the database changes the stored sums of lines 6, 7 and 8.
+  await db.exec('reset role');
+  await db.exec('alter table public.market_batches disable trigger market_batches_no_update');
+  await db.query(`update public.market_batches set line_sha256[6] = repeat('b', 64), line_sha256[7] = repeat('c', 64), line_sha256[8] = repeat('d', 64)
+    where id = $1`, [batch]);
+  await db.exec('alter table public.market_batches enable trigger market_batches_no_update');
+  const written = async () => (await rows(db, `select actor_kind, detail::jsonb->>'line' as line from public.core_audit_log
+    where action = 'evidence.mismatch' and object_kind = 'batch' order by seq`)).map(row => `${row.actor_kind} ${row.line}`);
+  const shown = async line => {
+    await db.exec('set role service_role');
+    const page = await call({ query: `?batch=${batch}&item=${line}` });
+    await db.exec('reset role');
+    assert.equal(page.status, 200, `line ${line}: ${JSON.stringify(page.body)}`);
+    assert.deepEqual([page.body.check.matches, page.body.check.line.stored, page.body.signal], [false, { 6: 'b', 7: 'c', 8: 'd' }[line].repeat(64), null]);
+  };
+  // The owner's 2,000 rows of the day are used up: a mismatch is a row of the site, so it is written all the same.
+  await fillJournal(db, OWNER, 'owner');
+  await shown(6);
+  assert.deepEqual(await written(), ['system 6']);
+  // The database at its 450 MiB reserve, then the site's 2,000 rows used up: the line is answered, and its row waits for a
+  // read on a later day.
+  const restore = await substituteCaps(db, { ...CAPS, reserve: 1 });
+  await shown(7);
+  await restore();
+  await fillJournal(db, OWNER, 'system');
+  await shown(8);
+  assert.deepEqual(await written(), ['system 6']);
+  assert.equal((await one(db, 'select public.verify_core_audit($1, 1)', [OWNER])).ok, true, 'the chain of the journal still holds');
+  await db.close();
+});
+
+test('M-1: a file that does not fit is refused before anything is written: 50 posts with the allowance spent, the owner\'s or the site\'s journal full change no part, no size and no row', { timeout: 600_000 }, async () => {
+  for (const [name, prepare, answer] of [
+    ['allowance spent', db => spend(db, OWNER, { high: 10, shared: 40 }), { status: 409, body: { error: 'daily_allowance', line: 2, allowance: { high: 0, shared: 0 } } }],
+    ['owner\'s journal full', db => fillJournal(db, OWNER, 'owner'), { status: 429, body: { error: 'audit_daily_limit' } }],
+    ['site\'s journal full', db => fillJournal(db, OWNER, 'system'), { status: 429, body: { error: 'audit_daily_limit' } }],
+  ]) {
+    const db = await migrated();
+    const { upload, log } = await route(db);
+    await db.exec('reset role');
+    await prepare(db);
+    await settle(db);
+    await db.exec('set role service_role');
+    const before = await measured(db);
+    log.length = 0;
+    for (let n = 1; n <= 50; n += 1) assert.deepEqual(await upload(), answer, `${name}, post ${n}`);
+    assert.deepEqual(log, Array(50).fill('rpc import_market_batch'), name);
+    // pg_total_relation_size of every part and pg_database_size: a dead row of an undone import would show here.
+    assert.deepEqual(await measured(db), before, name);
+    await db.close();
+  }
+});
+
+test('M-1: the check before the first write counts as emit_signal does: repeats and open tasks with room take no allowance; a task that fills up opens the next', { timeout: 300_000 }, async () => {
+  const db = await migrated();
+  const { upload } = await route(db);
+  const [THIRD, FOURTH] = ['00000000-0000-4000-8000-0000000000c3', '00000000-0000-4000-8000-0000000000d4'];
+  await db.exec('reset role');
+  for (const id of [THIRD, FOURTH]) await db.query('insert into auth.users(id) values ($1)', [id]);
+  // The tasks the invented file opens: per pair and UTC day, one of the class of its first line.
+  const { signals } = prepared();
+  const lines = new Map();
+  for (const [index, signal] of signals.entries()) lines.set(signal.groupKey, [...(lines.get(signal.groupKey) ?? []), { line: index + 2, high: signal.severity === 'high' }]);
+  const firstHigh = [...lines.values()].filter(group => group[0].high).map(group => group[0].line);
+  const high = firstHigh.length, shared = lines.size - high;
+  assert.deepEqual([high, shared], [3, 6]);
+  const refusedAsIs = async (owner, answer) => {
+    await settle(db);
+    await db.exec('set role service_role');
+    const before = await measured(db);
+    assert.deepEqual(await upload(BYTES, token(60, owner)), answer);
+    assert.deepEqual(await measured(db), before, 'nothing written, not even a dead row');
+    await db.exec('reset role');
+  };
+  // One strong task short: refused at the line of the strong task past the allowance.
+  await spend(db, OTHER, { high: 10 - high + 1, shared: 40 - shared });
+  await refusedAsIs(OTHER, { status: 409, body: { error: 'daily_allowance', line: firstHigh.at(-1), allowance: { high: high - 1, shared } } });
+  // Exactly the allowance the file needs: imported whole, and the allowance is spent.
+  await spend(db, OWNER, { high: 10 - high, shared: 40 - shared });
+  await db.exec('set role service_role');
+  const first = await upload();
+  assert.deepEqual([first.status, first.body.stored, first.body.opened], [201, 43, 9]);
+  assert.deepEqual(await one(db, 'select public.core_signal_allowance($1, \'market\')', [OWNER]), { high: 0, shared: 0 });
+  // Its tasks closed, the same situations in another export are repeats: they need no allowance.
+  await db.exec('reset role');
+  await db.query(`update public.core_tasks set state = 'done', disposition = 'explained' where owner_id = $1 and source = 'market'`, [OWNER]);
+  await db.exec('set role service_role');
+  const again = await upload(exportedAgain(1));
+  assert.deepEqual({ ...again.body, batch: undefined }, { result: 'imported', batch: undefined, items: 43, stored: 0, duplicate: 43, tasks: 9, opened: 0 });
+  // A third owner with an open task of yesterday for every pair and day of the file and today's allowance spent: every
+  // signal joins its task.
+  await db.exec('reset role');
+  const yesterday = new Date(Date.now() - 86_400_000).toISOString();
+  await marketTasks(db, THIRD, [...lines.keys()].map(group => ({ group, created: yesterday })));
+  await spend(db, THIRD, { high: 10, shared: 40 });
+  await db.exec('set role service_role');
+  const joined = await upload(BYTES, token(60, THIRD));
+  assert.deepEqual({ ...joined.body, batch: undefined }, { result: 'imported', batch: undefined, items: 43, stored: 43, duplicate: 0, tasks: 9, opened: 0 });
+  // A fourth owner the same, but the task of the first pair and day holds 149 signals: its first line fills it, its second
+  // would open the next task, past the allowance. Refused before anything is written.
+  await db.exec('reset role');
+  const [full, ...others] = [...lines.keys()];
+  await marketTasks(db, FOURTH, [{ group: full, count: 149, created: yesterday }, ...others.map(group => ({ group, created: yesterday }))]);
+  await spend(db, FOURTH, { high: 10, shared: 40 });
+  await refusedAsIs(FOURTH, { status: 409, body: { error: 'daily_allowance', line: lines.get(full)[1].line, allowance: { high: 0, shared: 0 } } });
   await db.close();
 });
 
@@ -520,6 +727,23 @@ test('market 8, the core part: emit_signal refuses a market envelope outside its
     assert.equal(await one(db, 'select public.core_signal_fault($1::jsonb)', [JSON.stringify(envelope)]), fault, fault);
     await refused(db.query('select public.emit_signal($1, ($2::jsonb)::text)', [owner, JSON.stringify(envelope)]), '22023');
   }
+  // The basis comes from the closed list of the format, the list of market_batches.basis, in public data too: no basis of
+  // a licensed or unchecked source gets in (security review of MS1, L-2).
+  const asPublic = (signal, basis) => change(signal, s => {
+    const [, , pair, minute] = s.subjects[1].split(':');
+    Object.assign(s, { dataKind: 'public', subjects: [`instrument:binance:${pair}`, `situation:binance:${pair}:${minute}`],
+      dedupeKey: `market:binance:${pair}:${minute}`, groupKey: `market:binance:${pair}:${s.occurredAt.slice(0, 10)}` });
+    s.facts.basis = basis;
+  });
+  for (const basis of ['binance_api', 'chainalysis']) {
+    for (const envelope of [asPublic(base, basis), change(base, s => { s.facts.basis = basis; })]) {
+      assert.equal(await one(db, 'select public.core_signal_fault($1::jsonb)', [JSON.stringify(envelope)]), 'facts', `${envelope.dataKind} ${basis}`);
+      await refused(db.query('select public.emit_signal($1, ($2::jsonb)::text)', [owner, JSON.stringify(envelope)]), '22023');
+      assert.equal(marketEnvelope.safeParse(envelope).success, false, `${envelope.dataKind} ${basis}`);
+    }
+  }
+  assert.deepEqual([...marketEnvelope.shape.facts.shape.basis.options], [...MARKET_BASES]);
+  assert.equal(Number(await one(db, 'select count(*) from public.core_signals')), 0, 'no envelope above was stored');
   // The rule of the C2 review for names, for every source: no control, direction or invisible mark. A market envelope has
   // no free text; each of its strings matches an ASCII pattern, so a mark anywhere is refused.
   for (const [fault, envelope] of [
