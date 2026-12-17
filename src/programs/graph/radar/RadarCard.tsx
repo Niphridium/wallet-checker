@@ -406,7 +406,7 @@ function WalletMenu({ wallet, token, lang, done }: { wallet: MonitoredWallet; to
         ? (ru ? "Радар приостановлен: адрес не проверяется, пока вы его не возобновите." : "Paused: the address is not checked until you resume it.")
         : (ru ? "Проверки возобновлены." : "Checks resumed."))}>{wallet.active ? (ru ? "Пауза" : "Pause") : (ru ? "Возобновить" : "Resume")}</Button>
       <Button variant="quiet" size="sm" disabled={!!busy} onClick={() => setDialog("rename")}>{ru ? "Подпись…" : "Label…"}</Button>
-      <Button variant="quiet" size="sm" className="text-danger-text" disabled={!!busy} onClick={() => setDialog("remove")}>{ru ? "Снять с радара…" : "Remove from the radar…"}</Button>
+      <Button variant="quiet" size="sm" className="text-danger-text!" disabled={!!busy} onClick={() => setDialog("remove")}>{ru ? "Снять с радара…" : "Remove from the radar…"}</Button>
     </MoreMenu>
     {dialog === "rename" && <ConfirmDialog open tone="primary" busy={!!busy} title={ru ? `Подпись для ${walletName(wallet)}` : `Label for ${walletName(wallet)}`}
       confirmLabel={ru ? "Сохранить подпись" : "Save label"} cancelLabel={ru ? "Отмена" : "Cancel"} onCancel={() => setDialog(undefined)}
