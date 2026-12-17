@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
-import { Badge } from "@/components/ui/Badge";
+import { AddressText } from "@/components/ui/AddressText";
+import { Badge, StatusBadge } from "@/components/ui/Badge";
 import { DataTable } from "@/components/ui/DataTable";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { APPROVAL_LABEL } from "@/core/codes";
 import { POLICY_LABEL, QUALITY_LABELS, RUN_STATE_LABELS } from "@/core/evidence/run";
+import { utcMinute } from "@/core/tasks/TaskList";
 import { fmtDate, fmtDateTime, href, type Lang } from "@/lib/i18n";
 import { VERSION_STATE_LABELS, type RunView, type SegmentBody, type VersionRecord } from "./model";
 
@@ -34,22 +36,46 @@ function versionDoc(text: string | null): DocShape | null {
 
 const external = (url: string, label: ReactNode) => <a className="link break-all" href={url} target="_blank" rel="noopener noreferrer">{label}</a>;
 
+/** A table of design A: in a card from 640 px; below that its rows are cards of their own (DataTable). */
+export function TableCard({ title, children }: { title?: string; children: ReactNode }) {
+  return <div className="sm:rounded-card sm:border sm:border-rule sm:bg-surface sm:p-6 sm:shadow-card">
+    {title && <h2 className="type-h2 mb-4">{title}</h2>}
+    {children}
+  </div>;
+}
+
+/** A pill keeps the first line of a table cell level with the text of the cells beside it. */
+export const PillCell = ({ children }: { children: ReactNode }) => <span className="-my-0.75 inline-flex max-w-full flex-wrap gap-1.5 align-top">{children}</span>;
+
+/** The state of a version as a pill, with «одобрено автором» in the same words. */
+function VersionState({ version, lang }: { version: VersionRecord; lang: Lang }) {
+  const label = `${VERSION_STATE_LABELS[version.state][lang]}${version.approval === "self" ? ` · ${APPROVAL_LABEL[lang]}` : ""}`;
+  return version.state === "live" ? <StatusBadge status="ok">{label}</StatusBadge>
+    : version.state === "requested" ? <Badge tone="sun">{label}</Badge>
+    : version.state === "rejected" ? <Badge tone="danger">{label}</Badge>
+    : <StatusBadge status="closed">{label}</StatusBadge>;
+}
+
 export function VersionTable({ versions, lang }: { versions: VersionRecord[]; lang: Lang }) {
   const ru = lang === "ru";
-  return <DataTable caption={ru ? "Версии схемы" : "Versions of the scheme"} rows={[...versions].reverse()} rowKey={version => String(version.n)}
+  return <TableCard title={ru ? "Версии" : "Versions"}><DataTable caption={ru ? "Версии схемы" : "Versions of the scheme"} rows={[...versions].reverse()}
+    rowKey={version => String(version.n)}
     empty={<EmptyState title={ru ? "Версий пока нет" : "No versions yet"}
       text={ru ? "«Выпустить» замораживает проверенный черновик как следующую версию." : "«Release» freezes the checked draft as the next version."} />}
     columns={[
-      { key: "n", header: ru ? "Версия" : "Version", primary: true, render: version => `${ru ? "Версия" : "Version"} ${version.n}` },
-      { key: "state", header: ru ? "Состояние" : "State", render: version => <>
-        {VERSION_STATE_LABELS[version.state][lang]}{version.approval === "self" && <> · {APPROVAL_LABEL[lang]}</>}
-        {!version.intact && <> <Badge tone="danger">{ru ? "сумма не сходится" : "sum mismatch"}</Badge></>}
-      </> },
-      { key: "dates", header: ru ? "Запрос · решение (UTC)" : "Request · decision (UTC)", render: version =>
-        `${fmtDateTime(version.requestedAt, lang)}${version.decidedAt ? ` · ${fmtDateTime(version.decidedAt, lang)}` : ""}` },
+      { key: "n", header: ru ? "Версия" : "Version", primary: true, render: version =>
+        <span className="whitespace-nowrap font-semibold">{ru ? "Версия" : "Version"} {version.n}</span> },
+      { key: "state", header: ru ? "Статус" : "Status", render: version => <PillCell>
+        <VersionState version={version} lang={lang} />
+        {!version.intact && <Badge tone="danger">{ru ? "сумма не сходится" : "sum mismatch"}</Badge>}
+      </PillCell> },
+      { key: "requested", header: ru ? "Запрос (UTC)" : "Requested (UTC)", render: version =>
+        <span className="type-meta whitespace-nowrap">{utcMinute(version.requestedAt, lang)}</span> },
+      { key: "decided", header: ru ? "Решение (UTC)" : "Decided (UTC)", render: version =>
+        <span className="type-meta whitespace-nowrap">{version.decidedAt ? utcMinute(version.decidedAt, lang) : "—"}</span> },
       { key: "note", header: ru ? "Комментарий" : "Comment", hideOnPhone: true, render: version => version.note ?? "—" },
-      { key: "sha", header: "SHA-256", mono: true, hideOnPhone: true, render: version => <span className="break-all">{version.sha256}</span> },
-    ]} />;
+      { key: "sha", header: "SHA-256", hideOnPhone: true, render: version => <AddressText value={version.sha256} kind="hash" display="short" lang={lang} /> },
+    ]} /></TableCard>;
 }
 
 /** Where each rule and parameter comes from: the owner's own heuristic, or a link with the point and the date read (C-42). */
@@ -72,22 +98,31 @@ export function RuleSources({ text, lang }: { text: string | null; lang: Lang })
   </li>)}</ul>;
 }
 
+/** The quality of a run's data as a pill: incomplete data is a warning. */
+export function RunQuality({ quality, lang }: { quality: keyof typeof QUALITY_LABELS; lang: Lang }) {
+  return <Badge tone={quality === "partial" ? "warn" : "neutral"}>{QUALITY_LABELS[quality][lang]}</Badge>;
+}
+
 /** The outcome of a run: the owner's policy, the quality of its data, the scheme version with its approval, the subject. */
 export function RunSummary({ view, lang }: { view: RunView; lang: Lang }) {
   const ru = lang === "ru";
   const body = view.segments[0]?.body ?? null;
   const term = "text-ink-soft";
-  return <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[minmax(0,12rem)_1fr]">
+  return <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[minmax(0,12rem)_1fr]">
     <dt className={term}>{ru ? "Итог" : "Outcome"}</dt>
-    <dd><span className="font-mono">{body?.outcome ?? "—"}</span> · {POLICY_LABEL[lang]}</dd>
+    <dd><span className="font-mono font-semibold">{body?.outcome ?? "—"}</span> · {POLICY_LABEL[lang]}</dd>
     <dt className={term}>{ru ? "Состояние" : "State"}</dt>
-    <dd>{body ? `${RUN_STATE_LABELS[body.state][lang]} · ${QUALITY_LABELS[body.quality][lang]}` : "—"}</dd>
+    <dd>{body ? <PillCell>
+      {body.state === "succeeded" ? <StatusBadge status="ok">{RUN_STATE_LABELS.succeeded[lang]}</StatusBadge>
+        : <Badge tone={body.state === "failed" ? "danger" : "warn"}>{RUN_STATE_LABELS[body.state][lang]}</Badge>}
+      <RunQuality quality={body.quality} lang={lang} />
+    </PillCell> : "—"}</dd>
     <dt className={term}>{ru ? "Схема" : "Scheme"}</dt>
     <dd>{view.flow.name} · {ru ? "версия" : "version"} {view.flow.n}{view.flow.approval === "self" && ` · ${APPROVAL_LABEL[lang]}`}</dd>
     <dt className={term}>{ru ? "Адрес" : "Address"}</dt>
     <dd className="break-all font-mono">{body ? body.input.report.address : "—"}</dd>
     <dt className={term}>{ru ? "Время (UTC)" : "Time (UTC)"}</dt>
-    <dd>{body ? `${fmtDateTime(body.at.started, lang, true)} – ${fmtDateTime(body.at.finished, lang, true)}` : "—"}</dd>
+    <dd className="font-mono">{body ? `${utcMinute(body.at.started, lang, true)} – ${utcMinute(body.at.finished, lang, true)}` : "—"}</dd>
   </dl>;
 }
 

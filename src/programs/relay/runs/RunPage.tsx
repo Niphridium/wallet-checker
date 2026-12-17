@@ -51,18 +51,20 @@ function Run({ id, token, lang, back }: { id: string; token: string; lang: Lang;
   return <>
     <PageHeader title={`${view.flow.name} · ${ru ? "версия" : "version"} ${view.flow.n}`} kicker={title} back={back}
       action={<Button variant="primary" aria-expanded={adding} disabled={!view.intact} onClick={() => setAdding(!adding)}>{ru ? "Добавить в кейс" : "Add to a case"}</Button>} />
-    {!view.intact && <Notice kind="error" title={ru ? "Суммы не сходятся" : "The sums do not match"}>
-      {ru ? "Текст запуска или его версии изменился после записи. Запуск нельзя добавить в кейс." : "The run's text or its version changed after it was written. It cannot be added to a case."}</Notice>}
-    {adding && <AddToCase token={token} lang={lang} run={view.run} />}
-    <Panel title={ru ? "Итог" : "Outcome"}><RunSummary view={view} lang={lang} /></Panel>
-    {view.entries.length > 0 && <Panel title={ru ? "Записи личных списков на сегодня" : "Personal list entries as of today"}>
-      <RunEntries view={view} lang={lang} /></Panel>}
-    {body && <Disclosure tone="panel" summary={ru ? "Шаги и входы" : "Steps and inputs"}>
-      <div className="pb-4"><RunSteps body={body} version={view.flow.body} lang={lang} /></div>
-    </Disclosure>}
-    <Disclosure tone="panel" summary={ru ? "Версия и суммы" : "Version and sums"}>
-      <div className="pb-4"><RunSums view={view} lang={lang} /></div>
-    </Disclosure>
+    <div className="space-y-4">
+      {!view.intact && <Notice kind="error" title={ru ? "Суммы не сходятся" : "The sums do not match"}>
+        {ru ? "Текст запуска или его версии изменился после записи. Запуск нельзя добавить в кейс." : "The run's text or its version changed after it was written. It cannot be added to a case."}</Notice>}
+      {adding && <AddToCase token={token} lang={lang} run={view.run} />}
+      <Panel title={ru ? "Сводка" : "Summary"}><RunSummary view={view} lang={lang} /></Panel>
+      {view.entries.length > 0 && <Panel title={ru ? "Записи личных списков на сегодня" : "Personal list entries as of today"}>
+        <RunEntries view={view} lang={lang} /></Panel>}
+      {body && <Disclosure tone="panel" summary={ru ? "Шаги и входы" : "Steps and inputs"}>
+        <div className="pb-4"><RunSteps body={body} version={view.flow.body} lang={lang} /></div>
+      </Disclosure>}
+      <Disclosure tone="panel" summary={ru ? "Версия и суммы" : "Version and sums"}>
+        <div className="pb-4"><RunSums view={view} lang={lang} /></div>
+      </Disclosure>
+    </div>
   </>;
 }
 

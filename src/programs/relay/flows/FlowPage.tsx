@@ -143,13 +143,15 @@ function Scheme({ id, token, lang, back }: { id: string; token: string; lang: La
         })}>{ru ? "Выпустить" : "Release"}</Button>
       : <Button variant="primary" loading={busy === "check"} loadingLabel={ru ? "Проверяем…" : "Checking…"} disabled={Boolean(busy) || edited}
         onClick={() => void runCheck()}>{ru ? "Проверить" : "Check"}</Button>;
+  // One main button; the trial run beside it; the rest in «Ещё», the refusal and the archive last.
   const secondary = <>
-    {requested && <Button disabled={Boolean(busy)} onClick={() => openDialog("reject")}>{ru ? "Отклонить…" : "Reject…"}</Button>}
     <Button disabled={Boolean(busy)} aria-expanded={trying} onClick={() => setTrying(!trying)}>{ru ? "Запустить на отчёте" : "Try on a report"}</Button>
     <MoreMenu label={ru ? "Ещё" : "More"}>
       {exported && <Button variant="quiet" size="sm" disabled={Boolean(busy)} onClick={() => openDialog("export")}>{ru ? "Выгрузить схему…" : "Export the scheme…"}</Button>}
       {live && <Button variant="quiet" size="sm" disabled={Boolean(busy)} onClick={() => openDialog("offline")}>{ru ? "Снять с работы…" : "Take offline…"}</Button>}
-      {!record.archived && !live && !requested && <Button variant="quiet" size="sm" className="text-danger-text" disabled={Boolean(busy)}
+      {requested && <Button variant="quiet" size="sm" className="text-danger-text!" disabled={Boolean(busy)}
+        onClick={() => openDialog("reject")}>{ru ? `Отклонить версию ${requested.n}…` : `Reject version ${requested.n}…`}</Button>}
+      {!record.archived && !live && !requested && <Button variant="quiet" size="sm" className="text-danger-text!" disabled={Boolean(busy)}
         onClick={() => openDialog("archive")}>{ru ? "В архив…" : "Archive…"}</Button>}
     </MoreMenu>
   </>;
@@ -178,54 +180,56 @@ function Scheme({ id, token, lang, back }: { id: string; token: string; lang: La
       purpose={record.archived ? (ru ? "Схема в архиве: её версии и запуски сохранены." : "The scheme is archived: its versions and runs are kept.")
         : live ? (ru ? `Работает версия ${live.n} · одобрено автором.` : `Version ${live.n} is live · approved by the author.`)
         : (ru ? "Ни одна версия не работает." : "No version is live.")} />
-    <div aria-live="polite" className="space-y-3">{message && <Notice kind={message.kind}>{message.text}</Notice>}</div>
-    {edited && !record.archived && <p className="text-sm text-ink-soft">{ru ? "В черновике есть несохранённые правки: сохраните его, затем нажмите «Проверить»."
-      : "The draft has unsaved edits: save it, then press «Check»."}</p>}
-    {checked && <Panel title={checked.ok ? (ru ? "Проверки пройдены" : "Checks passed") : (ru ? "Проверки не пройдены" : "Checks failed")}>
-      <ul className="space-y-1 text-sm">
-        {checked.problems.map((problem, index) => <li key={index} className="text-danger-text">{problem.check} · {problem.code}{problem.at && ` · ${problem.at}`}</li>)}
-        {checked.tests.map(test => <li key={test.name}><span aria-hidden>{test.ok ? "✓" : "✗"}</span>
-          <span className="sr-only">{test.ok ? (ru ? "пройден:" : "passed:") : (ru ? "не пройден:" : "failed:")}</span> {test.name}
-          {test.mismatches.length > 0 && ` · ${test.mismatches.join("; ")}`}</li>)}
-      </ul>
-    </Panel>}
-    {trying && <Panel title={ru ? "Пробный запуск" : "Trial run"}>
-      <form className="space-y-3" onSubmit={event => void tryOnReport(event)}>
-        <p className="text-sm text-ink-soft">{ru ? "Черновик проходит по сохранённому отчёту; ничего не записывается." : "The draft runs on a saved report; nothing is written."}</p>
-        <Field label={ru ? "Номер сохранённого отчёта" : "Saved report number"}>
-          <Input mono required name="report" autoComplete="off" spellCheck={false} value={report} onChange={event => setReport(event.target.value)}
-            pattern="[0-9a-fA-F-]{36}" placeholder="00000000-0000-4000-8000-000000000000" />
-        </Field>
-        <Button type="submit" loading={busy === "test"} loadingLabel={ru ? "Запускаем…" : "Running…"} disabled={Boolean(busy)}>{ru ? "Запустить" : "Run"}</Button>
-      </form>
-      <div aria-live="polite" className="mt-3 text-sm">
-        {tried && "plan" in tried && <p>
-          {ru ? "Итог" : "Outcome"}: <span className="font-mono">{tried.plan.outcome ?? "—"}</span> · {POLICY_LABEL[lang]} · {QUALITY_LABELS[tried.plan.quality][lang]}
-          {tried.rows.length > 0 && ` · ${ru ? "сработали" : "fired"} ${tried.rows.join(", ")}`}</p>}
-        {tried && "problems" in tried && <div className="text-danger-text">
-          <p>{ru ? "Черновик не прошёл разбор: исправьте его в «JSON схемы» и запустите снова." : "The draft did not parse: fix it under «Scheme JSON» and run again."}</p>
-          <ul className="mt-1 list-disc pl-5">{tried.problems.map((problem, index) => <li key={index}>{problem.check} · {problem.code}{problem.at && ` · ${problem.at}`}</li>)}</ul>
-        </div>}
-        {tried && "error" in tried && <Notice kind="error">{tried.error}</Notice>}
-      </div>
-    </Panel>}
-    <VersionTable versions={record.versions} lang={lang} />
-    <Disclosure tone="panel" summary={ru ? "JSON схемы" : "Scheme JSON"}>
-      <div className="space-y-3 pb-4">
-        <Field label={ru ? "Черновик" : "Draft"} hint={ru ? "Версия не меняется: правка идёт в черновик, а он выпускается следующей версией." : "A version never changes: edits go to the draft, released as the next version."}>
-          <Textarea className="min-h-80 w-full font-mono text-xs" name="draft" autoComplete="off" spellCheck={false} value={draft} readOnly={record.archived}
-            onChange={event => setDraft(event.target.value)} />
-        </Field>
-        {!record.archived && <Button disabled={!edited || Boolean(busy)} loading={busy === "save"} loadingLabel={ru ? "Сохраняем…" : "Saving…"}
-          onClick={() => void act("save", async () => {
-            await post({ action: "save", rev: record.rev, name: record.name, draft });
-            return ru ? "Черновик сохранён." : "Draft saved.";
-          })}>{ru ? "Сохранить черновик" : "Save draft"}</Button>}
-      </div>
-    </Disclosure>
-    <Disclosure tone="panel" summary={ru ? "Источники правил" : "Rule sources"}>
-      <div className="pb-4"><RuleSources text={draft} lang={lang} /></div>
-    </Disclosure>
+    <div aria-live="polite" className="[&:not(:empty)]:mb-4">{message && <Notice kind={message.kind}>{message.text}</Notice>}</div>
+    <div className="space-y-4">
+      {edited && !record.archived && <p className="text-sm text-ink-soft">{ru ? "В черновике есть несохранённые правки: сохраните его, затем нажмите «Проверить»."
+        : "The draft has unsaved edits: save it, then press «Check»."}</p>}
+      {checked && <Panel title={checked.ok ? (ru ? "Проверки пройдены" : "Checks passed") : (ru ? "Проверки не пройдены" : "Checks failed")}>
+        <ul className="space-y-1 text-sm">
+          {checked.problems.map((problem, index) => <li key={index} className="text-danger-text">{problem.check} · {problem.code}{problem.at && ` · ${problem.at}`}</li>)}
+          {checked.tests.map(test => <li key={test.name}><span aria-hidden>{test.ok ? "✓" : "✗"}</span>
+            <span className="sr-only">{test.ok ? (ru ? "пройден:" : "passed:") : (ru ? "не пройден:" : "failed:")}</span> {test.name}
+            {test.mismatches.length > 0 && ` · ${test.mismatches.join("; ")}`}</li>)}
+        </ul>
+      </Panel>}
+      {trying && <Panel title={ru ? "Пробный запуск" : "Trial run"}>
+        <form className="space-y-3" onSubmit={event => void tryOnReport(event)}>
+          <p className="text-sm text-ink-soft">{ru ? "Черновик проходит по сохранённому отчёту; ничего не записывается." : "The draft runs on a saved report; nothing is written."}</p>
+          <Field label={ru ? "Номер сохранённого отчёта" : "Saved report number"}>
+            <Input mono required name="report" autoComplete="off" spellCheck={false} value={report} onChange={event => setReport(event.target.value)}
+              pattern="[0-9a-fA-F-]{36}" placeholder="00000000-0000-4000-8000-000000000000" />
+          </Field>
+          <Button type="submit" loading={busy === "test"} loadingLabel={ru ? "Запускаем…" : "Running…"} disabled={Boolean(busy)}>{ru ? "Запустить" : "Run"}</Button>
+        </form>
+        <div aria-live="polite" className="mt-3 text-sm">
+          {tried && "plan" in tried && <p>
+            {ru ? "Итог" : "Outcome"}: <span className="font-mono">{tried.plan.outcome ?? "—"}</span> · {POLICY_LABEL[lang]} · {QUALITY_LABELS[tried.plan.quality][lang]}
+            {tried.rows.length > 0 && ` · ${ru ? "сработали" : "fired"} ${tried.rows.join(", ")}`}</p>}
+          {tried && "problems" in tried && <div className="text-danger-text">
+            <p>{ru ? "Черновик не прошёл разбор: исправьте его в «JSON схемы» и запустите снова." : "The draft did not parse: fix it under «Scheme JSON» and run again."}</p>
+            <ul className="mt-1 list-disc pl-5">{tried.problems.map((problem, index) => <li key={index}>{problem.check} · {problem.code}{problem.at && ` · ${problem.at}`}</li>)}</ul>
+          </div>}
+          {tried && "error" in tried && <Notice kind="error">{tried.error}</Notice>}
+        </div>
+      </Panel>}
+      <VersionTable versions={record.versions} lang={lang} />
+      <Disclosure tone="panel" summary={ru ? "JSON схемы" : "Scheme JSON"}>
+        <div className="space-y-3 pb-4">
+          <Field label={ru ? "Черновик" : "Draft"} hint={ru ? "Версия не меняется: правка идёт в черновик, а он выпускается следующей версией." : "A version never changes: edits go to the draft, released as the next version."}>
+            <Textarea className="min-h-80 w-full font-mono text-xs" name="draft" autoComplete="off" spellCheck={false} value={draft} readOnly={record.archived}
+              onChange={event => setDraft(event.target.value)} />
+          </Field>
+          {!record.archived && <Button disabled={!edited || Boolean(busy)} loading={busy === "save"} loadingLabel={ru ? "Сохраняем…" : "Saving…"}
+            onClick={() => void act("save", async () => {
+              await post({ action: "save", rev: record.rev, name: record.name, draft });
+              return ru ? "Черновик сохранён." : "Draft saved.";
+            })}>{ru ? "Сохранить черновик" : "Save draft"}</Button>}
+        </div>
+      </Disclosure>
+      <Disclosure tone="panel" summary={ru ? "Источники правил" : "Rule sources"}>
+        <div className="pb-4"><RuleSources text={draft} lang={lang} /></div>
+      </Disclosure>
+    </div>
     <ConfirmDialog open={dialog === "reject"} title={ru ? `Отклонить версию ${requested?.n ?? ""}` : `Reject version ${requested?.n ?? ""}`}
       confirmLabel={ru ? "Отклонить" : "Reject"} cancelLabel={ru ? "Отмена" : "Cancel"} busy={busy === "reject"}
       onCancel={() => setDialog(undefined)} onConfirm={() => confirmNote(() => requested && void act("reject", async () => {

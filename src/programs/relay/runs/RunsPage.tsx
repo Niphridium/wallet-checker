@@ -10,13 +10,16 @@ import { Field, Select } from "@/components/ui/Field";
 import { Notice } from "@/components/ui/Notice";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Panel } from "@/components/ui/Panel";
+import { AddressText } from "@/components/ui/AddressText";
 import { WorkspaceTabs } from "@/components/WorkspacePage";
 import { APPROVAL_LABEL } from "@/core/codes";
-import { POLICY_LABEL, QUALITY_LABELS } from "@/core/evidence/run";
+import { POLICY_LABEL } from "@/core/evidence/run";
+import { utcMinute } from "@/core/tasks/TaskList";
 import { ownerJson } from "@/lib/api/client";
-import { fmtDateTime, href, type Lang } from "@/lib/i18n";
+import { href, type Lang } from "@/lib/i18n";
 import { useBrowserSession } from "@/lib/storage/use-session";
 import type { FlowListItem, RunListItem } from "@/programs/relay/flows/model";
+import { PillCell, RunQuality, TableCard } from "@/programs/relay/flows/views";
 import { relayNav } from "@/programs/relay/nav";
 import { navItem } from "@/shared/nav";
 
@@ -52,21 +55,35 @@ function Runs({ token, lang, tabs, report }: { token: string; lang: Lang; tabs: 
   }, [token]);
   return <>
     <PageHeader title={ru ? "Запуски" : "Runs"} tabs={tabs}
-      purpose={ru ? "Решения ваших схем по сохранённым отчётам. Итог — ваша политика, а не оценка сервиса." : "Your schemes' decisions on saved reports. An outcome is your policy, not the service's rating."} />
-    {report && <StartRun token={token} lang={lang} report={report} />}
-    {failed ? <Notice kind="error">{ru ? "Не удалось загрузить запуски. Обновите страницу." : "Could not load the runs. Reload the page."}</Notice>
-      : runs === null ? <p role="status" className="text-ink-soft">{ru ? "Загружаем запуски…" : "Loading runs…"}</p>
-      : <DataTable caption={ru ? "Запуски" : "Runs"} rows={runs} rowKey={run => run.run}
-        empty={<EmptyState title={ru ? "Запусков пока нет" : "No runs yet"}
-          text={ru ? "Откройте сохранённый отчёт и нажмите «Запустить политику»." : "Open a saved report and press «Run a policy»."} />}
-        columns={[
-          { key: "when", header: ru ? "Когда (UTC)" : "When (UTC)", primary: true, render: run =>
-            <Link className="link inline-flex min-h-11 items-center" href={href(`/runs/${run.run}`, lang)}>{fmtDateTime(run.createdAt, lang)}</Link> },
-          { key: "flow", header: ru ? "Схема" : "Scheme", render: run => <span className="wrap-anywhere">{run.flowName} · {ru ? "версия" : "version"} {run.n}</span> },
-          { key: "outcome", header: ru ? "Итог" : "Outcome", render: run => <><span className="font-mono">{run.outcome ?? "—"}</span> · {QUALITY_LABELS[run.quality][lang]}</> },
-          { key: "subject", header: ru ? "Объект" : "Subject", mono: true, hideOnPhone: true, render: run => <span className="break-all">{run.subject ?? "—"}</span> },
-        ]} />}
+      purpose={ru ? "Итог — ваша политика, а не оценка сервиса." : "An outcome is your policy, not the service's rating."} />
+    <div className="space-y-6">
+      {report && <StartRun token={token} lang={lang} report={report} />}
+      {failed ? <Notice kind="error">{ru ? "Не удалось загрузить запуски. Обновите страницу." : "Could not load the runs. Reload the page."}</Notice>
+        : runs === null ? <p role="status" className="text-ink-soft">{ru ? "Загружаем запуски…" : "Loading runs…"}</p>
+        : <TableCard><DataTable caption={ru ? "Запуски" : "Runs"} rows={runs} rowKey={run => run.run}
+          empty={<EmptyState title={ru ? "Запусков пока нет" : "No runs yet"}
+            text={ru ? "Откройте сохранённый отчёт и нажмите «Запустить политику»." : "Open a saved report and press «Run a policy»."} />}
+          columns={[
+            { key: "when", header: ru ? "Когда (UTC)" : "When (UTC)", primary: true, render: run =>
+              <Link className="link inline-flex min-h-11 items-center font-mono whitespace-nowrap sm:-my-3" href={href(`/runs/${run.run}`, lang)}>
+                {utcMinute(run.createdAt, lang)}</Link> },
+            { key: "flow", header: ru ? "Схема" : "Scheme", render: run => <span className="wrap-anywhere">{run.flowName} · {ru ? "версия" : "version"} {run.n}</span> },
+            { key: "outcome", header: ru ? "Итог" : "Outcome", render: run => <>
+              <span className="mr-2 font-mono font-semibold">{run.outcome ?? "—"}</span>
+              {run.quality === "partial" && <PillCell><RunQuality quality={run.quality} lang={lang} /></PillCell>}
+            </> },
+            { key: "subject", header: ru ? "Адрес" : "Address", render: run => <Subject subject={run.subject} lang={lang} /> },
+          ]} /></TableCard>}
+    </div>
   </>;
+}
+
+/** The subject of a run, `wallet:<tron|btc>:<address>`, as lists print it: «TRON · TQNSHm…h2Nq»; anything else as it is. */
+function Subject({ subject, lang }: { subject: string | null; lang: Lang }) {
+  const wallet = /^wallet:(tron|btc):(.+)$/.exec(subject ?? "");
+  if (!wallet) return <span className="break-all font-mono">{subject ?? "—"}</span>;
+  return <span className="inline-flex flex-wrap gap-x-1.5"><span>{wallet[1] === "btc" ? "Bitcoin" : "TRON"} ·</span>
+    <AddressText value={wallet[2]} display="short" lang={lang} /></span>;
 }
 
 /** «Запустить политику» on one saved report: a live scheme is chosen; one key per choice, so a second press returns the first run. */

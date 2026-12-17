@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Badge, StatusBadge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { DataTable } from "@/components/ui/DataTable";
 import { EmptyState, SignInPrompt } from "@/components/ui/EmptyState";
@@ -10,12 +11,14 @@ import { Notice } from "@/components/ui/Notice";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { WorkspaceTabs } from "@/components/WorkspacePage";
 import { APPROVAL_LABEL } from "@/core/codes";
+import { utcMinute } from "@/core/tasks/TaskList";
 import { ownerJson } from "@/lib/api/client";
-import { fmtDateTime, href, type Lang } from "@/lib/i18n";
+import { href, type Lang } from "@/lib/i18n";
 import { useBrowserSession } from "@/lib/storage/use-session";
 import { relayNav } from "@/programs/relay/nav";
 import { navItem } from "@/shared/nav";
 import { DRAFT_BYTES, type FlowListItem } from "./model";
+import { PillCell, TableCard } from "./views";
 
 const SCHEMES = navItem(relayNav, "flows");
 const ERRORS: Record<string, Record<Lang, string>> = {
@@ -74,21 +77,22 @@ function Schemes({ token, lang, tabs }: { token: string; lang: Lang; tabs: React
       {ru ? "Создать из файла" : "Create from file"}</Button>
   </>;
   return <>
-    <PageHeader title={SCHEMES.label[lang]} tabs={tabs} action={action}
-      purpose={ru ? "Ваши правила решений: версия работает только после проверки и одобрения." : "Your decision rules: a version works only after its checks and approval."} />
+    <PageHeader title={SCHEMES.label[lang]} tabs={tabs} action={action} />
     <div aria-live="polite">{error && <Notice kind="error">{error}</Notice>}</div>
     {flows === null && !error ? <p role="status" className="text-ink-soft">{ru ? "Загружаем схемы…" : "Loading schemes…"}</p>
-      : flows && <DataTable caption={ru ? "Схемы" : "Schemes"} rows={flows} rowKey={flow => flow.id}
+      : flows && <TableCard><DataTable caption={ru ? "Схемы" : "Schemes"} rows={flows} rowKey={flow => flow.id}
         empty={<EmptyState title={ru ? "Схем пока нет" : "No schemes yet"}
           text={ru ? "Создайте схему из файла JSON, например из демо-схемы А1." : "Create a scheme from a JSON file, such as demo scheme A1."} />}
         columns={[
           { key: "name", header: ru ? "Схема" : "Scheme", primary: true, render: flow =>
-            <Link className="link inline-flex min-h-11 items-center wrap-anywhere" href={href(`/flows/${flow.id}`, lang)}>{flow.name}</Link> },
+            <Link className="link inline-flex min-h-11 items-center font-semibold wrap-anywhere sm:-my-3" href={href(`/flows/${flow.id}`, lang)}>{flow.name}</Link> },
           { key: "live", header: ru ? "Работает" : "Live", render: flow => flow.live
-            ? `${ru ? "версия" : "version"} ${flow.live.n} · ${APPROVAL_LABEL[lang]}` : flow.archived ? (ru ? "в архиве" : "archived") : "—" },
-          { key: "requested", header: ru ? "Ждёт одобрения" : "Awaiting approval", hideOnPhone: true, render: flow =>
-            flow.requested ? `${ru ? "версия" : "version"} ${flow.requested}` : "—" },
-          { key: "updated", header: ru ? "Изменена (UTC)" : "Changed (UTC)", hideOnPhone: true, render: flow => fmtDateTime(flow.updatedAt, lang) },
-        ]} />}
+            ? <PillCell><StatusBadge status="ok">{`${ru ? "версия" : "version"} ${flow.live.n} · ${APPROVAL_LABEL[lang]}`}</StatusBadge></PillCell>
+            : flow.archived ? <PillCell><StatusBadge status="closed">{ru ? "В архиве" : "Archived"}</StatusBadge></PillCell> : "—" },
+          { key: "requested", header: ru ? "Ждёт одобрения" : "Awaiting approval", render: flow => flow.requested
+            ? <PillCell><Badge tone="sun">{`${ru ? "версия" : "version"} ${flow.requested}`}</Badge></PillCell> : "—" },
+          { key: "updated", header: ru ? "Изменена (UTC)" : "Changed (UTC)", hideOnPhone: true, render: flow =>
+            <span className="type-meta whitespace-nowrap">{utcMinute(flow.updatedAt, lang)}</span> },
+        ]} /></TableCard>}
   </>;
 }

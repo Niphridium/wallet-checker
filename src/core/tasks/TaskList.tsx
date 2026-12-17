@@ -71,6 +71,10 @@ export function utcWhen(iso: string, lang: Lang, now = Date.now()) {
   if (days === -1) return `${lang === "ru" ? "вчера" : "yesterday"} ${time}`;
   return utcDate(iso, lang);
 }
+/** A UTC date with its time, as tables and the journal print it: «15.12.2026 18:40», with seconds «15.12.2026 18:40:05». */
+export function utcMinute(iso: string, lang: Lang, seconds = false) {
+  return valid(iso) ? `${utcDate(iso, lang)} ${new Date(iso).toISOString().slice(11, seconds ? 19 : 16)}` : "—";
+}
 /** An address shortened to its first 6 and last 4 characters, as lists print it. */
 export const shortAddress = (address: string) => address.length > 12 ? `${address.slice(0, 6)}…${address.slice(-4)}` : address;
 
