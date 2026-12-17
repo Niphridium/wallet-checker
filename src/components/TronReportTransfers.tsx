@@ -6,7 +6,8 @@ import { TronTransferConflicts } from "./TronTransferConflicts";
 import { AddressText } from "@/components/ui/AddressText";
 import { Button } from "@/components/ui/Button";
 import { Field, Select } from "@/components/ui/Field";
-import { fmtDateTime, getDict, type Lang } from "@/lib/i18n";
+import { getDict, type Lang } from "@/lib/i18n";
+import { compactDateTime } from "@/lib/i18n/report";
 import { transactionUrl } from "@/lib/risk/evidence";
 import { formatGraphUnits } from "@/lib/risk/graph-transfer-filter";
 import type { NativeTrxHistory, TransactionEvidence, TronTransferConflict } from "@/lib/risk/types";
@@ -20,7 +21,15 @@ type Props = {
   lang: Lang;
   direction?: string;
   hash?: string;
+  /** false: the public report's list, newest first, without the asset and direction filters and the per-row analysis link. */
+  filters?: boolean;
+  /** Rows shown before «Показать ещё 25». */
+  initial?: number;
+  /** Captions of known counterparties («Заморожен Tether», a service label) in place of the short address. */
+  labels?: Record<string, string>;
 };
+
+const STEP = 25;
 
 /** Ссылка на транзакцию в обозревателе (новая вкладка): короткий хеш, полный — в подсказке и для экранного диктора. */
 export function TxLink({ txId, url, lang }: { txId: string; url: string; lang: Lang }) {
@@ -31,12 +40,12 @@ export function TxLink({ txId, url, lang }: { txId: string; url: string; lang: L
   );
 }
 
-export function TronReportTransfers({ evidence, native, conflicts = [], usdtUnavailable, address, lang, direction, hash }: Props) {
+export function TronReportTransfers({ evidence, native, conflicts = [], usdtUnavailable, address, lang, direction, hash, filters = true, initial = STEP, labels = {} }: Props) {
   const ru = lang === "ru";
   const locale = getDict(lang).locale;
   const [asset, setAsset] = useState("all");
   const [flow, setFlow] = useState("all");
-  const [limit, setLimit] = useState(25);
+  const [limit, setLimit] = useState(initial);
   const selectedDirection = direction && direction !== "all" ? direction : flow;
   // Фильтр — во множественном числе, строка — в единственном.
   const directions: Record<string, string> = ru
@@ -62,21 +71,23 @@ export function TronReportTransfers({ evidence, native, conflicts = [], usdtUnav
     })),
   ].filter(row => (asset === "all" || row.asset === asset) && (selectedDirection === "all" || row.direction === selectedDirection)
     && (!hash || row.txId.toLowerCase() === hash.toLowerCase())).sort((a, b) => (b.time ?? 0) - (a.time ?? 0) || a.id.localeCompare(b.id));
-  return <section aria-label={ru ? "Переводы в снимке" : "Snapshot transfers"} className="space-y-4">
-    <div className="flex flex-wrap items-end gap-4">
+  // The public list puts the rows first and the notes about the TRX and USDT history under them.
+  const note = `text-sm text-ink-soft${filters ? "" : " order-last"}`;
+  return <section aria-label={ru ? "Переводы в снимке" : "Snapshot transfers"} className="flex flex-col gap-4">
+    {filters && <div className="flex flex-wrap items-end gap-4">
       <Field label={ru ? "Актив" : "Asset"}>
-        <Select value={asset} onChange={e => { setAsset(e.target.value); setLimit(25); }}>
+        <Select value={asset} onChange={e => { setAsset(e.target.value); setLimit(initial); }}>
           <option value="all">{ru ? "Все активы" : "All assets"}</option><option>USDT</option><option>TRX</option>
         </Select>
       </Field>
       {(!direction || direction === "all") && <Field label={ru ? "Направление" : "Direction"}>
-        <Select value={flow} onChange={e => { setFlow(e.target.value); setLimit(25); }}>
+        <Select value={flow} onChange={e => { setFlow(e.target.value); setLimit(initial); }}>
           {Object.entries(directions).map(([key, label]) => <option value={key} key={key}>{label}</option>)}
         </Select>
       </Field>}
       <p role="status" className="flex min-h-11 items-center text-sm text-ink-soft">{ru ? "Строк" : "Rows"}: {rows.length}</p>
-    </div>
-    {asset !== "USDT" && <p className="text-sm text-ink-soft">{!native
+    </div>}
+    {asset !== "USDT" && <p className={note}>{!native
       ? (ru ? "В этом снимке история TRX не собиралась." : "TRX history was not collected for this snapshot.")
       : native.status === "error"
         ? (ru ? "TronGrid не вернул историю TRX при формировании снимка." : "TronGrid did not return TRX history for this snapshot.")
@@ -84,19 +95,25 @@ export function TronReportTransfers({ evidence, native, conflicts = [], usdtUnav
           {native.status === "partial" ? (ru ? " Загрузка прервалась. Показаны полученные страницы." : " Collection was interrupted. Showing the pages received.")
             : native.hasMore && (ru ? " Более ранние операции за пределами окна." : " Earlier activity falls outside the window.")}</>}</p>}
     {asset !== "TRX" && <TronTransferConflicts disputes={disputes} lang={lang} />}
-    {asset !== "TRX" && usdtUnavailable && <p className="text-sm text-ink-soft">{ru ? "История USDT недоступна в этом снимке." : "USDT history is unavailable in this snapshot."}</p>}
-    {rows.length > 0 && <ol className="divide-y divide-rule border-y border-rule">
-      {rows.slice(0, limit).map(row => <li key={row.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
-        <div className="min-w-0">
-          <p><span className="font-semibold tabular-nums">{row.amount}</span> · {rowDirection[row.direction]}</p>
-          {row.time && <p className="text-sm text-ink-soft">{fmtDateTime(new Date(row.time).toISOString(), lang)}{"\u00a0"}UTC</p>}
-          {row.peer && <p translate="no" className="text-sm"><AddressText value={row.peer} display="short" lang={lang} /></p>}
-          <TxLink txId={row.txId} url={transactionUrl(row)} lang={lang} />
-        </div>
-        <AnalyzeTransactionLink lang={lang} chain="tron" txId={row.txId} />
+    {asset !== "TRX" && usdtUnavailable && <p className={note}>{ru ? "История USDT недоступна в этом снимке." : "USDT history is unavailable in this snapshot."}</p>}
+    {/* A row: date and time (UTC) · direction · counterparty · amount · short hash. */}
+    {rows.length > 0 && <ol className="divide-y divide-rule">
+      {rows.slice(0, limit).map(row => <li key={row.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-1.5">
+        <span className="type-meta w-34 shrink-0 text-ink-soft">{row.time ? compactDateTime(row.time, lang) : "—"}</span>
+        <span className="flex min-w-0 flex-1 basis-40 items-center gap-2">
+          <span aria-hidden className="w-4 shrink-0 text-center font-bold">{row.direction === "incoming" ? "←" : row.direction === "outgoing" ? "→" : "↔"}</span>
+          <span className="sr-only">{rowDirection[row.direction]}</span>
+          {row.peer && labels[row.peer] ? <span className="truncate font-semibold" title={row.peer}>{labels[row.peer]}</span>
+            : row.peer && <span translate="no"><AddressText value={row.peer} display="short" lang={lang} /></span>}
+        </span>
+        <span className="font-bold whitespace-nowrap tabular-nums">{row.amount}</span>
+        <TxLink txId={row.txId} url={transactionUrl(row)} lang={lang} />
+        {filters && <AnalyzeTransactionLink lang={lang} chain="tron" txId={row.txId} />}
       </li>)}
     </ol>}
     {!rows.length && <p className="text-ink-soft">{ru ? "Нет сохранённых строк для выбранного фильтра." : "No saved rows match the filter."}</p>}
-    {limit < rows.length && <Button onClick={() => setLimit(limit + 25)}>{ru ? "Показать ещё" : "Show more"}</Button>}
+    {limit < rows.length && <Button size="sm" className="self-start" onClick={() => setLimit(limit + STEP)}>
+      {ru ? `Показать ещё ${Math.min(STEP, rows.length - limit)}` : `Show ${Math.min(STEP, rows.length - limit)} more`}
+    </Button>}
   </section>;
 }

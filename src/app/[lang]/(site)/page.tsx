@@ -1,170 +1,132 @@
-import { Activity, Check, Network, ShieldAlert, Snowflake, Tag } from "lucide-react";
+import { Activity, Check, ChevronDown, Network, Shield, Snowflake, Tag } from "lucide-react";
 import { connection } from "next/server";
-import { Suspense, type ReactNode } from "react";
+import { Suspense } from "react";
 import { AddressForm } from "@/components/AddressForm";
-import { HeroVisual } from "@/components/HeroVisual";
+import { HeroVisual, PdfPreview } from "@/components/HeroVisual";
 import { RecentChecks } from "@/components/RecentChecks";
-import { RiskScale } from "@/components/RiskScale";
 import { RiskBadge } from "@/components/ui/Badge";
-import { BrandName } from "@/components/ui/Brand";
 import { ButtonLink } from "@/components/ui/Button";
-import { Disclosure } from "@/components/ui/Disclosure";
-import { Panel } from "@/components/ui/Panel";
-import { fmtDate, fmtUsdt, getDict, href, type Lang } from "@/lib/i18n";
+import { getDict, href, plural, type Lang } from "@/lib/i18n";
+import { compactDate } from "@/lib/i18n/report";
 import { langFrom } from "@/lib/i18n/params";
 import { currentOfac } from "@/lib/ofac/runtime";
 
 /** Иконки пяти проверок по id из словаря (словари — только текст). */
-const CHECK_ICON = { sanctions: ShieldAlert, freeze: Snowflake, connections: Network, labels: Tag, behaviour: Activity } as const;
+const CHECK_ICON = { sanctions: Shield, freeze: Snowflake, connections: Network, labels: Tag, behaviour: Activity } as const;
 
+/** Главная (макет A, экран «а»): первый экран с полем и примером отчёта, уровни, проверки, PDF и вопросы. */
 export default async function Home({ params }: PageProps<"/[lang]">) {
   const lang = await langFrom(params);
   const d = getDict(lang);
   const h = d.home;
   return (
-    <>
-      <section className="mx-auto grid w-full max-w-6xl gap-10 px-5 py-10 sm:px-7 lg:grid-cols-[minmax(0,1fr)_26rem] lg:items-center lg:gap-16 lg:py-16">
-        <div className="min-w-0">
-          <p className="type-kicker">{h.kicker}</p>
-          <h1 className="type-display mt-3 text-balance">{h.h1}</h1>
-          <p className="mt-4 max-w-[56ch] text-lg text-ink-soft">{h.lede}</p>
-          <div className="mt-8 max-w-xl">
-            <AddressForm lang={lang} />
+    <div className="mx-auto grid w-full max-w-site gap-14 px-4 pt-8 pb-16 sm:gap-18 sm:pt-12">
+      <section aria-labelledby="home-title" className="flex flex-wrap items-center justify-between gap-x-20 gap-y-10">
+        <div className="grid min-w-0 max-w-160 shrink grow basis-140 gap-7">
+          <div className="grid gap-4">
+            <p className="type-kicker">{h.kicker}</p>
+            <h1 id="home-title" className="type-display">{h.h1}</h1>
+            <p className="max-w-140 text-lg text-ink-soft">{h.lede}</p>
           </div>
+          <AddressForm lang={lang} />
           <Suspense fallback={null}>
             <OfacSummary lang={lang} />
           </Suspense>
+          <RecentChecks lang={lang} />
         </div>
         <HeroVisual lang={lang} />
       </section>
 
-      <RecentChecks lang={lang} />
-
-      <HomeSection id="levels" kicker={h.levelsKicker} title={h.levelsTitle}>
-        <ul className="max-w-3xl divide-y divide-rule border-y border-rule">
+      <section aria-labelledby="levels-title" className="grid gap-5">
+        <h2 id="levels-title" className="text-2xl leading-tight font-extrabold tracking-tight text-balance">{h.levelsTitle}</h2>
+        <ul className="grid gap-4 md:grid-cols-3">
           {h.levels.map((l) => (
-            <li key={l.level} className="py-4 sm:grid sm:grid-cols-[17rem_minmax(0,1fr)] sm:gap-6">
-              <div className="flex flex-wrap items-center gap-3">
-                <RiskBadge level={l.level} lang={lang} />
-                <span className="whitespace-nowrap text-ink-soft tabular-nums">{l.range}</span>
-              </div>
-              <p className="mt-2 sm:mt-0.5">{l.text}</p>
+            <li key={l.level} className="grid content-start gap-3 rounded-card border border-rule bg-surface px-5.5 pt-5 pb-5.5 shadow-card">
+              <h3 className="flex flex-wrap items-center justify-between gap-2">
+                <span className="type-number">{l.range}</span>
+                <RiskBadge level={l.level} size="sm" lang={lang} />
+              </h3>
+              <p className="text-md">{l.text}</p>
             </li>
           ))}
         </ul>
-      </HomeSection>
+      </section>
 
-      <HomeSection id="checks" kicker={h.checksKicker} title={h.checksTitle}>
-        <ul className="max-w-3xl divide-y divide-rule border-y border-rule">
+      <section aria-labelledby="checks-title" className="grid gap-5">
+        <h2 id="checks-title" className="text-2xl leading-tight font-extrabold tracking-tight text-balance">{h.checksTitle}</h2>
+        <ul className="grid gap-x-6 rounded-card border border-rule bg-surface px-6 py-1.5 shadow-card max-lg:divide-y max-lg:divide-rule lg:grid-cols-5">
           {h.checks.map((c) => {
             const Icon = CHECK_ICON[c.id];
             return (
-              <li key={c.id} className="flex gap-4 py-5">
-                <Icon aria-hidden className="mt-0.5 size-6 shrink-0 text-accent" />
-                <div className="min-w-0">
-                  <h3 className="type-h3">{c.title}</h3>
-                  <p className="mt-1 text-ink-soft">{c.text}</p>
-                </div>
+              <li key={c.id} className="flex items-start gap-3 py-4.5">
+                <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-full bg-paper text-ink">
+                  <Icon className="size-5" />
+                </span>
+                <span className="min-w-0">
+                  <span className="type-h3 block">{c.title}</span>
+                  <span className="type-small block text-ink-soft">{c.text}</span>
+                </span>
               </li>
             );
           })}
         </ul>
-      </HomeSection>
+      </section>
 
-      <HomeSection id="how" kicker={h.howKicker} title={h.howTitle}>
-        <ol className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
-          {h.steps.map((s, i) => (
-            <li key={s.title}>
-              <span className="type-h1 text-accent tabular-nums">{i + 1}</span>
-              <h3 className="type-h3 mt-2">{s.title}</h3>
-              <p className="mt-1 text-ink-soft">{s.text}</p>
-            </li>
-          ))}
-        </ol>
-      </HomeSection>
-
-      <HomeSection id="pdf" kicker={h.pdfKicker} title={h.pdfTitle}>
-        <div className="grid gap-10 lg:grid-cols-2 lg:items-start">
-          <div>
-            <p className="max-w-[52ch] text-ink-soft">{h.pdfLede}</p>
-            <ul className="mt-6 grid gap-3 sm:grid-cols-2">
-              {h.pdfBullets.map((t) => (
-                <li key={t} className="flex gap-3">
-                  <Check aria-hidden className="mt-0.5 size-5 shrink-0 text-ink" />
-                  {t}
-                </li>
-              ))}
-            </ul>
-            <ButtonLink href={href("/project", lang)} className="mt-8">{h.pdfCta}</ButtonLink>
+      <section aria-labelledby="pdf-title" className="flex flex-wrap items-center justify-between gap-x-12 gap-y-8 rounded-window border border-rule bg-surface p-5 shadow-card sm:p-10">
+        <div className="grid min-w-0 max-w-130 shrink grow basis-90 gap-5.5">
+          <div className="grid gap-2">
+            <p className="type-kicker">{h.pdfKicker}</p>
+            <h2 id="pdf-title" className="text-2xl leading-tight font-extrabold tracking-tight text-balance sm:text-3xl">{h.pdfTitle}</h2>
           </div>
-          <PdfSample lang={lang} />
+          <ul className="grid gap-3">
+            {h.pdfBullets.map((t) => (
+              <li key={t} className="flex items-center gap-3 text-md font-semibold">
+                <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-full bg-t-mint text-ok">
+                  <Check className="size-4" strokeWidth={2.25} />
+                </span>
+                {t}
+              </li>
+            ))}
+          </ul>
+          <div>
+            <ButtonLink href={href("/about", lang)} size="sm">{h.pdfCta}</ButtonLink>
+          </div>
         </div>
-      </HomeSection>
+        <PdfPreview lang={lang} />
+      </section>
 
-      <HomeSection id="faq" kicker={h.faqKicker} title={h.faqTitle}>
-        <div className="max-w-3xl divide-y divide-rule border-y border-rule">
+      <section aria-labelledby="faq-title" className="flex flex-wrap items-start gap-x-10 gap-y-5">
+        <h2 id="faq-title" className="text-2xl leading-tight font-extrabold tracking-tight text-balance shrink grow basis-65">{h.faqTitle}</h2>
+        <div className="min-w-0 shrink grow-3 basis-140 divide-y divide-rule rounded-card border border-rule bg-surface px-6 py-1 shadow-card">
           {h.faq.map((f) => (
-            <Disclosure key={f.q} summary={f.q}>
-              <p className="max-w-[64ch] pl-6 text-ink-soft">{f.a}</p>
-            </Disclosure>
+            <details key={f.q} className="group">
+              <summary className="flex min-h-15 cursor-pointer list-none items-center justify-between gap-4 py-3 text-base font-bold [&::-webkit-details-marker]:hidden">
+                {f.q}
+                <ChevronDown aria-hidden className="size-5 shrink-0 text-ink-soft motion-safe:transition-transform group-open:rotate-180" />
+              </summary>
+              <p className="max-w-[64ch] pb-4 text-ink-soft">{f.a}</p>
+            </details>
           ))}
         </div>
-      </HomeSection>
-    </>
-  );
-}
-
-function HomeSection({ id, kicker, title, children }: { id: string; kicker: string; title: string; children: ReactNode }) {
-  return (
-    <section aria-labelledby={`${id}-title`} className="mx-auto w-full max-w-6xl px-5 sm:px-7">
-      <div className="border-t border-rule py-12 sm:py-16">
-        <p className="type-kicker">{kicker}</p>
-        <h2 id={`${id}-title`} className="type-h2 mt-2 mb-8 text-balance">{title}</h2>
-        {children}
-      </div>
-    </section>
-  );
-}
-
-/** Макет первой страницы PDF: ровная панель с подписью «Пример». Иллюстрация, для экранного диктора скрыта. */
-function PdfSample({ lang }: { lang: Lang }) {
-  const d = getDict(lang);
-  const m = d.home.pdfMock;
-  const facts = [
-    [m.firstSeen, fmtDate(Date.UTC(2021, 2, 5), lang)],
-    [m.balance, fmtUsdt(212922805, lang)],
-    [m.counterparties, "12"],
-  ];
-  return (
-    <div aria-hidden className="w-full min-w-0 max-w-md lg:justify-self-end">
-      <Panel>
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-ink-soft">
-          <span translate="no" className="font-medium text-ink"><BrandName lang={lang} /></span>
-          <span>{m.label} · {m.reportNo}</span>
-        </div>
-        <p className="type-h3 mt-4">{d.verdict.sanctioned}</p>
-        <div className="mt-3">
-          <RiskScale score={100} lang={lang} />
-        </div>
-        {/* Телефон: подпись слева, значение справа; шире — три колонки, как в PDF. */}
-        <dl className="mt-4 grid gap-2 border-t border-rule pt-4 text-sm sm:grid-cols-3 sm:gap-3">
-          {facts.map(([label, value]) => (
-            <div key={label} className="flex min-w-0 justify-between gap-3 sm:block">
-              <dt className="text-ink-mute">{label}</dt>
-              <dd className="shrink-0 font-medium tabular-nums sm:mt-1">{value}</dd>
-            </div>
-          ))}
-        </dl>
-        <p translate="no" className="type-mono mt-4 truncate text-ink-mute">SHA{"‑"}256 272cfe4558055e400718dbc9d566a010…</p>
-      </Panel>
+      </section>
     </div>
   );
 }
 
+/** Мелкая строка под формой: дата публикации и число адресов TRON и Bitcoin в действующем снимке OFAC. */
 async function OfacSummary({ lang }: { lang: Lang }) {
   await connection();
-  const ofac = await currentOfac("tron");
+  const [tron, bitcoin] = await Promise.all([currentOfac("tron"), currentOfac("bitcoin")]);
   // Нет числа или даты — строку не показываем, форма работает и без неё.
-  if (!ofac.count || !ofac.publishDate) return null;
-  return <p className="mt-6 text-sm text-ink-soft">{getDict(lang).home.ofacBase(ofac.count, fmtDate(Date.parse(ofac.publishDate), lang, "long"))}</p>;
+  if (!tron.count || !tron.publishDate) return null;
+  const h = getDict(lang).home;
+  return (
+    <p className="type-small flex items-start gap-2 text-ink-soft tabular-nums">
+      <Shield aria-hidden className="mt-px size-4 shrink-0" />
+      <span>
+        {h.ofacUpdated} <span className="font-mono">{compactDate(Date.parse(tron.publishDate), lang)}</span>
+        {" · "}{h.ofacCounts(tron.count, plural(tron.count, h.ofacAddress, lang), bitcoin.count || undefined)}
+      </span>
+    </p>
+  );
 }

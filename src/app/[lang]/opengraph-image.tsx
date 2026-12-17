@@ -57,8 +57,9 @@ export default async function OpenGraphImage({ params }: { params: Promise<{ lan
           </div>
         </div>
         <div style={{ display: "flex", height: 10, borderRadius: 5, overflow: "hidden" }}>
-          <div style={{ width: "35%", background: RISK.low.fill }} />
-          <div style={{ width: "35%", background: RISK.medium.fill }} />
+          {/* The site's scale (design A): light blue, light amber, red. */}
+          <div style={{ width: "35%", background: RISK.low.tint }} />
+          <div style={{ width: "35%", background: RISK.medium.tint }} />
           <div style={{ width: "30%", background: RISK.high.fill }} />
         </div>
       </div>

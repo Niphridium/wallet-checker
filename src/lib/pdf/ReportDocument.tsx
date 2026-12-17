@@ -28,6 +28,7 @@ import {
 import {
   countryName,
   flagText,
+  reportNumber,
   reportPresentation,
   riskEvidenceItems,
   reportScoringNote,
@@ -175,7 +176,7 @@ export function ReportDocument({
   const f = report.facts;
   const usdtTotals = usdtTotalsAvailable(report);
   const groups = report.address.match(/.{1,4}/g) ?? [report.address];
-  const shortId = (summary.snapshotId ?? meta.reportHash).slice(0, 12).toUpperCase();
+  const shortId = reportNumber(summary.snapshotId ?? meta.reportHash);
 
   return (
     <Document
@@ -282,10 +283,10 @@ export function ReportDocument({
           <Fact label={d.report.facts.firstSeen} value={fmtDate(f.windowFrom)} />
           <Fact label={d.report.facts.lastSeen} value={fmtDate(f.lastSeen)} />
           {btc ? <>
-            <Fact label={lang === "ru" ? "Баланс BTC" : "BTC balance"} value={fmtBalance(f.btcBalance, "BTC", lang)} />
-            <Fact label={lang === "ru" ? "Подтверждённых транзакций" : "Confirmed transactions"} value={String(f.confirmedTransactions ?? "—")} />
-            <Fact label={lang === "ru" ? "Получено BTC" : "BTC received"} value={f.btcIn === undefined ? "—" : fmtUsdt(f.btcIn)} />
-            <Fact label={lang === "ru" ? "Отправлено BTC (с комиссией)" : "BTC sent (including fees)"} value={f.btcOut === undefined ? "—" : fmtUsdt(f.btcOut)} />
+            <Fact label={d.report.facts.btcBalance} value={fmtBalance(f.btcBalance, "BTC", lang)} />
+            <Fact label={d.report.facts.confirmedTransactions} value={String(f.confirmedTransactions ?? "—")} />
+            <Fact label={d.report.facts.btcIn} value={f.btcIn === undefined ? "—" : fmtUsdt(f.btcIn)} />
+            <Fact label={d.report.facts.btcOut} value={f.btcOut === undefined ? "—" : fmtUsdt(f.btcOut)} />
           </> : <>
           <Fact
             label={d.report.facts.usdtBalance}
@@ -507,15 +508,10 @@ function Scale({ score }: { score: number }) {
           },
         ]}
       >
-        <View
-          style={{ width: "35%", backgroundColor: RISK.low.fill, opacity: 0.75 }}
-        />
-        <View
-          style={{ width: "35%", backgroundColor: RISK.medium.fill, opacity: 0.75 }}
-        />
-        <View
-          style={{ width: "30%", backgroundColor: RISK.high.fill, opacity: 0.75 }}
-        />
+        {/* The page's scale (design A): light blue, light amber, red. */}
+        <View style={{ width: "35%", backgroundColor: RISK.low.tint }} />
+        <View style={{ width: "35%", backgroundColor: RISK.medium.tint }} />
+        <View style={{ width: "30%", backgroundColor: RISK.high.fill }} />
       </View>
       <View
         style={{
@@ -589,7 +585,7 @@ function FlagRow({ flag, lang, report }: { flag: RiskFlag; lang: Lang; report: R
         )}
         {shown.map(({ label, href }, index) => (
           <Text key={index} style={[s.soft, { marginTop: 1.5 }]}>
-            {href ? <Link src={href}>{label}</Link> : label}
+            {href ? <Link src={href} style={{ color: C.link }}>{label}</Link> : label}
           </Text>
         ))}
         {evidence.length > shown.length && <Text style={s.soft}>
@@ -843,7 +839,8 @@ export function GraphSvg({ graph: snapshot, maxHeight, annotations = [], connect
             const tipY = b.y - dy * buffer + dx * offset;
             const baseX = tipX - dx * 5;
             const baseY = tipY - dy * 5;
-            const color = connectionColors?.[connectionColorKey(e) ?? ""] ?? (e.direction === "in" ? GRAPH.edge : GRAPH.selected);
+            // Outgoing transfers in ink: the brand orange is a fill, never a thin line in the PDF.
+            const color = connectionColors?.[connectionColorKey(e) ?? ""] ?? (e.direction === "in" ? GRAPH.edge : GRAPH.outflow);
             return (
               <Fragment key={e.id}>
                 <Line x1={a.x - dy * offset} y1={a.y + dx * offset} x2={baseX} y2={baseY}

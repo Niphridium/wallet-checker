@@ -1,6 +1,6 @@
 import { fmtDate, fmtDateTime, fmtUsdt, getDict, plural, sourceDisplayName, type Lang } from "@/lib/i18n";
 import type { AddressCheck } from "@/lib/chains/tron";
-import type { RiskFlag, RiskReport, SourceErrorReason, SourceStatus } from "@/lib/risk/types";
+import type { Counterparty, RiskFlag, RiskReport, SourceErrorReason, SourceStatus } from "@/lib/risk/types";
 import { transactionUrl } from "@/lib/risk/evidence";
 import { transientFailure } from "@/lib/risk/source-errors";
 
@@ -280,8 +280,33 @@ export function usdtTotalsAvailable(report: Pick<RiskReport, "sources">): boolea
   return onchain.note.kind === "error" && !!onchain.note.parts?.length && !onchain.note.parts.some(p => p.part === "history");
 }
 
+const SEVERITY_RANK = { high: 3, medium: 2, low: 1, info: 0 } as const;
+
+/** The finding that names a high or medium verdict: «Высокий риск: крупный контрагент заморожен Tether». */
+function verdictReason(report: RiskReport, lang: Lang): string | undefined {
+  if (report.verdict !== "high" && report.verdict !== "medium") return undefined;
+  const d = getDict(lang);
+  const top = report.flags.filter(flag => flag.severity !== "info" && d.report.verdictReason[flag.code])
+    .sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity])[0];
+  return top && d.report.verdictReason[top.code](top.params.count ?? 1);
+}
+
 export function verdictText(report: RiskReport, lang: Lang): string {
-  return getDict(lang).verdict[report.verdict];
+  const d = getDict(lang);
+  const reason = verdictReason(report, lang);
+  return reason ? `${d.level[report.level]}: ${reason}` : d.verdict[report.verdict];
+}
+
+/**
+ * The verdict as a heading: its first sentence (the rest goes under it), and a short form for the phone, where the level pill
+ * already says «Высокий риск»: «Крупный контрагент заморожен Tether».
+ */
+export function verdictHeadline(report: RiskReport, lang: Lang): { title: string; rest?: string; short: string } {
+  const verdict = verdictText(report, lang);
+  const cut = verdict.indexOf(". ");
+  const title = cut < 0 ? verdict : verdict.slice(0, cut + 1);
+  const reason = verdictReason(report, lang);
+  return { title, rest: cut < 0 ? undefined : verdict.slice(cut + 2), short: reason ? reason[0].toUpperCase() + reason.slice(1) : title };
 }
 
 export function adviceFor(report: RiskReport, lang: Lang): { title: string; steps: string[] } {
@@ -308,17 +333,73 @@ export function reportTabTitle(report: Pick<RiskReport, "verdict" | "level" | "a
   return `${d.report.tabTitle(label, `${report.address.slice(0, 6)}…${report.address.slice(-4)}`)} — ${d.site.name}`;
 }
 
-/** «2 серьёзные находки, 1 предупреждение» */
+/** «2 фактора · 1 наблюдение»: factors move the score, observations do not. */
 export function findingsSummary(report: RiskReport, lang: Lang): string {
   const d = getDict(lang);
-  const high = report.flags.filter((f) => f.severity === "high").length;
-  const warn = report.flags.filter((f) => f.severity === "medium" || f.severity === "low").length;
-  const notes = report.flags.filter((f) => f.severity === "info").length;
+  const factors = report.flags.filter((f) => f.severity !== "info").length;
+  const notes = report.flags.length - factors;
   const parts: string[] = [];
-  if (high) parts.push(`${high} ${plural(high, d.report.summary.high, lang)}`);
-  if (warn) parts.push(`${warn} ${plural(warn, d.report.summary.warn, lang)}`);
+  if (factors) parts.push(`${factors} ${plural(factors, d.report.summary.factor, lang)}`);
   if (notes) parts.push(`${notes} ${plural(notes, d.report.summary.info, lang)}`);
-  return parts.length ? parts.join(", ") : d.report.summary.none;
+  return parts.length ? parts.join(" · ") : d.report.summary.none;
+}
+
+/** A short date for tiles and rows: «02.10.2026»; English keeps «Oct 2, 2026», as short and not ambiguous. Dates are UTC. */
+export function compactDate(ms: number | undefined, lang: Lang): string {
+  if (!ms) return "—";
+  return lang === "ru" ? new Date(ms).toLocaleDateString("ru-RU", { timeZone: "UTC", day: "2-digit", month: "2-digit", year: "numeric" }) : fmtDate(ms, lang);
+}
+
+/** «8A0C-6F1E»: the report's number on the page and in the PDF, the first eight characters of its ID (the whole ID is listed too). */
+export function reportNumber(id: string): string {
+  return `${id.slice(0, 4)}-${id.slice(4, 8)}`.toUpperCase();
+}
+
+/** «16.12.2026 14:40» (UTC) for a transfer row; the report's checked line puts a comma between. */
+export function compactDateTime(ms: number, lang: Lang, separator = "\u00a0"): string {
+  const time = new Date(ms).toLocaleTimeString("en-GB", { timeZone: "UTC", hour: "2-digit", minute: "2-digit" });
+  return `${compactDate(ms, lang)}${separator}${time}`;
+}
+
+/** The transfer window: «01–16.12.2026», «28.11–16.12.2026»; English «Dec 1 – 16, 2026». */
+export function windowRange(from: number | undefined, to: number | undefined, lang: Lang): string | undefined {
+  if (!from || !to) return undefined;
+  if (lang !== "ru") return new Intl.DateTimeFormat("en-US", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" }).formatRange(from, to);
+  const a = compactDate(from, lang), b = compactDate(to, lang);
+  if (a === b) return a;
+  const [day, month, year] = a.split(".");
+  const [, toMonth, toYear] = b.split(".");
+  return year !== toYear ? `${a}–${b}` : month !== toMonth ? `${day}.${month}–${b}` : `${day}–${b}`;
+}
+
+export type FindingGround = { key: string; text: string; hash?: string; href?: string };
+
+/** Grounds of a finding on the page: its transfers as «date · → amount» with the hash, then the other records (OFAC entry, Tether check…). */
+export function findingGrounds(flag: RiskFlag, report: RiskReport, lang: Lang): FindingGround[] {
+  const locale = getDict(lang).locale;
+  const transfers = new Map<string, FindingGround>();
+  for (const ref of flag.evidence ?? []) {
+    if (ref.kind !== "transactions") continue;
+    for (const index of ref.indexes) {
+      const tx = report.evidence?.[index];
+      if (!tx) continue;
+      const href = transactionUrl(tx);
+      const arrow = tx.direction === "incoming" ? "←" : tx.direction === "outgoing" ? "→" : "↔";
+      const amount = `${arrow} ${tx.amount.toLocaleString(locale, { maximumFractionDigits: tx.asset === "BTC" ? 8 : 2 })}\u00a0${tx.asset}`;
+      transfers.set(href, { key: href, text: tx.timestamp ? `${compactDateTime(tx.timestamp, lang)} · ${amount}` : amount, hash: tx.txId, href });
+    }
+  }
+  const others = riskEvidenceItems(flag, report, lang).filter(item => !item.href || !transfers.has(item.href))
+    .map((item, index) => ({ key: `record-${index}`, text: item.label, href: item.href }));
+  return [...transfers.values(), ...others];
+}
+
+/** A counterparty's caption: frozen by Tether and OFAC first, then service labels. A wallet without either has none. */
+export function counterpartyCaption(c: Pick<Counterparty, "flags" | "serviceLabels">, lang: Lang): string | undefined {
+  const n = getDict(lang).report.names;
+  if (c.flags.includes("USDT_FROZEN")) return n.frozen;
+  if (c.flags.includes("OFAC_SDN")) return n.ofac;
+  return c.serviceLabels?.length ? c.serviceLabels.join(", ") : undefined;
 }
 
 /** Текст ошибки валидации адреса по коду. */

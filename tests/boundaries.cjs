@@ -81,6 +81,7 @@ const TRANSITION = {
   'src/components/ReportActions.tsx': 'check',
   'src/components/ReportInvestigationLinks.tsx': 'check',
   'src/components/ReportOwnerActions.tsx': 'check', // the owner's «Ещё» menu on the public report
+  'src/components/ReportSegments.tsx': 'check', // «Контрагенты · Связи · Переводы · Источники» of the public report
   'src/components/RiskScale.tsx': 'check',
   'src/components/SaveReport.tsx': 'check',
   'src/components/TronReportTransfers.tsx': 'check',

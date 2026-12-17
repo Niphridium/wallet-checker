@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ClipboardPaste } from "lucide-react";
+import { CircleAlert, ClipboardPaste } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { Field, Input } from "@/components/ui/Field";
+import { Input } from "@/components/ui/Field";
 import { normalizeAddress } from "@/lib/chains/tron";
 import { validateAddress } from "@/lib/chains/address";
 import { getDict, href, type Lang } from "@/lib/i18n";
@@ -15,7 +15,10 @@ const EXAMPLES = [
   { key: "clean", address: "TJvy8hFC2BBRLutKd4mYasLJezUFV4vPW3" },
 ] as const;
 
-/** Форма проверки на главной: поле адреса, «Проверить адрес», «Вставить» и два примера; ошибка — под полем, с тем, что сделать. */
+/**
+ * Форма проверки на главной: поле 56 px со значком «Вставить» внутри справа, «Проверить» той же высоты рядом
+ * (на телефоне — строкой ниже во всю ширину) и две пилюли-примера. Ошибка — под полем, с тем, что сделать.
+ */
 export function AddressForm({ lang }: { lang: Lang }) {
   const d = getDict(lang);
   const router = useRouter();
@@ -60,55 +63,64 @@ export function AddressForm({ lang }: { lang: Lang }) {
         void submit(address);
       }}
       noValidate
-      className="w-full scroll-mt-20"
+      className="grid w-full scroll-mt-20 gap-3.5"
     >
-      <Field label={d.form.label} hint={error ? undefined : d.form.hint} error={error ?? undefined}>
-        <Input
-          ref={input}
-          id="address"
-          name="address"
-          mono
-          value={address}
-          onChange={(e) => {
-            setAddress(e.target.value);
-            if (error) setError(null);
-          }}
-          onPaste={async (e) => {
-            const text = normalizeAddress(e.clipboardData.getData("text"));
-            const check = await validateAddress(text);
-            if (check.ok) {
-              e.preventDefault();
-              setAddress(check.address);
-              void submit(check.address);
-            }
-          }}
-          inputMode="text"
-          enterKeyHint="go"
-          placeholder={d.form.placeholder}
-          autoComplete="off"
-          autoCorrect="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          className="w-full"
-        />
-      </Field>
-      {/* The visible error sits under the field; this line reads it out when it appears. */}
-      <p role="alert" className="sr-only">{error}</p>
-      <div className="mt-3 flex flex-col gap-3 sm:flex-row">
-        <Button type="submit" variant="primary" loading={pending} loadingLabel={d.form.submitting}>
+      <div className="flex flex-wrap gap-2">
+        <label htmlFor="address" className="sr-only">{d.form.label}</label>
+        <span className="relative flex min-w-0 grow-999 basis-75">
+          <Input
+            ref={input}
+            id="address"
+            name="address"
+            mono
+            value={address}
+            onChange={(e) => {
+              setAddress(e.target.value);
+              if (error) setError(null);
+            }}
+            onPaste={async (e) => {
+              const text = normalizeAddress(e.clipboardData.getData("text"));
+              const check = await validateAddress(text);
+              if (check.ok) {
+                e.preventDefault();
+                setAddress(check.address);
+                void submit(check.address);
+              }
+            }}
+            aria-describedby={error ? "address-error" : "address-hint"}
+            aria-invalid={error ? true : undefined}
+            inputMode="text"
+            enterKeyHint="go"
+            placeholder={d.form.placeholder}
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            className="h-14 w-full min-w-0 pr-14 shadow-plate max-sm:pl-3.5 max-sm:text-sm"
+          />
+          <Button variant="quiet" size="icon" onClick={() => void paste()} aria-label={d.form.paste}
+            className="absolute top-1.5 right-1.5 rounded-field text-ink-soft hover:text-ink">
+            <ClipboardPaste aria-hidden className="size-5" />
+          </Button>
+        </span>
+        <Button type="submit" variant="primary" loading={pending} loadingLabel={d.form.submitting} className="h-13 grow px-7.5 sm:h-14">
           {d.form.submit}
         </Button>
-        <Button onClick={() => void paste()} icon={<ClipboardPaste aria-hidden className="size-4" />}>
-          {d.form.paste}
-        </Button>
       </div>
-      <div className="mt-4 flex flex-wrap items-center gap-x-1">
-        <p className="mr-1 text-sm text-ink-soft">{d.form.tryExample}</p>
+      <p id="address-hint" className="sr-only">{d.form.hint}</p>
+      {error && (
+        <p id="address-error" role="alert" className="flex items-start gap-2 text-sm text-danger-text">
+          <span className="flex h-5 shrink-0 items-center"><CircleAlert aria-hidden className="size-4" /></span>
+          {error}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm font-semibold text-ink-soft">{d.form.tryExample}</span>
         {EXAMPLES.map((ex) => (
           <Button
             key={ex.address}
-            variant="quiet"
             size="sm"
+            className="border-rule bg-surface/60 font-semibold"
             onClick={() => {
               setAddress(ex.address);
               void submit(ex.address);

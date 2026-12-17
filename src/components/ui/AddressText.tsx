@@ -1,5 +1,6 @@
 "use client";
 
+import { Check, Copy } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
@@ -14,7 +15,8 @@ type AddressTextProps = {
   display?: "full" | "short";
   /** Для full: группы по 4 знака, чтобы сверять целиком. */
   groups?: boolean;
-  copy?: boolean;
+  /** true: «Копировать» beside the text; "icon": a round 44 px button with the copy icon, the text keeps its line and wraps. */
+  copy?: boolean | "icon";
   href?: string;
   lang: Lang;
 };
@@ -50,12 +52,20 @@ export function AddressText({ value, kind = "address", display = "full", groups,
     <span translate="no" className="type-mono break-all">{text}</span>
   );
 
+  const done = ru ? "Скопировано" : "Copied";
   return (
-    <span className="inline-flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+    <span className={`inline-flex min-w-0 items-center gap-x-3 gap-y-2${copy === "icon" ? "" : " flex-wrap"}`}>
       {shown}
-      {copy && (
+      {copy === "icon" ? (
+        <>
+          <Button size="icon" onClick={() => void copyValue()} aria-label={`${ru ? "Копировать" : "Copy"} ${KIND[kind][lang]}`}>
+            {copied ? <Check aria-hidden className="size-5" /> : <Copy aria-hidden className="size-5" />}
+          </Button>
+          <span role="status" className="sr-only">{copied ? done : ""}</span>
+        </>
+      ) : copy && (
         <Button size="sm" onClick={() => void copyValue()} aria-label={`${ru ? "Копировать" : "Copy"} ${KIND[kind][lang]}`}>
-          <span aria-live="polite">{copied ? (ru ? "Скопировано" : "Copied") : ru ? "Копировать" : "Copy"}</span>
+          <span aria-live="polite">{copied ? done : ru ? "Копировать" : "Copy"}</span>
         </Button>
       )}
     </span>

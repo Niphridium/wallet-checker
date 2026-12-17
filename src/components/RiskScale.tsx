@@ -2,27 +2,38 @@ import { getDict, type Lang } from "@/lib/i18n";
 
 const TICKS = [0, 35, 70, 100];
 
-/** Шкала 0–100: зоны 0–34, 35–69, 70–100, деления 0/35/70/100 и засечка на балле. */
-export function RiskScale({ score, lang }: { score: number; lang: Lang }) {
+type RiskScaleProps = {
+  score: number;
+  lang: Lang;
+  /** На карточке с фоном уровня первая зона белая: голубой на цветном фоне теряется. */
+  onTint?: boolean;
+  /** Деления 0 / 35 / 70 / 100 под шкалой; без них — в миниатюре PDF. */
+  ticks?: boolean;
+};
+
+/** Шкала 0–100 «Стеклянного пульта»: три зоны с зазором 3 px (35 / 35 / 30), круглая отметка на балле и деления. */
+export function RiskScale({ score, lang, onTint, ticks = true }: RiskScaleProps) {
   const d = getDict(lang);
   return (
     <div role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={score} aria-label={d.report.riskMeter(score)} className="w-full">
-      <div className="relative h-5">
-        <div className="absolute inset-x-0 top-1.5 flex h-2 overflow-hidden rounded-full">
-          <span className="w-[35%] bg-safe" />
-          <span className="w-[35%] bg-warn" />
-          <span className="w-[30%] bg-danger" />
+      <div className="relative">
+        <div className="flex h-2 gap-0.75">
+          <span className={`flex-35 rounded-full ${onTint ? "bg-surface" : "bg-safe-tint"}`} />
+          <span className="flex-35 rounded-full bg-warn-tint" />
+          <span className="flex-30 rounded-full bg-danger" />
         </div>
-        <span aria-hidden className="absolute top-0 h-5 w-1 -translate-x-1/2 rounded-full bg-ink ring-2 ring-surface" style={{ left: `${score}%` }} />
+        <span aria-hidden className="absolute top-1/2 size-4.5 -translate-1/2 rounded-full border-3 border-surface bg-ink shadow-plate"
+          style={{ left: `${Math.min(100, Math.max(0, score))}%` }} />
       </div>
-      <div aria-hidden className="relative mt-1 h-5 text-xs text-ink-mute tabular-nums">
-        {TICKS.map((tick) => (
-          <span key={tick} className={`absolute top-0 flex flex-col ${tick === 0 ? "items-start" : tick === 100 ? "-translate-x-full items-end" : "-translate-x-1/2 items-center"}`} style={{ left: `${tick}%` }}>
-            <span className="h-1 w-px bg-ink-mute" />
-            {tick}
-          </span>
-        ))}
-      </div>
+      {ticks && (
+        <div aria-hidden className="type-meta relative mt-2 h-4 text-ink-soft tabular-nums">
+          {TICKS.map((tick) => (
+            <span key={tick} className={`absolute top-0 ${tick === 0 ? "" : tick === 100 ? "-translate-x-full" : "-translate-x-1/2"}`} style={{ left: `${tick}%` }}>
+              {tick}
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

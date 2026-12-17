@@ -24,19 +24,21 @@ export default async function AboutPage({ params }: PageProps<"/[lang]/about">) 
     { id: "privacy", title: t.privacyTitle },
   ];
 
-  return (
-    <Prose title={t.title} lede={t.lede}>
-      <nav aria-labelledby="toc-title" className="mb-10 border-y border-rule py-4">
-        <p id="toc-title" className="text-sm font-semibold">{t.tocTitle}</p>
-        <ol className="mt-1">
-          {toc.map((item) => (
-            <li key={item.id}>
-              <a href={`#${item.id}`} className="link inline-flex min-h-11 items-center">{item.title}</a>
-            </li>
-          ))}
-        </ol>
-      </nav>
+  const contents = (
+    <nav aria-labelledby="toc-title" className="rounded-card border border-rule bg-surface px-5 pt-4 pb-2 shadow-card">
+      <p id="toc-title" className="type-kicker">{t.tocTitle}</p>
+      <ol className="mt-1 grid">
+        {toc.map((item) => (
+          <li key={item.id}>
+            <a href={`#${item.id}`} className="link inline-flex min-h-11 items-center text-md font-semibold">{item.title}</a>
+          </li>
+        ))}
+      </ol>
+    </nav>
+  );
 
+  return (
+    <Prose title={t.title} lede={t.lede} aside={contents} asideFirst>
       <div className="prose-wc">
         <h2 id="sources" className="scroll-mt-20">{t.sourcesTitle}</h2>
         <p>{t.sourcesLede}</p>

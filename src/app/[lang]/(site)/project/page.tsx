@@ -24,7 +24,7 @@ export default async function ProjectPage({ params }: PageProps<"/[lang]/project
     <Prose title={t.title} lede={t.lede(BRAND.name[lang])}>
       {/* Автор и ссылки — сразу под заголовком (spec 6.4), если заданы. */}
       {(SITE.authorName || links.length > 0) && (
-        <p className="-mt-4 mb-8 flex flex-wrap items-center gap-x-5 text-ink-soft">
+        <p className="mb-6 flex flex-wrap items-center gap-x-5 text-ink-soft">
           {SITE.authorName && <span>{SITE.authorName}</span>}
           {links.map((l) => (
             <a key={l.href} href={l.href} target="_blank" rel="noreferrer" className="link inline-flex min-h-11 items-center gap-1">

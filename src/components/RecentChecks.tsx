@@ -52,7 +52,7 @@ function subscribe(cb: () => void) {
   return () => listeners.delete(cb);
 }
 
-/** «Недавние проверки на этом устройстве»: адрес и уровень. Без записей блока нет совсем. */
+/** «Недавние проверки на этом устройстве» — строка под формой главной: короткий адрес и уровень. Без записей блока нет совсем. */
 export function RecentChecks({ lang }: { lang: Lang }) {
   const d = getDict(lang);
   const raw = useSyncExternalStore(subscribe, read, () => "[]");
@@ -65,23 +65,21 @@ export function RecentChecks({ lang }: { lang: Lang }) {
   if (!list.length) return null;
 
   return (
-    <section aria-labelledby="recent-title" className="mx-auto w-full max-w-6xl px-5 pb-10 sm:px-7">
-      <div className="max-w-3xl">
-        <div className="flex items-center justify-between gap-3">
-          <h2 id="recent-title" className="type-h3">{d.recent.title}</h2>
-          <Button variant="quiet" size="sm" onClick={clearChecks}>{d.recent.clear}</Button>
-        </div>
-        <ul className="mt-2 divide-y divide-rule border-y border-rule">
-          {list.map((c) => (
-            <li key={c.address} className="flex flex-wrap items-center justify-between gap-x-4 py-1">
-              <span translate="no" className="[&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center">
-                <AddressText value={c.address} display="short" href={href(`/report/${c.address}`, lang)} lang={lang} />
-              </span>
-              <RiskBadge level={c.level} lang={lang} size="sm" />
-            </li>
-          ))}
-        </ul>
+    <section aria-labelledby="recent-title" className="grid gap-1 border-t border-rule pt-3">
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="recent-title" className="text-sm font-bold text-ink-soft">{d.recent.title}</h2>
+        <Button variant="quiet" size="sm" onClick={clearChecks}>{d.recent.clear}</Button>
       </div>
+      <ul className="flex flex-wrap gap-x-4">
+        {list.map((c) => (
+          <li key={c.address} className="flex items-center gap-2">
+            <span translate="no" className="[&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center">
+              <AddressText value={c.address} display="short" href={href(`/report/${c.address}`, lang)} lang={lang} />
+            </span>
+            <RiskBadge level={c.level} lang={lang} size="sm" />
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
