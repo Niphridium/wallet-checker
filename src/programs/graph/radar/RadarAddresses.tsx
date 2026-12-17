@@ -238,11 +238,11 @@ function Addresses({ token, lang, view, focusAddress }: { token: string; lang: L
   </div>;
 }
 
-/** A change of the score: a rise in red with ↗, a fall quiet with ↘, «—» without a comparable report. */
+/** A change of the score: a rise yellow with ↗ (attention, docs/UI-RULES.ru.md), a fall quiet with ↘, «—» without a comparable report. */
 function Delta({ value, lang }: { value: number | undefined; lang: Lang }) {
   const ru = lang === "ru";
   if (value === undefined) return <span className="font-normal text-ink-mute">—<span className="sr-only">{ru ? " нет сравнимого отчёта" : " no comparable report"}</span></span>;
-  if (value > 0) return <span className="whitespace-nowrap text-danger-text"><span aria-hidden>↗ </span>+{value}</span>;
+  if (value > 0) return <span className="whitespace-nowrap text-warn-text"><span aria-hidden>↗ </span>+{value}</span>;
   if (value < 0) return <span className="whitespace-nowrap font-normal text-ink-soft"><span aria-hidden>↘ </span>−{-value}</span>;
   return <span className="font-normal text-ink-soft">0</span>;
 }

@@ -190,7 +190,7 @@ function Rise({ entry, newest, chain, lang }: { entry: HistoryEntry; newest: boo
         <RiskBadge level={reason.before} lang={lang} size="sm" /><span aria-hidden>→</span><span className="sr-only">{ru ? "стал" : "became"}</span>
         <RiskBadge level={reason.after} lang={lang} size="sm" /></p>;
       case "score": return <p className="tabular-nums">{ru ? "Балл" : "Score"}: {reason.reference} → {reason.score}
-        <span className="font-bold text-danger-text"> ↗ +{reason.score - reason.reference}</span></p>;
+        <span className="font-bold text-warn-text"> ↗ +{reason.score - reason.reference}</span></p>;
       case "personal_list": return <p>{reason.scope === "address" ? (ru ? "Адрес есть в вашем личном списке." : "The address is on your personal list.")
         : (ru ? "Контрагент есть в вашем личном списке." : "A counterparty is on your personal list.")}
         <span className="text-ink-soft"> {ru ? "Это видно только вам и на балл не влияет." : "Only you see this, and it does not change the score."}</span></p>;

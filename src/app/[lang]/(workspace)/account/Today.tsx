@@ -269,12 +269,12 @@ function RadarSide({ wallets, failed, lang }: { wallets?: RadarWallet[]; failed:
   </Side>;
 }
 
-/** «↗ +52», «↘ −8», «без изменений»; nothing when there is no score to compare with. */
+/** «↗ +52» yellow (a rise needs attention), «↘ −8» grey, «без изменений»; nothing when there is no score to compare with. */
 function Change({ delta, lang }: { delta?: number; lang: Lang }) {
   const ru = lang === "ru";
   if (delta === undefined) return null;
   if (delta === 0) return <span className="type-small min-w-16 text-right text-ink-soft">{ru ? "без изменений" : "no change"}</span>;
-  return <span className="inline-flex min-w-16 items-center justify-end gap-0.5 text-sm font-extrabold tabular-nums">
+  return <span className={`inline-flex min-w-16 items-center justify-end gap-0.5 text-sm font-extrabold tabular-nums ${delta > 0 ? "text-warn-text" : "text-ink-soft"}`}>
     {delta > 0 ? <ArrowUpRight aria-hidden className="size-4" /> : <ArrowDownRight aria-hidden className="size-4" />}
     {delta > 0 ? `+${delta}` : `−${-delta}`}<span className="sr-only">{ru ? ` балла за ${RADAR_DAYS} дней` : ` points in ${RADAR_DAYS} days`}</span>
   </span>;

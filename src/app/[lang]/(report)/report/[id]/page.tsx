@@ -3,7 +3,7 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { Suspense, type ReactNode } from "react";
+import { Suspense } from "react";
 import { ArrowLeft, Check, ChevronDown, ChevronRight } from "lucide-react";
 import { EntityCard } from "@/components/EntitySection";
 import { Evidence } from "@/components/Evidence";
@@ -509,7 +509,7 @@ function NoteList({ flags, report, lang }: { flags: RiskFlag[]; report: RiskRepo
   );
 }
 
-/** The mark beside a counterparty's caption: frozen and OFAC as a high-risk pill, a service label as a note pill. */
+/** The mark beside a counterparty's caption: frozen and OFAC as a critical pill (red fill, «!»), a service label as a note pill. */
 function CounterpartyMark({ counterparty: c, lang }: { counterparty: Counterparty; lang: Lang }) {
   const d = getDict(lang);
   const m = d.report.mark;
@@ -520,8 +520,8 @@ function CounterpartyMark({ counterparty: c, lang }: { counterparty: Counterpart
   if (!frozen && !ofac && !labels.length && !status) return null;
   return (
     <span className="flex flex-wrap items-center gap-1.5">
-      {frozen && <DangerMark>{m.frozen}</DangerMark>}
-      {ofac && <DangerMark>{m.ofac}</DangerMark>}
+      {frozen && <Badge tone="critical">{m.frozen}</Badge>}
+      {ofac && <Badge tone="critical">{m.ofac}</Badge>}
       {labels.map((label) => (
         <span key={label} className="type-pill inline-flex h-6.5 items-center gap-1.5 rounded-full border border-dashed border-control bg-surface pr-2.5 pl-2 whitespace-nowrap text-neutral-text">
           <span aria-hidden className="size-2.25 shrink-0 rounded-full border-[1.5px] border-current" />
@@ -529,17 +529,6 @@ function CounterpartyMark({ counterparty: c, lang }: { counterparty: Counterpart
         </span>
       ))}
       {status && <Badge tone={status === "error" ? "negative" : "attention"}>{d.blacklistStatus[status]}</Badge>}
-    </span>
-  );
-}
-
-function DangerMark({ children }: { children: ReactNode }) {
-  return (
-    <span className="type-pill inline-flex h-6.5 items-center gap-1.5 rounded-full bg-danger pr-2.5 pl-2 whitespace-nowrap text-surface">
-      <span aria-hidden className="flex h-2.75 items-end gap-0.5">
-        <span className="h-1.25 w-0.75 rounded-[1px] bg-current" /><span className="h-2 w-0.75 rounded-[1px] bg-current" /><span className="h-2.75 w-0.75 rounded-[1px] bg-current" />
-      </span>
-      {children}
     </span>
   );
 }
