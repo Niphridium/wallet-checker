@@ -245,7 +245,7 @@ export function TaskScreen({ id, token, lang, back, panel = false }: { id: strin
     {live && !notice && <Button variant="quiet" size="sm" onClick={() => open("due")}>{ru ? "Изменить срок" : "Change deadline"}</Button>}
     <Button variant="quiet" size="sm" onClick={() => open("todo")}>{ru ? "Своя задача" : "Own task"}</Button>
     {!live && !notice && task.case_id && <Button variant="quiet" size="sm" onClick={() => open("reopen")}>{ru ? "Открыть снова…" : "Reopen…"}</Button>}
-    {live && !notice && <Button variant="quiet" size="sm" className="text-danger-text!" onClick={() => open("close")}>{ru ? "Закрыть задачу…" : "Close the task…"}</Button>}
+    {live && !notice && <Button variant="quietDanger" size="sm" onClick={() => open("close")}>{ru ? "Закрыть задачу…" : "Close the task…"}</Button>}
   </MoreMenu>;
 
   const facts: [string, ReactNode][] = [

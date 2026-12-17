@@ -14,7 +14,7 @@ type PageHeaderProps = {
   tabs?: ReactNode;
 };
 
-/** Заголовок страницы с единственным h1 (32/800, на телефоне 24). На телефоне: назад → заголовок → назначение → действия → вкладки. */
+/** Заголовок страницы с единственным h1 (32/800, на телефоне 24). На телефоне: назад → заголовок → назначение → главная кнопка → вторые → вкладки. */
 export function PageHeader({ title, purpose, kicker, back, action, secondary, tabs }: PageHeaderProps) {
   return (
     <header className="mb-6 sm:mb-8">
@@ -29,7 +29,11 @@ export function PageHeader({ title, purpose, kicker, back, action, secondary, ta
           <h1 className="type-h1 text-balance break-words">{title}</h1>
           {purpose && <p className="type-body mt-2 text-ink-soft">{purpose}</p>}
         </div>
-        {(secondary || action) && <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">{secondary}{action}</div>}
+        {/* Телефон: главная кнопка первой и во всю ширину, вторые — строкой под ней. С 640 px главная справа. */}
+        {(secondary || action) && <div className="flex flex-col gap-2 sm:shrink-0 sm:flex-row-reverse sm:items-center">
+          {action}
+          {secondary && <div className="flex flex-wrap items-center gap-2">{secondary}</div>}
+        </div>}
       </div>
       {tabs && <div className="mt-6">{tabs}</div>}
     </header>

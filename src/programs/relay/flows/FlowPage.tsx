@@ -149,9 +149,9 @@ function Scheme({ id, token, lang, back }: { id: string; token: string; lang: La
     <MoreMenu label={ru ? "Ещё" : "More"}>
       {exported && <Button variant="quiet" size="sm" disabled={Boolean(busy)} onClick={() => openDialog("export")}>{ru ? "Выгрузить схему…" : "Export the scheme…"}</Button>}
       {live && <Button variant="quiet" size="sm" disabled={Boolean(busy)} onClick={() => openDialog("offline")}>{ru ? "Снять с работы…" : "Take offline…"}</Button>}
-      {requested && <Button variant="quiet" size="sm" className="text-danger-text!" disabled={Boolean(busy)}
+      {requested && <Button variant="quietDanger" size="sm" disabled={Boolean(busy)}
         onClick={() => openDialog("reject")}>{ru ? `Отклонить версию ${requested.n}…` : `Reject version ${requested.n}…`}</Button>}
-      {!record.archived && !live && !requested && <Button variant="quiet" size="sm" className="text-danger-text!" disabled={Boolean(busy)}
+      {!record.archived && !live && !requested && <Button variant="quietDanger" size="sm" disabled={Boolean(busy)}
         onClick={() => openDialog("archive")}>{ru ? "В архив…" : "Archive…"}</Button>}
     </MoreMenu>
   </>;

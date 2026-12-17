@@ -1,8 +1,11 @@
 import Link from "next/link";
 import type { AnchorHTMLAttributes, ComponentProps, ReactNode } from "react";
 
-/** nav — светлая кнопка на тёмной капсуле (☰ публичной шапки). */
-type Variant = "primary" | "secondary" | "quiet" | "danger" | "nav";
+/**
+ * quietDanger — красная подпись без фона: пункты «Ещё», которые отклоняют, закрывают или удаляют.
+ * danger — красная заливка: только кнопка подтверждения в окне. nav — светлая кнопка на тёмной капсуле (☰ публичной шапки).
+ */
+type Variant = "primary" | "secondary" | "quiet" | "quietDanger" | "danger" | "nav";
 /** md — 48 px, sm — 44 px, icon — круглая кнопка 44 × 44 только со значком (обязательно aria-label). */
 type Size = "md" | "sm" | "icon";
 
@@ -10,6 +13,7 @@ const VARIANT: Record<Variant, string> = {
   primary: "border-transparent bg-brand text-brand-ink hover:bg-brand-hover",
   secondary: "border-line-strong bg-surface text-ink hover:border-control hover:bg-surface-2",
   quiet: "border-transparent bg-transparent text-ink hover:bg-surface-2",
+  quietDanger: "border-transparent bg-transparent text-danger-text hover:bg-danger-tint",
   danger: "border-transparent bg-danger text-surface hover:brightness-90",
   nav: "border-transparent bg-on-nav/12 text-on-nav hover:bg-nav-chip",
 };
