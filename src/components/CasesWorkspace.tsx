@@ -1776,7 +1776,7 @@ function DeskAddressField({ lang, value, onValue, disabled, add, tooLong }: {
 }) {
   const ru = lang === "ru";
   return <form className="flex min-w-0 items-center gap-2" onSubmit={event => { event.preventDefault(); add(value); }}>
-    <Input mono value={value} maxLength={GRAPH_ADDRESS_INPUT_LIMIT} disabled={disabled} className="w-full min-w-0"
+    <Input mono value={value} maxLength={GRAPH_ADDRESS_INPUT_LIMIT} disabled={disabled} className="w-full min-w-0 placeholder:font-sans"
       aria-label={ru ? "Адрес TRON или Bitcoin" : "TRON or Bitcoin address"} placeholder={ru ? "Добавить адрес TRON или Bitcoin" : "Add a TRON or Bitcoin address"}
       autoComplete="off" spellCheck={false}
       onPaste={event => {
