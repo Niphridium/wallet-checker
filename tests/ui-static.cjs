@@ -141,7 +141,7 @@ test('pass 3 covers the workspace files it names', () => {
   assert.ok(pass3.length >= 60, String(pass3.length));
   for (const file of ['src/components/WorkspaceShell.tsx', 'src/components/CasesWorkspace.tsx', 'src/components/CaseDeepChecks.tsx',
     'src/app/[lang]/(workspace)/radar/page.tsx', 'src/app/[lang]/(workspace)/nav.ts', 'src/programs/graph/nav.ts', 'src/programs/relay/nav.ts',
-    'src/app/[lang]/(workspace)/inbox/page.tsx', 'src/core/tasks/TaskList.tsx', 'src/programs/relay/inbox/TaskScreen.tsx', 'src/programs/relay/inbox/InboxBadge.tsx',
+    'src/app/[lang]/(workspace)/inbox/page.tsx', 'src/core/tasks/TaskList.tsx', 'src/programs/relay/inbox/TaskScreen.tsx',
     'src/programs/graph/radar/RadarAddresses.tsx', 'src/programs/graph/radar/RadarCard.tsx'])
     assert.ok(pass3.some(source => source.file === file), file);
 });

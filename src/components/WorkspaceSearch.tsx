@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -44,10 +45,10 @@ const copy = {
 type SearchPage = { query: string; mode: WorkspaceSearchMode; page: number };
 type SearchError = "invalid_address" | "invalid_hash" | "unavailable";
 
+/** «Поиск ⌘K» на тёмной капсуле (на телефоне — только значок): ссылка на /search; ⌘K или Ctrl+K открывает поиск с любой страницы рабочего места. */
 export function WorkspaceSearchLink({ lang }: { lang: Lang }) {
   const router = useRouter();
   const path = href("/search", lang);
-  const label = copy[lang].search;
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
       if (event.key.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.defaultPrevented
@@ -60,11 +61,12 @@ export function WorkspaceSearchLink({ lang }: { lang: Lang }) {
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
   }, [path, router]);
-  return <ButtonLink size="sm" href={path} className="size-11 shrink-0 sm:w-auto" aria-label={label} aria-keyshortcuts="Control+K Meta+K">
-    <Search size={18} aria-hidden />
-    <span className="hidden sm:inline">{label}</span>
-    <kbd aria-hidden className="hidden rounded border border-rule px-1.5 text-xs text-ink-soft xl:inline">⌘ / Ctrl K</kbd>
-  </ButtonLink>;
+  return <Link href={path} aria-keyshortcuts="Control+K Meta+K"
+    className="inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full text-md font-semibold text-nav-muted transition-colors duration-150 hover:bg-nav-chip hover:text-on-nav md:pr-2.5 md:pl-3.5">
+    <Search aria-hidden className="size-4.5" strokeWidth={1.75} />
+    <span className="max-md:sr-only">{lang === "ru" ? "Поиск" : "Search"}</span>
+    <kbd aria-hidden className="hidden h-5.5 items-center rounded-[6px] bg-on-nav/12 px-1.5 font-mono text-xs font-medium text-on-nav lg:inline-flex">⌘K</kbd>
+  </Link>;
 }
 
 export function WorkspaceSearch({ lang, url, publicKey, initial }: {

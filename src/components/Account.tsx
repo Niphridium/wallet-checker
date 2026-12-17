@@ -175,11 +175,14 @@ export function Account({ url, publicKey, lang, reportId, personal, next }: { ur
       </ul>}
     </section>
     <AccountFactors url={url} publicKey={publicKey} lang={lang} />
-    {data?.space && <SpaceLine space={data.space} lang={lang} />}
-    {data?.ofac && <Disclosure tone="panel" summary={ru ? "Состояние базы OFAC" : "OFAC list status"}>
-      <p className="text-sm text-ink-soft">{ru ? "Последнее успешное обновление" : "Last successful refresh"} · {fmtDateTime(data.ofac.fetched_at, lang)}&nbsp;UTC</p>
-      {data.ofac.last_error && <div className="mt-3"><Notice kind="warn">{ru ? "При последнем обновлении произошла ошибка. Используется предыдущий список." : "The last refresh failed. The previous list is still in use."}</Notice></div>}
-      <div className="mt-3"><MonitoringCoverage lang={lang} /></div>
-    </Disclosure>}
+    {/* «Состояние» в меню учётной записи ведёт сюда (/account#status): место в базе и состояние списка OFAC. */}
+    <div id="status" className="scroll-mt-24 space-y-8">
+      {data?.space && <SpaceLine space={data.space} lang={lang} />}
+      {data?.ofac && <Disclosure tone="panel" summary={ru ? "Состояние базы OFAC" : "OFAC list status"}>
+        <p className="text-sm text-ink-soft">{ru ? "Последнее успешное обновление" : "Last successful refresh"} · {fmtDateTime(data.ofac.fetched_at, lang)}&nbsp;UTC</p>
+        {data.ofac.last_error && <div className="mt-3"><Notice kind="warn">{ru ? "При последнем обновлении произошла ошибка. Используется предыдущий список." : "The last refresh failed. The previous list is still in use."}</Notice></div>}
+        <div className="mt-3"><MonitoringCoverage lang={lang} /></div>
+      </Disclosure>}
+    </div>
   </div>;
 }
