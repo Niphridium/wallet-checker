@@ -20,14 +20,15 @@ export default async function GuideIndexPage({ params }: PageProps<"/[lang]/guid
   const t = GUIDE_INDEX[lang];
   const guides = getGuides(lang);
   return (
-    <Prose title={t.title} lede={t.lede}>
-      <ul className="grid gap-3">
+    <Prose title={t.title} lede={t.lede} framed={false}>
+      <ul className="grid gap-3 sm:grid-cols-2 sm:gap-4">
         {guides.map((g) => (
           <li key={g.slug}>
-            <Link href={href(`/guide/${g.slug}`, lang)} className="group block rounded-md border border-rule bg-surface p-4 transition-colors duration-150 hover:border-ink sm:p-5">
-              <h2 className="type-h3 text-balance text-ink group-hover:underline">{g.title}</h2>
-              <p className="mt-1 text-ink-soft">{g.description}</p>
-              <p className="mt-2 text-sm text-ink-mute">{t.updated} {fmtDate(Date.parse(g.updated), lang, "long")}</p>
+            <Link href={href(`/guide/${g.slug}`, lang)}
+              className="group grid h-full content-start gap-2 rounded-card border border-rule bg-surface p-5 shadow-card transition-colors duration-150 hover:border-ink sm:px-6">
+              <h2 className="text-lg leading-snug font-extrabold tracking-tight text-balance text-ink group-hover:underline">{g.title}</h2>
+              <p className="text-ink-soft text-pretty">{g.description}</p>
+              <p className="type-meta mt-1 text-ink-soft">{t.updated} {fmtDate(Date.parse(g.updated), lang, "long")}</p>
             </Link>
           </li>
         ))}
