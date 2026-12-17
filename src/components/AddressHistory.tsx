@@ -103,16 +103,16 @@ function HistorySearch({ initial, token, lang }: { initial: string; token: strin
       {!result.mentions.length && <p className="mt-3 text-sm text-ink-soft">{ru ? "В отчётах, кейсах и основном списке совпадений нет." : "No matches in reports, cases or the default list."}</p>}
       <ul className="mt-2 divide-y divide-rule">
         {result.mentions.map(item => <li key={JSON.stringify(item)} className="space-y-1 py-3 text-sm">
-          <a className="link font-medium" href={sourceHref(item, lang) + (item.source_type === "case"
+          <a className="link inline-flex min-h-11 items-center font-medium" href={sourceHref(item, lang) + (item.source_type === "case"
             ? "&address=" + encodeURIComponent(result.address) + "#case-graph" : "")}>
             {sources[item.source_type][lang]}{item.version ? ` · ${ru ? "версия" : "version"} ${item.version}` : ""}
           </a>
           <p>{roles[item.role][lang]} · {fmtDateTime(item.seen_at, lang)} UTC</p>
           {item.source_type === "case" && item.annotation_ids?.map((id, i, ids) => <a key={id}
-            className="link block" href={sourceHref(item, lang) + "&node=" + encodeURIComponent("annotation:" + id) + "#case-graph"}>
+            className="link flex min-h-11 items-center" href={sourceHref(item, lang) + "&node=" + encodeURIComponent("annotation:" + id) + "#case-graph"}>
             {ru ? "Открыть заметку" : "Open note"}{ids.length > 1 ? ` ${i + 1}` : ""}
           </a>)}
-          {item.tx_id && <a className="link break-all font-mono" target="_blank" rel="noreferrer"
+          {item.tx_id && <a className="link inline-flex min-h-11 items-center break-all font-mono" target="_blank" rel="noreferrer"
             href={transactionUrl({ txId: item.tx_id, asset: result.chain === "bitcoin" ? "BTC" : "USDT" })}>{item.tx_id}</a>}
         </li>)}
       </ul>
@@ -159,7 +159,7 @@ function TransactionMentions({ address, token, lang }: { address: string; token:
       : <>
         {!data.transactions.length && <p>{ru ? "Совпадений в транзакциях нет." : "No matching transactions."}</p>}
         <ul className="divide-y divide-rule">{data.transactions.map(item => <li key={item.id} className="py-2">
-          <a className="link break-all font-mono" href={href("/analysis/transaction?saved=" + item.id, lang)}>{item.hash}</a>
+          <a className="link inline-flex min-h-11 items-center break-all font-mono" href={href("/analysis/transaction?saved=" + item.id, lang)}>{item.hash}</a>
           <p className="text-ink-soft">{item.roles.map(role => transactionRoles[role][lang]).join(" · ")} · {ru ? "Отчёт от" : "Report of"} {fmtDateTime(item.at, lang)} UTC</p>
         </li>)}</ul>
         {(page > 0 || data.more) && <div className="flex gap-2">
@@ -202,7 +202,7 @@ function LegacyMentions({ address, token, lang }: { address: string; token: stri
       : <>
         <p className="text-ink-soft">{ru ? "Пришли без роста риска и задачами не стали. Только для чтения." : "They came without a rise of risk and became no tasks. Read-only."}</p>
         <ul className="divide-y divide-rule">{data.alerts.map(alert => <li key={alert.id} className="space-y-1 py-2">
-          <a className="link" href={href(`/inbox?signal=${alert.id}`, lang)}>{fmtDateTime(alert.createdAt, lang)} UTC · {LEGACY_STATUS_LABELS[alert.status][lang]}</a>
+          <a className="link inline-flex min-h-11 items-center" href={href(`/inbox?signal=${alert.id}`, lang)}>{fmtDateTime(alert.createdAt, lang)} UTC · {LEGACY_STATUS_LABELS[alert.status][lang]}</a>
           {legacyLines(alert, lang).map(line => <p key={line} className="break-words text-ink-soft">{line}</p>)}
         </li>)}</ul>
         {(data.page > 0 || data.more) && <div className="flex gap-2">
@@ -255,7 +255,7 @@ function ListMentions({ token, address, lang }: { token: string; address: string
         {active.has("blacklist") && active.has("trusted") && <p className="text-warn-text">
           {ru ? "Адрес одновременно в чёрном списке и в доверенных." : "Address is both blocked and trusted."}</p>}
         <ul className="divide-y divide-rule">{rows.map(({ entry, list, expired }) => <li className="space-y-1 break-words py-2" key={entry.id}>
-          <a className={expired ? "text-ink-soft underline" : "link"} href={href(namedWalletPath(list.id, address, entry.id), lang)}>
+          <a className={`inline-flex min-h-11 items-center wrap-anywhere ${expired ? "text-ink-soft underline" : "link"}`} href={href(namedWalletPath(list.id, address, entry.id), lang)}>
             {list.name} · {list.category === "custom" ? (ru ? "Пользовательский" : "Custom") : personalCategoryLabel[list.category][lang]}
           </a>
           <p className={expired ? "text-ink-soft" : "font-medium"}>{expired ? (ru ? "Срок истёк" : "Expired")

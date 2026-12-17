@@ -205,6 +205,44 @@ test('each tab of a page lights its menu item (spec 5.2)', () => {
   }
 });
 
+/** Pages titled by their own word, not a menu link's: one object of a menu page (a case, a scheme, a run), a new graph, the pages outside. */
+const OWN_TITLE = ['/account', '/search', '/cases/[id]', '/graphs/new', '/flows/[id]', '/runs/[id]'];
+
+const pageSource = page => fs.readFileSync(path.join(root, 'src/app/[lang]/(workspace)', page, 'page.tsx'), 'utf8');
+
+/** A page whose only statement is redirect(…) answers 307 and is never shown, so a title there would be dead code. */
+const onlyRedirects = tree => tree.statements.some(node => ts.isFunctionDeclaration(node)
+  && node.modifiers?.some(modifier => modifier.kind === ts.SyntaxKind.DefaultKeyword) && node.body?.statements.length === 1
+  && ts.isExpressionStatement(node.body.statements[0]) && ts.isCallExpression(node.body.statements[0].expression)
+  && node.body.statements[0].expression.expression.getText(tree) === 'redirect');
+
+/** Tab-title problems of the workspace pages: every shown page exports generateMetadata; outside OWN_TITLE it names the tab with navTitle. */
+function titleProblems(read = pageSource) {
+  const problems = OWN_TITLE.filter(page => !workspacePages().includes(page)).map(page => `OWN_TITLE names ${page}, which is no page`);
+  for (const page of workspacePages()) {
+    const tree = ts.createSourceFile(page, read(page), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const metadata = tree.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'generateMetadata'
+      && node.modifiers?.some(modifier => modifier.kind === ts.SyntaxKind.ExportKeyword));
+    if (onlyRedirects(tree)) { if (metadata) problems.push(`${page} only redirects; its title is never shown`); }
+    else if (!metadata) problems.push(`${page} gives its browser tab no title`);
+    else if (!OWN_TITLE.includes(page) && !/\bnavTitle\(navItem\(/.test(metadata.getText(tree))) problems.push(`${page} titles its tab in other words than its menu`);
+  }
+  return problems;
+}
+
+test('every workspace page names its browser tab, a menu page in the words of its menu', () => {
+  assert.deepEqual(titleProblems(), []);
+});
+
+test('probe: a page without a title, a menu page titled in other words and a titled redirect fail', () => {
+  const swap = (target, text) => page => page === target ? text : pageSource(page);
+  assert.deepEqual(titleProblems(swap('/radar', 'export default function Radar() { return null; }')), ['/radar gives its browser tab no title']);
+  assert.deepEqual(titleProblems(swap('/inbox', 'export async function generateMetadata() { return { title: "Inbox" }; }')),
+    ['/inbox titles its tab in other words than its menu']);
+  assert.deepEqual(titleProblems(swap('/analysis', 'export async function generateMetadata() { return { title: navTitle(navItem(graphNav, "check"), "ru") }; }\n'
+    + 'export default async function AnalysisPage() { redirect("/ru/analysis/wallet"); }')), ['/analysis only redirects; its title is never shown']);
+});
+
 test('Today, search and unknown pages belong to no program', () => {
   for (const page of ['/ru/account', '/en/search', '/ru', '/', '/ru/report/abc', '/ru/analysisx', '/ru/graphsx', '/russia/radar']) assert.equal(where(page), '', page);
 });

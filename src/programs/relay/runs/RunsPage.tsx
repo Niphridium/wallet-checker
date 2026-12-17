@@ -61,7 +61,7 @@ function Runs({ token, lang, tabs, report }: { token: string; lang: Lang; tabs: 
           text={ru ? "Откройте сохранённый отчёт и нажмите «Запустить политику»." : "Open a saved report and press «Run a policy»."} />}
         columns={[
           { key: "when", header: ru ? "Когда (UTC)" : "When (UTC)", primary: true, render: run =>
-            <Link className="link" href={href(`/runs/${run.run}`, lang)}>{fmtDateTime(run.createdAt, lang)}</Link> },
+            <Link className="link inline-flex min-h-11 items-center" href={href(`/runs/${run.run}`, lang)}>{fmtDateTime(run.createdAt, lang)}</Link> },
           { key: "flow", header: ru ? "Схема" : "Scheme", render: run => <span className="wrap-anywhere">{run.flowName} · {ru ? "версия" : "version"} {run.n}</span> },
           { key: "outcome", header: ru ? "Итог" : "Outcome", render: run => <><span className="font-mono">{run.outcome ?? "—"}</span> · {QUALITY_LABELS[run.quality][lang]}</> },
           { key: "subject", header: ru ? "Объект" : "Subject", mono: true, hideOnPhone: true, render: run => <span className="break-all">{run.subject ?? "—"}</span> },

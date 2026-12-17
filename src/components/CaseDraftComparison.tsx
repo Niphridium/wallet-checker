@@ -59,7 +59,7 @@ export function CaseDraftComparison({ ru, base, version, conflicts, choices, exc
     {conflicts.map(conflict => <fieldset key={conflict.id} className="rounded-md border border-rule p-3">
       <legend className="max-w-full break-all px-1 text-sm font-medium">{fieldNames[conflict.field][ru ? 0 : 1]}
         {conflict.subject && ` · ${conflict.field.startsWith("annotation") ? conflict.subject.slice(0, 8) : conflict.subject.replace(/^[ae]:/, "")}`}</legend>
-      {conflict.field === "missingNode" || conflict.field === "missingConnection" ? <label className="flex items-center gap-2 text-sm">
+      {conflict.field === "missingNode" || conflict.field === "missingConnection" ? <label className="flex min-h-11 items-center gap-2 text-sm">
         <input type="checkbox" className="accent-brand" checked={choices[conflict.id] === "saved"}
           onChange={event => onChoose(conflict.id, event.target.checked ? "saved" : undefined)} />
         {conflict.field === "missingConnection" ? (ru ? "Продолжить без цвета этой связи" : "Continue without this connection color")

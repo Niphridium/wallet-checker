@@ -116,7 +116,7 @@ function HistoryList({ kind, lang, token, initial }: { kind: HistoryKind; lang: 
       text={search.page > 0 ? (ru ? "На этой странице записей нет." : "There are no entries on this page.")
         : filtered ? (ru ? "По этим условиям записей нет. Измените условия или сбросьте фильтры." : "No entries match these filters. Change them or clear the filters.")
         : (ru ? "Здесь появятся ваши сохранённые проверки." : "Your saved checks will appear here.")} />}
-    {filtered && <Link className="link text-sm" href={href(`/analysis/history?kind=${kind}`, lang)}>
+    {filtered && <Link className="link inline-flex min-h-11 items-center text-sm" href={href(`/analysis/history?kind=${kind}`, lang)}>
       {ru ? "Сбросить фильтры" : "Clear filters"}
     </Link>}
     {data && data.entries.length > 0 && <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-ink-soft">

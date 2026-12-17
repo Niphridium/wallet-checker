@@ -124,7 +124,7 @@ export function EntityLabelReview({ address, token, lang, hasPersonal }: { addre
         {current.confidence && ` · ${ru ? "Уверенность" : "Confidence"} · ${confidenceLabels[current.confidence][lang]}`}
       </p>}
       {current && entry.active && <p className="break-words">{current.rationale}</p>}
-      {entry.active && current?.evidence_url && personalSourceUrl(current.evidence_url) && <a className="link" href={personalSourceUrl(current.evidence_url)} target="_blank" rel="noreferrer">
+      {entry.active && current?.evidence_url && personalSourceUrl(current.evidence_url) && <a className="link inline-flex min-h-11 items-center" href={personalSourceUrl(current.evidence_url)} target="_blank" rel="noreferrer">
         {ru ? "Доказательство" : "Evidence"}
       </a>}
     </div>}
@@ -173,8 +173,8 @@ export function EntityLabelReview({ address, token, lang, hasPersonal }: { addre
             <p className="break-words">{review.rationale}</p>
             <p className="break-words text-ink-soft">{review.label} · {personalCategoryLabel[review.label_category][lang]} · {fmtDateTime(review.label_updated_at, lang)} UTC</p>
             <div className="flex flex-wrap gap-3">
-              {proof && <a className="link" href={proof} target="_blank" rel="noreferrer">{ru ? "Доказательство" : "Evidence"}</a>}
-              {labelSource && <a className="link" href={labelSource} target="_blank" rel="noreferrer">{ru ? "Источник метки" : "Label source"}</a>}
+              {proof && <a className="link inline-flex min-h-11 items-center" href={proof} target="_blank" rel="noreferrer">{ru ? "Доказательство" : "Evidence"}</a>}
+              {labelSource && <a className="link inline-flex min-h-11 items-center" href={labelSource} target="_blank" rel="noreferrer">{ru ? "Источник метки" : "Label source"}</a>}
             </div>
             {!labelSource && review.label_source && <p className="break-all text-ink-soft">{review.label_source}</p>}
           </li>;

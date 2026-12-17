@@ -80,7 +80,7 @@ export function Account({ url, publicKey, lang, reportId, personal, next }: { ur
   async function pdf(saved: Pick<Saved, "id">) {
     const response = await ownerFetch(`/api/saved-reports/${saved.id}/pdf?lang=${lang}`, session!.access_token);
     if (!response.ok) { setMessage(ru ? "PDF не скачался. Повторите позже." : "The PDF did not download. Try again later."); return; }
-    downloadBlob(await response.blob(), `wallet-report-${saved.id}.pdf`);
+    downloadBlob(await response.blob(), `nexus-report-${saved.id}.pdf`);
   }
   const selected = reportId && data?.requestedReport?.id === reportId ? data.requestedReport : undefined;
   const snapshotMissing = reportId && data && !selected && !readError;
@@ -169,7 +169,7 @@ export function Account({ url, publicKey, lang, reportId, personal, next }: { ur
       {data?.cases?.length === 0 && <p className="text-ink-soft">{ru ? "Сохраните граф или создайте кейс, чтобы продолжить расследование." : "Save a graph or create a case to resume an investigation."}</p>}
       {data?.cases && data.cases.length > 0 && <ul className="divide-y divide-rule">
         {data.cases.map(item => <li key={item.id} className="flex flex-wrap items-baseline justify-between gap-x-4 py-3">
-          <Link href={href(`/cases/${item.id}`, lang)} className="link min-w-0 break-words font-medium">{item.title}</Link>
+          <Link href={href(`/cases/${item.id}`, lang)} className="link inline-flex min-h-11 min-w-0 items-center font-medium wrap-anywhere">{item.title}</Link>
           <span className="whitespace-nowrap text-sm text-ink-soft">{fmtDateTime(item.updated_at, lang)}&nbsp;UTC</span>
         </li>)}
       </ul>}

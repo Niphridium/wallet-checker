@@ -6,7 +6,7 @@ import { lookupPort } from "@/programs/relay/flows/readers";
 import { parseFlowDoc, walletSubject, type Problem } from "@/programs/relay/flows/schema";
 import { reportRead } from "@/programs/relay/flows/store";
 
-export type DryRun = { plan: RunPlan; rows: string[] } | { problems: readonly Problem[] } | "report_missing" | "owner_daily_limit" | "unavailable";
+type DryRun = { plan: RunPlan; rows: string[] } | { problems: readonly Problem[] } | "report_missing" | "owner_daily_limit" | "unavailable";
 
 /**
  * The action `test`: the draft on one saved report with the real named queries, and nothing stored (02-decisions.md,

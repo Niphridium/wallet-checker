@@ -6,15 +6,15 @@ import { FlowFault, UNKNOWN, condition, evaluate, type Env, type FaultCode, type
 import { isLookupName, lookupArgs, lookupResult, type LookupArgs, type LookupName } from "./lookups";
 import { FLOW_LIMITS, isRecord, reportInputSchema, type FlowDoc, type StepOf } from "./schema";
 
-export type LookupRequest = { readonly lookup: LookupName; readonly as: string; readonly args: LookupArgs };
+type LookupRequest = { readonly lookup: LookupName; readonly as: string; readonly args: LookupArgs };
 export type LookupPort = (request: LookupRequest) => Promise<unknown>;
 type Ports = { readonly lookup: LookupPort };
-export type RunOptions = { readonly clock?: () => number };
+type RunOptions = { readonly clock?: () => number };
 
-export type Json = string | boolean | null | readonly Json[] | { readonly [key: string]: Json };
-export type Quality = "complete" | "partial";
-export type Read = { readonly as: string; readonly lookup: string; readonly ok: boolean; readonly code?: string };
-export type TraceEntry = { s: string; port: string | null; ms: number; hit?: string[]; unknown?: string[]; read?: Read[] };
+type Json = string | boolean | null | readonly Json[] | { readonly [key: string]: Json };
+type Quality = "complete" | "partial";
+type Read = { readonly as: string; readonly lookup: string; readonly ok: boolean; readonly code?: string };
+type TraceEntry = { s: string; port: string | null; ms: number; hit?: string[]; unknown?: string[]; read?: Read[] };
 export type RunPlan = {
   readonly state: "succeeded" | "failed" | "limit";
   readonly outcome: string | null;

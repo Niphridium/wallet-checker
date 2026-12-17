@@ -14,7 +14,7 @@ import { chainLabel } from "@/lib/chains/chain";
 import { ownerFetch } from "@/lib/api/client";
 import { Button } from "@/components/ui/Button";
 import { Input, Select, Textarea, Field } from "@/components/ui/Field";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Notice } from "@/components/ui/Notice";
 
 const panel = "rounded-md border border-rule bg-surface p-4 sm:p-5";
@@ -97,7 +97,7 @@ export function PersonalLists({ token, lang, entryId, initialAddress }: { token:
     </div>}
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,0.48fr)]">
       <aside aria-label={ru ? "Управление списком" : "List actions"} className="min-w-0 space-y-3 lg:col-start-2 lg:row-start-1">
-    {entryId ? <Link className="link" href={href("/lists", lang)}>{ru ? "К полному списку" : "Back to all entries"}</Link>
+    {entryId ? <Link className="link inline-flex min-h-11 items-center" href={href("/lists", lang)}>{ru ? "К полному списку" : "Back to all entries"}</Link>
       : <div className="flex flex-wrap items-center gap-3">
         <Button variant="primary" size="sm" onClick={() => { setEditor({ action: "add", category: search.category === "trusted" ? "trusted" : "blacklist" }); setNotice(""); setRemoving(undefined); }}>
           {ru ? "Добавить адрес" : "Add address"}
@@ -162,7 +162,7 @@ export function PersonalLists({ token, lang, entryId, initialAddress }: { token:
             {entry.reason && <p className="mt-2 whitespace-pre-wrap break-words text-sm">{entry.reason}</p>}
             {entry.source && <p className="mt-1 break-words text-xs text-ink-soft">{ru ? "Источник" : "Source"} · {evidence
               ? <a className="link" href={evidence} target="_blank" rel="noreferrer">{entry.source}</a> : entry.source}</p>}
-            {entryId && <Link className="link mt-2 inline-block text-sm" href={href(`/entities?${new URLSearchParams({ address: entry.address })}`, lang)}>
+            {entryId && <Link className="link mt-2 inline-flex min-h-11 items-center text-sm" href={href(`/entities?${new URLSearchParams({ address: entry.address })}`, lang)}>
               {ru ? "Проверка метки и история" : "Label review and history"}
             </Link>}
           </div>
@@ -258,7 +258,7 @@ function ListEntryEditor({ editor, token, lang, cancel, saved }: {
       </div>
     </fieldset>
     {error && <Notice kind="error" live>{error}</Notice>}
-    {existing && <Link className="link text-sm" href={href(`/lists?entry=${existing}`, lang)}
+    {existing && <Link className="link inline-flex min-h-11 items-center text-sm" href={href(`/lists?entry=${existing}`, lang)}
       onClick={cancel}>{ru ? "Открыть запись" : "Open entry"}</Link>}
   </form>;
 }
@@ -299,9 +299,9 @@ function CsvListImport({ token, lang, imported, details }: {
     finally { setBusy(false); running.current = false; }
   }
 
-  return <details ref={details} className={`${panel} scroll-mt-20`}>
-    <summary className="cursor-pointer font-semibold">{ru ? "Загрузка CSV" : "CSV upload"}</summary>
-    <fieldset disabled={busy} className="mt-3 min-w-0 space-y-3">
+  return <details ref={details} className="scroll-mt-20 rounded-md border border-rule bg-surface px-4 open:pb-4 sm:px-5 sm:open:pb-5">
+    <summary className="min-h-11 cursor-pointer py-3 font-semibold">{ru ? "Загрузка CSV" : "CSV upload"}</summary>
+    <fieldset disabled={busy} className="min-w-0 space-y-3">
       <p className="text-xs text-ink-soft">{ru
         ? "UTF-8, запятая или точка с запятой. Обязательные колонки address и label. До 1000 строк за загрузку и 5000 активных адресов. Столбец valid_until задаёт последний день действия в UTC (ГГГГ-ММ-ДД). Пустое значение снимает срок, отсутствие столбца сохраняет прежний срок."
         : "UTF-8, comma or semicolon. Required columns are address and label. Up to 1,000 rows per upload and 5,000 active addresses. The optional valid_until column sets the last UTC day (YYYY-MM-DD). A blank value clears expiry. Omit the column to keep the existing date."}</p>

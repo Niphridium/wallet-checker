@@ -2094,7 +2094,7 @@ test('PDF, CSV and JSON export the same historical TRON/BTC case version and pre
   for (const [index, response] of [pdf, csv, json].entries()) {
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('cache-control'), 'private, no-store');
-    assert.equal(response.headers.get('content-disposition'), `attachment; filename="wallet-case-${id}-v3.${['pdf', 'csv', 'json'][index]}"`);
+    assert.equal(response.headers.get('content-disposition'), `attachment; filename="nexus-case-${id}-v3.${['pdf', 'csv', 'json'][index]}"`);
   }
   const record = await json.json();
   assert.equal(record.version, 3);
@@ -2134,7 +2134,7 @@ test('PDF, CSV and JSON export the same historical TRON/BTC case version and pre
   const excel = await request('xlsx', 3);
   assert.equal(excel.status, 200);
   assert.match(excel.headers.get('content-type'), /spreadsheetml/);
-  assert.equal(excel.headers.get('content-disposition'), `attachment; filename="wallet-case-${id}-v3.xlsx"`);
+  assert.equal(excel.headers.get('content-disposition'), `attachment; filename="nexus-case-${id}-v3.xlsx"`);
   const { unzipSync } = require(require.resolve('fflate', { paths: [require.resolve('write-excel-file/node')] }));
   const archive = unzipSync(new Uint8Array(await excel.arrayBuffer()));
   const worksheets = Object.entries(archive).filter(([name]) => name.endsWith('.xml')).map(([, xml]) => Buffer.from(xml).toString()).join('');

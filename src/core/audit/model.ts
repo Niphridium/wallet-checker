@@ -29,7 +29,6 @@ export type AuditPage = { rows: AuditRow[]; next: number | null };
 
 /** Rows on one page of «Журнал» and «История». */
 export const AUDIT_PAGE = 50;
-export const GENESIS = "0".repeat(64);
 
 /**
  * The text whose SHA-256 is the hash of a row: previous hash, number, owner, time, actor kind and id, action, object kind

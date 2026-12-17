@@ -143,7 +143,7 @@ export const GraphDeskCanvas = createContext<(props: GraphCanvasProps) => ReactN
  * Интерактивная карта связей. Раскладка приходит готовой с сервера (buildGraph),
  * поэтому сайт и PDF показывают одну и ту же картину. Cytoscape грузится только в браузере.
  */
-export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitorAccess, onMove, onArrangePeers, pathAction, workspace = false, branch, onPasteAddress, onRemoveAddress, toolbar, editControls, emptyHint, pngSource, evidenceLinks,
+export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitorAccess, onMove, onArrangePeers, pathAction, workspace = false, branch, onPasteAddress, onRemoveAddress, toolbar, caseMenu, editControls, emptyHint, pngSource, evidenceLinks,
   connectionColors, onColorConnections, nodeViews, onEditNode, onNodeTextBlur, highlightedPath, onClearPath, initialFocus, annotations = noAnnotations, onChangeAnnotation,
   graphView, manualPositions, onRememberView, onRestorePath, renderTransferDecision, renderSnapshotPeers, snapshotSearch, desk, addressField, footer }: {
   /** The investigation desk of the case screen (wave G1); the report graph has none. */
@@ -162,6 +162,8 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
   lang: Lang;
   workspace?: boolean;
   toolbar?: (showConnection: (edge: GraphEdge) => void, toolsOpen: boolean) => ReactNode;
+  /** Case screen: actions of the browser draft. They close «Ещё», each after a separator, so the canvas starts higher. */
+  caseMenu?: GraphMenuItem[];
   editControls?: ReactNode;
   emptyHint?: ReactNode;
   pngSource?: GraphPngSource;
@@ -1585,6 +1587,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
         onSelect: () => setToolsOpen(open => !open) }] : []),
     ],
     [...imageItems, ...(checkId ? [{ key: "xlsx", label: ru ? "Скачать Excel" : "Download Excel", href: href(`/report/${checkId}/xlsx`, lang) }] : [])],
+    ...(caseMenu ?? []).map(item => [item]),
   ];
   // Каждая непустая группа, кроме первой, начинается с разделителя.
   const menuItems = menuGroups.filter(group => group.length > 0)

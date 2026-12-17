@@ -13,7 +13,7 @@ import { TASK_PAGE, taskTitle, taskWallet, type CaseTask, type Task, type TaskKi
  * change only that owner's rows and write the journal row of a change themselves.
  */
 
-export type TaskFilter = { state?: TaskState; kind?: TaskKind; priority?: Task["priority"]; caseId?: string; source?: string;
+type TaskFilter = { state?: TaskState; kind?: TaskKind; priority?: Task["priority"]; caseId?: string; source?: string;
   before?: { at: string; id: string } };
 
 /** One page of 30, newest first, with the counts by state and the badge; `next` continues below the last row. */

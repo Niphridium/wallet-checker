@@ -30,7 +30,7 @@ const origin = 'https://wallet.example';
 const reportRoute = 'src/app/[lang]/(report)/report/[id]';
 const i18n = {
   DEFAULT_LANG: 'en',
-  getDict: () => ({ report: { snapshotMissing: 'Missing', snapshotUnavailable: 'Unavailable' }, pdf: { fileName: 'wallet-report' },
+  getDict: () => ({ report: { snapshotMissing: 'Missing', snapshotUnavailable: 'Unavailable' }, pdf: { fileName: 'nexus-check' },
     api: { rateLimit: reason => `Limit: ${reason}`, badRequest: 'Bad request', noAddress: 'No address' } }),
   href: (route, lang) => `/${lang}${route}`,
   isLang: lang => lang === 'ru' || lang === 'en',
@@ -332,6 +332,7 @@ test('TRON and BTC HTML and downloaded PDFs show matching snapshot data, coverag
     const response = await pdfRequest(download, report.id, lang);
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('X-Check-Id'), report.id);
+    assert.equal(response.headers.get('Content-Disposition'), `attachment; filename="nexus-check_${report.address}_${report.generatedAt.slice(0, 10)}.pdf"`);
     const bytes = Buffer.from(await response.arrayBuffer());
     assert.equal(bytes.subarray(0, 5).toString(), '%PDF-');
     const document = rendered.at(-1);
@@ -518,6 +519,7 @@ test('TRON graph and Excel use the same stored snapshot for top 20 and remaining
   assert.equal(reply.headers.get('X-Check-Id'), report.id);
   assert.equal(reply.headers.get('X-Report-Sha256'), digest);
   assert.equal(reply.headers.get('Cache-Control'), 'private, no-store');
+  assert.equal(reply.headers.get('Content-Disposition'), `attachment; filename="nexus-graph-${report.id}.xlsx"`);
   assert.equal((await request(report.address)).status, 404);
   const rows = workbookRows(await reply.arrayBuffer());
   assert.equal(rows(1)[1][1], report.id);

@@ -24,7 +24,7 @@ export function AssistantWorkspace({ lang, url, publicKey }: { lang: Lang; url: 
   const archived = params.get("archived") === "1";
   const selection = parseAssistantLocation(params.get("case"), params.get("version"), params.get("thread"));
   const path = assistantPath(selection, archived);
-  const back = <Link href={href(assistantPath(undefined, archived), lang)} className="link text-sm">{ru ? "Выбрать кейс" : "Choose a case"}</Link>;
+  const back = <Link href={href(assistantPath(undefined, archived), lang)} className="link inline-flex min-h-11 items-center text-sm">{ru ? "Выбрать кейс" : "Choose a case"}</Link>;
   if ((params.has("case") || params.has("version") || params.has("thread")) && !selection) return <><p role="alert">{ru ? "Проверьте ссылку на версию кейса." : "Check the link to the case version."}</p>{back}</>;
   if (session === undefined) return <p role="status">{ru ? "Проверяем вход…" : "Checking your session…"}</p>;
   if (!session) return <SignInPrompt lang={lang} next={path} what={ru ? "Помощник" : "Assistant"} />;
@@ -95,7 +95,7 @@ function AssistantCase({ selection, archived, token, lang }: { selection: Assist
   return <>
     <section className="flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0"><h2 className="break-words text-xl font-semibold">{view.document.title}</h2>
-        <Link className="link text-sm" href={href(caseVersionPath(view.item.id, view.version, selection.thread), lang)}>{ru ? "Открыть эту версию кейса" : "Open this case version"}</Link></div>
+        <Link className="link inline-flex min-h-11 items-center text-sm" href={href(caseVersionPath(view.item.id, view.version, selection.thread), lang)}>{ru ? "Открыть эту версию кейса" : "Open this case version"}</Link></div>
       <Field label={ru ? "Версия для ответа" : "Answer from version"}>
         <Select className="w-full" value={view.version} onChange={event => router.push(href(assistantPath({ id: selection.id, version: Number(event.target.value) }, archived), lang))}>
           {history.map(entry => <option key={entry.version} value={entry.version}>{entry.version} · {fmtDateTime(entry.created_at, lang)} UTC</option>)}

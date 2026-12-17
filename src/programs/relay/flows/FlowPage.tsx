@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { MoreMenu } from "@/components/MoreMenu";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { MoreMenu } from "@/components/ui/MoreMenu";
 import { Button } from "@/components/ui/Button";
 import { Disclosure } from "@/components/ui/Disclosure";
 import { SignInPrompt } from "@/components/ui/EmptyState";

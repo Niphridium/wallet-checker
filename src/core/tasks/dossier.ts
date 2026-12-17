@@ -14,7 +14,7 @@ export type DossierSignal = { id: string; reference?: string; receivedAt: string
  * are the owner's text and the facts of a signal may hold a public list's entry name: all of them stay text, exactly as
  * written (core test 11); each format escapes them its own way and the CSV neutralises a leading formula sign.
  */
-export type TaskSignalLine = {
+type TaskSignalLine = {
   type: "task" | "signal";
   id: string;
   at: string;

@@ -222,7 +222,7 @@ export function CaseDeepChecks({ lang, document, endpoint, caseHref, historyEndp
             {job.error_code && <p className="text-warn-text">{errorText(new Error(job.error_code), ru)}</p>}
             {job.state === "failed" && !job.resume_of && document.addresses.some(entry => entry.address === job.address) &&
               <RetryCheck job={job} ru={ru} disabled={disabled || dirty || full || jobs.some(other => other.address === job.address && activeDeepCheck(other))} run={() => void run(job)} />}
-            {job.version && caseHref && <a className="link" target={dirty ? "_blank" : undefined} rel={dirty ? "noreferrer" : undefined}
+            {job.version && caseHref && <a className="link inline-flex min-h-11 items-center" target={dirty ? "_blank" : undefined} rel={dirty ? "noreferrer" : undefined}
               href={`${caseHref}?version=${job.version}#deep-check-${job.id}`}>
               {ru ? `Открыть версию ${job.version}` : `Open version ${job.version}`}
             </a>}
@@ -292,7 +292,7 @@ function StoppedResult({ check, endpoint, token, lang, onResume, disabled, recei
     {rows && <><ul className="divide-y divide-rule">{rows.slice(0, limit).map((row, index) => {
       const amount = collectionAmount(row.amountUnits, check.chain);
       return <li key={index} className="break-all py-2">
-        <a className="link" href={transactionUrl({ asset, txId: row.txId })} target="_blank" rel="noreferrer">{row.txId}</a>
+        <a className="link inline-flex min-h-11 items-center" href={transactionUrl({ asset, txId: row.txId })} target="_blank" rel="noreferrer">{row.txId}</a>
         <div>{row.direction === "incoming" ? (ru ? "Входящий" : "Incoming") : row.direction === "outgoing" ? (ru ? "Исходящий" : "Outgoing") : (ru ? "Себе" : "Self")} · {amount} {asset}{asset === "BTC" && (ru ? " (изменение по адресу)" : " (net address flow)")}{row.timestamp && " · " + fmtDateTime(new Date(row.timestamp).toISOString(), lang) + " UTC"}</div>
         {row.from && row.to && <div>{row.from} → {row.to}</div>}
       </li>;
@@ -315,14 +315,14 @@ function DeepCheckResult({ report, lang, receipt }: { report: RiskReport; lang: 
     window.addEventListener("hashchange", openLinked);
     return () => window.removeEventListener("hashchange", openLinked);
   }, [id]);
-  return <details id={id} ref={details} className="scroll-mt-24 py-3">
-    <summary className="cursor-pointer text-sm">
+  return <details id={id} ref={details} className="scroll-mt-24">
+    <summary className="min-h-11 cursor-pointer py-3 text-sm">
       <span className="whitespace-nowrap">{view.network}</span>{" · "}
       <span className="break-all">{report.address}</span>{" · "}
       <span>{fmtDateTime(report.generatedAt, lang)} UTC</span>{" · "}
       <span className="whitespace-nowrap">{view.score === null ? "—" : `${view.score}/100`}</span>
     </summary>
-    <div className="mt-2 space-y-2 text-sm">
+    <div className="space-y-2 pb-3 text-sm">
       {report.historyPeriod && <p>{lang === "ru" ? "Период переводов" : "Transfer period"} · {report.historyPeriod.from} — {report.historyPeriod.to} UTC</p>}
       {report.continuedCollection && <p>
         {lang === "ru" ? "История переводов по" : "Transfer history through"} {fmtDateTime(report.continuedCollection.historyCutoff, lang)} UTC ·{" "}
@@ -345,7 +345,7 @@ function DeepCheckResult({ report, lang, receipt }: { report: RiskReport; lang: 
       </ul>}
       {report.chain === "tron" && <ReceiptControl actions={receipt} ids={(report.evidence ?? []).filter(tx => tx.asset === "USDT").map(tx => tx.txId)} lang={lang} />}
       {view.keyTransactions.length > 0 && <ul className="space-y-1">
-        {view.keyTransactions.map(tx => <li key={tx.href}><a className="link break-all" href={tx.href} rel="noreferrer" target="_blank">{tx.txId}</a></li>)}
+        {view.keyTransactions.map(tx => <li key={tx.href}><a className="link inline-flex min-h-11 items-center break-all" href={tx.href} rel="noreferrer" target="_blank">{tx.txId}</a></li>)}
       </ul>}
     </div>
   </details>;

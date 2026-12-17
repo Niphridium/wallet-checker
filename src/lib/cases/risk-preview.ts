@@ -5,16 +5,16 @@ import { z } from "@/lib/zod";
  * edits or computes it any more: a scheme of «Схемы» is the owner's policy now. This file only reads an old version's
  * profile and describes it; a new version carries the profile of the previous one unchanged.
  */
-export const RISK_PREVIEW_VERSION = "case-risk-v1";
-export const FOUR_LEVEL_RISK_VERSION = "case-risk-v2";
+const RISK_PREVIEW_VERSION = "case-risk-v1";
+const FOUR_LEVEL_RISK_VERSION = "case-risk-v2";
 const tierWeights = z.object({
   high: z.number().min(0).max(100),
   medium: z.number().min(0).max(100),
   low: z.number().min(0).max(100),
 }).strict();
-export type RiskProfile = { ofacWeight: number; direct: number; intermediary: number; medium: number; high: number;
+type RiskProfile = { ofacWeight: number; direct: number; intermediary: number; medium: number; high: number;
   critical?: number; extended?: number; tiers?: z.infer<typeof tierWeights> };
-export const TIER_RISK_VERSION = "case-risk-v3";
+const TIER_RISK_VERSION = "case-risk-v3";
 
 function validRiskProfile(profile: RiskProfile) {
   const { tiers, ...parameters } = profile;

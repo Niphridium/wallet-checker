@@ -11,7 +11,7 @@ export type PathTransfer = GraphTransaction & {
   checkedAt: string;
 };
 export type CasePathInput = Omit<TransferFilterInput, "asset"> & { asset: GraphAsset };
-export type CasePathCriteria = { asset: GraphAsset; from?: string; through?: string; minimumUnits?: string };
+type CasePathCriteria = { asset: GraphAsset; from?: string; through?: string; minimumUnits?: string };
 export type CasePath = { chain: Chain; hops: PathTransfer[]; criteria?: CasePathCriteria };
 export type SavedCasePath = CasePath & { id: string; savedAt: string };
 

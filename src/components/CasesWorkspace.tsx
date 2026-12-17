@@ -49,8 +49,8 @@ import { fmtDateTime, href, type Lang } from "@/lib/i18n";
 import { useBrowserSession } from "@/lib/storage/use-session";
 import { downloadBlob } from "@/lib/browser/download";
 import { chainLabel } from "@/lib/chains/chain";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { MoreMenu } from "@/components/MoreMenu";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { MoreMenu } from "@/components/ui/MoreMenu";
 import { Badge } from "@/components/ui/Badge";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Disclosure } from "@/components/ui/Disclosure";
@@ -362,7 +362,7 @@ function CaseEditor({ initialWallet, token, ownerId, lang, source, id, initialVe
   function exportDraft() {
     const copy = pendingDraft.current ?? latestStored.current;
     if (!copy) return;
-    downloadBlob(new Blob([JSON.stringify(copy, null, 2)], { type: "application/json" }), `wallet-graph-draft${id ? `-${id}` : ""}.json`);
+    downloadBlob(new Blob([JSON.stringify(copy, null, 2)], { type: "application/json" }), `nexus-graph-draft${id ? `-${id}` : ""}.json`);
   }
 
   const document = preview?.document ?? draft;
@@ -1320,7 +1320,7 @@ function CaseEditor({ initialWallet, token, ownerId, lang, source, id, initialVe
       </ConfirmDialog>
       {current && <CaseLifecycleDialog key={`${lifecycleDialog}:${current.item.rev ?? 0}`} open={lifecycleDialog} title={document.title} busy={busy}
         error={lifecycleError} lang={lang} onCancel={() => setLifecycleDialog(undefined)} onSubmit={request => void transition(request)} />}
-      {document.importedFrom && <a className="link inline-block text-sm"
+      {document.importedFrom && <a className="link inline-flex min-h-11 items-center text-sm"
         href={withGraphReturn(savedGraphPath(lang, document.importedFrom.caseId, document.importedFrom.version), librarySearch)}>
         {ru ? `Исходный граф · версия ${document.importedFrom.version}` : `Source graph · version ${document.importedFrom.version}`}
       </a>}
@@ -1405,7 +1405,7 @@ function CaseEditor({ initialWallet, token, ownerId, lang, source, id, initialVe
             pngSource={{
               title: document.title || (ru ? "Граф расследования" : "Investigation graph"),
               details: id ? `${pngDetails} · ${id}` : pngDetails,
-              filename: `wallet-graph${id ? `-${id}` : ""}-${pngSaved ? `v${displayed}` : "draft"}.png`,
+              filename: `nexus-graph${id ? `-${id}` : ""}-${pngSaved ? `v${displayed}` : "draft"}.png`,
             }}
             snapshotSearch={snapshotSearch && { ...snapshotSearch, reset: localFocus ? () => setSearchPreview(undefined) : undefined }}
             renderSnapshotPeers={root => {
@@ -1431,7 +1431,7 @@ function CaseEditor({ initialWallet, token, ownerId, lang, source, id, initialVe
             onRestorePath={selectPath}
             pathAction={selection => {
               const saved = document.paths?.find(path => matchesGraphRoute(path, selection));
-              if (saved) return id ? <a className="link" href={`#saved-path-${saved.id}`}>
+              if (saved) return id ? <a className="link inline-flex min-h-11 items-center" href={`#saved-path-${saved.id}`}>
                 {ru ? "Открыть сохранённый путь" : "Open saved path"}</a> : <span>{ru ? "Путь включён в копию" : "Path included in copy"}</span>;
               if (preview) return null;
               if (!id || dirty) {
@@ -1524,6 +1524,11 @@ function CaseEditor({ initialWallet, token, ownerId, lang, source, id, initialVe
                   {directLinks.missing.length > directLinks.capacity && " · " + (ru ? "Свободно мест для отчётов" : "Report slots available") + " · " + directLinks.capacity}</span>
               </div>}
             </Disclosure></div>}
+            caseMenu={!preview && (meaningfulDraft || olderDraft) ? [
+              { key: "draft-download", label: ru ? "Скачать черновик" : "Download draft", disabled: busy, onSelect: exportDraft },
+              { key: "draft-discard", label: ru ? "Отбросить черновик…" : "Discard draft…", disabled: busy || Boolean(checkingAddress),
+                onSelect: () => setConfirmDiscard(true) },
+            ] : undefined}
             toolbar={(showConnection, toolsOpen) => <div className="space-y-2 empty:hidden">
               {preview && <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-sm text-ink-soft">{ru ? `Сохранённая версия ${preview.version}` : `Saved version ${preview.version}`}</span>
@@ -1543,12 +1548,6 @@ function CaseEditor({ initialWallet, token, ownerId, lang, source, id, initialVe
                 {olderDraft && <Button size="sm" disabled={busy || Boolean(comparison)} onClick={() => void compareDraft()}>
                   {ru ? "Сравнить версии" : "Compare versions"}
                 </Button>}
-                {(meaningfulDraft || olderDraft) && <>
-                  <Button size="sm" disabled={busy} onClick={exportDraft}>{ru ? "Скачать черновик" : "Download draft"}</Button>
-                  <Button size="sm" disabled={busy || Boolean(checkingAddress)} onClick={() => setConfirmDiscard(true)}>
-                    {ru ? "Отбросить черновик" : "Discard draft"}
-                  </Button>
-                </>}
               </div>}
               {!preview && conflict && !olderDraft && <Button size="sm" disabled={busy} onClick={() => void showVersion()}>
                 {ru ? "Загрузить последнюю версию" : "Load the latest version"}
@@ -1667,7 +1666,7 @@ function CaseEditor({ initialWallet, token, ownerId, lang, source, id, initialVe
         </ButtonLink> : null}
         <aside className="rounded-md border border-rule bg-surface h-fit p-5">
           <h3 className="font-semibold">{ru ? "История версий" : "Version history"}</h3>
-          {current.version > 1 && <a className="link text-sm" href="#case-version-changes" onClick={() => {
+          {current.version > 1 && <a className="link inline-flex min-h-11 items-center text-sm" href="#case-version-changes" onClick={() => {
             const panel = window.document.querySelector<HTMLDetailsElement>("#case-version-changes");
             if (panel) panel.open = true;
           }}>{ru ? "Сравнить сохранённые версии" : "Compare saved versions"}</a>}
@@ -1702,9 +1701,9 @@ function CaseEditor({ initialWallet, token, ownerId, lang, source, id, initialVe
           <Disclosure defaultOpen={receipt?.scope === `${id}/${displayed}/${lang}` || undefined} summary={ru ? "Как проверить ZIP без сети" : "How to verify the ZIP offline"}>
             <div className="text-sm text-ink-soft">
             <p>{ru ? "Скачайте ZIP, квитанцию и файл проверки. Откройте файл проверки в браузере и выберите в нём ZIP и квитанцию." : "Download the ZIP, checksum receipt and verifier. Open the verifier in your browser and select the ZIP and receipt."}</p>
-            <a href={`/verify-case.html?lang=${lang}`} download="wallet-checker-verify.html" className="link">{ru ? "Скачать файл проверки" : "Download offline verifier"}</a>
+            <a href={`/verify-case.html?lang=${lang}`} download="nexus-verify.html" className="link inline-flex min-h-11 items-center">{ru ? "Скачать файл проверки" : "Download offline verifier"}</a>
             {receipt?.scope === `${id}/${displayed}/${lang}` && <p className="mt-2 break-all">SHA-256 {ru ? "описи" : "of manifest"} · <code>{receipt.manifest}</code><br />
-              <a className="link" download={`wallet-case-${id}-v${displayed}-${lang}-receipt.json`}
+              <a className="link" download={`nexus-case-${id}-v${displayed}-${lang}-receipt.json`}
                 href={`data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify({caseId:id,version:displayed,lang,
                   manifest_sha256:receipt.manifest, archive_sha256:receipt.archive}))}`}>{ru ? "Скачать квитанцию" : "Download checksum receipt"}</a>
             </p>}

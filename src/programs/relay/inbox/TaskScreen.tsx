@@ -2,8 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { MoreMenu } from "@/components/MoreMenu";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { MoreMenu } from "@/components/ui/MoreMenu";
 import { Badge } from "@/components/ui/Badge";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Disclosure } from "@/components/ui/Disclosure";
@@ -44,7 +44,7 @@ export function SignalFacts({ signal, lang }: { signal: ShownSignal; lang: Lang 
     {envelope ? <ul className="space-y-1 text-sm">
       {signalLines(envelope, lang).map((line, index) => <li key={index} className="break-words">{line}</li>)}
     </ul> : <p className="text-sm text-ink-soft">{ru ? "Текст сигнала сохранён как есть; эта страница его не разбирает." : "The signal text is kept as it is; this page does not read it."}</p>}
-    {source && <p className="text-sm"><a className="link" href={href(source.path, lang)}>{source.label}</a></p>}
+    {source && <p className="text-sm"><a className="link inline-flex min-h-11 items-center" href={href(source.path, lang)}>{source.label}</a></p>}
     <p className="break-all font-mono text-xs text-ink-soft" translate="no">{signal.id} · SHA-256 {signal.sha256}</p>
   </li>;
 }
@@ -247,7 +247,7 @@ export function TaskScreen({ id, token, lang, fromRadar = false }: { id: string;
     ...(market ? [[ru ? "Пара" : "Pair", <><span className="font-mono" translate="no">{market.symbol}</span> · {ru ? "площадка" : "venue"} <span translate="no">{market.venue}</span>
       {" · "}{market.day}&nbsp;UTC</>] as [string, ReactNode]] : []),
     ...(task.kind === "triage" ? [[ru ? "Сигналов" : "Signals", `${task.signal_count} ${ru ? "из 150 в одной задаче" : "of 150 in one task"}`] as [string, ReactNode]] : []),
-    ...(task.case_id ? [[ru ? "Кейс" : "Case", <><a className="link" href={href(`/cases/${task.case_id}`, lang)}>{ru ? "Открыть кейс" : "Open the case"}
+    ...(task.case_id ? [[ru ? "Кейс" : "Case", <><a className="link inline-flex min-h-11 items-center" href={href(`/cases/${task.case_id}`, lang)}>{ru ? "Открыть кейс" : "Open the case"}
       {task.repeat && <> · {ru ? "повтор: сигнал пришёл после закрытия кейса" : "repeat: the signal came after the case was closed"}</>}</a></>] as [string, ReactNode]] : []),
     [ru ? "Открыта" : "Opened", <>{fmtDateTime(task.created_at, lang)}&nbsp;UTC</>],
   ];

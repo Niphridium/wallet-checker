@@ -7,8 +7,8 @@ import { commitSegment, flowVersion, reportRead } from "@/programs/relay/flows/s
 import type { RunState } from "@/programs/relay/flows/model";
 import { segmentText } from "./segment";
 
-export type StartRefusal = "not_live" | "report_missing" | "flow_daily_limit" | "evidence_mismatch" | "unavailable";
-export type Started = { run: string; state: RunState | null; repeated: boolean };
+type StartRefusal = "not_live" | "report_missing" | "flow_daily_limit" | "evidence_mismatch" | "unavailable";
+type Started = { run: string; state: RunState | null; repeated: boolean };
 
 /**
  * «Запустить политику» on a saved report (02-decisions.md «Исполнение», steps 1–4). The only file with the write function

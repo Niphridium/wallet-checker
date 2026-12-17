@@ -59,9 +59,57 @@ test('<button> is written only inside src/components/ui/', () => {
   assert.deepEqual(matches(/<button\b/).filter(line => !line.startsWith('src/components/ui/')), []);
 });
 
+test('a flex link breaks a long name with wrap-anywhere, not break-words', () => {
+  // break-words leaves a flex link as wide as its longest word: a title without spaces would widen a phone page.
+  const found = sources.filter(({ file }) => file.endsWith('.tsx')).flatMap(({ file, text }) => {
+    const tree = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const lines = [];
+    const visit = node => {
+      if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && /^(?:a|Link)$/.test(node.tagName.getText(tree))) {
+        const className = node.attributes.properties.find(attribute => ts.isJsxAttribute(attribute) && attribute.name.getText(tree) === 'className');
+        const value = className?.initializer?.getText(tree) ?? '';
+        if (/(?<![\w-])(?:inline-)?flex(?![\w-])/.test(value) && /\bbreak-words\b/.test(value))
+          lines.push(`${file}:${tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1}`);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(tree);
+    return lines;
+  });
+  assert.deepEqual(found, []);
+});
+
 test('the brand name is written only in src/lib/site/config.ts', () => {
   // types.ts mentions the name in its doc comment and must stay unchanged (spec 9.3).
   assert.deepEqual(matches(/Wallet Checker/, ['src/lib/site/config.ts', 'src/lib/risk/types.ts']), []);
+});
+
+/** Literals that start with «wallet-» and stay: stored data and labels depend on them, so a rename would orphan what browsers and databases keep. */
+const KEPT_WALLET_NAMES = {
+  'wallet-checker.transfer-table.v1': 'localStorage key of the transfer table view',
+  'wallet-checker:case-draft:v1:': 'localStorage key of unsaved case drafts',
+  'wallet-check-snapshots': 'local folder of public checks when Supabase is not set',
+  'wallet-lists-changed': 'browser event between the list widgets of one page',
+  'wallet-transaction-analysis/save-key/v1': 'HKDF label of the key of saved transaction analyses',
+  'wallet-transaction-analysis/v1': 'digest label of saved transaction analyses',
+};
+
+test('downloads are named nexus-…; a literal that starts with wallet- is a kept key or label', () => {
+  const found = [], seen = new Set();
+  for (const { file, text } of sources.filter(({ file }) => /\.tsx?$/.test(file))) {
+    const tree = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+    (function visit(node) {
+      if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
+        // A download name is a whole literal (`download`, downloadBlob) or follows filename= in a Content-Disposition header.
+        const name = node.text.startsWith('wallet-') ? node.text : /filename="?(wallet-[^"]*)/.exec(node.text)?.[1];
+        if (name !== undefined && Object.hasOwn(KEPT_WALLET_NAMES, name)) seen.add(name);
+        else if (name !== undefined) found.push(`${file}: ${name}`);
+      }
+      ts.forEachChild(node, visit);
+    })(tree);
+  }
+  assert.deepEqual(found, []);
+  assert.deepEqual(Object.keys(KEPT_WALLET_NAMES).filter(name => !seen.has(name)), [], 'every kept name is still in use');
 });
 
 test('no template images and no motion import', () => {
@@ -76,7 +124,7 @@ test('no banned phrases', () => {
 });
 
 /* Pass 3 (workspace, spec 8): the parts of the todo checks above that this pass finished, enforced for its files. */
-const pass3Components = ['WorkspaceShell', 'WorkspaceSearch', 'WorkspacePage', 'MoreMenu', 'ConfirmDialog', 'OwnerOnly',
+const pass3Components = ['WorkspaceShell', 'WorkspaceSearch', 'WorkspacePage', 'ui/MoreMenu', 'ui/ConfirmDialog', 'OwnerOnly',
   'Account', 'AddressEntities', 'AddressHistory', 'AnalysisHistory', 'AssistantWorkspace', 'BatchChecks',
   'BitcoinOutputReview', 'CasesPage', 'CasesWorkspace', 'EntityLabelReview', 'FundSources', 'GraphLibraryOverview', 'GraphLibraryThumbnail',
   'MonitoringCoverage', 'NamedLists', 'NewAnalysisForm', 'PersonalLists',

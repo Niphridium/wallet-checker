@@ -115,7 +115,7 @@ function BatchList({ lang, token }: { lang: Lang; token: string }) {
       </Field>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" variant="primary" size="sm" disabled={busy || !file}>{busy ? (ru ? "Готовим…" : "Preparing…") : (ru ? "Подготовить пакет" : "Prepare batch")}</Button>
-        <Button size="sm" onClick={() => downloadBlob(new Blob(["\uFEFFaddress,chain\r\n"], { type: "text/csv;charset=utf-8" }), "wallet-batch-template.csv")}>
+        <Button size="sm" onClick={() => downloadBlob(new Blob(["\uFEFFaddress,chain\r\n"], { type: "text/csv;charset=utf-8" }), "nexus-batch-template.csv")}>
           {ru ? "Скачать шаблон" : "Download template"}
         </Button>
       </div>
@@ -127,7 +127,7 @@ function BatchList({ lang, token }: { lang: Lang; token: string }) {
         : batches === undefined ? <p role="status" className="mt-2 text-sm text-ink-soft">{ru ? "Загрузка…" : "Loading…"}</p>
           : batches.length ? <ul className="mt-2 max-h-96 divide-y divide-rule overflow-auto">
             {batches.map(batch => <li key={batch.id} className="py-2">
-              <Link className="link text-sm" href={href(batchPath(batch.id), lang)}>
+              <Link className="link inline-flex min-h-11 items-center text-sm" href={href(batchPath(batch.id), lang)}>
                 {fmtDateTime(batch.created_at, lang, true)} UTC
               </Link>
               <p className="text-xs text-ink-soft">{ru ? "Строк" : "Rows"} · {batch.row_count}</p>
@@ -196,13 +196,13 @@ function BatchDetail({ id, lang, token }: { id: string; lang: Lang; token: strin
     try {
       const response = await request(token, `${query}&format=csv&lang=${lang}`);
       if (!response.ok) throw new Error();
-      downloadBlob(await response.blob(), `wallet-batch-${id}.csv`);
+      downloadBlob(await response.blob(), `nexus-batch-${id}.csv`);
     } catch { setError("unavailable"); }
     finally { setExporting(false); }
   }
 
   return <div className="space-y-4">
-    <Link className="link inline-block text-sm" href={href(batchPath(), lang)}>{ru ? "Все пакеты" : "All batches"}</Link>
+    <Link className="link inline-flex min-h-11 items-center text-sm" href={href(batchPath(), lang)}>{ru ? "Все пакеты" : "All batches"}</Link>
     {error && <Notice kind="error" live>{message(error, ru)}</Notice>}
     {!batch ? !error && <p role="status">{ru ? "Открываем пакет…" : "Opening batch…"}</p> : <>
       <section className="rounded-md border border-rule bg-surface space-y-3 p-4">
@@ -230,7 +230,7 @@ function BatchDetail({ id, lang, token }: { id: string; lang: Lang; token: strin
             {result.error_code && <p className="mt-1 text-xs text-ink-soft">{rowErrors[result.error_code][lang]}</p>}
             {result.score !== null && result.level && <p className="mt-1 text-xs">{getDict(lang).level[result.level]} · {result.score}/100</p>}
           </div>
-          {result.report_id && <Link className="link text-sm sm:justify-self-end" href={openBatchReport(result.report_id, lang)}>
+          {result.report_id && <Link className="link inline-flex min-h-11 items-center text-sm sm:justify-self-end" href={openBatchReport(result.report_id, lang)}>
             {ru ? "Открыть отчёт" : "Open report"}
           </Link>}
         </li>)}

@@ -4,7 +4,7 @@ import { savedTransactions } from "./saved-risk";
 
 export type FundSourceKind = "ofac" | "service" | "unlabelled" | "unattributed";
 
-export type FundSource = {
+type FundSource = {
   address: string | null;
   labels: string[];
   units: bigint;

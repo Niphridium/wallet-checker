@@ -7,7 +7,7 @@ import { FLOW_LIMITS, isRecord, isUuid, isWalletAddress, isWalletSubject, own } 
 
 export type FieldType = "num" | "str" | "bool" | "list";
 /** `listName` must be written in the scheme as a literal, so a release can pin the list it reads (C-41). */
-export type ArgKind = "uuid" | "wallet" | "subject" | "listName";
+type ArgKind = "uuid" | "wallet" | "subject" | "listName";
 type Spec = { readonly args: Readonly<Record<string, ArgKind>>; readonly fields: Readonly<Record<string, FieldType>> };
 
 export const LOOKUPS = {
@@ -34,7 +34,7 @@ export const LOOKUPS = {
 export type LookupName = keyof typeof LOOKUPS;
 export const isLookupName = (name: string): name is LookupName => own(LOOKUPS, name);
 export type LookupArgs = Readonly<Record<string, string>>;
-export type LookupCode = "bad_args" | "not_wallet_address" | "bad_result";
+type LookupCode = "bad_args" | "not_wallet_address" | "bad_result";
 
 /** The name of a personal list as the owner wrote it. */
 export function isListName(value: unknown): value is string {
