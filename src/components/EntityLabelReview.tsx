@@ -6,6 +6,7 @@ import { reviewConfidence, labelReviewDecisions, type EntityReviews, type Review
 import { fmtDateTime, type Lang } from "@/lib/i18n";
 import { personalCategoryLabel } from "@/lib/lists/model";
 import { ownerFetch } from "@/lib/api/client";
+import { Badge, StatusBadge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input, Select, Textarea, Field } from "@/components/ui/Field";
 import { Notice } from "@/components/ui/Notice";
@@ -20,6 +21,12 @@ const decisions: Record<LabelReviewDecision, Record<Lang, string>> = {
 const confidenceLabels: Record<ReviewConfidence, Record<Lang, string>> = {
   low: { ru: "Низкая", en: "Low" }, medium: { ru: "Средняя", en: "Medium" }, high: { ru: "Высокая", en: "High" },
 };
+
+/** The owner's decision on a label, by word and shape: confirmed with a tick, disputed red, outdated grey. */
+function Verdict({ decision, lang }: { decision: LabelReviewDecision; lang: Lang }) {
+  if (decision === "confirmed") return <StatusBadge status="ok">{decisions.confirmed[lang]}</StatusBadge>;
+  return <Badge tone={decision === "disputed" ? "danger" : "neutral"}>{decisions[decision][lang]}</Badge>;
+}
 
 async function readReviews(address: string, token: string, signal?: AbortSignal, before?: number) {
   const query = new URLSearchParams({ address });
@@ -113,26 +120,26 @@ export function EntityLabelReview({ address, token, lang, hasPersonal }: { addre
   }
 
   if (!entry && !hasPersonal) return null;
-  return <section className="space-y-3 border-t border-rule pt-4 text-sm" aria-label={ru ? "Проверка личной метки" : "Personal label review"}>
-    <h3 className="font-semibold">{ru ? "Проверка личной метки" : "Personal label review"}</h3>
+  return <section className="space-y-3 border-t border-rule pt-5 text-sm" aria-label={ru ? "Проверка личной метки" : "Personal label review"}>
+    <h3 className="type-h3">{ru ? "Проверка личной метки" : "Personal label review"}</h3>
     {loading && <p role="status" className="text-ink-soft">{ru ? "Загружаем решения…" : "Loading decisions…"}</p>}
-    {entry && <div className="space-y-1">
-      {!entry.active ? <p>{ru ? "Метка архивирована" : "Label archived"}</p>
-        : <p>{current ? decisions[current.decision][lang] : (ru ? "Текущая метка не проверена" : "Current label has not been reviewed")}</p>}
-      {current && entry.active && <p className="text-ink-soft">
-        {fmtDateTime(current.reviewed_at, lang, true)} UTC
-        {current.confidence && ` · ${ru ? "Уверенность" : "Confidence"} · ${confidenceLabels[current.confidence][lang]}`}
-      </p>}
+    {entry && <div className="space-y-2">
+      <p className="flex flex-wrap items-center gap-2">{!entry.active ? <Badge>{ru ? "Метка в архиве" : "Label archived"}</Badge>
+        : current ? <Verdict decision={current.decision} lang={lang} />
+          : <Badge tone="warn">{ru ? "Текущая метка не проверена" : "Current label has not been reviewed"}</Badge>}
+        {current && entry.active && <span className="type-meta text-ink-soft">{fmtDateTime(current.reviewed_at, lang, true)} UTC
+          {current.confidence && ` · ${ru ? "уверенность" : "confidence"} · ${confidenceLabels[current.confidence][lang].toLowerCase()}`}</span>}
+      </p>
       {current && entry.active && <p className="break-words">{current.rationale}</p>}
-      {entry.active && current?.evidence_url && personalSourceUrl(current.evidence_url) && <a className="link inline-flex min-h-11 items-center" href={personalSourceUrl(current.evidence_url)} target="_blank" rel="noreferrer">
-        {ru ? "Доказательство" : "Evidence"}
+      {entry.active && current?.evidence_url && personalSourceUrl(current.evidence_url) && <a className="link inline-flex min-h-11 items-center font-semibold" href={personalSourceUrl(current.evidence_url)} target="_blank" rel="noreferrer">
+        {ru ? "Доказательство ↗" : "Evidence ↗"}
       </a>}
     </div>}
     {entry?.active && !editing && <Button size="sm" disabled={loading} onClick={() => setEditing(true)}>
       {ru ? "Записать решение" : "Record decision"}
     </Button>}
-    {entry?.active && editing && <form className="space-y-3" onSubmit={save}>
-      <fieldset className="space-y-3" disabled={saving || loading || older}>
+    {entry?.active && editing && <form className="space-y-4" onSubmit={save}>
+      <fieldset className="space-y-4" disabled={saving || loading || older}>
         <p className="break-words text-ink-soft">{ru ? "Проверяемая метка" : "Label under review"} · {entry.label}</p>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label={ru ? "Решение" : "Decision"}>
@@ -153,23 +160,23 @@ export function EntityLabelReview({ address, token, lang, hasPersonal }: { addre
           <Input className="w-full" type="url" maxLength={1000} spellCheck={false} value={evidence} onChange={event => setEvidence(event.target.value)} />
         </Field>
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" variant="primary" size="sm" disabled={!rationale.trim()}>{ru ? "Сохранить решение" : "Save decision"}</Button>
-          <Button size="sm" onClick={() => setEditing(false)}>{ru ? "Отмена" : "Cancel"}</Button>
+          <Button type="submit" variant="primary" className="max-sm:w-full" disabled={!rationale.trim()}>{ru ? "Сохранить решение" : "Save decision"}</Button>
+          <Button className="max-sm:w-full" onClick={() => setEditing(false)}>{ru ? "Отмена" : "Cancel"}</Button>
         </div>
       </fieldset>
     </form>}
     {notice && <p role="status">{notice}</p>}
     {error && <Notice kind="error" live
       action={!data && !loading ? <Button size="sm" onClick={() => { setError(""); refresh(); }}>{ru ? "Загрузить снова" : "Retry loading"}</Button> : undefined}>{error}</Notice>}
-    {Boolean(data?.reviews.length) && <Disclosure tone="panel" summary={ru ? "История решений" : "Decision history"} count={data?.reviews.length}>
+    {Boolean(data?.reviews.length) && <Disclosure summary={ru ? "История решений" : "Decision history"} count={data?.reviews.length}>
       <ol className="mt-1 divide-y divide-rule">
         {data?.reviews.map(review => {
           const proof = review.evidence_url && personalSourceUrl(review.evidence_url);
           const labelSource = personalSourceUrl(review.label_source);
-          return <li key={review.id} className="space-y-1 py-2">
-            <p className="font-medium">{decisions[review.decision][lang]}</p>
-            <p className="text-ink-soft">{fmtDateTime(review.reviewed_at, lang, true)} UTC
-              {review.confidence && ` · ${confidenceLabels[review.confidence][lang]}`}</p>
+          return <li key={review.id} className="space-y-1 py-3">
+            <p className="flex flex-wrap items-center gap-2"><Verdict decision={review.decision} lang={lang} />
+              <span className="type-meta text-ink-soft">{fmtDateTime(review.reviewed_at, lang, true)} UTC
+                {review.confidence && ` · ${confidenceLabels[review.confidence][lang].toLowerCase()}`}</span></p>
             <p className="break-words">{review.rationale}</p>
             <p className="break-words text-ink-soft">{review.label} · {personalCategoryLabel[review.label_category][lang]} · {fmtDateTime(review.label_updated_at, lang)} UTC</p>
             <div className="flex flex-wrap gap-3">

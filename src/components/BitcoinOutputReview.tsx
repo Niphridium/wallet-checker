@@ -8,7 +8,7 @@ import { formatTransactionAmount, transactionHistoryPath, type TransactionDetail
 import { Disclosure } from "@/components/ui/Disclosure";
 
 function Criteria({ lang }: { lang: Lang }) {
-  return <p className="text-sm text-ink-soft">{lang === "ru"
+  return <p className="type-small text-ink-soft">{lang === "ru"
     ? "Ищем два или более разных входных адреса и одинаковую сумму на выходах как минимум у трёх разных адресов. Такая структура возможна и при пакетной выплате. Принадлежность адресов и участие в CoinJoin требуют отдельных доказательств."
     : "Look for two or more distinct input addresses and the same output amount at three or more distinct addresses. Batch payments can also have this structure. Establishing ownership or CoinJoin participation requires separate evidence."}</p>;
 }
@@ -17,9 +17,9 @@ function Groups({ pattern, lang }: { pattern: BitcoinOutputPattern; lang: Lang }
   const ru = lang === "ru";
   return <div className="space-y-2 text-sm">
     <p>{ru ? "Разных входных адресов" : "Distinct input addresses"} · {pattern.inputAddresses}</p>
-    {pattern.groups.map(group => <Disclosure key={group.units} tone="panel"
+    {pattern.groups.map(group => <Disclosure key={group.units}
       summary={`${formatTransactionAmount(group.units, "BTC", lang)} · ${ru ? "адресов с такой суммой" : "distinct addresses receiving this amount"} · ${group.distinctAddresses}`}>
-      <ul className="space-y-1">{group.examples.map(example => <li key={example.index} className="break-all font-mono text-xs">
+      <ul className="space-y-1">{group.examples.map(example => <li key={example.index} className="font-mono text-xs break-all" translate="no">
         {ru ? "Выход" : "Output"} #{example.index} · {example.address}
       </li>)}</ul>
     </Disclosure>)}
@@ -30,7 +30,7 @@ function Groups({ pattern, lang }: { pattern: BitcoinOutputPattern; lang: Lang }
 export function BitcoinTransactionPattern({ tx, lang }: { tx: Extract<TransactionDetails, { chain: "bitcoin" }>; lang: Lang }) {
   if (tx.inputs.some(input => input.kind === "coinbase")) return null;
   const pattern = describeBitcoinOutputs(tx.inputs.map(input => input.kind === "previous_output" ? input.address : null), tx.outputs);
-  return <div className="sm:col-span-2"><Disclosure tone="panel" defaultOpen={pattern.groups.length > 0}
+  return <div className="border-t border-rule pt-3 sm:col-span-2"><Disclosure defaultOpen={pattern.groups.length > 0}
     summary={lang === "ru" ? "Проверка структуры CoinJoin" : "CoinJoin pattern review"}>
     <div className="space-y-2"><Criteria lang={lang} />
       {!pattern.groups.length && <p className="text-sm">{lang === "ru" ? "В доступных данных сочетание признаков не найдено." : "No matching combination in the available data."}</p>}
@@ -50,7 +50,7 @@ export function BitcoinWalletPatterns({ report, lang }: { report: RiskReport; la
     {examined.length ? <>
       <p>{ru ? "Проверено транзакций в отчёте" : "Transactions reviewed in report"} · {examined.length} / {transactions.length}
         {partial > 0 && <> · {ru ? "с неполными данными" : "with partial data"} · {partial}</>}</p>
-      <p className="font-semibold">{ru ? "Совпадений по структуре" : "Structural matches"} · {matches.length}</p>
+      <p className="font-bold">{ru ? "Совпадений по структуре" : "Structural matches"} · {matches.length}</p>
       {matches.map(tx => <article key={tx.txId} className="space-y-2 border-t border-rule pt-3">
         <a className="link inline-flex min-h-11 items-center break-all font-mono" href={transactionUrl(tx)} target="_blank" rel="noreferrer">{tx.txId}</a>
         <Groups pattern={tx.bitcoinOutputPattern!} lang={lang} />

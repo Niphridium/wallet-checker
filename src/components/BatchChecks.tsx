@@ -1,17 +1,22 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BATCH_FILE_LIMIT, BATCH_ROW_LIMIT, rowsWithResults, type Batch, type BatchError, type BatchState, type BatchSummary } from "@/lib/batch/model";
-import { fmtDateTime, getDict, href, type Lang } from "@/lib/i18n";
+import { smartListCsv } from "@/lib/analysis/smart-input";
+import { fmtDateTime, href, type Lang } from "@/lib/i18n";
 import { useBrowserSession } from "@/lib/storage/use-session";
 import { downloadBlob } from "@/lib/browser/download";
 import { ownerFetch } from "@/lib/api/client";
-import { Button } from "@/components/ui/Button";
-import { SignInPrompt } from "@/components/ui/EmptyState";
+import { Button, ButtonLink } from "@/components/ui/Button";
+import { Badge, RiskBadge, StatusBadge } from "@/components/ui/Badge";
+import { DataTable } from "@/components/ui/DataTable";
+import { EmptyState, SignInPrompt } from "@/components/ui/EmptyState";
 import { Field, Input } from "@/components/ui/Field";
 import { Notice } from "@/components/ui/Notice";
+import { Panel } from "@/components/ui/Panel";
+import { clearCheckList, handedCheckList } from "@/components/SmartCheckField";
 
 const endpoint = "/api/batch-checks";
 const batchPath = (id?: string) => id ? `/analysis/batch?batch=${id}` : "/analysis/batch";
@@ -73,7 +78,9 @@ function BatchList({ lang, token }: { lang: Lang; token: string }) {
   const [listError, setListError] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [handed, setHanded] = useState(handedCheckList);
   const id = useRef<string | undefined>(undefined);
+  const taken = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -85,55 +92,74 @@ function BatchList({ lang, token }: { lang: Lang; token: string }) {
     return () => { active = false; };
   }, [token]);
 
+  async function prepare(text: string) {
+    id.current ??= crypto.randomUUID();
+    const response = await request(token, "", { action: "start", id: id.current, text });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error ?? "unavailable");
+    router.push(href(batchPath(data.batch.id), lang));
+  }
+
+  function failed(cause: unknown) {
+    setError(cause instanceof Error ? cause.message : "unavailable");
+    setBusy(false);
+    setHanded(undefined);
+    id.current = undefined;
+  }
+
+  // Several addresses typed into the check field arrive here once and become a batch right away.
+  const prepareHanded = useEffectEvent((addresses: string[]) => {
+    if (taken.current) return;
+    taken.current = true;
+    clearCheckList();
+    prepare(smartListCsv(addresses)).catch(failed);
+  });
+  useEffect(() => {
+    if (handed) prepareHanded(handed);
+  }, [handed]);
+
   async function create(event: FormEvent) {
     event.preventDefault();
     if (!file || busy) return;
     if (file.size > BATCH_FILE_LIMIT) { setError("file_limit"); return; }
     setBusy(true);
     setError("");
-    id.current ??= crypto.randomUUID();
-    try {
-      const response = await request(token, "", { action: "start", id: id.current, text: await file.text() });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error ?? "unavailable");
-      router.push(href(batchPath(data.batch.id), lang));
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "unavailable");
-      setBusy(false);
-    }
+    await prepare(await file.text()).catch(failed);
   }
 
   return <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-    <form className="rounded-md border border-rule bg-surface space-y-4 p-5" onSubmit={create}>
-      <Field label={ru ? "Файл CSV" : "CSV file"} hint={ru
-        ? `До ${BATCH_ROW_LIMIT} строк. Обязательный столбец address, необязательный chain (TRON или BTC). Кодировка UTF-8.`
-        : `Up to ${BATCH_ROW_LIMIT} rows. Required column: address. Optional column: chain (TRON or BTC). Use UTF-8.`}>
-        <Input className="w-full min-w-0 text-sm file:mr-2 file:rounded file:border-0 file:bg-surface-2 file:px-2 file:py-1 file:text-ink"
-          type="file" accept=".csv,text/csv" disabled={busy} onChange={event => {
-            setFile(event.target.files?.[0]); setError(""); id.current = undefined;
-          }} />
-      </Field>
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" variant="primary" size="sm" disabled={busy || !file}>{busy ? (ru ? "Готовим…" : "Preparing…") : (ru ? "Подготовить пакет" : "Prepare batch")}</Button>
-        <Button size="sm" onClick={() => downloadBlob(new Blob(["\uFEFFaddress,chain\r\n"], { type: "text/csv;charset=utf-8" }), "nexus-batch-template.csv")}>
-          {ru ? "Скачать шаблон" : "Download template"}
-        </Button>
-      </div>
-      {error && <Notice kind="error" live>{message(error, ru)}</Notice>}
-    </form>
-    <section className="rounded-md border border-rule bg-surface p-5">
-      <h2 className="font-semibold">{ru ? "Последние пакеты" : "Recent batches"}</h2>
-      {listError ? <div className="mt-2"><Notice kind="error">{ru ? "Не удалось загрузить пакеты." : "Could not load batches."}</Notice></div>
-        : batches === undefined ? <p role="status" className="mt-2 text-sm text-ink-soft">{ru ? "Загрузка…" : "Loading…"}</p>
-          : batches.length ? <ul className="mt-2 max-h-96 divide-y divide-rule overflow-auto">
-            {batches.map(batch => <li key={batch.id} className="py-2">
-              <Link className="link inline-flex min-h-11 items-center text-sm" href={href(batchPath(batch.id), lang)}>
-                {fmtDateTime(batch.created_at, lang, true)} UTC
+    <Panel title={ru ? "Файл CSV" : "CSV file"}>
+      {handed ? <p role="status" className="type-body">{ru ? `Готовим пакет: адресов — ${handed.length}…` : `Preparing a batch of ${handed.length} addresses…`}</p>
+        : <form className="space-y-4" onSubmit={create}>
+          <Field label={ru ? "Файл" : "File"} hint={ru
+            ? `До ${BATCH_ROW_LIMIT} строк. Обязательный столбец address, необязательный chain (TRON или BTC). Кодировка UTF-8. Несколько адресов можно и просто вставить в поле «Проверки».`
+            : `Up to ${BATCH_ROW_LIMIT} rows. Required column: address. Optional column: chain (TRON or BTC). Use UTF-8. You can also paste several addresses into the Check field.`}>
+            <Input className="w-full min-w-0 text-sm file:mr-3 file:rounded-full file:border-0 file:bg-surface-2 file:px-3 file:py-1 file:font-bold file:text-ink"
+              type="file" accept=".csv,text/csv" disabled={busy} onChange={event => {
+                setFile(event.target.files?.[0]); setError(""); id.current = undefined;
+              }} />
+          </Field>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" variant="primary" disabled={!file} loading={busy} loadingLabel={ru ? "Готовим…" : "Preparing…"}>{ru ? "Подготовить пакет" : "Prepare batch"}</Button>
+            <Button onClick={() => downloadBlob(new Blob(["\uFEFFaddress,chain\r\n"], { type: "text/csv;charset=utf-8" }), "nexus-batch-template.csv")}>
+              {ru ? "Скачать шаблон" : "Download template"}
+            </Button>
+          </div>
+        </form>}
+      {error && <div className="mt-4"><Notice kind="error" live>{message(error, ru)}</Notice></div>}
+    </Panel>
+    <Panel title={ru ? "Последние пакеты" : "Recent batches"}>
+      {listError ? <Notice kind="error">{ru ? "Не удалось загрузить пакеты." : "Could not load batches."}</Notice>
+        : batches === undefined ? <p role="status" className="type-small text-ink-soft">{ru ? "Загрузка…" : "Loading…"}</p>
+          : batches.length ? <ul className="-my-1 max-h-96 divide-y divide-rule overflow-auto">
+            {batches.map(batch => <li key={batch.id}>
+              <Link className="flex min-h-12 items-center justify-between gap-3 py-2 hover:text-accent" href={href(batchPath(batch.id), lang)}>
+                <span className="type-meta">{fmtDateTime(batch.created_at, lang, true)} UTC</span>
+                <span className="type-small text-ink-soft">{ru ? "Строк" : "Rows"} · {batch.row_count} ›</span>
               </Link>
-              <p className="text-xs text-ink-soft">{ru ? "Строк" : "Rows"} · {batch.row_count}</p>
             </li>)}
-          </ul> : <p className="mt-2 text-sm text-ink-soft">{ru ? "Пакетов пока нет." : "No batches yet."}</p>}
-    </section>
+          </ul> : <p className="type-small text-ink-soft">{ru ? "Пакетов пока нет." : "No batches yet."}</p>}
+    </Panel>
   </div>;
 }
 
@@ -201,40 +227,57 @@ function BatchDetail({ id, lang, token }: { id: string; lang: Lang; token: strin
     finally { setExporting(false); }
   }
 
-  return <div className="space-y-4">
-    <Link className="link inline-flex min-h-11 items-center text-sm" href={href(batchPath(), lang)}>{ru ? "Все пакеты" : "All batches"}</Link>
+  const done = batch ? Math.round(finishedCount / Math.max(batch.row_count, 1) * 100) : 0;
+  return <div className="space-y-5">
     {error && <Notice kind="error" live>{message(error, ru)}</Notice>}
     {!batch ? !error && <p role="status">{ru ? "Открываем пакет…" : "Opening batch…"}</p> : <>
-      <section className="rounded-md border border-rule bg-surface space-y-3 p-4">
-        <p role="status" className="font-medium">{ru ? "Готово" : "Finished"} · {finishedCount}/{batch.row_count}</p>
-        <div className="flex flex-wrap gap-2">
-          {unfinished(batch) && (working
-            ? <Button size="sm" disabled={pausing} onClick={() => {
-              keepGoing.current = false; setPausing(true);
-            }}>{pausing ? (ru ? "Останавливаем…" : "Pausing…") : (ru ? "Приостановить" : "Pause")}</Button>
-            : <Button variant="primary" size="sm" onClick={() => void run()}>{started
-              ? (ru ? "Продолжить проверку" : "Resume checks") : (ru ? "Начать проверку" : "Start checks")}</Button>)}
-          <Button size="sm" disabled={exporting} onClick={() => void exportRows()}>{ru ? "Скачать CSV" : "Download CSV"}</Button>
+      <Panel>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="min-w-0">
+            <p className="type-meta text-ink-soft">{ru ? "Пакет" : "Batch"} · {fmtDateTime(batch.created_at, lang, true)} UTC</p>
+            <p role="status" className="type-h2 mt-1.5">{ru ? `Готово ${finishedCount} из ${batch.row_count}` : `${finishedCount} of ${batch.row_count} finished`}</p>
+          </div>
+          <div className="flex w-full flex-col-reverse gap-2 sm:w-auto sm:flex-row">
+            <Button className="max-sm:w-full" disabled={exporting} onClick={() => void exportRows()}>{ru ? "Скачать CSV" : "Download CSV"}</Button>
+            {unfinished(batch) && (working
+              ? <Button className="max-sm:w-full" disabled={pausing} onClick={() => {
+                keepGoing.current = false; setPausing(true);
+              }}>{pausing ? (ru ? "Останавливаем…" : "Pausing…") : (ru ? "Приостановить" : "Pause")}</Button>
+              : <Button className="max-sm:w-full" variant="primary" onClick={() => void run()}>{started
+                ? (ru ? "Продолжить проверку" : "Resume checks") : (ru ? "Начать проверку" : "Start checks")}</Button>)}
+          </div>
         </div>
-        {working && <p role="status" className="text-sm text-ink-soft">{notice || (ru ? "Проверяем по одному адресу. Оставьте вкладку открытой." : "Checking one address at a time. Keep this tab open.")}</p>}
-      </section>
-      <ul className="rounded-md border border-rule bg-surface divide-y divide-rule">
-        {rows.map(({ row, result }) => <li key={row.position} className="grid gap-2 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(11rem,0.6fr)_8rem] sm:items-start">
-          <div className="min-w-0 text-sm">
-            <span className="mr-2 text-ink-soft">{row.position} · {row.chain === "bitcoin" ? "BTC" : row.chain === "tron" ? "TRON" : "—"}</span>
-            <span className="break-all font-mono">{row.address || "—"}</span>
-            {row.duplicate_of !== null && <p className="mt-1 text-xs text-ink-soft">{ru ? "Дубликат строки" : "Duplicate of row"} {row.duplicate_of}</p>}
-          </div>
-          <div className="text-sm">
-            <p className={["partial", "failed", "invalid"].includes(result.state) ? "text-warn-text" : "text-ink-soft"}>{statuses[result.state][lang]}</p>
-            {result.error_code && <p className="mt-1 text-xs text-ink-soft">{rowErrors[result.error_code][lang]}</p>}
-            {result.score !== null && result.level && <p className="mt-1 text-xs">{getDict(lang).level[result.level]} · {result.score}/100</p>}
-          </div>
-          {result.report_id && <Link className="link inline-flex min-h-11 items-center text-sm sm:justify-self-end" href={openBatchReport(result.report_id, lang)}>
-            {ru ? "Открыть отчёт" : "Open report"}
-          </Link>}
-        </li>)}
-      </ul>
+        <div aria-hidden className="mt-4 h-2 overflow-hidden rounded-full bg-surface-2"><div className="h-full rounded-full bg-brand" style={{ width: `${done}%` }} /></div>
+        {working && <p role="status" className="type-small mt-3 text-ink-soft">{notice || (ru ? "Проверяем по одному адресу. Оставьте вкладку открытой." : "Checking one address at a time. Keep this tab open.")}</p>}
+      </Panel>
+      {/* A white card on wider screens; on a phone the rows are cards themselves. */}
+      <div className="sm:rounded-card sm:border sm:border-rule sm:bg-surface sm:p-6 sm:shadow-card">
+        <DataTable caption={ru ? "Адреса пакета" : "Batch addresses"} rowKey={({ row }) => String(row.position)} rows={rows}
+          empty={<EmptyState title={ru ? "В пакете нет строк" : "The batch has no rows"} text={ru ? "Подготовьте новый пакет из файла или поля «Проверки»." : "Prepare a new batch from a file or the Check field."} />} columns={[
+            { key: "position", header: "№", mono: true, hideOnPhone: true, render: ({ row }) => row.position },
+            { key: "address", header: ru ? "Адрес" : "Address", primary: true, render: ({ row }) => <span className="block min-w-0">
+              <span className="font-mono text-xs break-all sm:text-sm">{row.address || "—"}</span>
+              <span className="type-small block text-ink-soft">{row.chain === "bitcoin" ? "Bitcoin" : row.chain === "tron" ? "TRON" : "—"}
+                {row.duplicate_of !== null && ` · ${ru ? "дубликат строки" : "duplicate of row"} ${row.duplicate_of}`}</span>
+            </span> },
+            { key: "state", header: ru ? "Статус" : "Status", render: ({ result }) => <span className="grid justify-items-start gap-1">
+              <StateBadge state={result.state} lang={lang} />
+              {result.error_code && <span className="type-small text-ink-soft">{rowErrors[result.error_code][lang]}</span>}
+            </span> },
+            { key: "risk", header: ru ? "Риск" : "Risk", render: ({ result }) => result.score !== null && result.level
+              ? <span className="inline-flex items-center gap-2"><RiskBadge level={result.level} lang={lang} size="sm" /><span className="font-bold tabular-nums">{result.score}</span></span> : "—" },
+            { key: "report", header: ru ? "Отчёт" : "Report", align: "right", render: ({ result }) => result.report_id
+              ? <ButtonLink size="sm" variant="quiet" href={openBatchReport(result.report_id, lang)}>{ru ? "Открыть ›" : "Open ›"}</ButtonLink> : "—" },
+          ]} />
+      </div>
     </>}
   </div>;
+}
+
+/** Row state by shape and word: checked rows carry a tick, a row in work the half circle. */
+function StateBadge({ state, lang }: { state: BatchState; lang: Lang }) {
+  const label = statuses[state][lang];
+  if (state === "complete") return <StatusBadge status="ok">{label}</StatusBadge>;
+  if (state === "running") return <StatusBadge status="work">{label}</StatusBadge>;
+  return <Badge tone={state === "failed" ? "danger" : state === "partial" || state === "invalid" ? "warn" : "neutral"}>{label}</Badge>;
 }
