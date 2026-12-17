@@ -49,8 +49,8 @@ export function GraphReportPanel({ lang, report }: { lang: Lang; report: GraphDe
           onChange={() => change({ nodes: chosen })} />
         {ru ? "Выбранные узлы" : "Selected nodes"} · {chosen.length}
       </label>
-      <p className="text-xs text-ink-soft">{ru ? "Выбрать узлы можно на компьютере: Shift+щелчок на холсте, затем «Ещё» → «В отчёт»."
-        : "To choose nodes on a computer: Shift+click them on the canvas, then “More” → “To report”."}</p>
+      <p className="text-xs text-ink-soft">{ru ? "Чтобы выбрать узлы, отметьте их на холсте: Shift+щелчок или «Рамка», затем «В отчёт». Узлы отчёта помечены на холсте ✓."
+        : "To choose nodes, pick them on the canvas with Shift+click or “Frame”, then “To report”. Report nodes carry ✓ on the canvas."}</p>
       {count > GRAPH_REPORT_LIMITS.nodes && <p className="text-xs text-ink-soft">{ru
         ? `В PDF войдут ${GRAPH_REPORT_LIMITS.nodes} из ${count}: сначала проверенные адреса, затем узлы с наибольшим числом связей.`
         : `The PDF takes ${GRAPH_REPORT_LIMITS.nodes} of ${count}: checked addresses first, then the nodes with the most connections.`}</p>}
@@ -66,11 +66,13 @@ export function GraphReportPanel({ lang, report }: { lang: Lang; report: GraphDe
         {ru ? "Таблица переводов" : "Transfer table"}
       </label>
     </fieldset>
+    {/* «Собрать отчёт» mode (05-app.md, г): «Скачать PDF» is the main button of the desk, «Сохранить состав» and «Закрыть» follow. */}
+    <Button variant="primary" fullWidth disabled={state.busy || state.downloading} loading={state.downloading}
+      loadingLabel={ru ? "Готовим PDF…" : "Preparing PDF…"} onClick={report.download}>{ru ? "Скачать PDF" : "Download PDF"}</Button>
     <div className="flex flex-wrap gap-2">
-      <Button variant="primary" size="sm" disabled={state.busy || state.downloading} loading={state.downloading}
-        loadingLabel={ru ? "Готовим PDF…" : "Preparing PDF…"} onClick={report.download}>{ru ? "Скачать PDF" : "Download PDF"}</Button>
-      {report.save && <Button size="sm" disabled={!state.dirty || state.busy || state.downloading} loading={state.busy && !state.downloading}
+      {report.save && <Button size="sm" className="flex-1" disabled={!state.dirty || state.busy || state.downloading} loading={state.busy && !state.downloading}
         loadingLabel={ru ? "Сохраняем…" : "Saving…"} onClick={report.save}>{ru ? "Сохранить состав" : "Save composition"}</Button>}
+      <Button variant="quiet" size="sm" onClick={() => report.toggle(false)}>{ru ? "Закрыть" : "Close"}</Button>
     </div>
     <p aria-live="polite" className="text-xs text-ink-soft">{state.message}</p>
     <p className="text-xs text-ink-soft">{ru

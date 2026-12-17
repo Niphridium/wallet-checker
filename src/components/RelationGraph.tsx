@@ -3,9 +3,10 @@
 import { WalletBlockAction } from "./WalletBlockAction";
 import { TronTransferConflicts } from "./TronTransferConflicts";
 
-import { Ellipsis, LoaderCircle, Maximize2, Minimize2, Minus, Plus, Scan, SlidersHorizontal, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Ellipsis, LoaderCircle, Minus, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Plus, Scan,
+  SlidersHorizontal, SquareDashed, StickyNote, X } from "lucide-react";
 
-import { createContext, useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type ReactNode } from "react";
+import { createContext, useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import type { Core, EdgeSingular } from "cytoscape";
 import { graphFlowPreview } from "@/lib/risk/graph-flow-preview";
 import { graphArrows, transferArrowId } from "@/lib/risk/graph-arrows";
@@ -25,10 +26,10 @@ import { GraphCounterparties } from "@/components/GraphCounterparties";
 import { GraphConnectionTable, type ConnectionTableHandle } from "@/components/GraphConnectionTable";
 import { GraphTransferFilters } from "@/components/GraphTransferFilters";
 import { GraphAnnotations, GraphArrowForm } from "@/components/GraphAnnotations";
-import { GraphSearch } from "@/components/GraphSearch";
+import { GraphNodeList, GraphSearch, type GraphNodeRow } from "@/components/GraphSearch";
 import type { CanvasMatch, SnapshotCanvasSearch } from "@/lib/cases/canvas-search";
 import { GraphMinimap } from "@/components/GraphMinimap";
-import { fmtDateTime, getDict, href, type Lang } from "@/lib/i18n";
+import { fmtDateTime, getDict, href, plural, type Lang } from "@/lib/i18n";
 import { connectionUsdEstimate, connectionUsdLabel } from "@/lib/cases/transfer-estimate";
 import { chainByFormat } from "@/lib/chains/address";
 import { annotationPosition, CASE_ANNOTATION_LIMIT, transferUsdLabel, type TransferUsdQuote, type CaseAnnotation, type AnnotationTransfer, type GraphHypothesis, canDrawHypothesis } from "@/lib/cases/annotations";
@@ -49,6 +50,8 @@ import { chainLabel } from "@/lib/chains/chain";
 import { Button } from "@/components/ui/Button";
 import { Field, Input, Select, Textarea } from "@/components/ui/Field";
 import { Disclosure } from "@/components/ui/Disclosure";
+import { Badge, RiskBadge } from "@/components/ui/Badge";
+import { levelFromScore } from "@/lib/risk/scoring";
 import { GraphMoreMenu, type GraphMenuItem } from "@/components/GraphMoreMenu";
 import { BRAND } from "@/lib/site/config";
 import { GRAPH, GRAPH_ANNOTATION_COLORS, PALETTE, RISK, type NodeMark } from "@/lib/ui/palette";
@@ -125,12 +128,19 @@ export type GraphDesk = {
   order?: "time";
   layout: (input: { nodes: GraphNode[]; edges: GraphEdge[]; rootId?: string; origin: Point; place: (id: string, time?: Point) => Point }) => GraphDeskLayout;
   arrange?: (view: CaseGraphView) => void;
-  picked: (nodes: GraphNode[], label: (node: GraphNode) => string, clear: () => void) => ReactNode;
+  /** «Выбрано N»: the nodes picked on the canvas and the actions on all of them. */
+  picked: (nodes: { node: GraphNode; label: string; score?: number | null }[], clear: () => void) => ReactNode;
+  /** The «Группы» list of the «Узлы» panel: a row opens the group in the inspector. */
+  groupCount: number;
+  groups: (selected: string | undefined, open: (id: string) => void) => ReactNode;
   group: (id: string, label: (id: string) => string, close: () => void) => ReactNode;
+  /** The node's group and colour, in the inspector overview. */
   node: (node: GraphNode) => ReactNode;
+  /** «⋯» of the node inspector: the desk adds colour, group and the pages of the address to the canvas items. */
+  nodeMenu: (node: GraphNode, items: GraphMenuItem[]) => ReactNode;
   expand: (node: GraphNode, edges: readonly GraphEdge[], nodes: ReadonlyMap<string, GraphNode>, label: (node: GraphNode) => string) => ReactNode;
-  /** The open report assembly: it heads the side panel until closed. */
-  report?: { panel: ReactNode; close: () => void };
+  /** The open report assembly: it takes the place of the inspector until closed; its nodes carry ✓ on the canvas. */
+  report?: { panel: ReactNode; close: () => void; nodes: "visible" | string[] };
 };
 export type RelationGraphProps = Parameters<typeof RelationGraph>[0];
 export type GraphCanvasProps = RelationGraphProps & { deskInput: GraphDeskInput };
@@ -145,13 +155,18 @@ export const GraphDeskCanvas = createContext<(props: GraphCanvasProps) => ReactN
  */
 export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitorAccess, onMove, onArrangePeers, pathAction, workspace = false, branch, onPasteAddress, onRemoveAddress, toolbar, caseMenu, editControls, emptyHint, pngSource, evidenceLinks,
   connectionColors, onColorConnections, nodeViews, onEditNode, onNodeTextBlur, highlightedPath, onClearPath, initialFocus, annotations = noAnnotations, onChangeAnnotation,
-  graphView, manualPositions, onRememberView, onRestorePath, renderTransferDecision, renderSnapshotPeers, snapshotSearch, desk, addressField, footer }: {
+  graphView, manualPositions, onRememberView, onRestorePath, renderTransferDecision, renderSnapshotPeers, snapshotSearch, desk, addressField, footer, header }: {
   /** The investigation desk of the case screen (wave G1); the report graph has none. */
   desk?: GraphDesk;
-  /** Case screen: the address field. A wide screen shows it with the search over the canvas, a phone under it. */
+  /** Desk: the first row of the «Узлы» panel (a phone: of its sheet). */
   addressField?: ReactNode;
-  /** Case screen: panels under the canvas; showConnection selects a connection on the canvas. */
+  /** Desk: the panels about the whole graph, shown while nothing is selected; showConnection selects a connection on the canvas. */
   footer?: (showConnection: (edge: GraphEdge) => void) => ReactNode;
+  /**
+   * Desk: the header row. `start` — back link, title and state pills; `end` — the main buttons of a wide screen; `narrowEnd` —
+   * the one button a phone keeps. «Ещё» closes the row.
+   */
+  header?: { start: ReactNode; end: ReactNode; narrowEnd?: ReactNode };
   snapshotSearch?: SnapshotCanvasSearch;
   renderSnapshotPeers?: (address: string) => ReactNode;
   renderTransferDecision?: (event: import("@/lib/risk/types").TronTransferConflict) => ReactNode;
@@ -161,9 +176,13 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
   unloadedAddresses?: string[];
   lang: Lang;
   workspace?: boolean;
-  toolbar?: (showConnection: (edge: GraphEdge) => void, toolsOpen: boolean) => ReactNode;
-  /** Case screen: actions of the browser draft. They close «Ещё», each after a separator, so the canvas starts higher. */
-  caseMenu?: GraphMenuItem[];
+  /** Desk: the case's state lines (draft, versions, messages); they float over the top of the canvas. */
+  toolbar?: ReactNode;
+  /**
+   * Desk: the case's items of «Ещё» (05-app.md, г): `start` heads the list, `files` follow the PNG and SVG of the canvas, `end` is
+   * last (the dangerous ones); `narrow` items show on a phone only.
+   */
+  caseMenu?: { start: GraphMenuItem[]; files: GraphMenuItem[]; end: GraphMenuItem[]; narrow?: GraphMenuItem[] };
   editControls?: ReactNode;
   emptyHint?: ReactNode;
   pngSource?: GraphPngSource;
@@ -202,16 +221,19 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
   const commandToggle = useRef<HTMLButtonElement>(null);
   const commandId = useId();
   const nodeActions = useRef<HTMLDivElement>(null);
-  const expandButton = useRef<HTMLButtonElement>(null);
   const minimapId = useId();
   const toolsId = useId();
   const visibleNodeIds = useRef<ReadonlySet<string>>(new Set());
   const selectedId = useRef("");
-  const [large, setLarge] = useState(false);
-  const [toolsOpen, setToolsOpen] = useState(false);
-  const [showMinimap, setShowMinimap] = useState(false);
-  // Вид «поток средств»: светлое полотно, отправители слева, получатели справа, суммы на стрелках.
-  const [columnView, setColumnView] = useState(true);
+  // Desk (05-app.md, г): the mini-map shows from the start on a wide screen; the side panels and «Переводы» fold into strips.
+  const [showMinimap, setShowMinimap] = useState(workspace);
+  const [panels, setPanels] = useState({ left: true, right: true, bottom: true });
+  // A phone: the bottom segment «Граф · Узлы · Переводы» opens one sheet at a time; the node sheet grows from 40 % to 90 %.
+  const [phoneSheet, setPhoneSheet] = useState<"" | "nodes" | "transfers">("");
+  const [tallSheet, setTallSheet] = useState(false);
+  // «Рамка»: a drag over an empty part of the canvas picks the nodes inside it (Shift does the same without the switch).
+  const [frameMode, setFrameMode] = useState(false);
+  const [zoomLevel, setZoomLevel] = useState(1);
   const [showViewControls, setShowViewControls] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filtersId = useId();
@@ -221,17 +243,16 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
   const [hiddenNodes, setHiddenNodes] = useState<ReadonlySet<string>>(() => new Set());
   const [shownTemporarily, setShownTemporarily] = useState<ReadonlySet<string>>(() => new Set());
   const connectionTable = useRef<ConnectionTableHandle>(null);
-  const detailsSidebar = useRef<HTMLElement>(null);
-  const sheetDialog = useRef<HTMLDialogElement>(null);
+  const detailsSidebar = useRef<HTMLDivElement>(null);
   // Широкий экран: панель узла — колонка справа от холста; узкий: нижний лист в <dialog>.
   const desktop = useSyncExternalStore(subscribeDesktop, () => window.matchMedia(desktopQuery).matches, () => false);
-  const [sheetOpen, setSheetOpen] = useState(false);
   const transactionPanel = useRef<HTMLElement>(null);
-  const addressConnections = useRef<{open: () => void}>(null);
+  const addressConnections = useRef<{ open: (tab: "peers" | "notes") => void }>(null);
   const nodePanel = useRef<HTMLElement>(null);
   const nodeReturnControl = useRef<HTMLElement>(null);
   const cyRef = useRef<Core | null>(null);
-  const presentation = useRef({ views: nodeViews, labels: graphView?.labels ?? defaultGraphLabels, usdLabels: new Map<string, string>() });
+  const presentation = useRef<{ views?: CaseNodeViews; labels: GraphLabelOptions; usdLabels: ReadonlyMap<string, string>; marked?: ReadonlySet<string> }>(
+    { views: nodeViews, labels: graphView?.labels ?? defaultGraphLabels, usdLabels: new Map<string, string>() });
   const annotationsRef = useRef(annotations);
   const [addingAnnotation, setAddingAnnotation] = useState(false);
   const fitPeersAfterEdit = useRef<string | undefined>(undefined);
@@ -357,7 +378,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
   const flowRoles = useMemo(() => {
     const roles = new Map<string, string>();
     const root = simpleFlow && previewFlow ? previewFlow.root.id
-      : columnView ? previewFlow?.root.id ?? visible.nodes.find(n => n.type === "address")?.id : undefined;
+      : previewFlow?.root.id ?? visible.nodes.find(n => n.type === "address")?.id;
     if (!root) return roles;
     for (const n of visible.nodes) {
       const sends = simpleFlow && previewFlow ? previewFlow.incoming.has(n.id)
@@ -370,7 +391,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
       if (role) roles.set(n.id, role);
     }
     return roles;
-  }, [simpleFlow, previewFlow, columnView, visible, ru]);
+  }, [simpleFlow, previewFlow, visible, ru]);
   const deskLayoutOf = desk?.layout;
   const timeOrder = desk?.order === "time";
   const arrows = useMemo(() => graphArrows(visible.edges, individualTransfers), [visible, individualTransfers]);
@@ -418,14 +439,6 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
     const reveal = outside ? targets : targets.filter(id => selection.reveal?.includes(id));
     setSelection({ id: match.id, found: { ...match }, reveal: reveal.length ? reveal : undefined });
   }
-  function locateConnection(edge: GraphEdge) {
-    setAddingAnnotation(false);
-    setHover(undefined);
-    setSelection({ id: edge.id, reveal: [edge.source, edge.target],
-      found: { kind: "transaction", id: edge.id, title: edge.id } });
-    box.current?.focus({ preventScroll: true });
-    box.current?.scrollIntoView({ block: "center" });
-  }
   const activeEvidence = activeEdge && evidenceLinks?.get(selected);
   const activeNode = visibleNodes.get(selected);
   const annotationAddresses = useMemo(() => visible.nodes.flatMap(n =>
@@ -471,28 +484,8 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
   const hoveredArrow = hover && !hoveredNode ? arrows.find(edge => edge.kind === "transfer" && edge.id === hover.id) : undefined;
   const previousNode = selection.fromNode ? visibleNodes.get(selection.fromNode) : undefined;
   const inspectorNode = activeNode ?? (activeEdge ? previousNode : undefined);
-  const endpoints = activeEdge ? [visibleNodes.get(activeEdge.source), visibleNodes.get(activeEdge.target)] : [];
-  const edgeAddress = previousNode?.address && endpoints.includes(previousNode) ? previousNode
-    : endpoints.find(node => node?.address && node.type === "address") ?? endpoints.find(node => node?.address);
-  const connectionNode = activeNode?.address ? activeNode : activeEdge ? edgeAddress
-    : visible.nodes.find(node => node.type === "address" && node.address) ?? visible.nodes.find(node => node.address);
-  const peerCount = useMemo(() => {
-    if (!connectionNode) return 0;
-    const peers = new Set<string>();
-    for (const edge of matchingFlows) {
-      if (edge.source === connectionNode.id && edge.target !== connectionNode.id) peers.add(edge.target);
-      if (edge.target === connectionNode.id && edge.source !== connectionNode.id) peers.add(edge.source);
-    }
-    return peers.size;
-  }, [connectionNode, matchingFlows]);
-  function openAddressConnections() {
-    if (!connectionNode) return;
-    setHover(undefined);
-    setAddingAnnotation(false);
-    setSelection(current => ({id:connectionNode.id, reveal:current.reveal, connectionsRequest:(current.connectionsRequest ?? 0)+1}));
-  }
   useEffect(() => {
-    if (selection.connectionsRequest && activeNodeId) addressConnections.current?.open();
+    if (selection.connectionsRequest && activeNodeId) addressConnections.current?.open("peers");
   }, [selection.connectionsRequest,activeNodeId]);
   const activeTransfers = useMemo(() => inspectorNode && graphNodeTransfers(inspectorNode.id, visible.edges), [inspectorNode, visible]);
   function openNodeTransfer(edge: GraphEdge, hash: string) {
@@ -527,10 +520,14 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
   const storedHiddenNodes = network.nodes.filter(node => storedHidden.has(node.id));
   const viewLimit = Boolean(!activeView && Object.keys(nodeViews ?? {}).length >= CASE_LIMITS.nodeViews);
 
+  // The open report assembly marks its nodes with ✓: «все, кроме скрытых» is every node on the canvas.
+  const reportChoice = desk?.report?.nodes;
+  const reportNodes = useMemo(() => reportChoice && new Set(reportChoice === "visible" ? visible.nodes.map(node => node.id) : reportChoice),
+    [reportChoice, visible.nodes]);
   useEffect(() => {
-    presentation.current = { views: nodeViews, labels: viewSettings.labels, usdLabels };
-    if (cyRef.current) applyGraphLabels(cyRef.current, nodeViews, viewSettings.labels, usdLabels);
-  }, [nodeViews, viewSettings.labels, usdLabels]);
+    presentation.current = { views: nodeViews, labels: viewSettings.labels, usdLabels, marked: reportNodes };
+    if (cyRef.current) applyGraphLabels(cyRef.current, nodeViews, viewSettings.labels, usdLabels, reportNodes);
+  }, [nodeViews, viewSettings.labels, usdLabels, reportNodes]);
 
   useEffect(() => {
     const cy = rendered?.core;
@@ -708,15 +705,8 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
   const pickedNodes = desk ? picked.flatMap(id => visibleNodes.get(id) ?? []) : [];
   const assembly = desk?.report;
   const hasDetails = Boolean(assembly || activeNode || activeEdge || activeAnnotation || addingAnnotation || pathPicks.length || activeGroup || pickedNodes.length);
+  // A phone: a selection opens the inspector sheet at 40 % of the screen over the live canvas; the report assembly is the same sheet.
   const sheet = workspace && !desktop;
-  // On a phone the report assembly is its sheet: closing the sheet closes the assembly.
-  const sheetWanted = sheet && hasDetails && (sheetOpen || Boolean(selection.scrollDetails) || Boolean(assembly));
-  useEffect(() => {
-    const dialog = sheetDialog.current;
-    if (!dialog) return;
-    if (sheetWanted && !dialog.open) dialog.showModal();
-    else if (!sheetWanted && dialog.open) dialog.close();
-  }, [sheetWanted]);
 
   useEffect(() => {
     if (!hover) return;
@@ -762,32 +752,6 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
     cy.center(focus);
   }, [fitGraph, workspace, fullGraph, timeOrder]);
 
-  useEffect(() => {
-    if (!large) return;
-    const layout = surface.current;
-    const root = window.document.body;
-    const overflow = root.style.overflow;
-    root.style.overflow = "hidden";
-    const button = expandButton.current;
-    button?.focus();
-    function handleKey(event: KeyboardEvent) {
-      if (event.target instanceof Element && event.target.closest("dialog[open]")) return;
-      if (event.key === "Escape" && !preview.current && !(event.target instanceof Element && event.target.closest('[data-open-graph-search="true"], [data-node-commands]'))) setLarge(false);
-      if (event.key !== "Tab" || !layout) return;
-      const items = [...layout.querySelectorAll<HTMLElement>("button:not(:disabled), select:not(:disabled), input:not(:disabled), textarea:not(:disabled), a[href], summary, [tabindex='0']")]
-        .filter(item => item.getClientRects().length > 0);
-      const first = items[0];
-      const last = items.at(-1);
-      if (event.shiftKey && window.document.activeElement === first) { event.preventDefault(); last?.focus(); }
-      if (!event.shiftKey && window.document.activeElement === last) { event.preventDefault(); first?.focus(); }
-    }
-    layout?.addEventListener("keydown", handleKey);
-    return () => {
-      layout?.removeEventListener("keydown", handleKey);
-      root.style.overflow = overflow;
-      button?.focus();
-    };
-  }, [large]);
 
   useEffect(() => {
     const cy = rendered?.core;
@@ -805,7 +769,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
       if (layoutChanged) {
         cy.elements().toggleClass("narrow-graph", width < narrowCanvasWidth);
         if (!deskPlaced.current) for (const [id, point] of layoutFlow(width < narrowCanvasWidth)) cy.getElementById(id).position(point);
-        applyGraphLabels(cy, presentation.current.views, presentation.current.labels, presentation.current.usdLabels);
+        applyGraphLabels(cy, presentation.current.views, presentation.current.labels, presentation.current.usdLabels, presentation.current.marked);
       }
       if (liveCamera) cy.viewport(restoreGraphCamera(liveCamera, width, height));
       else frameGraph(cy);
@@ -821,7 +785,21 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
       frameGraph();
     });
     return () => cancelAnimationFrame(frame);
-  }, [large, frameGraph, workspace, camera, initialFocus]);
+  }, [frameGraph, workspace, camera, initialFocus]);
+
+  // Desk: the capsule shows the zoom; «Рамка» turns a drag on the empty canvas from panning into a frame that picks nodes.
+  useEffect(() => {
+    const cy = rendered?.core;
+    if (!cy || cy.destroyed() || !workspace) return;
+    const update = () => setZoomLevel(cy.zoom());
+    update();
+    cy.on("zoom", update);
+    return () => { if (!cy.destroyed()) cy.off("zoom", update); };
+  }, [rendered, workspace]);
+  useEffect(() => {
+    const cy = rendered?.core;
+    if (cy && !cy.destroyed()) cy.userPanningEnabled(!frameMode);
+  }, [rendered, frameMode]);
 
   useEffect(() => {
     const pending = requests.current;
@@ -912,7 +890,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
 
       const flowPositions = layoutFlow(compact);
       const columnRoot = previewFlow?.root.id ?? visible.nodes.find(n => n.type === "address")?.id;
-      const columnFlat = columnView && !simpleFlow ? columnPositions(visible.nodes, visible.edges, columnRoot) : undefined;
+      const columnFlat = !simpleFlow ? columnPositions(visible.nodes, visible.edges, columnRoot) : undefined;
       // На узком экране поток идёт сверху вниз: отправители сверху, получатели снизу.
       const columnVertical = box.current.clientWidth < 640;
       const columnOrigin = visible.nodes.find(n => n.id === columnRoot) ?? { x: 0, y: 0 };
@@ -941,7 +919,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
           ] : []),
           ...visible.nodes.filter(n => !deskLayout?.closedBy.has(n.id)).map(n => {
             const assessment = n.address ? assessments.get(n.address) : undefined;
-            const network = (workspace || columnView) && n.address && n.type !== "entity" ? assessment?.chain ?? chainByFormat(n.address) : undefined;
+            const network = n.address && n.type !== "entity" ? assessment?.chain ?? chainByFormat(n.address) : undefined;
             const observations = workspace && n.address ? categories.get(n.id) : undefined;
             const recorded = observations && categoryPriority.filter(category => observations.some(item => item.category === category));
             const primary = recorded?.[0];
@@ -965,7 +943,6 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
             const ends = deskLayout ? deskLayout.rewire(e) : e;
             if (!ends) return [];
             const text = edgeLabel(e);
-            const defaultLabel = e.kind === "transfer" && !workspace && !activeFilter && !individualTransfers && !columnView ? "" : text;
             return [{
               data: {
                 id: e.id, colorKey: connectionColorKey(e), connectionId: e.connectionId ?? e.id, txId: e.txId,
@@ -973,7 +950,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
                 target: ends.target,
                 kind: e.kind,
                 direction: e.direction,
-                label: defaultLabel, defaultLabel, amountLabel: e.kind === "transfer" ? text : undefined,
+                label: text, defaultLabel: text, amountLabel: e.kind === "transfer" ? text : undefined,
                 // в виде «поток» сумма стоит у дальнего от проверяемого адреса конца стрелки, чтобы подписи не сходились в центре
                 labelAt: columnPos && e.kind === "transfer" ? e.source === columnRoot ? "target" : e.target === columnRoot ? "source" : "mid" : undefined,
                 w: simpleFlow && e.kind === "transfer" ? 2.6 : e.volume ? 1.5 + 5 * Math.sqrt(e.volume / maxByAsset.get(e.asset)!) : 1.5,
@@ -1098,7 +1075,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
           { selector: 'edge[kind = "transfer"]:selected', style: { "line-color": GRAPH.path, "target-arrow-color": GRAPH.path, color: GRAPH.label, "overlay-opacity": 0.12 } },
           { selector: "edge[analystColor]", style: { "line-color": "data(analystColor)", "target-arrow-color": "data(analystColor)" } },
           { selector: "edge[analystColor].graph-path", style: { "overlay-color": GRAPH.path, "overlay-opacity": 0.35, "overlay-padding": 4 } },
-          ...(columnView && !simpleFlow ? [
+          ...(!simpleFlow ? [
             // Вид «колонки»: серые круглые узлы с кольцом цвета риска, подпись под узлом, плавные стрелки с суммой.
             { selector: "node[address]", style: { "background-color": GRAPH.nodeFill, "border-width": 3, "border-color": GRAPH.nodeBorder, width: workspace ? 44 : 38, height: workspace ? 44 : 38,
               color: GRAPH.label, "text-outline-width": 0, "text-background-color": GRAPH.labelBg, "text-background-opacity": 0.92, "text-background-padding": workspace ? "3px" : "2px",
@@ -1232,7 +1209,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
         || visible.nodes.some(node => !visibleNodeIds.current.has(node.id)));
       visibleNodeIds.current = new Set(visible.nodes.map(node => node.id));
       cy.elements().toggleClass("narrow-graph", compact);
-      applyGraphLabels(cy, presentation.current.views, presentation.current.labels, presentation.current.usdLabels);
+      applyGraphLabels(cy, presentation.current.views, presentation.current.labels, presentation.current.usdLabels, presentation.current.marked);
       if (fitAfterArrange.current) {
         // «Расставить» frames the new arrangement rather than the camera it remembered.
         fitAfterArrange.current = false;
@@ -1277,7 +1254,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
       cy?.destroy();
       cyRef.current = null;
     };
-  }, [columnView, manualPositions, simpleFlow, previewFlow, layoutFlow, visible, arrows, individualTransfers, highlightedPath, ru, visibleNodes, compactAddresses, assessments, categories, d, selectNode, selectAnnotation, checkId, onMove, onChangeAnnotation, workspace, frameGraph,
+  }, [manualPositions, simpleFlow, previewFlow, layoutFlow, visible, arrows, individualTransfers, highlightedPath, ru, visibleNodes, compactAddresses, assessments, categories, d, selectNode, selectAnnotation, checkId, onMove, onChangeAnnotation, workspace, frameGraph,
     focusSelection, positionNodeAction, pathElements, activeFilter, camera, revision, initialFocus, keepPreview, leavePreview, flowRoles, deskLayoutOf, pickNodes]);
 
   const flowEdges = visible.edges.filter(edge => edge.kind === "transfer");
@@ -1370,11 +1347,6 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
     ? `Узлы: ${visible.nodes.length} из ${matchingGraph.nodes.length} · Связи переводов: ${flowEdges.length} из ${matchingFlows.length}`
     : `Nodes: ${visible.nodes.length} of ${matchingGraph.nodes.length} · Transfer links: ${flowEdges.length} of ${matchingFlows.length}`;
   const hasCanvasContent = visible.nodes.length > 0 || annotations.length > 0;
-  // Нажатая кнопка-переключатель: рамка и фон бренда.
-  const pressedClass = "aria-pressed:border-ink aria-pressed:bg-brand-tint aria-pressed:text-ink";
-  const layoutButton = !workspace && <Button size="sm" className={pressedClass} aria-pressed={columnView}
-    title={ru ? "Колонки: отправители слева, получатели справа. Без них — звезда вокруг адреса." : "Columns: senders on the left, recipients on the right. Off: a star around the address."}
-    onClick={() => setColumnView(value => !value)}>{ru ? "Колонки" : "Columns"}</Button>;
 
   function rememberView() {
     const cy = cyRef.current;
@@ -1449,7 +1421,15 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
       const indexedDates = visible.indexedHistory?.filter(entry => visibleAddresses.has(entry.address)).map(entry => entry.updatedAt).sort() ?? [];
       const history = indexedDates[0] ? `${ru ? "Сохранённая история TRON · Самое раннее обновление" : "Saved TRON history · Oldest update"} ${fmtDateTime(indexedDates[0], lang)} UTC` : "";
       const metadata = [pngSource.details, graphCounts, filters, history];
-      const blob = format === "SVG" ? renderGraphSvg(cy, BRAND.name[lang], pngSource.title, metadata) : await renderGraphPng(cy, BRAND.name[lang], pngSource.title, metadata);
+      // The ✓ of the report assembly stays on screen only.
+      const { views, labels: options, usdLabels: usd, marked } = presentation.current;
+      if (marked) applyGraphLabels(cy, views, options, usd);
+      let blob: Blob;
+      try {
+        blob = format === "SVG" ? renderGraphSvg(cy, BRAND.name[lang], pngSource.title, metadata) : await renderGraphPng(cy, BRAND.name[lang], pngSource.title, metadata);
+      } finally {
+        if (marked && !cy.destroyed()) applyGraphLabels(cy, views, options, usd, presentation.current.marked);
+      }
       downloadBlob(blob, pngSource.filename.replace(/\.png$/i, "." + format.toLowerCase()));
       setImageState(undefined);
     } catch {
@@ -1461,29 +1441,21 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
 
   const imageItems: GraphMenuItem[] = pngSource ? (["PNG", "SVG"] as const).map(format => {
     const preparing = imageState?.format === format && !imageState.error;
-    return { key: format, label: preparing ? (ru ? `Готовим ${format}…` : `Preparing ${format}…`) : (ru ? `Скачать ${format}` : `Download ${format}`),
+    return { key: format, label: preparing ? (ru ? `Готовим ${format}…` : `Preparing ${format}…`) : (ru ? `Выгрузить ${format}` : `Export ${format}`),
       disabled: !hasCanvasContent || !ready || mapError || Boolean(imageState && !imageState.error), onSelect: () => void downloadImage(format) };
   }) : [];
 
   const filterCount = highlightedPath ? 0 : [direction !== "all", riskOnly, Boolean(transferFilter)].filter(Boolean).length;
-  const inspectorTitle = assembly ? (ru ? "Сборка отчёта" : "Report assembly")
-    : activeGroup ? (ru ? "Группа узлов" : "Node group") : pickedNodes.length ? (ru ? "Выбранные узлы" : "Selected nodes")
-    : activeEdge ? (ru ? "Связь" : "Connection") : activeNode ? (ru ? "Узел" : "Node")
-    : activeAnnotation || addingAnnotation ? (ru ? "Аннотация" : "Annotation") : pathPicks.length ? (ru ? "Выбранный путь" : "Selected path") : (ru ? "Детали графа" : "Graph details");
-  const sheetLabel = assembly ? inspectorTitle : activeEdge ? (ru ? "Детали связи" : "Connection details") : activeNode ? (ru ? "Детали узла" : "Node details") : inspectorTitle;
   function closeInspector() {
-    if (sheet) {
-      sheetDialog.current?.close();
-      return;
-    }
     assembly?.close();
     setSelection({ id: "" });
+    setPicked([]);
     setAddingAnnotation(false);
     setPathPicks([]);
     setPickError(undefined);
+    setTallSheet(false);
     box.current?.focus({ preventScroll: true });
   }
-  const expandLabel = large ? (ru ? "Свернуть" : "Exit expanded view") : (ru ? "Развернуть" : "Expand graph");
   function changeLabels(patch: Partial<GraphLabelOptions>) {
     setViewSettings(current => ({ ...current, labels: { ...current.labels, ...patch } }));
   }
@@ -1569,37 +1541,47 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
     fitAfterArrange.current = true;
     desk.arrange(captured);
   }
+  // «Ещё» of the desk (05-app.md, г): the case's items, the PNG and SVG of the canvas with the case's files, the view, the
+  // dangerous ones last. A phone also finds here what its short header and capsule leave out. The report map has no «Ещё».
   const menuGroups: GraphMenuItem[][] = [
-    workspace && onChangeAnnotation ? [{ key: "annotation", label: ru ? "Добавить аннотацию" : "Add annotation",
-      disabled: !ready || mapError || annotations.length >= CASE_ANNOTATION_LIMIT || addingAnnotation,
-      onSelect: () => { setSelection({ id: "" }); setAddingAnnotation(true); setSheetOpen(true); } }] : [],
-    workspace && canvasMode ? ([true, false] as const).map(flow => ({ key: flow ? "flow" : "full", radio: true, checked: flow ? simpleFlow : fullGraph,
-      label: flow ? (ru ? "Поток средств" : "Funds flow") : (ru ? "Полный граф" : "Full graph"), onSelect: () => showCanvasMode(flow) })) : [],
-    desk?.arrange ? ([undefined, "time"] as const).map(order => ({ key: order ?? "steps", radio: true, checked: desk.order === order,
-      label: order ? (ru ? "Расставить: по времени" : "Arrange: by time") : (ru ? "Расставить: по шагам" : "Arrange: by steps"),
-      disabled: !ready || mapError || !hasCanvasContent, onSelect: () => arrange(order) })) : [],
+    !desktop ? caseMenu?.narrow ?? [] : [],
+    caseMenu?.start ?? [],
+    [...imageItems, ...caseMenu?.files ?? []],
     [
-      { key: "minimap", label: ru ? "Мини-карта" : "Minimap", checked: showMinimap, disabled: !hasCanvasContent || !ready || mapError,
-        onSelect: () => setShowMinimap(value => !value) },
+      ...canvasMode ? ([true, false] as const).map(flow => ({ key: flow ? "flow" : "full", radio: true, checked: flow ? simpleFlow : fullGraph,
+        label: flow ? (ru ? "Поток средств" : "Funds flow") : (ru ? "Полный граф" : "Full graph"), onSelect: () => showCanvasMode(flow) })) : [],
+      ...!desktop && desk?.arrange ? ([undefined, "time"] as const).map(order => ({ key: order ?? "steps", radio: true, checked: desk.order === order,
+        label: order ? (ru ? "Расставить: по времени" : "Arrange: by time") : (ru ? "Расставить: по шагам" : "Arrange: by steps"),
+        disabled: !ready || mapError || !hasCanvasContent, onSelect: () => arrange(order) })) : [],
+      ...desktop ? [{ key: "minimap", label: ru ? "Мини-карта" : "Minimap", checked: showMinimap, disabled: !hasCanvasContent || !ready || mapError,
+        onSelect: () => setShowMinimap(value => !value) }] : [],
       { key: "view", checked: showViewControls, disabled: !hasCanvasContent || !ready || mapError, onSelect: () => setShowViewControls(value => !value),
         label: (ru ? "Вид графа" : "Graph view") + (hiddenConnections.size > 0 ? ` · ${ru ? "скрыто" : "hidden"} ${hiddenConnections.size}` : "") },
-      ...(workspace && toolbar ? [{ key: "tools", label: ru ? "Каталог и адреса кейса" : "Catalog and case addresses", checked: toolsOpen,
-        onSelect: () => setToolsOpen(open => !open) }] : []),
     ],
-    [...imageItems, ...(checkId ? [{ key: "xlsx", label: ru ? "Скачать Excel" : "Download Excel", href: href(`/report/${checkId}/xlsx`, lang) }] : [])],
-    ...(caseMenu ?? []).map(item => [item]),
+    caseMenu?.end ?? [],
   ];
   // Каждая непустая группа, кроме первой, начинается с разделителя.
   const menuItems = menuGroups.filter(group => group.length > 0)
     .flatMap((group, index) => group.map((item, position) => ({ ...item, separated: index > 0 && position === 0 })));
+  function addAnnotation() {
+    setSelection({ id: "" });
+    setPicked([]);
+    setAddingAnnotation(true);
+  }
 
   function showConnection(edge: GraphEdge) {
     selectFromSearch({ kind: "transaction", id: edge.id, endpoints: [edge.source, edge.target], title: edge.id }, true);
     box.current?.focus({ preventScroll: true });
-    box.current?.scrollIntoView({ block: "center" });
   }
-  // Фильтры: в отчёте под «Фильтры» (Disclosure), на столе — в панели под кнопкой «Фильтры».
-  const showFilters = !workspace || network.edges.length > 0;
+  // A row of «Переводы»: its arrow lights up and the canvas frames it (05-app.md, г).
+  function openTransfer(edge: GraphEdge, hash: string) {
+    setPhoneSheet("");
+    setAddingAnnotation(false);
+    setHover(undefined);
+    setSelection({ id: edge.id, txId: hash, reveal: [edge.source, edge.target], found: { kind: "transaction", id: edge.id, title: hash, txId: hash } });
+  }
+  // The desk: the filters open from «Переводы»; the report map has none (05-app.md, б).
+  const showFilters = network.edges.length > 0;
   const filterFields = <>
       <div className="flex flex-wrap items-end gap-3">
         <Field label={ru ? "Поток" : "Flow"}>
@@ -1645,15 +1627,15 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
   </>;
   const hasGraph = network.nodes.length > 0 || annotations.length > 0;
   const graphSearch = hasGraph && <GraphSearch graph={network} visible={visible}
-        annotations={annotations} views={nodeViews} ru={ru} select={selectFromSearch}
+        annotations={annotations} views={nodeViews} ru={ru} select={(match, outside) => { setPhoneSheet(""); selectFromSearch(match, outside); }}
         snapshots={snapshotSearch && { ...snapshotSearch, reset: snapshotSearch.reset && (() => {
           setSelection({ id: "" }); snapshotSearch.reset?.();
         }) }} />;
+  // The report map: when the map cannot load, the list of nodes and transfers takes its place.
   const nodePicker = hasGraph && <Field label={ru ? "Узел или связь" : "Node or connection"}>
         <Select className="w-full min-w-0" value={visibleNodes.has(selected) || activeEdge ? canvasId : ""} onChange={e => {
           const node = visible.nodes.find(node => node.id === e.target.value);
-          if (drawingArrow) chooseArrowTarget(node?.address);
-          else if (node) selectNode(node);
+          if (node) selectNode(node);
           else if (e.target.value) selectArrow(e.target.value);
           else setSelection({ id: "" });
         }}>
@@ -1665,7 +1647,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
             {visible.nodes.map(node => <option key={node.id} value={node.id}>{displayNodeLabel(node, nodeViews)}</option>)}
           </optgroup>
           {flowEdges.length > 0 && <optgroup label={ru ? "Переводы" : "Transfers"}>
-            {arrows.filter(edge => edge.kind === "transfer").map(edge => <option key={edge.id} value={edge.id}>{flowLabel(edge)}{edge.txId ? " · " + shortAddr(edge.txId) : ""}{(workspace || activeFilter || individualTransfers) && edge.asset ? ` · ${edgeAmount(edge, d.locale)} ${edge.asset}` : ""}</option>)}
+            {arrows.filter(edge => edge.kind === "transfer").map(edge => <option key={edge.id} value={edge.id}>{flowLabel(edge)}{edge.txId ? " · " + shortAddr(edge.txId) : ""}{edge.asset ? ` · ${edgeAmount(edge, d.locale)} ${edge.asset}` : ""}</option>)}
           </optgroup>}
         </Select>
   </Field>;
@@ -1696,51 +1678,6 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
     </p>}
   </>;
 
-  // Отчёт: одна панель над холстом — раскладка и «Ещё», ниже фильтры, поиск и строки состояния.
-  // Стол кейса: одна строка над холстом — адрес и поиск (на широком экране), правка, фильтры, «Развернуть», «Ещё» и сигналы;
-  // счётчики, выбор узла и панели кейса — под холстом. На телефоне адрес и поиск тоже уходят под холст.
-  const toolbarPanel = !workspace ? <div className="mb-3 space-y-3 rounded-md border border-rule bg-surface p-3">
-    <div role="group" aria-label={ru ? "Инструменты графа" : "Graph tools"} className="flex flex-wrap items-center gap-2">
-      <div className="relative -mx-1 flex min-w-0 flex-1 items-center gap-2 overflow-x-auto px-1 py-0.5 sm:flex-wrap sm:overflow-visible [&>*]:shrink-0">
-        {editControls}
-        {layoutButton}
-      </div>
-      <GraphMoreMenu label={ru ? "Ещё" : "More"} items={menuItems} />
-    </div>
-    {showFilters && <Disclosure summary={ru ? "Фильтры" : "Filters"} count={filterCount || undefined}>{filterFields}</Disclosure>}
-    {labelPanel}
-    {hasGraph && <div className="flex flex-wrap items-end gap-3">
-      <div className="min-w-0 flex-[2_1_16rem]">{graphSearch}</div>
-      <div className="min-w-0 flex-[1_1_12rem]">{nodePicker}</div>
-    </div>}
-    {statuses}
-  </div> : <div className={`${large ? "sm:sticky sm:top-0 sm:z-10 sm:bg-paper sm:pb-1 " : ""}mb-2 flex flex-col gap-2`}>
-    {toolbar?.(showConnection, toolsOpen)}
-    <div className="flex flex-wrap items-end gap-2">
-      {desktop && addressField && <div className="min-w-0 flex-[2_1_15rem]">{addressField}</div>}
-      {desktop && graphSearch && <div className="min-w-0 flex-[2_1_13rem]">{graphSearch}</div>}
-      <div role="group" aria-label={ru ? "Инструменты графа" : "Graph tools"} className="flex shrink-0 items-center gap-2">
-        {editControls}
-        {showFilters && <Button size="sm" className="relative aria-expanded:border-ink aria-expanded:bg-brand-tint aria-expanded:text-ink max-sm:size-11 max-sm:p-0"
-          aria-expanded={filtersOpen} aria-controls={filtersOpen ? filtersId : undefined} title={(ru ? "Фильтры" : "Filters") + (filterCount ? ` · ${filterCount}` : "")}
-          onClick={() => setFiltersOpen(open => !open)}>
-          <SlidersHorizontal size={16} aria-hidden />
-          <span className="max-sm:sr-only">{ru ? "Фильтры" : "Filters"}{filterCount > 0 && ` · ${filterCount}`}</span>
-          {filterCount > 0 && <span aria-hidden className="absolute top-2 right-2 size-2 rounded-full bg-brand sm:hidden" />}
-        </Button>}
-        <Button ref={expandButton} size="sm" className="size-11 p-0" aria-label={expandLabel} title={expandLabel} onClick={() => setLarge(value => !value)}>
-          {large ? <Minimize2 size={16} aria-hidden /> : <Maximize2 size={16} aria-hidden />}
-        </Button>
-        <GraphMoreMenu label={ru ? "Ещё" : "More"} items={menuItems} />
-      </div>
-    </div>
-    {filtersOpen && showFilters && <div id={filtersId} role="group" aria-label={ru ? "Фильтры" : "Filters"} className="rounded-md border border-rule bg-surface p-3">
-      {filterFields}
-    </div>}
-    {labelPanel}
-    {statuses}
-  </div>;
-
   const annotationList = (annotations.length > 0 || addingAnnotation && onChangeAnnotation) && <GraphAnnotations ru={ru} items={annotations}
         addresses={annotationAddresses}
         selected={activeAnnotation} adding={addingAnnotation} onSelect={selectAnnotation} onCancel={() => setAddingAnnotation(false)}
@@ -1756,45 +1693,128 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
     [GRAPH.riskHigh, ru ? "Высокий риск" : "High risk"], [GRAPH.riskMedium, ru ? "Средний риск" : "Medium risk"],
     [GRAPH.riskLow, ru ? "Низкий риск" : "Low risk"], [GRAPH.nodeFill, ru ? "Нет сигналов" : "No signals"],
   ] as const;
-  const legend = (className: string) => <div className={`text-xs text-ink-soft ${className}`}>
-    <ul className="flex flex-wrap gap-x-4 gap-y-1" aria-label={ru ? "Цвет риска" : "Risk colour"}>
-      {riskLegend.map(([color, text]) => <li key={text} className="flex items-center gap-1.5">
-        <span aria-hidden className="size-2.5 rounded-full" style={{ backgroundColor: color }} />{text}</li>)}
-    </ul>
-    <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1" aria-label={ru ? "Вид узла" : "Node kind"}>
-      <li className="flex items-center gap-1.5"><span aria-hidden className="grid size-4 place-items-center rounded-full border-2 border-ink" style={{ backgroundColor: GRAPH.nodeFill }}>
-        {/* eslint-disable-next-line @next/next/no-img-element -- встроенный SVG-значок, оптимизация изображения не нужна */}
-        <img src={graphKindGlyph("address", true)} alt="" width={10} height={10} className="size-2.5" /></span>{d.graph.legend.address}</li>
-      <li className="flex items-center gap-1.5"><span aria-hidden className="grid size-4 place-items-center rounded-full" style={{ backgroundColor: GRAPH.nodeFill }}>
-        {/* eslint-disable-next-line @next/next/no-img-element -- встроенный SVG-значок */}
-        <img src={graphKindGlyph("wallet", true)} alt="" width={10} height={10} className="size-2.5" /></span>{d.graph.legend.wallet}</li>
-      <li className="flex items-center gap-1.5"><span aria-hidden className="h-3 w-5 rounded border-2 bg-surface" style={{ borderColor: GRAPH.entity }} />{d.graph.legend.entity}</li>
-      {workspace && categoryPriority.map(category => <li key={category} className="flex items-center gap-1.5">
+  const legendItems = <>
+    {riskLegend.map(([color, text]) => <li key={text} className="flex items-center gap-1.5">
+      <span aria-hidden className="size-2.5 rounded-full" style={{ backgroundColor: color }} />{text}</li>)}
+    <li className="flex items-center gap-1.5"><span aria-hidden className="grid size-4 place-items-center rounded-full border-2 border-ink" style={{ backgroundColor: GRAPH.nodeFill }}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- встроенный SVG-значок, оптимизация изображения не нужна */}
+      <img src={graphKindGlyph("address", true)} alt="" width={10} height={10} className="size-2.5" /></span>{d.graph.legend.address}</li>
+    <li className="flex items-center gap-1.5"><span aria-hidden className="grid size-4 place-items-center rounded-full" style={{ backgroundColor: GRAPH.nodeFill }}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- встроенный SVG-значок */}
+      <img src={graphKindGlyph("wallet", true)} alt="" width={10} height={10} className="size-2.5" /></span>{d.graph.legend.wallet}</li>
+    <li className="flex items-center gap-1.5"><span aria-hidden className="h-3 w-5 rounded border-2 bg-surface" style={{ borderColor: GRAPH.entity }} />{d.graph.legend.entity}</li>
+  </>;
+  const legendId = toolsId + "-legend";
+  // The desk: the legend of «ничего не выбрано» (05-app.md, г), in words that match this canvas.
+  const legendRows = <section aria-labelledby={legendId} className="space-y-2 border-t border-rule pt-3 text-xs text-ink-soft">
+    <h3 id={legendId} className="text-sm font-bold text-ink">{ru ? "Легенда" : "Legend"}</h3>
+    <ul className="flex flex-wrap gap-x-4 gap-y-1">{legendItems}
+      {categoryPriority.map(category => <li key={category} className="flex items-center gap-1.5">
         {/* eslint-disable-next-line @next/next/no-img-element -- встроенный SVG-значок */}
         <img src={graphCategoryBadge(category)} alt="" width={16} height={16} className="size-4" />{categoryNames[category][lang]}</li>)}
     </ul>
-    <p className="mt-1">{!workspace ? d.graph.hint : [ru ? "Стрелка показывает, куда шли средства." : "Arrows point in the direction funds moved.",
-      timeOrder ? (ru ? "Колонки слева направо — по дате первого перевода, последняя — без даты." : "Columns run left to right by first transfer date; the last holds undated nodes.")
-        : (ru ? "Слева или сверху — отправители, справа или снизу — получатели." : "Senders on the left or top, recipients on the right or bottom.")].join(" ")}</p>
-  </div>;
+    <ul className="list-disc space-y-1 pl-4">
+      <li>{ru ? "Стрелка — куда шли средства; на ней сумма и число переводов." : "An arrow shows where funds went, with the amount and the number of transfers."}</li>
+      <li>{timeOrder ? (ru ? "Колонки слева направо — по дате первого перевода, последняя — без даты." : "Columns run left to right by first transfer date; the last holds undated nodes.")
+        : (ru ? "Слева или сверху — отправители, справа или снизу — получатели." : "Senders on the left or top, recipients on the right or bottom.")}</li>
+      <li>{ru ? "Пунктирная стрелка — гипотеза; жёлтая карточка — заметка." : "A dashed arrow is a hypothesis; a yellow card is a note."}</li>
+      {desk && <li>{ru ? "Рамка цвета группы — группа узлов; цветное кольцо — цвет узла." : "A coloured box is a node group; a coloured ring is a node colour."}</li>}
+      {desk?.report && <li>{ru ? "✓ перед подписью — узел войдёт в отчёт." : "✓ before a name: the node goes into the report."}</li>}
+    </ul>
+  </section>;
 
-  const inspectorBody = <>
-    {workspace && <div className="flex items-center justify-between gap-2 border-b border-rule pb-2">
-      <h3 className="font-semibold">{inspectorTitle}</h3>
-      <Button variant="quiet" size="sm" className="size-11" onClick={closeInspector}
-        aria-label={sheet ? (ru ? "Закрыть панель" : "Close panel") : (ru ? "Закрыть панель и снять выбор" : "Close panel and clear selection")}
-        title={sheet ? (ru ? "Закрыть панель" : "Close panel") : (ru ? "Закрыть панель и снять выбор" : "Close panel and clear selection")}>
-        <X size={18} aria-hidden />
-      </Button>
-    </div>}
-    {assembly?.panel}
-    {desk && pickedNodes.length > 0 && desk.picked(pickedNodes, node => displayNodeLabel(node, nodeViews), () => setPicked([]))}
-    {desk && activeGroup && desk.group(activeGroup, id => {
-      const node = networkNodes.get(id);
-      return node ? displayNodeLabel(node, nodeViews) : id.replace(/^a:/, "");
-    }, () => setSelection({ id: "" }))}
+  const nodeName = (id: string) => {
+    const node = networkNodes.get(id);
+    return node ? displayNodeLabel(node, nodeViews) : shortAddr(id.replace(/^a:/, ""));
+  };
+  const nodeNames = new Map(network.nodes.map(node => [node.id, displayNodeLabel(node, nodeViews)]));
+  const scoreOf = (node: GraphNode) => node.address
+    ? (assessments.get(node.address) ?? network.assessments?.find(item => item.address === node.address))?.score : undefined;
+  const nodeRows: GraphNodeRow[] = [...visible.nodes, ...storedHiddenNodes.filter(node => !visibleNodes.has(node.id))].map(node => {
+    const score = scoreOf(node);
+    return { id: node.id, label: displayNodeLabel(node, nodeViews), address: node.address, score, hidden: !visibleNodes.has(node.id),
+      risk: score == null ? node.risk : levelFromScore(score) };
+  });
+  const inspectorTitle = assembly ? (ru ? "Сборка отчёта" : "Report assembly")
+    : activeGroup ? (ru ? "Группа узлов" : "Node group") : pickedNodes.length ? (ru ? `Выбрано ${pickedNodes.length}` : `Selected ${pickedNodes.length}`)
+    : activeEdge ? `${nodeName(activeEdge.source)} → ${nodeName(activeEdge.target)}` : activeNode ? displayNodeLabel(activeNode, nodeViews)
+    : activeAnnotation || addingAnnotation ? (ru ? "Заметка" : "Note") : pathPicks.length ? (ru ? "Выбранный путь" : "Selected path")
+    : pngSource?.title ?? (ru ? "Граф" : "Graph");
+  const remainingList = !fullGraph && remaining.length > 0 && <div className="space-y-2 text-sm">
+    <p className="text-ink-soft">{ru ? "Топ‑20 контрагентов по каждому активу" : "Top 20 counterparties per asset"}</p>
+    <details className="rounded-md border border-rule bg-surface px-3" onToggle={event => setShowRemaining(event.currentTarget.open)}>
+      <summary className="flex min-h-11 cursor-pointer items-center font-medium">
+        {ru ? "Остальные контрагенты" : "Other counterparties"} · {remaining.length}
+      </summary>
+      {showRemaining && <ul className="max-h-72 divide-y divide-rule overflow-auto">
+        {remaining.slice(0, remainingLimit).map(item => <li key={item.id}>
+          <label className="flex min-h-11 min-w-0 items-start gap-2 py-2">
+            <input className="mt-1 shrink-0" type="checkbox" checked={revealed.has(item.id)} onChange={event => {
+              const checked = event.target.checked;
+              viewport.current = null;
+              setViewSettings(previous => {
+                const next = new Set(previous.revealed);
+                if (checked) next.add(item.id);
+                else next.delete(item.id);
+                return { ...previous, revealed: next };
+              });
+            }} />
+            <span className="min-w-0">
+              <span className="break-all font-mono" translate="no">{item.address}</span>
+              <span className="block text-ink-soft tabular-nums">{formatGraphUnits(item.amount.toString(), item.asset, d.locale)} {item.asset}</span>
+            </span>
+          </label>
+        </li>)}
+      </ul>}
+      {showRemaining && remaining.length > remainingLimit && <Button variant="quiet" size="sm" className="mb-2"
+        onClick={() => setRemainingLimit(value => value + 50)}>{ru ? "Показать ещё" : "Show more"}</Button>}
+    </details>
+  </div>;
+  const coverage = Boolean(network.transferWindows?.length) && <div className="text-sm text-ink-soft">
+    <Disclosure summary={ru ? "Охват переводов TRON" : "TRON transfer coverage"}>
+      <ul className="space-y-1">{network.transferWindows!.map(item => <li key={item.address + item.checkedAt}>
+        <span title={item.address} translate="no">{shortAddr(item.address)}</span> · {fmtDateTime(item.checkedAt, lang)} UTC · {item.nativeStatus === "error"
+          ? (ru ? "История TRX недоступна" : "TRX history unavailable")
+          : (ru ? `TRX: проверено операций адреса — ${item.scanned}` : `TRX: ${item.scanned} account transactions inspected`)}
+        {item.nativeStatus === "partial" ? (ru ? " · загрузка прервалась" : " · collection interrupted")
+          : item.nativeStatus === "checked" && item.hasMore && (ru ? " · есть более ранние операции" : " · earlier activity exists")}
+        {item.usdtUnavailable && (ru ? " · история USDT недоступна" : " · USDT history unavailable")}
+      </li>)}</ul>
+    </Disclosure>
+  </div>;
+  const savedHistory = network.indexedHistory?.length ? <div role="status" className="rounded-md border border-warn bg-warn-tint px-3 py-2 text-sm text-warn-text">
+    {ru ? "Свежая история TronGrid недоступна. Показана сохранённая история." : "Fresh TronGrid history is unavailable. Showing saved history."}
+    <ul className="mt-1 space-y-1">
+      {network.indexedHistory.map(({ address, updatedAt }) => <li className="break-all" key={JSON.stringify([address, updatedAt])}>
+        <span className="font-mono" translate="no">{address}</span>{" · "}
+        {ru ? "Обновлено" : "Updated"}{" "}<time dateTime={updatedAt}>{fmtDateTime(updatedAt, lang)} UTC</time>
+      </li>)}
+    </ul>
+  </div> : null;
+  const peerLinks = !highlightedPath && (!activeFilter?.asset || activeFilter.asset === "USDT") && <GraphPeerLinks
+    graph={visible} snapshot={network} cy={ready ? rendered?.core : undefined} ru={ru} filter={activeFilter} />;
+
+  // The node inspector of the desk (05-app.md, г): «⋯» holds what the canvas does with the node; the desk adds colour and group.
+  const activeScore = activeNode ? scoreOf(activeNode) : undefined;
+  const nodeItems: GraphMenuItem[] = activeNode?.address ? [
+    ...!checkId || activeNode.type !== "address" ? [{ key: "report", label: ru ? "Открыть отчёт" : "Open report", href: href(`/report/${activeNode.address}`, lang) }] : [],
+    ...branchAction ? [{ key: "branch", label: expandAddressLabel, disabled: Boolean(branch?.pending), onSelect: () => branch?.expand(activeNode.address!) }] : [],
+    ...!branchAction && branch?.refresh ? [{ key: "refresh", label: ru ? "Загрузить свежие переводы" : "Refresh transfers", disabled: Boolean(branch.pending),
+      onSelect: () => branch.refresh?.(activeNode.address!) }] : [],
+    ...onArrangePeers && activeTransfers?.peers ? [{ key: "arrange", label: ru ? "Разложить контрагентов вокруг адреса" : "Arrange counterparties around address",
+      disabled: !canArrange, onSelect: arrangeSelected }] : [],
+    ...onEditNode ? [{ key: "pin", label: activeView?.pinned ? (ru ? "Открепить" : "Unpin") : (ru ? "Закрепить узел" : "Pin node"), disabled: viewLimit,
+      onSelect: () => onEditNode(activeNode, { pinned: !activeView?.pinned }) }] : [],
+    ...canDismiss ? [{ key: "hide", label: removeFromCase ? nodeActionLabel : (ru ? "Скрыть" : "Hide"), onSelect: dismissNode }] : [],
+    { key: "catalog", label: ru ? "Метки адреса в каталоге" : "Address labels in catalog", external: true,
+      href: href("/entities?address=" + encodeURIComponent(activeNode.address), lang) },
+  ] : [];
+
+  const inspectorBody = assembly ? assembly.panel : <>
+    {desk && pickedNodes.length > 0 && desk.picked(pickedNodes.map(node => ({ node, label: displayNodeLabel(node, nodeViews), score: scoreOf(node) })), () => setPicked([]))}
+    {desk && activeGroup && desk.group(activeGroup, id => nodeName(id), () => setSelection({ id: "" }))}
     {pathPicks.length > 0 && <section aria-label={ru ? "Выбранный путь" : "Selected path"} className="space-y-2 rounded-md border border-rule p-3 text-sm">
-      <h4 className="font-semibold">{ru ? "Выбранный путь" : "Selected path"} · {pathPicks.length}/2</h4>
+      <h3 className="font-semibold">{ru ? "Выбранный путь" : "Selected path"} · {pathPicks.length}/2</h3>
       {stalePath ? <p role="status">{ru ? "Данные выбранного перевода изменились. Выберите переводы заново." : "The selected transfer evidence changed. Select the transfers again."}</p> : <>
         <ol className="space-y-2">{(manualRoute?.hops ?? pathPicks.map(p => ({ ...p, from: p.from.slice(2), to: p.to.slice(2) }))).map(hop =>
           <li key={hop.txId}><div className="font-mono" translate="no">{shortAddr(hop.from)} → {shortAddr(hop.to)}</div>
@@ -1806,7 +1826,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
       <Button variant="quiet" size="sm" onClick={() => { setPathPicks([]); setPickError(undefined); }}>{ru ? "Очистить выбор пути" : "Clear path selection"}</Button>
     </section>}
     {reference && <div className="rounded-md border border-rule p-3 text-sm">
-      <div>{ru ? "Перевод из аннотации" : "Annotated transfer"} · {reference.asset}</div>
+      <div>{ru ? "Перевод из заметки" : "Annotated transfer"} · {reference.asset}</div>
       <p className="break-all font-mono text-xs" translate="no">{reference.from} → {reference.to}</p>
       <p className="break-all font-mono text-xs text-ink-soft" translate="no">{reference.txId}</p>
       {referencedEdge ? <Button variant="quiet" size="sm" className="mt-1" onClick={() => {
@@ -1818,16 +1838,17 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
     </div>}
     {(!workspace || addingAnnotation || activeAnnotation) && annotationList}
     {activeEdge && (
-      <section ref={transactionPanel} tabIndex={-1} className={workspace ? "scroll-mt-4" : "mt-4 scroll-mt-20 rounded-md border border-rule bg-surface p-4"}>
-        {previousNode && <Button variant="quiet" size="sm" className="mb-2" onClick={() => setSelection({ id: previousNode.id, reveal: [previousNode.id], scrollDetails: true, returnToInspector: true })}>
+      <section ref={transactionPanel} tabIndex={-1} className={workspace ? "scroll-mt-4 space-y-2" : "mt-4 scroll-mt-20 rounded-md border border-rule bg-surface p-4"}>
+        {previousNode && <Button variant="quiet" size="sm" className="-ml-3" onClick={() => setSelection({ id: previousNode.id, reveal: [previousNode.id], scrollDetails: true, returnToInspector: true })}>
           {ru ? "← Назад к узлу" : "← Back to node"}
         </Button>}
-        <h3 className="font-semibold">{individualTransfers && txId
+        {workspace ? <div>
+          <p className="type-h2 tabular-nums">{edgeAmount(activeEdge, d.locale)} <span className="text-base">{activeEdge.asset}</span></p>
+          <p className="text-sm text-ink-soft">{connectionCountText(activeEdge, ru)} · <ConnectionPeriod edge={activeEdge} lang={lang} /></p>
+          {individualTransfers && txId && <p className="text-sm font-semibold">{ru ? "Выбранная транзакция" : "Selected transaction"}</p>}
+        </div> : <h3 className="font-semibold">{individualTransfers && txId
           ? (ru ? "Выбранная транзакция" : "Selected transaction")
-          : (ru ? "Транзакции по связи" : "Transactions on this connection")}</h3>
-        {workspace && connection && <Button variant="quiet" size="sm" onClick={() => connectionTable.current?.showConnection(connection.id, txId)}>
-          {ru ? "Найти в таблице связей" : "Find in connection table"}
-        </Button>}
+          : (ru ? "Транзакции по связи" : "Transactions on this connection")}</h3>}
         {individualTransfers && txId && connection && (connection.transactions?.length ?? 0) > 1 &&
           <Button variant="quiet" size="sm" className="mt-1" onClick={() => setSelection({ id: connection.id, reveal: selection.reveal, fromNode: selection.fromNode })}>
             {ru ? "Все транзакции этой связи" : "All transactions on this connection"} ({connection.transactions?.length})
@@ -1836,14 +1857,20 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
           {([[ru ? "Отправитель" : "Sender", activeEdge.source], [ru ? "Получатель" : "Recipient", activeEdge.target]] as const).map(([role, id]) =>
             <div key={role}><dt className="text-ink-soft">{role}</dt><dd className="break-all font-mono" translate="no">{labels.get(id) ?? id}</dd></div>)}
         </dl> : <p className="mt-1 break-all font-mono text-xs" translate="no">{labels.get(activeEdge.source)} → {labels.get(activeEdge.target)}</p>}
-        <p className="mt-1 text-sm text-ink-soft tabular-nums">
+        {!workspace && <p className="mt-1 text-sm text-ink-soft tabular-nums">
           {edgeAmount(activeEdge, d.locale)} {activeEdge.asset}
           {activeEdge.checkedAt && ` · ${ru ? "Снимок" : "Snapshot"} ${fmtDateTime(activeEdge.checkedAt, lang)} UTC`}
-        </p>
+        </p>}
+        {workspace && activeEdge.checkedAt && <p className="text-xs text-ink-soft">{ru ? "Снимок" : "Snapshot"} {fmtDateTime(activeEdge.checkedAt, lang)} UTC</p>}
         {(showUsd || activeUsd) && <p className="mt-1 text-sm">
           {connectionUsdLabel(activeUsd, ru)}
           {activeUsd && <span className="block text-xs text-ink-soft">{ru ? "Хеши с сохранённым курсом" : "Hashes with a saved rate"} · {activeUsd.valued} / {activeUsd.hashes}</span>}
         </p>}
+        {workspace && connection && <Button variant="quiet" size="sm" className="-ml-3" onClick={() => {
+          setPanels(current => ({ ...current, bottom: true }));
+          if (sheet) setPhoneSheet("transfers");
+          requestAnimationFrame(() => connectionTable.current?.showConnection(connection.id, txId));
+        }}>{ru ? "Найти в «Переводах»" : "Find in “Transfers”"}</Button>}
         {colorKey && !pathElements.edges.has(selected) && <Button size="sm" className="mt-2"
           disabled={!hiddenConnections.has(colorKey) && hiddenConnections.size >= MAX_HIDDEN_CONNECTIONS}
           onClick={() => changeConnectionVisibility([colorKey], !hiddenConnections.has(colorKey))}>
@@ -1909,21 +1936,24 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
       <section key={inspectorNode.id} hidden={!activeNode} onClickCapture={event => {
         const target = event.target instanceof Element ? event.target.closest<HTMLElement>("button, a, [role=button]") : null;
         nodeReturnControl.current = target;
-      }} ref={nodePanel} tabIndex={-1} className={workspace ? `space-y-2 text-sm ${large ? "scroll-mt-40" : "scroll-mt-4"}` : "mt-4 scroll-mt-20 space-y-2 rounded-md border border-rule bg-surface p-4 text-sm"}
+      }} ref={nodePanel} tabIndex={-1} className={workspace ? "scroll-mt-4 space-y-3 text-sm" : "mt-4 scroll-mt-20 space-y-2 rounded-md border border-rule bg-surface p-4 text-sm"}
         aria-label={ru ? "Сведения об узле" : "Node details"}>
-        {previousPeerId && <Button variant="quiet" size="sm" onClick={() => {
+        {previousPeerId && <Button variant="quiet" size="sm" className="-ml-3" onClick={() => {
           setSelection({ id: previousPeerId, reveal: [previousPeerId], peerTrail: selection.peerTrail?.slice(0,-1), connectionsRequest: 1, scrollDetails: true });
         }}>{ru ? "← К контрагентам " : "← Back to counterparties of "}{shortAddr(networkNodes.get(previousPeerId)?.address ?? previousPeerId)}</Button>}
-        <h3 className="break-words font-semibold">{activeView?.label?.trim() || inspectorNode.address || inspectorNode.fullLabel || inspectorNode.label}</h3>
+        {!workspace && <h3 className="break-words font-semibold">{activeView?.label?.trim() || inspectorNode.address || inspectorNode.fullLabel || inspectorNode.label}</h3>}
+        {workspace && activeScore !== undefined && <div className="flex flex-wrap items-center gap-1.5">
+          <RiskBadge level={activeScore === null ? "unknown" : levelFromScore(activeScore)} lang={lang} size="sm" />
+          {activeScore !== null && <span className="font-mono text-sm font-bold tabular-nums">{activeScore}</span>}
+        </div>}
         {inspectorNode.address && <GraphAddressCopy address={inspectorNode.address} ru={ru} />}
-        {inspectorNode.address && monitorAccess && <WalletBlockAction showStatus={!!activeNode} key={inspectorNode.address}
-          address={inspectorNode.address} lang={lang} {...monitorAccess} />}
-        <NodeClassification node={inspectorNode} categories={categories} lang={lang} />
-        {workspace && flowRoles.has(inspectorNode.id) && <p className="text-xs text-ink-soft">{ru ? "Роль на графе" : "Role on the graph"} · {flowRoles.get(inspectorNode.id)}</p>}
-        {activeView?.hidden && <p className="text-xs text-warn-text">{ru
-          ? "Узел скрыт в настройках графа и временно показан для просмотра."
-          : "This node is hidden in the graph settings and temporarily visible here."}</p>}
-        {activeView?.label?.trim() && <p className="break-all text-xs text-ink-soft">{ru ? "Метка аналитика" : "Analyst label"} · {inspectorNode.address ?? inspectorNode.fullLabel ?? inspectorNode.label}</p>}
+        {workspace && desk && inspectorNode.address && desk.expand(inspectorNode, matchingFlows, networkNodes, node => displayNodeLabel(node, nodeViews))}
+        {workspace && <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {(onEditNode || activeView?.note) && <Button variant="quiet" size="sm" className="-ml-3" icon={<StickyNote aria-hidden className="size-4" />}
+            onClick={() => addressConnections.current?.open("notes")}>{ru ? "Заметка" : "Note"}</Button>}
+          {inspectorNode.address && monitorAccess && <GraphWalletMonitor key={`monitor:${inspectorNode.id}`} address={inspectorNode.address} lang={lang} {...monitorAccess} />}
+          {activeNode && <span className="ml-auto">{desk ? desk.nodeMenu(activeNode, nodeItems) : <GraphMoreMenu compact label={ru ? "Ещё действия с узлом" : "More node actions"} items={nodeItems} />}</span>}
+        </div>}
         <GraphNodeTabs key={inspectorNode.id} ru={ru} connectionsRef={addressConnections}
           transfers={inspectorNode.address ? scope => <GraphNodeTransactions annotations={annotations} key={JSON.stringify([inspectorNode.id, scope?.id, scope?.asset])}
             address={inspectorNode.address!} lang={lang} scoped={Boolean(scope)} links={scope
@@ -1969,6 +1999,12 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
             <p className="whitespace-pre-wrap break-words">{activeView.note}</p>
           </div>}>
           {desk?.node(inspectorNode)}
+          <NodeClassification node={inspectorNode} categories={categories} lang={lang} />
+          {workspace && flowRoles.has(inspectorNode.id) && <p className="text-xs text-ink-soft">{ru ? "Роль на графе" : "Role on the graph"} · {flowRoles.get(inspectorNode.id)}</p>}
+          {activeView?.hidden && <p className="text-xs text-warn-text">{ru
+            ? "Узел скрыт в настройках графа и временно показан для просмотра."
+            : "This node is hidden in the graph settings and temporarily visible here."}</p>}
+          {activeView?.label?.trim() && <p className="break-all text-xs text-ink-soft">{ru ? "Метка аналитика" : "Analyst label"} · {inspectorNode.address ?? inspectorNode.fullLabel ?? inspectorNode.label}</p>}
           <NodeAssessment assessment={assessments.get(inspectorNode.address ?? "")} node={inspectorNode} lang={lang} />
           {inspectorNode.address && <NodeBalance assessment={assessments.get(inspectorNode.address)} lang={lang} />}
           {workspace && <NodeTransferCounts summary={activeTransfers} ru={ru} assessment={assessments.get(inspectorNode.address ?? "")}
@@ -1980,18 +2016,9 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
           {inspectorNode.address && activeTransfers.links.length > 0 && <GraphIndirectExposure pathAction={pathAction} key={`indirect:${inspectorNode.id}`} focus={inspectorNode.id}
             edges={visible.edges} observations={network.categoryObservations} lang={lang}
             open={openNodeTransfer} />}
-          {inspectorNode.address && monitorAccess && <GraphWalletMonitor key={`monitor:${inspectorNode.id}`} address={inspectorNode.address} lang={lang} {...monitorAccess} />}
-          {branchAction && inspectorNode.address && <Button size="sm" className="mt-2"
-            disabled={Boolean(branch?.pending)} onClick={() => { if (inspectorNode.address) branch?.expand(inspectorNode.address); }}>
-            {expandAddressLabel}
-          </Button>}
-          {!branchAction && branch?.refresh && inspectorNode.address && <Button size="sm" className="mt-2"
-            disabled={Boolean(branch.pending)} onClick={() => { if (inspectorNode.address) branch.refresh?.(inspectorNode.address); }}>
-            {ru ? "Загрузить свежие переводы" : "Refresh transfers"}
-          </Button>}
-          {onArrangePeers && activeTransfers.peers > 0 && <Button size="sm" className="mt-2"
-            disabled={!canArrange} onClick={arrangeSelected}>{ru ? "Разложить контрагентов вокруг адреса" : "Arrange counterparties around address"}</Button>}
-          {desk && inspectorNode.address && desk.expand(inspectorNode, matchingFlows, networkNodes, node => displayNodeLabel(node, nodeViews))}
+          {inspectorNode.address && monitorAccess && <WalletBlockAction showStatus={!!activeNode} key={inspectorNode.address}
+            address={inspectorNode.address} lang={lang} {...monitorAccess} />}
+          {!workspace && inspectorNode.address && monitorAccess && <GraphWalletMonitor key={`monitor:${inspectorNode.id}`} address={inspectorNode.address} lang={lang} {...monitorAccess} />}
           {workspace && activeTransfers.links.some(link => link.peer === inspectorNode.id || !inspectorNode.address) && <ul className="mt-3 max-h-64 divide-y divide-rule overflow-auto border-y border-rule"
             aria-label={ru ? "Переводы узла на графе" : "Node transfers on the graph"}>
             {activeTransfers.links.filter(link => link.peer === inspectorNode.id || !inspectorNode.address).map(({ edge, peer, direction }) => {
@@ -2011,11 +2038,11 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
               </li>;
             })}
           </ul>}
-          {inspectorNode.address && <p className="mt-2"><a className="link inline-flex min-h-11 items-center" target="_blank" rel="noreferrer"
+          {!workspace && inspectorNode.address && <p className="mt-2"><a className="link inline-flex min-h-11 items-center" target="_blank" rel="noreferrer"
             href={href("/entities?address=" + encodeURIComponent(inspectorNode.address), lang)}>
             {ru ? "Метки адреса в каталоге ↗" : "Address labels in catalog ↗"}
           </a></p>}
-          {inspectorNode.address && (!checkId || inspectorNode.type !== "address") && <a className="link inline-flex min-h-11 items-center" href={href(`/report/${inspectorNode.address}`, lang)}>{ru ? "Открыть отдельную проверку" : "Open a separate check"}</a>}
+          {!workspace && inspectorNode.address && !checkId && <a className="link inline-flex min-h-11 items-center" href={href(`/report/${inspectorNode.address}`, lang)}>{ru ? "Открыть отдельную проверку" : "Open a separate check"}</a>}
           {/* Entity nodes come only from reports saved while OpenSanctions was used. */}
           {inspectorNode.type === "entity" && <a className="link inline-flex min-h-11 items-center" target="_blank" rel="noreferrer" href={`https://www.opensanctions.org/entities/${encodeURIComponent(inspectorNode.id.slice(2))}/`}>OpenSanctions</a>}
           {activeView?.pinned && <p className="mt-2 text-xs text-ink-soft">{ru ? "Положение закреплено" : "Position pinned"}</p>}
@@ -2031,24 +2058,9 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
     )}
   </>;
 
-  const inspector = !workspace ? <section ref={detailsSidebar}>{inspectorBody}</section>
-    : sheet ? <dialog ref={sheetDialog} aria-label={inspectorTitle}
-      onClose={() => {
-        setSheetOpen(false);
-        assembly?.close();
-        if (selection.scrollDetails) setSelection(current => ({ ...current, scrollDetails: false }));
-      }}
-      onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close(); }}
-      className="fixed inset-x-0 top-auto bottom-0 m-0 max-h-[85dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-md border border-rule bg-surface p-0 text-ink shadow-pop backdrop:bg-ink/40">
-      <div className="space-y-3 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{inspectorBody}</div>
-    </dialog>
-    : <aside ref={detailsSidebar} hidden={!hasDetails} aria-label={inspectorTitle}
-      className={`min-w-0 space-y-3 self-start overflow-y-auto overscroll-contain rounded-md border border-rule bg-surface p-3 ${large ? "max-h-[max(360px,calc(100dvh-13rem))]" : "max-h-[max(420px,calc(100dvh-27rem))]"}`}>
-      {inspectorBody}
-    </aside>;
-
-  return (
-    <div ref={surface} onPaste={event => {
+  const root = {
+    ref: surface,
+    onPaste: (event: ClipboardEvent<HTMLDivElement>) => {
       if (event.defaultPrevented || !onPasteAddress || !nodeShortcutTarget(event.target)) return;
       const input = event.clipboardData.getData("text/plain");
       if (!input.trim()) return;
@@ -2056,7 +2068,9 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
       void onPasteAddress(input).then(address => {
         if (address) selectFromSearch({ kind: "address", id: "a:" + address, title: address }, false);
       });
-    }} onCopy={copySelected} onCut={copySelected} onKeyDown={event => {
+    },
+    onCopy: copySelected, onCut: copySelected,
+    onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => {
       if (drawingArrow) {
         if (event.key === "Escape") {
           event.preventDefault(); event.stopPropagation();
@@ -2070,259 +2084,387 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
         setPicked([]);
         return;
       }
+      // A phone: Esc closes the open sheet.
+      if (event.key === "Escape" && sheet && !event.defaultPrevented && (phoneSheet || hasDetails)) {
+        event.preventDefault();
+        if (phoneSheet) setPhoneSheet("");
+        else closeInspector();
+        return;
+      }
       if (event.defaultPrevented || event.repeat || event.nativeEvent.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey
         || (event.key !== "Delete" && event.key !== "Backspace") || !canEditSelected || !nodeShortcutTarget(event.target)) return;
       event.preventDefault();
       dismissNode();
-    }} role={large ? "dialog" : undefined} aria-modal={large || undefined}
-      aria-label={large ? (ru ? "Граф кейса" : "Case graph") : undefined}
-      className={large ? "fixed inset-0 z-[100] overflow-auto bg-paper p-3 sm:p-6" : undefined}>
-      {toolbarPanel}
-      {initialFocus?.kind === "transaction" && focusMatches.length !== 1 && <div className="mb-3 space-y-2 rounded-md border border-rule bg-surface p-3 text-sm">
-        <p role="status">{focusMatches.length ? (ru ? "Выберите направление перевода" : "Choose a transfer direction")
-          : (ru ? "В этой версии графа нет связи с таким хешем." : "No connection in this graph version contains this hash.")} · <span className="break-all font-mono" translate="no">{initialFocus.value}</span></p>
-        <div className="flex flex-wrap gap-2">{focusMatches.map(match => <Button key={match.id} size="sm" className="break-all"
-          aria-pressed={selected === match.id} onClick={() => selectFromSearch({ kind: "transaction", id: match.id, txId: match.txId, title: initialFocus.value, endpoints: match.nodes }, true)}>
-          {match.nodes.map(id => labels.get(id) ?? id).join(" → ")}
-        </Button>)}</div>
+    },
+  };
+  const canvasStyle = { backgroundColor: GRAPH.canvas, backgroundImage: `radial-gradient(circle, ${GRAPH.dot} 1px, transparent 1.25px)`, backgroundSize: "22px 22px", backgroundPosition: "center" };
+  const canvasBox = <div ref={box} data-flow-preview={simpleFlow || undefined} tabIndex={workspace ? 0 : -1}
+    // Sync the renderer before hit testing if scrolling or toolbars moved the canvas.
+    onPointerDownCapture={() => cyRef.current?.resize()} aria-keyshortcuts={onPasteAddress ? "Control+V Meta+V" : undefined} onPointerEnter={() => cyRef.current?.resize()}
+    className={workspace ? "absolute inset-0" : "h-[max(360px,60dvh)] w-full sm:h-[480px]"} role="img" aria-label={d.graph.title} />;
+  const canvasMessages = <>
+    {emptyHint && <div className="pointer-events-none absolute inset-x-4 top-1/2 mx-auto max-w-md -translate-y-1/2 rounded-md border border-rule bg-surface p-3 text-center text-sm text-ink-soft">{emptyHint}</div>}
+    {(!ready || mapError) && <p className="pointer-events-none absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-ink-soft">
+      {mapError ? (workspace ? (ru ? "Граф недоступен. Узлы — в панели «Узлы», переводы — в «Переводах»." : "Map unavailable. Nodes are in “Nodes”, transfers in “Transfers”.")
+        : (ru ? "Граф недоступен. Выберите узел или связь в списке под графом." : "Map unavailable. Select a node or connection from the list below the map.")) : d.graph.loading}
+    </p>}
+  </>;
+  const zoomIn = <Button variant="quiet" size="icon" onClick={() => zoom(1.25)} aria-label={ru ? "Увеличить масштаб" : "Zoom in"} title={ru ? "Увеличить масштаб" : "Zoom in"}><Plus size={16} aria-hidden /></Button>;
+  const zoomOut = <Button variant="quiet" size="icon" onClick={() => zoom(1 / 1.25)} aria-label={ru ? "Уменьшить масштаб" : "Zoom out"} title={ru ? "Уменьшить масштаб" : "Zoom out"}><Minus size={16} aria-hidden /></Button>;
+  const fitButton = <Button variant="quiet" size="sm" className="px-3" icon={<Scan size={16} aria-hidden />} onClick={() => fitGraph()}>{ru ? "Вписать" : "Fit"}</Button>;
+  const canvasReady = ready && !mapError && hasCanvasContent;
+
+  // Отчёт (05-app.md, б): карта без панели инструментов — в углу «−», «+», «Вписать», под картой легенда в одну строку.
+  if (!workspace) return <div {...root}>
+    {savedHistory && <div className="mb-3">{savedHistory}</div>}
+    <div className="relative overflow-hidden rounded-md border border-rule" style={canvasStyle}>
+      {canvasBox}
+      {canvasReady && <div role="group" aria-label={ru ? "Масштаб карты" : "Map zoom"}
+        className="absolute right-2 bottom-2 z-[1] flex items-center gap-0.5 rounded-full border border-rule bg-surface p-0.5 shadow-pop">
+        {zoomOut}{zoomIn}{fitButton}
       </div>}
-      {workspace && <TronTransferConflicts disputes={network.tronTransferConflicts} lang={lang} renderDecision={renderTransferDecision} />}
-      {network.indexedHistory?.length ? <div role="status" className="mb-3 rounded-md border border-warn bg-warn-tint px-3 py-2 text-sm text-warn-text">
-        {ru ? "Свежая история TronGrid недоступна. Показана сохранённая история." : "Fresh TronGrid history is unavailable. Showing saved history."}
-        <ul className="mt-1 space-y-1">
-          {network.indexedHistory.map(({ address, updatedAt }) => <li className="break-all" key={JSON.stringify([address, updatedAt])}>
-            <span className="font-mono" translate="no">{address}</span>{" · "}
-            {ru ? "Обновлено" : "Updated"}{" "}<time dateTime={updatedAt}>{fmtDateTime(updatedAt, lang)} UTC</time>
-          </li>)}
-        </ul>
-      </div> : null}
-      <div className={workspace ? `grid min-w-0 gap-3 ${hasDetails && !sheet ? "lg:grid-cols-[minmax(0,1fr)_360px]" : ""}` : undefined}>
-      <div className="min-w-0">
-      <div onPointerLeave={workspace ? leavePreview : undefined} className="relative overflow-hidden rounded-md border border-rule"
-        style={{ backgroundColor: GRAPH.canvas, backgroundImage: `radial-gradient(circle, ${GRAPH.dot} 1px, transparent 1.25px)`, backgroundSize: "22px 22px", backgroundPosition: "center" }}>
-        <div ref={box} data-flow-preview={simpleFlow || undefined} tabIndex={workspace ? 0 : -1}
-          // Sync the renderer before hit testing if scrolling or toolbars moved the canvas.
-          onPointerDownCapture={() => cyRef.current?.resize()} aria-keyshortcuts={onPasteAddress ? "Control+V Meta+V" : undefined} onPointerEnter={() => cyRef.current?.resize()}
-          className={workspace
-          ? large ? "h-[max(360px,calc(100dvh-13rem))] w-full" : "h-[max(360px,60dvh)] w-full md:h-[max(570px,65dvh)] lg:h-[max(420px,calc(100dvh-27rem))]"
-          : "h-[max(360px,60dvh)] w-full sm:h-[480px]"} role="img" aria-label={d.graph.title} />
-        {workspace && <div className="pointer-events-none absolute inset-x-2 top-2 z-[1] flex flex-wrap items-start gap-2">
-          {connectionNode && !drawingArrow && <Button size="sm" onClick={openAddressConnections}
-            title={connectionNode.address} className="pointer-events-auto max-w-full flex-wrap shadow-pop">
-            <span className="font-semibold text-ink">{ru ? "Связи адреса" : "Address connections"} · {peerCount}</span>
-            <span className="font-mono text-xs text-ink-soft" translate="no">{compactAddresses.get(connectionNode.address!)}</span>
-          </Button>}
-          {sheet && hasDetails && <Button size="sm" className="pointer-events-auto shadow-pop" aria-haspopup="dialog" onClick={() => setSheetOpen(true)}>{sheetLabel}</Button>}
-        </div>}
-        {showMinimap && hasCanvasContent && ready && rendered && !mapError && <GraphMinimap core={rendered.core} id={minimapId}
-          ru={ru} onClose={() => { setShowMinimap(false); box.current?.focus({ preventScroll: true }); }} />}
-        {!commandsOpen && !drawingArrow && hover && (hoveredArrow || hoveredTransfers) && <aside ref={preview} key={hover.id}
-          aria-label={hoveredArrow ? (ru ? "Кратко о связи" : "Connection preview") : (ru ? "Кратко об узле" : "Node preview")}
-          onPointerEnter={keepPreview} onPointerLeave={leavePreview} onFocus={keepPreview} onBlur={leavePreview}
-          className="absolute z-[1] w-56 max-w-[calc(100%_-_1rem)] overflow-auto overscroll-contain rounded-md border border-rule bg-surface p-3 shadow-pop"
-          style={{ [hover.horizontal]: hover.offsetX, top: hover.top, maxHeight: `calc(100% - ${hover.top + 8}px)` }}>
-          {hoveredNode && hoveredTransfers && <><p className="break-words text-sm font-semibold">{displayNodeLabel(hoveredNode, nodeViews)}</p>
-          {hoveredNode.address && <GraphAddressCopy address={hoveredNode.address} ru={ru} showField />}
-          <NodeClassification node={hoveredNode} categories={categories} lang={lang} />
-          <NodeAssessment assessment={assessments.get(hoveredNode.address ?? "")} node={hoveredNode} lang={lang} />
-            {hoveredNode.address && <NodeBalance assessment={assessments.get(hoveredNode.address)} lang={lang} />}
-          <div className="mt-2"><NodeTransferCounts summary={hoveredTransfers} ru={ru} assessment={assessments.get(hoveredNode.address ?? "")}
-              showScale={Boolean(hoveredNode.address) && viewSettings.labels.activity !== false} unloaded={unloadedAddresses?.includes(hoveredNode.address ?? "")} /></div>
-          <NodeActivity summary={hoveredTransfers} lang={lang} usdAnnotations={showUsd ? annotations : undefined} />
-          <Button size="sm" className="mt-2" onClick={() => {
-            setHover(undefined);
-            setSelection({ id: hoveredNode.id, reveal: selection.reveal, scrollDetails: true });
-            if (hoveredNode.id === activeNodeId) nodePanel.current?.focus({ preventScroll: true });
-          }}>{ru ? "Открыть карточку" : "Open node details"}</Button></>}
-          {hoveredArrow && <>
-            <p className="text-sm font-semibold tabular-nums">{edgeAmount(hoveredArrow, d.locale)} {hoveredArrow.asset}</p>
-            {(showUsd || hoveredUsd) && <p className="text-xs">{connectionUsdLabel(hoveredUsd, ru)}</p>}
-            <p className="mt-1 break-words font-mono text-xs" translate="no">{flowLabel(hoveredArrow)}</p>
-            <p className="mt-2 text-xs">{connectionCountText(hoveredArrow, ru)}</p>
-            <p className="text-xs">{ru ? "Хешей в снимке" : "Saved hashes"} · {new Set(hoveredArrow.transactions?.map(tx => tx.txId)).size}</p>
-            <p className="text-xs text-ink-soft"><ConnectionPeriod edge={hoveredArrow} lang={lang} /></p>
-            <Button size="sm" className="mt-2" onClick={() => {
-              setHover(undefined);
-              setSelection({ id: hoveredArrow.connectionId ?? hoveredArrow.id, txId: hoveredArrow.txId, scrollDetails: true });
-            }}>{ru ? "Открыть связь" : "Open connection"}</Button>
-          </>}
-        </aside>}
-        {workspace && !drawingArrow && activeNode?.address && <div
-          ref={nodeActions} role="group" aria-label={ru ? "Действия с адресом на графе" : "Canvas address actions"} className="graph-node-actions absolute z-[2] flex -translate-x-1/2 -translate-y-1/2"
-          style={{ visibility: "hidden" }}>
-          <span className="graph-action-wallet" title={activeNode.address} translate="no">{shortAddr(activeNode.address)}</span>
-          {branchAction && <Button variant="quiet" size="sm" title={expandAddressLabel} aria-label={expandAddressLabel}
-            disabled={Boolean(branch?.pending)} onClick={() => { if (activeNode.address) branch?.expand(activeNode.address); }}
-            className="graph-node-action">
-            <span aria-hidden="true">{branch?.pending === activeNode.address ? <LoaderCircle className="motion-safe:animate-spin" /> : <Plus />}</span>
-          </Button>}
-          {canDismiss && <Button variant="quiet" size="sm" title={canEditSelected ? nodeActionLabel + " (Del)" : nodeActionLabel} aria-label={nodeActionLabel} aria-keyshortcuts={canEditSelected ? "Delete Backspace" : undefined} onClick={dismissNode}
-            className="graph-node-action" data-tone="danger"><span aria-hidden="true"><X /></span></Button>}
-          <Button variant="quiet" size="sm" ref={commandToggle} aria-expanded={commandsOpen} aria-controls={commandsOpen ? commandId : undefined}
-            title={ru ? "Команды узла" : "Node commands"} aria-label={ru ? "Команды узла" : "Node commands"}
-            className="graph-node-action" data-tone="mute"
-            onClick={() => setSelection({ ...selection, commands: !commandsOpen, scrollDetails: false })}>
-            <span aria-hidden="true"><Ellipsis /></span>
-          </Button>
-        </div>}
-        {commandsOpen && activeNode?.address && <div id={commandId} ref={commandPanel} role="group" data-node-commands=""
-          aria-label={ru ? "Команды выбранного узла" : "Selected node commands"}
-          className="absolute z-[3] grid max-h-[calc(100%_-_8px)] w-60 max-w-[calc(100%_-_8px)] overflow-auto rounded-md border border-rule bg-surface p-2 shadow-pop"
-          style={{ visibility: "hidden" }} onKeyDown={event => {
-            if (event.key === "Escape") {
-              event.preventDefault();
-              event.stopPropagation();
-              setSelection({ ...selection, commands: false });
-              commandToggle.current?.focus({ preventScroll: true });
-            }
-          }}>
-          <GraphAddressCommands key={activeNode.id} address={activeNode.address} ru={ru}
-            annotate={onChangeAnnotation && { disabled: annotations.length >= CASE_ANNOTATION_LIMIT, run: annotateSelected }}
-            pin={onEditNode && { pinned: Boolean(activeView?.pinned), disabled: viewLimit,
-              run: () => onEditNode(activeNode, { pinned: !activeView?.pinned }) }}
-            arrange={onArrangePeers && activeTransfers?.peers ? { disabled: !canArrange, run: arrangeSelected } : undefined} />
-          {monitorAccess && <WalletBlockAction address={activeNode.address} lang={lang} {...monitorAccess} />}
-          {onChangeAnnotation && <Button variant="quiet" size="sm" fullWidth
-            title={!arrowTargets.length ? (ru ? "Нужен ещё один видимый адрес той же сети." : "Show another address on the same network.") : undefined}
-            disabled={!arrowTargets.length || annotations.length >= CASE_ANNOTATION_LIMIT}
-            onClick={() => { setAddingAnnotation(false); setHover(undefined); setSelection({ ...selection, commands: false, arrow: { to: "" } }); }}>
-            <span className="block w-full text-left">{ru ? "Провести стрелку-гипотезу" : "Draw hypothesis arrow"}</span></Button>}
-          {canEditSelected && <Button variant="quiet" size="sm" fullWidth onClick={dismissNode}>
-            <span className="flex w-full items-center justify-between gap-2 text-left text-danger-text">{nodeActionLabel}<kbd className="text-xs text-ink-soft">Del</kbd></span>
-          </Button>}
-          {hideGroups && hideGroups.size > 0 && <div className="border-t border-rule px-2 py-2">
-            <Field label={ru ? "Скрыть связи узла" : "Hide node connections"}>
-              <Select value="" onChange={event => {
-                const group = hideGroups.get(event.target.value as ConnectionGroup);
-                if (group) changeConnectionVisibility([...group], true);
-              }}>
-                <option value="" disabled>{ru ? "Выберите группу" : "Choose group"}</option>
-                {(Object.keys(groupTitles) as ConnectionGroup[]).map(group => {
-                  const count = hideGroups.get(group)?.size;
-                  return count ? <option value={group} key={group} disabled={hiddenConnections.size + count > MAX_HIDDEN_CONNECTIONS}>
-                    {groupTitles[group]} · {count}</option> : null;
-                })}
-              </Select>
-            </Field>
-            {hiddenConnections.size + (hideGroups.get("all")?.size ?? 0) > MAX_HIDDEN_CONNECTIONS &&
-              <p className="mt-1 text-xs text-ink-soft">{ru ? "Ещё можно скрыть связей" : "Remaining hidden connection capacity"} · {MAX_HIDDEN_CONNECTIONS - hiddenConnections.size}</p>}
-          </div>}
-          {onColorConnections && incidentKeys.length > 0 && <div className="border-t border-rule px-2 py-2">
-            <Field label={`${ru ? "Цвет видимых связей узла" : "Color visible connections"} · ${incidentKeys.length}`}>
-              <Select value="" onChange={event => {
-                const color = event.target.value;
-                if (color) onColorConnections(incidentKeys, color === "reset" ? undefined : color);
-              }}>
-                <option value="" disabled>{ru ? "Выбрать цвет" : "Choose color"}</option>
-                {connectionPalette.map(([hex, russian, english]) => <option key={hex} value={hex} disabled={bulkColorLimit}>{ru ? russian : english}</option>)}
-                <option value="reset">{ru ? "По умолчанию" : "Default"}</option>
-              </Select>
-            </Field>
-            {bulkColorLimit && <p className="mt-1 text-xs text-ink-soft">{ru ? "Предел цветных связей" : "Colored connection limit"} · {MAX_COLORED_CONNECTIONS}</p>}
-          </div>}
-        </div>}
-        {ready && !mapError && hasCanvasContent && <div role="group" aria-label={ru ? "Масштаб графа" : "Graph zoom"}
-          className={`absolute right-2 z-[1] flex gap-1 ${showMinimap ? "top-14" : "bottom-2"}`}>
-          <Button size="sm" className="size-11 shadow-pop" onClick={() => zoom(1 / 1.25)}
-            aria-label={ru ? "Уменьшить масштаб" : "Zoom out"} title={ru ? "Уменьшить масштаб" : "Zoom out"}><Minus size={16} aria-hidden /></Button>
-          <Button size="sm" className="size-11 shadow-pop" onClick={() => zoom(1.25)}
-            aria-label={ru ? "Увеличить масштаб" : "Zoom in"} title={ru ? "Увеличить масштаб" : "Zoom in"}><Plus size={16} aria-hidden /></Button>
-          <Button size="sm" className="size-11 shadow-pop" onClick={() => fitGraph()}
-            aria-label={ru ? "Весь граф" : "Fit graph"} title={ru ? "Весь граф" : "Fit graph"}><Scan size={16} aria-hidden /></Button>
-        </div>}
-        {emptyHint && <div className="pointer-events-none absolute inset-x-4 top-1/2 mx-auto max-w-md -translate-y-1/2 rounded-md border border-rule bg-surface p-3 text-center text-sm text-ink-soft">{emptyHint}</div>}
-        {(!ready || mapError) && <p className="pointer-events-none absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-ink-soft">
-          {mapError ? (ru ? "Граф недоступен. Выберите узел или связь в списке над графом." : "Map unavailable. Select a node or connection from the list above the graph.") : d.graph.loading}
-        </p>}
-      </div>
-      {workspace && <div className="mt-2 space-y-3">
-        {hasGraph && <div className="flex flex-wrap items-center gap-x-4 text-sm text-ink-soft">
-          <p className="tabular-nums" role="status">{[
-            `${ru ? "Узлы" : "Nodes"} ${visible.nodes.length}/${matchingGraph.nodes.length}`,
-            `${ru ? "Связи" : "Links"} ${flowEdges.length}/${matchingFlows.length}`,
-            canvasMode && previewFlow && `${ru ? "Контрагенты" : "Counterparties"} ${visible.nodes.filter(n => previewFlow.peers.has(n.id)).length}/${previewFlow.peers.size}`,
-          ].filter(Boolean).join(" · ")}</p>
-          {matchingFlows.length > flowEdges.length && <Button variant="quiet" size="sm" onClick={() => connectionTable.current?.showAll()}>
-            {ru ? "Все связи в таблице" : "View all connections in table"}
-          </Button>}
-        </div>}
-        {!desktop && addressField}
-        {!desktop && graphSearch}
-        {nodePicker && <div className="max-w-md">{nodePicker}</div>}
-        {footer?.(showConnection)}
-      </div>}
-      {!highlightedPath && (!activeFilter?.asset || activeFilter.asset === "USDT") && <GraphPeerLinks
-        graph={visible} snapshot={network} cy={ready ? rendered?.core : undefined} ru={ru} filter={activeFilter} />}
-      {/* On the desk the legend folds under the canvas (05-app.md: «легенда» goes in a Disclosure), so it never covers nodes. */}
-      {workspace ? <div className="mt-3"><Disclosure summary={ru ? "Легенда" : "Legend"}>{legend("")}</Disclosure></div> : legend("mt-3")}
-      </div>
-      {workspace && inspector}
-      </div>
-      {!workspace && inspector}
-      {workspace && !addingAnnotation && !activeAnnotation && annotationList && <div className="mt-4">{annotationList}</div>}
-      {Boolean(network.transferWindows?.length) && <div className="mt-4 text-sm text-ink-soft">
-        <Disclosure summary={ru ? "Охват переводов TRON" : "TRON transfer coverage"}>
-          <ul className="space-y-1">{network.transferWindows!.map(item => <li key={item.address + item.checkedAt}>
-            <span title={item.address} translate="no">{shortAddr(item.address)}</span> · {fmtDateTime(item.checkedAt, lang)} UTC · {item.nativeStatus === "error"
-              ? (ru ? "История TRX недоступна" : "TRX history unavailable")
-              : (ru ? `TRX: проверено операций адреса — ${item.scanned}` : `TRX: ${item.scanned} account transactions inspected`)}
-            {item.nativeStatus === "partial" ? (ru ? " · загрузка прервалась" : " · collection interrupted")
-              : item.nativeStatus === "checked" && item.hasMore && (ru ? " · есть более ранние операции" : " · earlier activity exists")}
-            {item.usdtUnavailable && (ru ? " · история USDT недоступна" : " · USDT history unavailable")}
-          </li>)}</ul>
-        </Disclosure>
-      </div>}
-      {!fullGraph && remaining.length > 0 && <div className="mt-4 space-y-2 text-sm">
-        <p className="text-ink-soft">{ru ? "Топ‑20 контрагентов по каждому активу" : "Top 20 counterparties per asset"}</p>
-        <details className="rounded-md border border-rule bg-surface px-3" onToggle={event => setShowRemaining(event.currentTarget.open)}>
-          <summary className="flex min-h-11 cursor-pointer items-center font-medium">
-            {ru ? "Остальные контрагенты" : "Other counterparties"} · {remaining.length}
-          </summary>
-          {showRemaining && <ul className="max-h-72 divide-y divide-rule overflow-auto">
-            {remaining.slice(0, remainingLimit).map(item => <li key={item.id}>
-              <label className="flex min-h-11 min-w-0 items-start gap-2 py-2">
-                <input className="mt-1 shrink-0" type="checkbox" checked={revealed.has(item.id)} onChange={event => {
-                  const checked = event.target.checked;
-                  viewport.current = null;
-                  setViewSettings(previous => {
-                    const next = new Set(previous.revealed);
-                    if (checked) next.add(item.id);
-                    else next.delete(item.id);
-                    return { ...previous, revealed: next };
-                  });
-                }} />
-                <span className="min-w-0">
-                  <span className="break-all font-mono" translate="no">{item.address}</span>
-                  <span className="block text-ink-soft tabular-nums">{formatGraphUnits(item.amount.toString(), item.asset, d.locale)} {item.asset}</span>
-                </span>
-              </label>
-            </li>)}
-          </ul>}
-          {showRemaining && remaining.length > remainingLimit && <Button variant="quiet" size="sm" className="mb-2"
-            onClick={() => setRemainingLimit(value => value + 50)}>{ru ? "Показать ещё" : "Show more"}</Button>}
-        </details>
-      </div>}
-      {checkId && network !== graph && <p className="mt-3 text-sm text-ink-soft">{ru
-        ? "Раскрытые ветки добавлены к просмотру. Выгрузка Excel относится к сохранённому снимку отчёта."
-        : "Expanded branches are shown in this view. The Excel export uses the saved report snapshot."}</p>}
-      {!!storedHiddenNodes.length && <div className="mt-4 rounded-md border border-rule bg-surface px-3 text-sm">
-        <Disclosure summary={ru ? "Скрытые узлы" : "Hidden nodes"} count={storedHiddenNodes.length}>
-          <ul className="max-h-48 space-y-2 overflow-auto">{storedHiddenNodes.map(node =>
-            <li key={node.id} className="min-w-0 border-t border-rule pt-2">
-              <p className="break-all">{nodeViews?.[node.id]?.label || node.address || node.label}</p>
-              {nodeViews?.[node.id].note && <p className="break-words text-xs text-ink-soft">{nodeViews[node.id].note}</p>}
-              {onEditNode && <Button size="sm" className="mt-1" onClick={() => onEditNode(node, { hidden: false })}>
-                {ru ? "Вернуть узел" : "Restore node"}
-              </Button>}
-            </li>)}</ul>
-        </Disclosure>
-      </div>}
-      {workspace && hiddenNodes.size > 0 && <Button size="sm" className="mt-3" onClick={() => {
-        viewport.current = null;
-        setHiddenNodes(new Set());
-      }}>{ru ? `Вернуть скрытые (${hiddenNodes.size})` : `Restore hidden (${hiddenNodes.size})`}</Button>}
-      {workspace && <div className="mt-4 min-w-0"><GraphConnectionTable annotations={annotations} ref={connectionTable} lang={lang} visible={flowEdges} matching={matchingFlows} labels={labels}
-        onLocate={ready && !mapError ? locateConnection : undefined} /></div>}
+      {canvasMessages}
     </div>
-  );
+    {mapError && nodePicker && <div className="mt-3 max-w-md">{nodePicker}</div>}
+    <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-soft" aria-label={ru ? "Легенда" : "Legend"}>{legendItems}</ul>
+    {peerLinks}
+    <div ref={detailsSidebar}>{inspectorBody}</div>
+    {coverage && <div className="mt-4">{coverage}</div>}
+    {remainingList && <div className="mt-4">{remainingList}</div>}
+    {checkId && network !== graph && <p className="mt-3 text-sm text-ink-soft">{ru
+      ? "Раскрытые ветки добавлены к просмотру. Выгрузка Excel относится к сохранённому снимку отчёта."
+      : "Expanded branches are shown in this view. The Excel export uses the saved report snapshot."}</p>}
+  </div>;
+
+  // Стол расследования (05-app.md, г): шапка 56, слева «Узлы» 280, холст, справа инспектор 360, внизу «Переводы» 200.
+  const moreMenu = <GraphMoreMenu compact label={ru ? "Ещё" : "More"} items={menuItems} />;
+  const headerRow = <div className="flex h-14 shrink-0 items-center gap-2 border-b border-rule bg-paper px-3 max-lg:h-12 max-lg:gap-1 max-lg:px-1">
+    <div className="flex min-w-0 flex-1 items-center gap-2 max-lg:gap-1">{header?.start}</div>
+    <div className="flex shrink-0 items-center gap-2">{desktop ? header?.end : header?.narrowEnd}{moreMenu}</div>
+  </div>;
+
+  const transferCount = flowEdges.reduce((sum, edge) => sum + (edge.transactions?.length ?? 0), 0);
+  const times = flowEdges.flatMap(edge => (edge.transactions ?? []).flatMap(tx => tx.timestamp === undefined ? [] : [tx.timestamp]));
+  const dayText = (ms: number, year = true) => new Date(ms).toLocaleDateString(d.locale, { day: "2-digit", month: "2-digit", ...(year ? { year: "numeric" } : {}), timeZone: "UTC" });
+  const dayRange = (from: number, through: number) => {
+    const [a, b] = [new Date(from), new Date(through)];
+    if (a.getUTCFullYear() !== b.getUTCFullYear()) return `${dayText(from)} – ${dayText(through)}`;
+    if (a.getUTCMonth() !== b.getUTCMonth() || !ru) return `${dayText(from, false)} – ${dayText(through)}`;
+    return `${String(a.getUTCDate()).padStart(2, "0")}–${dayText(through)}`;
+  };
+  const filterPills = activeFilter ? [
+    activeFilter.asset,
+    (activeFilter.from !== undefined || activeFilter.until !== undefined) && (activeFilter.from !== undefined && activeFilter.until !== undefined
+      ? dayRange(activeFilter.from, activeFilter.until - 86_400_000)
+      : activeFilter.from !== undefined ? (ru ? "с " : "from ") + dayText(activeFilter.from) : (ru ? "по " : "through ") + dayText(activeFilter.until! - 86_400_000)),
+    activeFilter.minimum !== undefined && activeFilter.asset && `${ru ? "от" : "from"} ${formatGraphUnits(activeFilter.minimum.toString(), activeFilter.asset, d.locale)} ${activeFilter.asset}`,
+  ].filter((pill): pill is string => Boolean(pill)) : [];
+  const filtered = filterCount > 0;
+  function resetFilters() {
+    viewport.current = null;
+    setViewSettings(current => ({ ...current, direction: "all", riskOnly: false, transferFilter: undefined }));
+  }
+  const transfersTitle = `${ru ? "Переводы" : "Transfers"} · ${transferCount}`;
+  const transfersTools = <>
+    {filterPills.map(pill => <span key={pill} className="type-pill inline-flex h-8 shrink-0 items-center rounded-full border border-line-strong bg-surface px-3 text-ink">{pill}</span>)}
+    {showFilters && <Button size="sm" className="shrink-0 px-3 aria-expanded:border-ink" aria-expanded={filtersOpen} aria-controls={filtersOpen ? filtersId : undefined}
+      icon={<SlidersHorizontal size={16} aria-hidden />} onClick={() => setFiltersOpen(open => !open)}>
+      {ru ? "Фильтры" : "Filters"}{filterCount > 0 && ` · ${filterCount}`}</Button>}
+    {filtered && <Button variant="quiet" size="sm" className="shrink-0 px-3" onClick={resetFilters}>{ru ? "Сбросить" : "Reset"}</Button>}
+  </>;
+  const filtersCard = filtersOpen && showFilters && <section id={filtersId} aria-label={ru ? "Фильтры" : "Filters"}
+    className={sheet ? "space-y-2 rounded-md border border-rule p-3" : "absolute bottom-3 left-3 z-[4] max-h-[calc(100%-1.5rem)] w-[min(40rem,calc(100%-1.5rem))] space-y-2 overflow-y-auto rounded-window border border-rule bg-surface p-4 shadow-pop"}>
+    <div className="flex items-center justify-between gap-2">
+      <h2 className="type-h3">{ru ? "Фильтры" : "Filters"}</h2>
+      <Button variant="quiet" size="icon" aria-label={ru ? "Закрыть фильтры" : "Close filters"} onClick={() => setFiltersOpen(false)}><X size={18} aria-hidden /></Button>
+    </div>
+    {filterFields}
+  </section>;
+  const transfersTable = <GraphConnectionTable ref={connectionTable} lang={lang} visible={flowEdges} matching={matchingFlows} names={nodeNames}
+    filter={activeFilter} current={activeEdge ? { id: selected, txId } : undefined} onLocate={ready && !mapError ? openTransfer : undefined}
+    className={sheet ? "" : "h-full"} />;
+  const transfersId = toolsId + "-transfers";
+  const bottomPanel = <section aria-label={transfersTitle} className={`flex shrink-0 flex-col border-t border-rule bg-surface ${panels.bottom ? "h-[200px]" : "h-11"}`}>
+    <div className="flex h-11 shrink-0 items-center gap-2 pl-3">
+      <h2 className="shrink-0 text-sm font-bold tabular-nums">{transfersTitle}</h2>
+      <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">{transfersTools}</div>
+      <Button variant="quiet" size="icon" aria-expanded={panels.bottom} aria-controls={transfersId}
+        aria-label={panels.bottom ? (ru ? "Свернуть «Переводы»" : "Collapse “Transfers”") : (ru ? "Развернуть «Переводы»" : "Expand “Transfers”")}
+        onClick={() => setPanels(current => ({ ...current, bottom: !current.bottom }))}>
+        {panels.bottom ? <ChevronDown size={18} aria-hidden /> : <ChevronUp size={18} aria-hidden />}
+      </Button>
+    </div>
+    <div id={transfersId} hidden={!panels.bottom} className="min-h-0 flex-1 px-3 pb-2">{transfersTable}</div>
+  </section>;
+
+  const nodesBody = <>
+    {addressField}
+    {graphSearch}
+    {hasGraph && <GraphNodeList ru={ru} rows={nodeRows} selected={activeNode?.id ?? ""} select={id => {
+      const node = visibleNodes.get(id);
+      if (!node) return;
+      setPhoneSheet("");
+      selectNode(node, true);
+    }} restore={onEditNode ? id => { const node = networkNodes.get(id); if (node) onEditNode(node, { hidden: false }); } : undefined} />}
+    {desk?.groups(activeGroup, id => { setPicked([]); setPhoneSheet(""); setSelection({ id: "group:" + id }); })}
+    {remainingList}
+    {hiddenNodes.size > 0 && <Button size="sm" onClick={() => {
+      viewport.current = null;
+      setHiddenNodes(new Set());
+    }}>{ru ? `Вернуть скрытые (${hiddenNodes.size})` : `Restore hidden (${hiddenNodes.size})`}</Button>}
+  </>;
+
+  const riskCount = (level: "high" | "medium" | "low") => nodeRows.filter(row => !row.hidden && row.risk === level).length;
+  const summaryBody = <div className="space-y-4 text-sm">
+    <dl className="grid grid-cols-3 gap-2">
+      {([[ru ? "Узлы" : "Nodes", visible.nodes.length], [ru ? "Связи" : "Links", flowEdges.length], [ru ? "Переводы" : "Transfers", transferCount]] as const).map(([name, value]) =>
+        <div key={name} className="rounded-md bg-surface-2 px-3 py-2"><dt className="text-xs text-ink-soft">{name}</dt><dd className="type-h3 tabular-nums">{value}</dd></div>)}
+    </dl>
+    <div className="flex flex-wrap gap-1.5">
+      <Badge tone="danger">{d.level.high} · {riskCount("high")}</Badge>
+      <Badge tone="warn">{d.level.medium} · {riskCount("medium")}</Badge>
+      <Badge tone="safe">{d.level.low} · {riskCount("low")}</Badge>
+    </div>
+    <p className="text-xs text-ink-soft">{[
+      times.length ? `${ru ? "Период" : "Period"} ${dayRange(Math.min(...times), Math.max(...times))}` : (ru ? "Даты переводов не сохранены" : "No saved transfer dates"),
+      storedHidden.size > 0 && `${plural(storedHidden.size, ru ? ["скрыт", "скрыто", "скрыто"] : ["hidden", "hidden"], lang)} ${storedHidden.size}`,
+      desk?.groupCount && `${plural(desk.groupCount, ru ? ["группа", "группы", "групп"] : ["group", "groups"], lang)} ${desk.groupCount}`,
+      annotations.length > 0 && `${plural(annotations.length, ru ? ["заметка", "заметки", "заметок"] : ["note", "notes"], lang)} ${annotations.length}`,
+    ].filter(Boolean).join(" · ")}</p>
+    {footer?.(showConnection)}
+    {annotationList}
+    {peerLinks}
+    <TronTransferConflicts disputes={network.tronTransferConflicts} lang={lang} renderDecision={renderTransferDecision} />
+    {savedHistory}
+    {coverage}
+    {legendRows}
+    <p className="rounded-md bg-surface-2 p-3 font-semibold">{ru ? "Нажмите на узел или связь — подробности появятся здесь." : "Select a node or a connection to see its details here."}</p>
+  </div>;
+
+  const closeLabel = ru ? "Закрыть и снять выбор" : "Close and clear selection";
+  const inspectorHeader = <div className="flex items-start gap-1 pt-3 pb-2 pl-4 pr-2">
+    <h2 className="type-h2 min-w-0 flex-1 wrap-anywhere">{inspectorTitle}</h2>
+    {hasDetails && <Button variant="quiet" size="icon" aria-label={closeLabel} title={closeLabel} onClick={closeInspector}><X size={18} aria-hidden /></Button>}
+  </div>;
+  const strip = (side: "left" | "right", label: string) => <div className={`flex w-12 shrink-0 flex-col items-center bg-surface py-2 ${side === "left" ? "border-r" : "border-l"} border-rule`}>
+    <Button variant="quiet" size="icon" aria-expanded={false} aria-label={label} title={label} onClick={() => setPanels(current => ({ ...current, [side]: true }))}>
+      {side === "left" ? <PanelLeftOpen size={18} aria-hidden /> : <PanelRightOpen size={18} aria-hidden />}
+    </Button>
+  </div>;
+  const collapse = (side: "left" | "right", label: string) => <Button size="icon" aria-expanded aria-label={label} title={label}
+    className={`absolute top-1/2 z-[2] -translate-y-1/2 shadow-plate ${side === "left" ? "left-2" : "right-2"}`}
+    onClick={() => setPanels(current => ({ ...current, [side]: false }))}>
+    {side === "left" ? <PanelLeftClose size={18} aria-hidden /> : <PanelRightClose size={18} aria-hidden />}
+  </Button>;
+  const nodesLabel = ru ? "Узлы" : "Nodes";
+  const leftColumn = panels.left ? <aside aria-label={nodesLabel} className="flex w-[280px] shrink-0 flex-col border-r border-rule bg-surface">
+    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3">{nodesBody}</div>
+  </aside> : strip("left", ru ? "Показать панель «Узлы»" : "Show the “Nodes” panel");
+  const rightColumn = panels.right ? <aside aria-label={inspectorTitle} className="flex w-[360px] shrink-0 flex-col border-l border-rule bg-surface">
+    {inspectorHeader}
+    <div ref={detailsSidebar} className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 pb-4">{hasDetails ? inspectorBody : summaryBody}</div>
+  </aside> : strip("right", ru ? "Показать инспектор" : "Show the inspector");
+
+  const divider = <span aria-hidden className="mx-1 h-6 w-px shrink-0 bg-rule" />;
+  const capsule = canvasReady && <div role="toolbar" aria-label={ru ? "Инструменты холста" : "Canvas tools"}
+    className="absolute bottom-3 left-1/2 z-[3] flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-0.5 overflow-x-auto rounded-full border border-rule bg-surface p-1 shadow-pop">
+    {editControls}{editControls && divider}
+    {desktop && <>{zoomOut}<span className="w-12 shrink-0 text-center font-mono text-sm tabular-nums">{Math.round(zoomLevel * 100)} %</span>{zoomIn}</>}
+    {fitButton}
+    {desktop && desk?.arrange && <>{divider}<div role="group" aria-label={ru ? "Расставить" : "Arrange"} className="flex shrink-0 rounded-full bg-surface-2 p-0.5">
+      {([undefined, "time"] as const).map(order => <Button key={order ?? "steps"} variant="quiet" size="sm" aria-pressed={desk.order === order}
+        className="px-3 aria-pressed:bg-surface aria-pressed:shadow-card" onClick={() => arrange(order)}>
+        {order ? (ru ? "Время" : "Time") : (ru ? "Шаги" : "Steps")}</Button>)}
+    </div></>}
+    {onChangeAnnotation && <Button variant="quiet" size="sm" className="px-3" aria-pressed={addingAnnotation} disabled={annotations.length >= CASE_ANNOTATION_LIMIT}
+      icon={<StickyNote size={16} aria-hidden />} onClick={addAnnotation}>{ru ? "Заметка" : "Note"}</Button>}
+    {desk && <Button variant="quiet" size="sm" className="px-3 aria-pressed:bg-surface-2 max-md:hidden" aria-pressed={frameMode}
+      title={ru ? "Протяните по пустому месту холста, чтобы выбрать несколько узлов" : "Drag across an empty part of the canvas to pick several nodes"}
+      icon={<SquareDashed size={16} aria-hidden />} onClick={() => setFrameMode(value => !value)}>{ru ? "Рамка" : "Frame"}</Button>}
+  </div>;
+  const statusCard = <div className="pointer-events-none absolute top-10 left-3 z-[2] flex max-h-[calc(100%-8rem)] w-[min(30rem,calc(100%-1.5rem))] flex-col gap-2 overflow-y-auto *:pointer-events-auto">
+    {toolbar}
+    {initialFocus?.kind === "transaction" && focusMatches.length !== 1 && <div className="space-y-2 rounded-md border border-rule bg-surface p-3 text-sm shadow-pop">
+      <p role="status">{focusMatches.length ? (ru ? "Выберите направление перевода" : "Choose a transfer direction")
+        : (ru ? "В этой версии графа нет связи с таким хешем." : "No connection in this graph version contains this hash.")} · <span className="break-all font-mono" translate="no">{initialFocus.value}</span></p>
+      <div className="flex flex-wrap gap-2">{focusMatches.map(match => <Button key={match.id} size="sm" className="break-all"
+        aria-pressed={selected === match.id} onClick={() => selectFromSearch({ kind: "transaction", id: match.id, txId: match.txId, title: initialFocus.value, endpoints: match.nodes }, true)}>
+        {match.nodes.map(id => labels.get(id) ?? id).join(" → ")}
+      </Button>)}</div>
+    </div>}
+    <div className="space-y-2 rounded-md border border-rule bg-surface p-3 shadow-pop empty:hidden">{statuses}</div>
+    {labelPanel && <section aria-label={ru ? "Вид графа" : "Graph view"} className="rounded-md border border-rule bg-surface p-3 shadow-pop">
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <h2 className="type-h3">{ru ? "Вид графа" : "Graph view"}</h2>
+        <Button variant="quiet" size="icon" aria-label={ru ? "Закрыть вид графа" : "Close graph view"} onClick={() => setShowViewControls(false)}><X size={18} aria-hidden /></Button>
+      </div>
+      {labelPanel}
+    </section>}
+  </div>;
+  const counts = hasGraph && <p role="status" className="pointer-events-none absolute top-3 left-3 z-[1] font-mono text-xs text-ink-soft tabular-nums">{[
+    `${ru ? "Узлы" : "Nodes"} ${visible.nodes.length}${visible.nodes.length < matchingGraph.nodes.length ? (ru ? " из " : " of ") + matchingGraph.nodes.length : ""}`,
+    `${ru ? "Связи" : "Links"} ${flowEdges.length}${flowEdges.length < matchingFlows.length ? (ru ? " из " : " of ") + matchingFlows.length : ""}`,
+    unloadedAddresses?.length ? (ru ? `загружается ${unloadedAddresses.length}` : `loading ${unloadedAddresses.length}`) : (ru ? "загружено всё" : "all loaded"),
+  ].join(" · ")}</p>;
+
+  const canvasArea = <div onPointerLeave={leavePreview} className="relative min-h-0 flex-1 overflow-hidden" style={canvasStyle}>
+    {canvasBox}
+    {counts}
+    {statusCard}
+    {desktop && panels.left && collapse("left", ru ? "Свернуть панель «Узлы»" : "Collapse the “Nodes” panel")}
+    {desktop && panels.right && collapse("right", ru ? "Свернуть инспектор" : "Collapse the inspector")}
+    {!sheet && filtersCard}
+    {capsule}
+    {desktop && showMinimap && canvasReady && rendered && <GraphMinimap core={rendered.core} id={minimapId} ru={ru} className="absolute right-3 bottom-[4.75rem]" />}
+    {!commandsOpen && !drawingArrow && hover && (hoveredArrow || hoveredTransfers) && <aside ref={preview} key={hover.id}
+      aria-label={hoveredArrow ? (ru ? "Кратко о связи" : "Connection preview") : (ru ? "Кратко об узле" : "Node preview")}
+      onPointerEnter={keepPreview} onPointerLeave={leavePreview} onFocus={keepPreview} onBlur={leavePreview}
+      className="absolute z-[3] w-56 max-w-[calc(100%_-_1rem)] overflow-auto overscroll-contain rounded-md border border-rule bg-surface p-3 shadow-pop"
+      style={{ [hover.horizontal]: hover.offsetX, top: hover.top, maxHeight: `calc(100% - ${hover.top + 8}px)` }}>
+      {hoveredNode && hoveredTransfers && <><p className="break-words text-sm font-semibold">{displayNodeLabel(hoveredNode, nodeViews)}</p>
+      {hoveredNode.address && <GraphAddressCopy address={hoveredNode.address} ru={ru} showField />}
+      <NodeClassification node={hoveredNode} categories={categories} lang={lang} />
+      <NodeAssessment assessment={assessments.get(hoveredNode.address ?? "")} node={hoveredNode} lang={lang} />
+        {hoveredNode.address && <NodeBalance assessment={assessments.get(hoveredNode.address)} lang={lang} />}
+      <div className="mt-2"><NodeTransferCounts summary={hoveredTransfers} ru={ru} assessment={assessments.get(hoveredNode.address ?? "")}
+          showScale={Boolean(hoveredNode.address) && viewSettings.labels.activity !== false} unloaded={unloadedAddresses?.includes(hoveredNode.address ?? "")} /></div>
+      <NodeActivity summary={hoveredTransfers} lang={lang} usdAnnotations={showUsd ? annotations : undefined} />
+      <Button size="sm" className="mt-2" onClick={() => {
+        setHover(undefined);
+        setSelection({ id: hoveredNode.id, reveal: selection.reveal, scrollDetails: true });
+        if (hoveredNode.id === activeNodeId) nodePanel.current?.focus({ preventScroll: true });
+      }}>{ru ? "Открыть карточку" : "Open node details"}</Button></>}
+      {hoveredArrow && <>
+        <p className="text-sm font-semibold tabular-nums">{edgeAmount(hoveredArrow, d.locale)} {hoveredArrow.asset}</p>
+        {(showUsd || hoveredUsd) && <p className="text-xs">{connectionUsdLabel(hoveredUsd, ru)}</p>}
+        <p className="mt-1 break-words font-mono text-xs" translate="no">{flowLabel(hoveredArrow)}</p>
+        <p className="mt-2 text-xs">{connectionCountText(hoveredArrow, ru)}</p>
+        <p className="text-xs">{ru ? "Хешей в снимке" : "Saved hashes"} · {new Set(hoveredArrow.transactions?.map(tx => tx.txId)).size}</p>
+        <p className="text-xs text-ink-soft"><ConnectionPeriod edge={hoveredArrow} lang={lang} /></p>
+        <Button size="sm" className="mt-2" onClick={() => {
+          setHover(undefined);
+          setSelection({ id: hoveredArrow.connectionId ?? hoveredArrow.id, txId: hoveredArrow.txId, scrollDetails: true });
+        }}>{ru ? "Открыть связь" : "Open connection"}</Button>
+      </>}
+    </aside>}
+    {!drawingArrow && activeNode?.address && <div
+      ref={nodeActions} role="group" aria-label={ru ? "Действия с адресом на графе" : "Canvas address actions"} className="graph-node-actions absolute z-[2] flex -translate-x-1/2 -translate-y-1/2"
+      style={{ visibility: "hidden" }}>
+      <span className="graph-action-wallet" title={activeNode.address} translate="no">{shortAddr(activeNode.address)}</span>
+      {branchAction && <Button variant="quiet" size="sm" title={expandAddressLabel} aria-label={expandAddressLabel}
+        disabled={Boolean(branch?.pending)} onClick={() => { if (activeNode.address) branch?.expand(activeNode.address); }}
+        className="graph-node-action">
+        <span aria-hidden="true">{branch?.pending === activeNode.address ? <LoaderCircle className="motion-safe:animate-spin" /> : <Plus />}</span>
+      </Button>}
+      {canDismiss && <Button variant="quiet" size="sm" title={canEditSelected ? nodeActionLabel + " (Del)" : nodeActionLabel} aria-label={nodeActionLabel} aria-keyshortcuts={canEditSelected ? "Delete Backspace" : undefined} onClick={dismissNode}
+        className="graph-node-action" data-tone="danger"><span aria-hidden="true"><X /></span></Button>}
+      <Button variant="quiet" size="sm" ref={commandToggle} aria-expanded={commandsOpen} aria-controls={commandsOpen ? commandId : undefined}
+        title={ru ? "Команды узла" : "Node commands"} aria-label={ru ? "Команды узла" : "Node commands"}
+        className="graph-node-action" data-tone="mute"
+        onClick={() => setSelection({ ...selection, commands: !commandsOpen, scrollDetails: false })}>
+        <span aria-hidden="true"><Ellipsis /></span>
+      </Button>
+    </div>}
+    {commandsOpen && activeNode?.address && <div id={commandId} ref={commandPanel} role="group" data-node-commands=""
+      aria-label={ru ? "Команды выбранного узла" : "Selected node commands"}
+      className="absolute z-[4] grid max-h-[calc(100%_-_8px)] w-60 max-w-[calc(100%_-_8px)] overflow-auto rounded-md border border-rule bg-surface p-2 shadow-pop"
+      style={{ visibility: "hidden" }} onKeyDown={event => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          setSelection({ ...selection, commands: false });
+          commandToggle.current?.focus({ preventScroll: true });
+        }
+      }}>
+      <GraphAddressCommands key={activeNode.id} address={activeNode.address} ru={ru}
+        annotate={onChangeAnnotation && { disabled: annotations.length >= CASE_ANNOTATION_LIMIT, run: annotateSelected }}
+        pin={onEditNode && { pinned: Boolean(activeView?.pinned), disabled: viewLimit,
+          run: () => onEditNode(activeNode, { pinned: !activeView?.pinned }) }}
+        arrange={onArrangePeers && activeTransfers?.peers ? { disabled: !canArrange, run: arrangeSelected } : undefined} />
+      {monitorAccess && <WalletBlockAction address={activeNode.address} lang={lang} {...monitorAccess} />}
+      {onChangeAnnotation && <Button variant="quiet" size="sm" fullWidth
+        title={!arrowTargets.length ? (ru ? "Нужен ещё один видимый адрес той же сети." : "Show another address on the same network.") : undefined}
+        disabled={!arrowTargets.length || annotations.length >= CASE_ANNOTATION_LIMIT}
+        onClick={() => { setAddingAnnotation(false); setHover(undefined); setSelection({ ...selection, commands: false, arrow: { to: "" } }); }}>
+        <span className="block w-full text-left">{ru ? "Провести стрелку-гипотезу" : "Draw hypothesis arrow"}</span></Button>}
+      {canEditSelected && <Button variant="quiet" size="sm" fullWidth onClick={dismissNode}>
+        <span className="flex w-full items-center justify-between gap-2 text-left text-danger-text">{nodeActionLabel}<kbd className="text-xs text-ink-soft">Del</kbd></span>
+      </Button>}
+      {hideGroups && hideGroups.size > 0 && <div className="border-t border-rule px-2 py-2">
+        <Field label={ru ? "Скрыть связи узла" : "Hide node connections"}>
+          <Select value="" onChange={event => {
+            const group = hideGroups.get(event.target.value as ConnectionGroup);
+            if (group) changeConnectionVisibility([...group], true);
+          }}>
+            <option value="" disabled>{ru ? "Выберите группу" : "Choose group"}</option>
+            {(Object.keys(groupTitles) as ConnectionGroup[]).map(group => {
+              const count = hideGroups.get(group)?.size;
+              return count ? <option value={group} key={group} disabled={hiddenConnections.size + count > MAX_HIDDEN_CONNECTIONS}>
+                {groupTitles[group]} · {count}</option> : null;
+            })}
+          </Select>
+        </Field>
+        {hiddenConnections.size + (hideGroups.get("all")?.size ?? 0) > MAX_HIDDEN_CONNECTIONS &&
+          <p className="mt-1 text-xs text-ink-soft">{ru ? "Ещё можно скрыть связей" : "Remaining hidden connection capacity"} · {MAX_HIDDEN_CONNECTIONS - hiddenConnections.size}</p>}
+      </div>}
+      {onColorConnections && incidentKeys.length > 0 && <div className="border-t border-rule px-2 py-2">
+        <Field label={`${ru ? "Цвет видимых связей узла" : "Color visible connections"} · ${incidentKeys.length}`}>
+          <Select value="" onChange={event => {
+            const color = event.target.value;
+            if (color) onColorConnections(incidentKeys, color === "reset" ? undefined : color);
+          }}>
+            <option value="" disabled>{ru ? "Выбрать цвет" : "Choose color"}</option>
+            {connectionPalette.map(([hex, russian, english]) => <option key={hex} value={hex} disabled={bulkColorLimit}>{ru ? russian : english}</option>)}
+            <option value="reset">{ru ? "По умолчанию" : "Default"}</option>
+          </Select>
+        </Field>
+        {bulkColorLimit && <p className="mt-1 text-xs text-ink-soft">{ru ? "Предел цветных связей" : "Colored connection limit"} · {MAX_COLORED_CONNECTIONS}</p>}
+      </div>}
+    </div>}
+    {canvasMessages}
+  </div>;
+
+  // Телефон: холст под шапкой 48 px; внизу «Граф · Узлы · Переводы» — листы на 60 %; узел открывает лист инспектора на 40 → 90 %.
+  const segments = [["", ru ? "Граф" : "Graph"], ["nodes", nodesLabel], ["transfers", ru ? "Переводы" : "Transfers"]] as const;
+  const sheetHeader = (title: string, close: () => void, grow?: ReactNode) => <div className="flex shrink-0 items-center gap-1 pt-1 pr-2 pl-4">
+    <h2 className="type-h3 min-w-0 flex-1 truncate">{title}</h2>
+    {grow}
+    <Button variant="quiet" size="icon" aria-label={ru ? "Закрыть лист" : "Close sheet"} onClick={close}><X size={18} aria-hidden /></Button>
+  </div>;
+  const sheetClass = "absolute inset-x-0 bottom-12 z-[6] flex flex-col rounded-t-window border-t border-rule bg-surface shadow-pop";
+  const growLabel = tallSheet ? (ru ? "Свернуть лист" : "Shrink sheet") : (ru ? "Развернуть лист" : "Expand sheet");
+  const phone = sheet && <>
+    {phoneSheet && <section aria-label={phoneSheet === "nodes" ? nodesLabel : transfersTitle} className={`${sheetClass} h-[60%]`}>
+      {sheetHeader(phoneSheet === "nodes" ? nodesLabel : transfersTitle, () => setPhoneSheet(""))}
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 pb-4">
+        {phoneSheet === "nodes" ? nodesBody : <>
+          <div className="flex flex-wrap items-center gap-1.5">{transfersTools}</div>
+          {filtersCard}
+          {transfersTable}
+        </>}
+      </div>
+    </section>}
+    {!phoneSheet && hasDetails && <section aria-label={inspectorTitle} className={`${sheetClass} ${tallSheet ? "top-0" : "h-[40%]"}`}>
+      {sheetHeader(inspectorTitle, closeInspector, <Button variant="quiet" size="icon" aria-expanded={tallSheet} aria-label={growLabel} title={growLabel}
+        onClick={() => setTallSheet(value => !value)}>{tallSheet ? <ChevronDown size={18} aria-hidden /> : <ChevronUp size={18} aria-hidden />}</Button>)}
+      <div ref={detailsSidebar} className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 pb-4">{inspectorBody}</div>
+    </section>}
+    <div role="group" aria-label={ru ? "Разделы стола" : "Desk sections"} className="flex h-12 shrink-0 items-center gap-1 border-t border-rule bg-surface px-2">
+      {segments.map(([key, label]) => <Button key={label} variant="quiet" size="sm" aria-pressed={phoneSheet === key}
+        className="flex-1 aria-pressed:bg-ink aria-pressed:text-paper" onClick={() => setPhoneSheet(key)}>{label}</Button>)}
+    </div>
+  </>;
+
+  return <div {...root} className="relative flex h-full min-h-0 flex-col overflow-hidden">
+    {headerRow}
+    <div className="flex min-h-0 flex-1">
+      {desktop && leftColumn}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {canvasArea}
+        {desktop && bottomPanel}
+      </div>
+      {desktop && rightColumn}
+    </div>
+    {phone}
+  </div>;
 }

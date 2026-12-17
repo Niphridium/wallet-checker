@@ -5,54 +5,53 @@ import { href, type Lang } from "@/lib/i18n";
 import { monitorActionError, monitorAddressPath } from "@/programs/graph/radar/model";
 import { useBrowserSession } from "@/lib/storage/use-session";
 import { ownerFetch } from "@/lib/api/client";
-import { Button } from "@/components/ui/Button";
+import { Switch } from "@/components/ui/Switch";
 
 type Monitor = { id: string; active: boolean };
 
+/**
+ * «На радаре» in the node inspector (05-app.md, г): the switch starts, resumes or pauses the monitoring of the address. The
+ * first start runs a check by OFAC and on-chain data; the card of the address stays on the radar page.
+ */
 export function GraphWalletMonitor({ address, lang, token, url, publicKey }: {
   address: string; lang: Lang; token?: string; url?: string; publicKey?: string;
 }) {
-  const [open, setOpen] = useState(false);
   const session = useBrowserSession(url, publicKey);
   const access = token ?? session?.access_token;
   const ru = lang === "ru";
-  return <details className="rounded-md border border-rule px-3 text-sm open:pb-3" onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary className="min-h-11 cursor-pointer py-3 font-medium">{ru ? "Мониторинг адреса" : "Wallet monitoring"}</summary>
-    {open && (access ? <Watch key={access} token={access} address={address} lang={lang} /> : session === undefined && url && publicKey
-      ? <p role="status">{ru ? "Проверяем вход…" : "Checking your session…"}</p>
-      : <a className="link mt-2 inline-flex min-h-11 items-center" target="_blank" rel="noopener noreferrer"
-        href={href("/account", lang) + "?" + new URLSearchParams({ next: href(monitorAddressPath(address), lang) })}>
-        {ru ? "Войти для мониторинга ↗" : "Sign in to monitor ↗"}</a>)}
-  </details>;
+  if (access) return <Watch key={access + address} token={access} address={address} lang={lang} />;
+  if (session === undefined && url && publicKey) return null;
+  return <a className="link inline-flex min-h-11 items-center text-sm" target="_blank" rel="noopener noreferrer"
+    href={href("/account", lang) + "?" + new URLSearchParams({ next: href(monitorAddressPath(address), lang) })}>
+    {ru ? "Войти, чтобы взять на радар ↗" : "Sign in to monitor ↗"}</a>;
 }
 
 function Watch({ address, lang, token }: { address: string; lang: Lang; token: string }) {
   const ru = lang === "ru";
   const [monitor, setMonitor] = useState<Monitor | null>();
   const [revision, setRevision] = useState(0);
-  const [readFailed, setReadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   useEffect(() => {
     const controller = new AbortController();
-    async function read() {
-      try {
-        const response = await ownerFetch("/api/monitoring?" + new URLSearchParams({ address }), token, { signal: controller.signal });
+    ownerFetch("/api/monitoring?" + new URLSearchParams({ address }), token, { signal: controller.signal })
+      .then(async response => {
         if (!response.ok) throw new Error();
         const result = await response.json();
         if (!controller.signal.aborted) setMonitor(result.monitor);
-      } catch { if (!controller.signal.aborted) setReadFailed(true); }
-    }
-    void read();
+      })
+      .catch(() => { if (!controller.signal.aborted) setMessage(ru ? "Не удалось узнать, на радаре ли адрес." : "Could not load the monitoring status."); });
     return () => controller.abort();
-  }, [address, revision, token]);
+  }, [address, revision, token, ru]);
 
-  async function enable() {
-    if (busy || monitor === undefined || monitor?.active) return;
+  async function change(on: boolean) {
+    if (busy || monitor === undefined) return;
     setBusy(true);
     setMessage("");
     try {
-      const response = await ownerFetch("/api/monitoring", token, { method: "POST", json: monitor ? { action: "resume", id: monitor.id } : { action: "add", address } });
+      const json = on ? (monitor ? { action: "resume", id: monitor.id } : { action: "add", address }) : monitor && { action: "pause", id: monitor.id };
+      if (!json) return;
+      const response = await ownerFetch("/api/monitoring", token, { method: "POST", json });
       if (!response.ok) throw new Error((await response.json()).error);
       setMonitor(undefined);
       setRevision(n => n + 1);
@@ -60,19 +59,13 @@ function Watch({ address, lang, token }: { address: string; lang: Lang; token: s
     finally { setBusy(false); }
   }
 
-  if (readFailed) return <div className="mt-2 space-y-1">
-    <p role="status">{ru ? "Не удалось узнать статус мониторинга." : "Could not load monitoring status."}</p>
-    <Button size="sm" onClick={() => { setReadFailed(false); setRevision(n => n + 1); }}>{ru ? "Повторить" : "Retry"}</Button>
-  </div>;
-  if (monitor === undefined) return <p className="mt-2" role="status">{ru ? "Загружаем статус…" : "Loading status…"}</p>;
-  return <div className="mt-2 space-y-2">
-    <p role="status">{monitor ? (monitor.active ? (ru ? "Отслеживается" : "Monitoring active") : (ru ? "На паузе" : "Paused"))
-      : (ru ? "При включении мониторинга запустится первая проверка по OFAC и ончейн-данным." : "Starting monitoring runs an initial OFAC and on-chain check.")}</p>
-    {!monitor?.active && <Button size="sm" disabled={busy} onClick={() => void enable()}>
-      {busy ? (ru ? "Включаем…" : "Enabling…") : monitor ? (ru ? "Возобновить" : "Resume") : (ru ? "Начать мониторинг" : "Start monitoring")}
-    </Button>}
-    {monitor && <a className="link flex min-h-11 items-center" target="_blank" rel="noopener noreferrer" href={href("/radar?wallet=" + monitor.id, lang)}>
-      {ru ? "Открыть карточку мониторинга ↗" : "Open monitored wallet ↗"}</a>}
-    {message && <p role="alert" className="text-warn-text">{message}</p>}
+  return <div className="min-w-0">
+    <Switch checked={Boolean(monitor?.active)} disabled={busy || monitor === undefined} onChange={on => void change(on)}>
+      {ru ? "На радаре" : "On radar"}
+    </Switch>
+    {monitor && <p className="text-xs text-ink-soft">{monitor.active ? "" : (ru ? "На паузе · " : "Paused · ")}
+      <a className="link" target="_blank" rel="noopener noreferrer" href={href("/radar?wallet=" + monitor.id, lang)}>{ru ? "Карточка на радаре ↗" : "Radar card ↗"}</a></p>}
+    {monitor === null && <p className="text-xs text-ink-soft">{ru ? "Включение запустит первую проверку по OFAC и ончейн-данным." : "Turning it on runs a first OFAC and on-chain check."}</p>}
+    {message && <p role="alert" className="text-xs text-warn-text">{message}</p>}
   </div>;
 }
