@@ -7,6 +7,7 @@ import { Activity, ArrowUpRight, KeyRound, LogOut } from "lucide-react";
 import { BrandMark, BrandName } from "@/components/ui/Brand";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { GlidePlate, usePicked } from "@/components/ui/Glide";
 import { LangSwitch } from "@/components/ui/LangSwitch";
 import { MoreMenu } from "@/components/ui/MoreMenu";
 import { Tabs } from "@/components/ui/Tabs";
@@ -78,6 +79,30 @@ function RelayCount({ count, lang, dock }: { count: number | null | undefined; l
       ? "absolute top-0.75 left-[calc(50%+0.375rem)] h-4.5 min-w-4.5 px-1.25 text-xs" : "h-5.5 min-w-5.5 px-1.5 text-xs"}`}>{count > 99 ? "99+" : count}</span>
     <span className="sr-only">{lang === "ru" ? `, ждут вас: ${count}` : `, waiting for you: ${count}`}</span>
   </>;
+}
+
+/**
+ * Цели капсулы (ряд) или дока (пять равных колонок). Чип текущей цели — плашка, которая переезжает на новую цель сразу
+ * по нажатию (GlidePlate, usePicked); aria-current остаётся у настоящей страницы, пока адрес не сменился.
+ */
+function Programs({ location, page, lang, count, dock }: { location: NavLocation; page: Page; lang: Lang; count: number | null | undefined; dock?: boolean }) {
+  const current = currentTarget(location, page);
+  const [shown, pick] = usePicked(current);
+  return <ul className={dock ? "relative isolate grid grid-cols-5 gap-0.5 rounded-full bg-nav p-1.5 shadow-dock" : "relative isolate flex min-w-0 items-center gap-0.5"}>
+    <GlidePlate as="li" watch={shown} className="rounded-full bg-nav-chip" />
+    {targets(lang).filter(target => dock || target.id !== "search").map(target => {
+      const chip = shown === target.id ? "bg-nav-chip text-on-nav" : "text-nav-muted hover:text-on-nav";
+      return <li key={target.id} className={dock ? "flex min-w-0" : "flex"}>
+        <Link href={target.href} aria-current={current === target.id ? "page" : undefined} data-current={shown === target.id ? "" : undefined}
+          onClick={event => pick(target.id, event)}
+          className={dock ? `relative flex h-13 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full text-xs font-bold transition-colors duration-150 ${chip}`
+            : `flex h-11 items-center gap-2 whitespace-nowrap rounded-full px-3.5 text-md font-semibold transition-colors duration-150 lg:px-4 ${chip}`}>
+          {dock ? <><Glyph name={target.id} /><span className="max-w-full truncate px-1">{target.label}</span></> : target.label}
+          {target.id === "relay" && <RelayCount count={count} lang={lang} dock={dock} />}
+        </Link>
+      </li>;
+    })}
+  </ul>;
 }
 
 /** Меню учётной записи: почта · Учётная запись · Состояние · Язык · Публичный сайт · Выйти. */
@@ -154,7 +179,7 @@ export function WorkspaceShell({ children, lang, url, publicKey }: { children: R
     </a>
     <div className="mx-auto flex w-full max-w-shell flex-1 flex-col px-4 has-[[data-wide]]:max-w-wide has-[[data-fullscreen]]:max-w-none has-[[data-fullscreen]]:px-3">
       <header className="sticky top-5 z-30 mt-5 hidden md:block group-has-[[data-fullscreen]]/shell:top-1 group-has-[[data-fullscreen]]/shell:mt-1">
-        <nav aria-label={ru ? "Программы" : "Programs"} className="flex h-14 items-center justify-between gap-2 rounded-full bg-nav p-1.5 text-on-nav md:gap-3">
+        <nav aria-label={ru ? "Программы" : "Programs"} className="@container flex h-14 items-center justify-between gap-2 rounded-full bg-nav p-1.5 text-on-nav md:gap-3">
           <div className="flex min-w-0 items-center gap-1 rounded-full max-md:-m-1 max-md:overflow-x-auto max-md:p-1 max-md:[scrollbar-width:none]">
             <Location render={(_, page) => <Link href={home} aria-current={page === "home" ? "page" : undefined} translate="no"
               className="flex h-11 shrink-0 items-center gap-2 rounded-full pr-3 pl-2.5 text-lg font-extrabold tracking-tight text-on-nav">
@@ -162,18 +187,7 @@ export function WorkspaceShell({ children, lang, url, publicKey }: { children: R
             </Link>} />
             {owner && <>
               <span aria-hidden className="h-5 w-px shrink-0 bg-on-nav/15" />
-              <Location render={(location, page) => <ul className="flex min-w-0 items-center gap-0.5">
-                {targets(lang).filter(target => target.id !== "search").map(target => {
-                  const current = currentTarget(location, page) === target.id;
-                  return <li key={target.id} className="flex">
-                    <Link href={target.href} aria-current={current ? "page" : undefined}
-                      className={`flex h-11 items-center gap-2 whitespace-nowrap rounded-full px-3.5 text-md font-semibold transition-colors duration-150 lg:px-4 ${current
-                        ? "bg-nav-chip text-on-nav" : "text-nav-muted hover:text-on-nav"}`}>
-                      {target.label}{target.id === "relay" && <RelayCount count={count} lang={lang} />}
-                    </Link>
-                  </li>;
-                })}
-              </ul>} />
+              <Location render={(location, page) => <Programs location={location} page={page} lang={lang} count={count} />} />
             </>}
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
@@ -197,22 +211,9 @@ export function WorkspaceShell({ children, lang, url, publicKey }: { children: R
     </div>
     {owner && <Location render={(location, page) => <nav aria-label={ru ? "Программы" : "Programs"}
       className="fixed inset-x-0 bottom-0 z-30 px-3 pt-2 pb-[max(0.875rem,env(safe-area-inset-bottom))] md:hidden group-has-[[data-fullscreen]]/shell:hidden">
-      <ul className="grid grid-cols-5 gap-0.5 rounded-full bg-nav p-1.5 shadow-dock">
-        {targets(lang).map(target => {
-          const current = currentTarget(location, page) === target.id;
-          return <li key={target.id} className="flex min-w-0">
-            <Link href={target.href} aria-current={current ? "page" : undefined}
-              className={`relative flex h-13 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full text-xs font-bold transition-colors duration-150 ${current
-                ? "bg-nav-chip text-on-nav" : "text-nav-muted hover:text-on-nav"}`}>
-              <Glyph name={target.id} />
-              <span className="max-w-full truncate px-1">{target.label}</span>
-              {target.id === "relay" && <RelayCount count={count} lang={lang} dock />}
-            </Link>
-          </li>;
-        })}
-      </ul>
+      <Programs location={location} page={page} lang={lang} count={count} dock />
     </nav>} />}
-    <ConfirmDialog open={!!signOut.pending} busy={signOut.busy} title={ru ? "Выйти и удалить черновики?" : "Sign out and delete drafts?"}
+    <ConfirmDialog lang={lang} open={!!signOut.pending} busy={signOut.busy} title={ru ? "Выйти и удалить черновики?" : "Sign out and delete drafts?"}
       confirmLabel={ru ? "Выйти и удалить" : "Sign out and delete"} cancelLabel={ru ? "Остаться" : "Stay signed in"}
       onConfirm={signOut.confirm} onCancel={signOut.cancel}>
       {ru ? `Несохранённые черновики кейсов на этом устройстве (${signOut.pending?.length ?? 0}) будут удалены.` : `Unsaved case drafts on this device (${signOut.pending?.length ?? 0}) will be deleted.`}

@@ -4,7 +4,10 @@ import { CircleHelp } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 
-/** Кнопка «?» 44 px: показывает пояснение простым языком. Окно не выходит за край экрана; Esc, нажатие вне и уход фокуса закрывают его. */
+/**
+ * Кнопка «?» 44 px: показывает пояснение простым языком. Окно не выходит за край экрана; Esc, нажатие вне и уход фокуса закрывают его.
+ * Окно раскрывается из центра кнопки (wc-pop; motion.css, переход 7).
+ */
 export function Hint({ text, label }: { text: string; label: string }) {
   const [open, setOpen] = useState(false);
   const [shift, setShift] = useState(0);
@@ -38,8 +41,8 @@ export function Hint({ text, label }: { text: string; label: string }) {
       </Button>
       <span role="status">
         {open && (
-          <span style={{ left: -shift }}
-            className="absolute top-full z-20 mt-1 block w-64 max-w-[calc(100vw-2.5rem)] rounded-md border border-rule bg-surface p-3 text-left text-sm font-normal text-ink shadow-pop">
+          <span style={{ left: -shift, transformOrigin: `${shift + 22}px 0` }}
+            className="wc-pop absolute top-full z-20 mt-1 block w-64 max-w-[calc(100vw-2.5rem)] rounded-md border border-rule bg-surface p-3 text-left text-sm font-normal text-ink shadow-pop">
             {text}
           </span>
         )}

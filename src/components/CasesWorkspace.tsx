@@ -1281,7 +1281,7 @@ function CaseEditor({ initialWallet, token, ownerId, lang, source, id, initialVe
 
   const title = document.title || fallbackTitle;
   const draftActions = !preview && Boolean(meaningfulDraft || olderDraft);
-  const discardDialog = <ConfirmDialog open={confirmDiscard} cancelLabel={ru ? "Отмена" : "Cancel"}
+  const discardDialog = <ConfirmDialog lang={lang} open={confirmDiscard} cancelLabel={ru ? "Отмена" : "Cancel"}
     title={ru ? "Отбросить черновик?" : "Discard the draft?"} confirmLabel={ru ? "Отбросить черновик" : "Discard draft"}
     onCancel={() => setConfirmDiscard(false)} onConfirm={() => { setConfirmDiscard(false); discardDraft(); }}>
     {ru ? "Правки, которые не сохранены в версии, пропадут." : "Edits that are not saved in a version will be lost."}

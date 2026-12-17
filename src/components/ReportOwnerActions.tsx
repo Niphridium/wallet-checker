@@ -6,6 +6,7 @@ import { usePersonalMatches } from "@/components/PersonalMatches";
 import { SaveStatus, useSaveReport } from "@/components/SaveReport";
 import { WalletBlockAction } from "@/components/WalletBlockAction";
 import { Button, buttonClass } from "@/components/ui/Button";
+import { LiquidMark } from "@/components/ui/LiquidMark";
 import { reportSourceQuery } from "@/lib/cases/report-source";
 import { getDict, href, type Lang } from "@/lib/i18n";
 import type { Chain } from "@/lib/risk/types";
@@ -49,7 +50,8 @@ export function ReportOwnerActions(props: Props) {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" disabled={!!save.pending} loading={save.pending === "save"} loadingLabel={o.saving} onClick={() => void save.run("save")}>
+          <Button size="sm" disabled={!!save.pending} loading={save.pending === "save"} loadingLabel={o.saving} onClick={() => void save.run("save")}
+            icon={<LiquidMark filled={!!save.savedId} />}>
             {o.save}
           </Button>
           <a href={href(`/graphs/new?${reportSourceQuery({ kind: "check", id: checkId })}`, lang)} className={buttonClass("secondary", "sm")}>
@@ -72,7 +74,8 @@ export function OwnerSheetSection({ checkId, address, chain, url, publicKey, lan
       <h3 id="sheet-owner-title" className="type-kicker px-5">{o.strip}</h3>
       <div className="px-5"><MatchNote checkId={checkId} url={url} publicKey={publicKey} lang={lang} /></div>
       <div className={`grid ${SHEET_ROW}`}>
-        <Button variant="quiet" disabled={!!save.pending} loading={save.pending === "save"} loadingLabel={o.saving} onClick={() => void save.run("save")}>
+        <Button variant="quiet" disabled={!!save.pending} loading={save.pending === "save"} loadingLabel={o.saving} onClick={() => void save.run("save")}
+          icon={<LiquidMark filled={!!save.savedId} />}>
           {o.save}
         </Button>
         <a href={href(`/graphs/new?${reportSourceQuery({ kind: "check", id: checkId })}`, lang)} className={buttonClass("quiet")}>{o.graph}</a>
@@ -159,8 +162,9 @@ function OwnerMenu({ recheck, explorer, ...props }: Props & { onMonitor: () => v
         <Ellipsis aria-hidden className="size-5" />{a.more}
         <ChevronDown aria-hidden className={`size-4 shrink-0 motion-safe:transition-transform motion-safe:duration-150${open ? " rotate-180" : ""}`} />
       </Button>
+      {/* wc-pop: the list grows from its button (motion.css, 7); the origin is about the middle of «⋯ Ещё». */}
       <div id={menuId} data-menu hidden={!open}
-        className={`absolute top-full right-0 z-40 mt-2 grid w-72 gap-0.5 rounded-md border border-rule bg-surface p-1.5 shadow-pop ${MENU_ROW}`}>
+        className={`wc-pop absolute top-full right-0 z-40 mt-2 grid w-72 origin-[calc(100%-3.5rem)_0] gap-0.5 rounded-md border border-rule bg-surface p-1.5 shadow-pop ${MENU_ROW}`}>
         <OwnerItems {...props} />
         <hr className="my-1 border-rule" />
         <a className={buttonClass("quiet")} href={recheck}>{a.recheck}</a>

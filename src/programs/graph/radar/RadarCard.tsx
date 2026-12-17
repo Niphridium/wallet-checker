@@ -418,7 +418,7 @@ function WalletMenu({ wallet, token, lang, done }: { wallet: MonitoredWallet; to
         </Field>
       </form>
     </ConfirmDialog>}
-    {dialog === "remove" && <ConfirmDialog open busy={!!busy} title={ru ? `Снять ${walletName(wallet)} с радара?` : `Remove ${walletName(wallet)} from the radar?`}
+    {dialog === "remove" && <ConfirmDialog lang={lang} open busy={!!busy} title={ru ? `Снять ${walletName(wallet)} с радара?` : `Remove ${walletName(wallet)} from the radar?`}
       confirmLabel={ru ? "Снять с радара" : "Remove from the radar"} cancelLabel={ru ? "Отмена" : "Cancel"} onCancel={() => setDialog(undefined)}
       onConfirm={() => void act({ action: "archive" }, () => ru ? "Адрес снят с радара." : "The address left the radar.")}>
       <p className="break-all font-mono text-sm" translate="no">{wallet.address}</p>

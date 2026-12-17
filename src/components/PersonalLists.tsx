@@ -176,7 +176,7 @@ export function PersonalLists({ token, lang, entryId, initialAddress }: { token:
             <Button size="sm" disabled={!result.more} onClick={() => setSearch({ ...search, page: search.page + 1 })}>{ru ? "Дальше" : "Next"}</Button>
           </div>}
         </section>}
-        <ConfirmDialog open={Boolean(removing)} busy={removingBusy} cancelLabel={ru ? "Отмена" : "Cancel"}
+        <ConfirmDialog lang={lang} open={Boolean(removing)} busy={removingBusy} cancelLabel={ru ? "Отмена" : "Cancel"}
           title={ru ? "Убрать метку из личного списка?" : "Remove this label from your personal list?"}
           confirmLabel={ru ? "Убрать метку" : "Remove label"}
           onCancel={() => setRemoving(undefined)} onConfirm={() => void removeEntry()}>

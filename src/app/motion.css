@@ -1,0 +1,242 @@
+/*
+ * Движение «Стеклянного пульта» (redesign-spec, 3.8 «Движение», 17.12): десять переходов, которые отвечают на действие человека.
+ * Правила: меняются только transform (и его части translate, scale) и opacity; каждое правило движения стоит внутри
+ * prefers-reduced-motion: no-preference; ничего не прячет содержимое до своего запуска — без анимации страница выглядит готовой.
+ * Расчёты — src/lib/ui/motion.ts, указатель слушает src/components/ui/Motion.tsx.
+ */
+:root {
+  /* Быстрый выход без отскока; мягкий отскок на 5–10 % пути; ровный ход туда и обратно. */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+/* ---------- 1. Сжатие ручки переключателя (ui/Switch) ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  .wc-switch-knob {
+    transition: translate 300ms var(--ease-spring), scale 140ms var(--ease-out);
+  }
+  /* Под пальцем ручка вытягивается туда, куда поедет; ближний край стоит на месте (ручка 1.375rem, прирост 20 %). */
+  .wc-switch-label:active > input:not(:disabled):not(:checked) + .wc-switch > .wc-switch-knob {
+    scale: 1.2 1;
+    translate: 0.1375rem 0;
+  }
+  .wc-switch-label:active > input:not(:disabled):checked + .wc-switch > .wc-switch-knob {
+    scale: 1.2 1;
+    translate: 0.9875rem 0;
+  }
+  /* После нажатия человека: вытянута на ходу, сжата у стенки, затем форма возвращается. Два имени — чтобы анимация шла при каждом переключении. */
+  .wc-switch[data-moved] > .wc-switch-knob {
+    animation: wc-squash-off 420ms var(--ease-out);
+  }
+  input:checked + .wc-switch[data-moved] > .wc-switch-knob {
+    animation-name: wc-squash-on;
+  }
+}
+@keyframes wc-squash-on {
+  0% { scale: 1.18 0.94; }
+  55% { scale: 0.92 1.05; }
+  80% { scale: 1.03 0.99; }
+  100% { scale: 1 1; }
+}
+@keyframes wc-squash-off {
+  0% { scale: 1.18 0.94; }
+  55% { scale: 0.92 1.05; }
+  80% { scale: 1.03 0.99; }
+  100% { scale: 1 1; }
+}
+
+/* ---------- 2. Удержание для подтверждения (ui/HoldButton) ---------- */
+.wc-hold-fill {
+  transform: scaleX(0);
+  transform-origin: left center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Отпустили раньше срока — заливка быстро уходит назад. */
+  .wc-hold-fill {
+    transition: transform 260ms var(--ease-out);
+  }
+  [data-hold="holding"] > .wc-hold-fill {
+    transform: scaleX(1);
+    transition: transform var(--hold-ms, 800ms) linear;
+  }
+  [data-hold="done"] > .wc-hold-fill {
+    transform: scaleX(1);
+    transition: none;
+  }
+  /* Короткое нажатие: подсказка под кнопками один раз качается. */
+  .wc-hold-hint[data-nudged] {
+    animation: wc-nudge 360ms var(--ease-out);
+  }
+}
+@keyframes wc-nudge {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-0.375rem); }
+  60% { transform: translateX(0.25rem); }
+}
+
+/* ---------- 3. Магнитная главная кнопка (ui/Button, ui/Motion) ---------- */
+@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+  /* Цвета идут как у остальных кнопок; сдвиг к указателю — быстро, возврат на место — с отскоком. */
+  [data-magnetic] {
+    transform: translate(var(--mag-x, 0px), var(--mag-y, 0px));
+    transition: color 150ms, background-color 150ms, border-color 150ms, filter 150ms, translate 150ms, transform 480ms var(--ease-spring);
+  }
+  [data-magnetic][data-pull] {
+    transition: color 150ms, background-color 150ms, border-color 150ms, filter 150ms, translate 150ms, transform 160ms var(--ease-out);
+  }
+}
+
+/* ---------- 4. Скольжение плашки между сегментами (ui/Glide) ---------- */
+[data-glide-plate] {
+  transform-origin: 0 0;
+}
+/* Плашка готова — выбранный сегмент свою не рисует. Без скриптов data-glide нет, и сегмент выглядит как раньше. */
+[data-glide="on"] [data-current] {
+  background-color: transparent;
+  box-shadow: none;
+}
+
+/* ---------- 5. Скелет и передача содержимому (ui/Skeleton) ---------- */
+.wc-bone {
+  position: relative;
+  overflow: hidden;
+  background: var(--surface-2);
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Светлая полоса проходит по каждой полосе скелета: двигается только transform. */
+  .wc-bone::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 70%, transparent), transparent);
+    transform: translateX(-100%);
+    animation: wc-sweep 1400ms var(--ease-in-out) infinite;
+  }
+  /* Передача: скелет гаснет поверх содержимого, содержимое проявляется на том же месте. */
+  .wc-handoff-in {
+    animation: wc-fade-in 260ms var(--ease-out);
+  }
+  .wc-handoff-out {
+    animation: wc-fade-out 220ms var(--ease-out) forwards;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wc-handoff-out {
+    display: none;
+  }
+}
+@keyframes wc-sweep {
+  0% { transform: translateX(-100%); }
+  60%, 100% { transform: translateX(100%); }
+}
+@keyframes wc-fade-in {
+  from { opacity: 0; }
+}
+@keyframes wc-fade-out {
+  to { opacity: 0; }
+}
+
+/* ---------- 6. Кнопка-прогресс (ui/Button) ---------- */
+/* Вне загрузки заливка не видна. Загрузка кончилась — заливка доходит до края и гаснет: кнопка снова обычная. */
+.wc-progress {
+  transform: scaleX(1);
+  transform-origin: left center;
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wc-progress {
+    transition: transform 240ms var(--ease-out), opacity 200ms linear 220ms;
+  }
+  /* Срок запроса неизвестен: за первую секунду заливка проходит больше половины, к четвёртой — четыре пятых,
+     дальше всё медленнее приближается к краю, не доходя до него. */
+  [aria-busy="true"] > .wc-progress {
+    opacity: 1;
+    transition: none;
+    animation: wc-progress 18s linear forwards;
+  }
+}
+@keyframes wc-progress {
+  0% { transform: scaleX(0.02); animation-timing-function: var(--ease-out); }
+  6% { transform: scaleX(0.6); animation-timing-function: var(--ease-out); }
+  22% { transform: scaleX(0.82); animation-timing-function: linear; }
+  100% { transform: scaleX(0.95); }
+}
+
+/* ---------- 7. Меню раскрывается из своей кнопки (ui/MoreMenu, Hint) ---------- */
+/* Точку роста (transform-origin) ставит компонент: центр кнопки. Меню «Ещё» живёт в <details> и играет то же движение
+   через Web Animations — содержимое закрытого <details> браузер не пересчитывает, и анимация из CSS шла бы один раз. */
+@media (prefers-reduced-motion: no-preference) {
+  .wc-pop {
+    animation: wc-pop 170ms var(--ease-out);
+  }
+}
+@keyframes wc-pop {
+  from { opacity: 0; transform: scale(0.9) translateY(-0.25rem); }
+}
+
+/* ---------- 8. Поиск раскрывается в поле (WorkspaceSearch) ---------- */
+/* Плашка поля из трёх частей — два круга и середина: при растяжении края остаются круглыми, меняется только transform. */
+.wc-search-cap,
+.wc-search-mid {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--nav-chip);
+  pointer-events: none;
+}
+.wc-search-cap {
+  width: 2.75rem;
+  border-radius: 9999px;
+}
+.wc-search-mid {
+  left: 1.375rem;
+  right: 1.375rem;
+  transform-origin: right center;
+}
+
+/* ---------- 9. Наклон плитки от скорости указателя (ui/Tile, ui/Motion) ---------- */
+@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+  [data-tilt][data-tilting] {
+    transform: perspective(40rem) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+    will-change: transform;
+  }
+}
+
+/* ---------- 10. Жидкая заливка значка «сохранено» (ui/LiquidMark) ---------- */
+.wc-liquid-level,
+.wc-liquid-wave,
+.wc-liquid-mark {
+  transform-box: fill-box;
+}
+/* Пусто — жидкость ниже значка; сохранено — заполняет его целиком. Без движения состояние меняется сразу. */
+.wc-liquid-level {
+  transform: translateY(105%);
+}
+[data-filled] > .wc-liquid-mark .wc-liquid-level {
+  transform: translateY(0);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wc-liquid-level {
+    transition: transform 240ms var(--ease-out);
+  }
+  [data-filled] > .wc-liquid-mark .wc-liquid-level {
+    transition: transform 900ms cubic-bezier(0.3, 0.7, 0.2, 1);
+  }
+  /* Волна бежит, пока уровень поднимается, и останавливается; значок в конце чуть подпрыгивает. */
+  [data-filled][data-moved] > .wc-liquid-mark .wc-liquid-wave {
+    animation: wc-wave 600ms linear 2;
+  }
+  [data-filled][data-moved] > .wc-liquid-mark {
+    transform-origin: center;
+    animation: wc-liquid-pop 420ms var(--ease-spring) 700ms backwards;
+  }
+}
+@keyframes wc-wave {
+  to { transform: translateX(-50%); }
+}
+@keyframes wc-liquid-pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.2); }
+  100% { transform: scale(1); }
+}

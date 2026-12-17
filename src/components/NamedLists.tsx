@@ -184,7 +184,7 @@ function Entries({ token, lang, list, refresh, deleted, wallet, record, showAll 
           </MoreMenu>}
       </div>
     </div>
-    <ConfirmDialog open={confirm === "list"} busy={busy} cancelLabel={ru ? "Отмена" : "Cancel"}
+    <ConfirmDialog lang={lang} open={confirm === "list"} busy={busy} cancelLabel={ru ? "Отмена" : "Cancel"}
       title={ru ? `Убрать список «${list.name}» в архив?` : `Archive “${list.name}”?`}
       confirmLabel={ru ? "Убрать в архив" : "Archive"}
       onCancel={() => setConfirm(undefined)} onConfirm={() => void change("delete")}>
@@ -192,7 +192,7 @@ function Entries({ token, lang, list, refresh, deleted, wallet, record, showAll 
         : `The list leaves the choice, and its entries · ${list.entries} get the expiry mark “through yesterday” and stop matching. No row is removed: a scheme run that named one still names it.`}</p>
       {error && <p role="alert" className="mt-2 text-danger-text">{error}</p>}
     </ConfirmDialog>
-    <ConfirmDialog open={Boolean(confirm && confirm !== "list")} busy={busy} cancelLabel={ru ? "Отмена" : "Cancel"}
+    <ConfirmDialog lang={lang} open={Boolean(confirm && confirm !== "list")} busy={busy} cancelLabel={ru ? "Отмена" : "Cancel"}
       title={ru ? "Закончить срок записи?" : "End this entry?"}
       confirmLabel={ru ? "Закончить срок" : "End entry"}
       onCancel={() => setConfirm(undefined)} onConfirm={() => { if (confirm) void change("remove", { id: confirm }); }}>

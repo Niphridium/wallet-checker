@@ -230,7 +230,7 @@ function Scheme({ id, token, lang, back }: { id: string; token: string; lang: La
         <div className="pb-4"><RuleSources text={draft} lang={lang} /></div>
       </Disclosure>
     </div>
-    <ConfirmDialog open={dialog === "reject"} title={ru ? `Отклонить версию ${requested?.n ?? ""}` : `Reject version ${requested?.n ?? ""}`}
+    <ConfirmDialog lang={lang} open={dialog === "reject"} title={ru ? `Отклонить версию ${requested?.n ?? ""}` : `Reject version ${requested?.n ?? ""}`}
       confirmLabel={ru ? "Отклонить" : "Reject"} cancelLabel={ru ? "Отмена" : "Cancel"} busy={busy === "reject"}
       onCancel={() => setDialog(undefined)} onConfirm={() => confirmNote(() => requested && void act("reject", async () => {
         await post({ action: "reject", n: requested.n, note });
@@ -240,7 +240,7 @@ function Scheme({ id, token, lang, back }: { id: string; token: string; lang: La
         <Textarea ref={noteField} className="w-full" name="note" autoComplete="off" rows={4} value={note} maxLength={2000} onChange={event => setNote(event.target.value)} />
       </Field>
     </ConfirmDialog>
-    <ConfirmDialog open={dialog === "offline"} title={ru ? "Снять схему с работы" : "Take the scheme offline"}
+    <ConfirmDialog lang={lang} open={dialog === "offline"} title={ru ? "Снять схему с работы" : "Take the scheme offline"}
       confirmLabel={ru ? "Снять с работы" : "Take offline"} cancelLabel={ru ? "Отмена" : "Cancel"} busy={busy === "offline"}
       onCancel={() => setDialog(undefined)} onConfirm={() => confirmNote(() => void act("offline", async () => {
         await post({ action: "take_offline", reason: note });
@@ -256,7 +256,7 @@ function Scheme({ id, token, lang, back }: { id: string; token: string; lang: La
       <p className="text-sm">{ru ? "Файл может содержать имена ваших списков и пороги правил. Передавайте его только тем, кому можно их знать."
         : "The file may contain the names of your lists and the thresholds of your rules. Share it only with those who may know them."}</p>
     </ConfirmDialog>
-    <ConfirmDialog open={dialog === "archive"} title={ru ? "Убрать схему в архив" : "Archive the scheme"}
+    <ConfirmDialog lang={lang} open={dialog === "archive"} title={ru ? "Убрать схему в архив" : "Archive the scheme"}
       confirmLabel={ru ? "В архив" : "Archive"} cancelLabel={ru ? "Отмена" : "Cancel"} busy={busy === "archive"}
       onCancel={() => setDialog(undefined)} onConfirm={() => void act("archive", async () => {
         await post({ action: "archive" });

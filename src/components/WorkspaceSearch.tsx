@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronRight, Search } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import {
   workspaceResultPath, workspaceSearchPath,
   type WorkspaceSearchMode, type WorkspaceSearchResponse, type WorkspaceSearchResult,
@@ -17,8 +17,11 @@ import { Button, ButtonLink } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Field";
 import { MoreMenu } from "@/components/ui/MoreMenu";
 import { SignInPrompt } from "@/components/ui/EmptyState";
+import { motionAllowed } from "@/components/ui/Motion";
 import { Notice } from "@/components/ui/Notice";
 import { Panel } from "@/components/ui/Panel";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { MOTION } from "@/lib/ui/motion";
 
 const copy = {
   ru: {
@@ -48,10 +51,34 @@ const copy = {
 type SearchPage = { query: string; mode: WorkspaceSearchMode; page: number };
 type SearchError = "invalid_address" | "invalid_hash" | "unavailable";
 
-/** «Поиск ⌘K» на тёмной капсуле (на телефоне — только значок): ссылка на /search; ⌘K или Ctrl+K открывает поиск с любой страницы рабочего места. */
+/**
+ * «Поиск ⌘K» на тёмной капсуле. Свёрнут — ссылка на /search: Ctrl или ⌘ со щелчком открывают страницу поиска в новой вкладке.
+ * Обычное нажатие и ⌘K (Ctrl+K) раскрывают ссылку в поле прямо в капсуле (motion.css, переход 8): Enter ищет на странице поиска,
+ * Esc и уход фокуса сворачивают поле. На самой странице поиска фокус уходит в её поле — второго поля не появляется.
+ * Поле растёт влево от своего места: ширина меняется сразу, а плашка из трёх частей, значок и подпись доезжают через transform.
+ * Ширина поля — доля капсулы (26cqw, от 168 до 320 px): капсула в WorkspaceShell объявлена контейнером (@container).
+ */
 export function WorkspaceSearchLink({ lang }: { lang: Lang }) {
   const router = useRouter();
   const path = href("/search", lang);
+  const ru = lang === "ru";
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const box = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const link = useRef<HTMLAnchorElement>(null);
+  /** Ширина до смены состояния: от неё растёт или к ней сжимается плашка. */
+  const before = useRef<number>(undefined);
+  /** Свернули клавишей Esc: фокус возвращается на ссылку. */
+  const refocus = useRef(false);
+
+  const toggle = useCallback((next: boolean) => {
+    before.current = box.current?.getBoundingClientRect().width;
+    // Кольцо фокуса вернётся, когда плашка доедет: иначе оно стояло бы на месте готового поля раньше самого поля.
+    box.current?.removeAttribute("data-settled");
+    setOpen(next);
+  }, []);
+
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
       if (event.key.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.defaultPrevented
@@ -59,17 +86,80 @@ export function WorkspaceSearchLink({ lang }: { lang: Lang }) {
       event.preventDefault();
       const input = document.getElementById("workspace-query");
       if (input) input.focus();
+      // Капсула видна (экран от 768 px) — раскрываем поле в ней; иначе, как раньше, открываем страницу поиска.
+      else if (field.current) field.current.focus();
+      else if (box.current?.offsetParent) toggle(true);
       else router.push(path);
     }
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
-  }, [path, router]);
-  return <Link href={path} aria-keyshortcuts="Control+K Meta+K"
-    className="inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full text-md font-semibold text-nav-muted transition-colors duration-150 hover:bg-nav-chip hover:text-on-nav md:pr-2.5 md:pl-3.5">
-    <Search aria-hidden className="size-4.5" strokeWidth={1.75} />
-    <span className="max-md:sr-only">{lang === "ru" ? "Поиск" : "Search"}</span>
-    <kbd aria-hidden className="hidden h-5.5 items-center rounded-[6px] bg-on-nav/12 px-1.5 font-mono text-xs font-medium text-on-nav lg:inline-flex">⌘K</kbd>
-  </Link>;
+  }, [path, router, toggle]);
+
+  useLayoutEffect(() => {
+    const node = box.current, from = before.current;
+    before.current = undefined;
+    if (!node) return;
+    if (open) field.current?.focus();
+    else if (refocus.current) link.current?.focus();
+    refocus.current = false;
+    const to = node.getBoundingClientRect().width, shift = from === undefined ? 0 : to - from;
+    if (from === undefined || !motionAllowed() || Math.abs(shift) < 1 || to <= 44) {
+      node.setAttribute("data-settled", "");
+      return;
+    }
+    const timing = { duration: MOTION.searchMs, easing: "cubic-bezier(0.22, 1, 0.36, 1)" };
+    // Левый край поля был правее (раскрытие) или левее (сворачивание) на shift: левый круг и значок едут оттуда, середина тянется.
+    const slide = [{ transform: `translateX(${shift}px)` }, { transform: "none" }];
+    node.querySelector("[data-search-cap]")?.animate(slide, timing).finished.then(() => node.setAttribute("data-settled", ""), () => {});
+    node.querySelector("[data-search-icon]")?.animate(slide, timing);
+    node.querySelector("[data-search-mid]")?.animate([{ transform: `scaleX(${(from - 44) / (to - 44)})` }, { transform: "none" }], timing);
+    if (!open) node.querySelector("[data-search-plate]")?.animate([{ opacity: 1 }, { opacity: 0 }], timing);
+    // Подпись едет вместе со значком и проявляется по дороге (у поля её обрезает край формы); клавиша справа только проявляется.
+    node.querySelector("[data-search-text]")?.animate([{ opacity: 0, transform: `translateX(${shift}px)` }, { opacity: 1, transform: "none" }], timing);
+    node.querySelector("[data-search-key]")?.animate([{ opacity: 0 }, { opacity: 1 }], { ...timing, delay: 80, fill: "backwards" });
+  }, [open]);
+
+  function click(event: MouseEvent<HTMLAnchorElement>) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    const input = document.getElementById("workspace-query");
+    if (input) input.focus();
+    else toggle(true);
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const value = query.trim();
+    if (!value) return;
+    toggle(false);
+    setQuery("");
+    router.push(href(workspaceSearchPath(value, "auto"), lang));
+  }
+
+  return <div ref={box} className={`relative isolate h-11 shrink-0 rounded-full data-settled:has-[input:focus-visible]:outline-2 data-settled:has-[input:focus-visible]:outline-offset-2 data-settled:has-[input:focus-visible]:outline-accent ${open ? "w-[clamp(10.5rem,26cqw,20rem)]" : ""}`}>
+    <span aria-hidden data-search-plate className={`absolute inset-0 -z-10 ${open ? "" : "opacity-0"}`}>
+      <span data-search-cap className="wc-search-cap left-0" /><span data-search-mid className="wc-search-mid" /><span className="wc-search-cap right-0" />
+    </span>
+    {open ? <form role="search" aria-label={ru ? "Поиск по сохранённым материалам" : "Search saved records"} className="flex h-11 items-center gap-2 overflow-hidden rounded-full pr-2.5 pl-3.5"
+      onSubmit={submit} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) toggle(false); }}>
+      <Search aria-hidden data-search-icon className="size-4.5 shrink-0 text-on-nav" strokeWidth={1.75} />
+      <input ref={field} data-search-text type="search" aria-label={copy[lang].query} placeholder={ru ? "Адрес, хеш, кейс" : "Address, hash, case"}
+        value={query} onChange={event => setQuery(event.target.value)} maxLength={100} autoComplete="off" spellCheck={false} enterKeyHint="search"
+        onKeyDown={event => {
+          if (event.key !== "Escape") return;
+          event.preventDefault();
+          refocus.current = true;
+          toggle(false);
+        }}
+        className="h-11 min-w-0 flex-1 bg-transparent text-md font-semibold text-on-nav outline-none placeholder:text-nav-muted [&::-webkit-search-cancel-button]:hidden" />
+      <kbd aria-hidden data-search-key className="hidden h-5.5 items-center rounded-[6px] bg-on-nav/12 px-1.5 font-mono text-xs font-medium text-on-nav lg:inline-flex">Esc</kbd>
+    </form> : <Link ref={link} href={path} aria-keyshortcuts="Control+K Meta+K" onClick={click}
+      className="inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full text-md font-semibold text-nav-muted transition-colors duration-150 hover:bg-nav-chip hover:text-on-nav md:pr-2.5 md:pl-3.5">
+      <Search aria-hidden data-search-icon className="size-4.5" strokeWidth={1.75} />
+      <span data-search-text className="max-md:sr-only">{ru ? "Поиск" : "Search"}</span>
+      <kbd aria-hidden data-search-key className="hidden h-5.5 items-center rounded-[6px] bg-on-nav/12 px-1.5 font-mono text-xs font-medium text-on-nav lg:inline-flex">⌘K</kbd>
+    </Link>}
+  </div>;
 }
 
 export function WorkspaceSearch({ lang, url, publicKey, initial }: {
@@ -136,12 +226,12 @@ function SearchResults({ lang, initial, token }: { lang: Lang; initial: SearchPa
       {message}
     </Notice>;
   }
-  if (!data) return <p role="status" className="text-sm text-ink-soft">{t.loading}</p>;
+  if (!data) return <Skeleton label={t.loading} rows={3} />;
   // Results by what they are, in a fixed order; an address or a hash heads them with «where it appears» and its own actions.
   const groups = (["report", "case", "task", "monitor", "personal_list", "transaction"] as const)
     .map(kind => ({ kind, rows: data.results.filter(item => item.kind === kind) })).filter(group => group.rows.length);
   const heading = data.kind === "address" ? t.address : data.kind === "transaction" ? t.transaction : undefined;
-  return <section aria-labelledby="workspace-search-results" className="space-y-5">
+  return <section aria-labelledby="workspace-search-results" className="wc-handoff-in space-y-5">
     <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
       <div className="min-w-0">
         <h2 id="workspace-search-results" className={heading ? "type-h2" : "sr-only"}>{heading ?? t.results}</h2>

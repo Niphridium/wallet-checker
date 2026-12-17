@@ -89,7 +89,7 @@ export function CaseLifecycleDialog({ open, title, busy, error, lang, onCancel, 
       onChange={event => setReason(event.target.value)} />
   </Field>;
   return (
-    <ConfirmDialog open={Boolean(open)} busy={busy} cancelLabel={ru ? "Отмена" : "Cancel"} tone={open === "reopen" ? "primary" : "danger"}
+    <ConfirmDialog lang={lang} open={Boolean(open)} busy={busy} cancelLabel={ru ? "Отмена" : "Cancel"} tone={open === "reopen" ? "primary" : "danger"}
       title={open === "archive" ? (ru ? `Отправить в архив «${title}»?` : `Archive “${title}”?`)
         : open === "reopen" ? (ru ? `Вернуть в работу «${title}»?` : `Return “${title}” to work?`)
           : (ru ? `Закрыть кейс «${title}»?` : `Close “${title}”?`)}

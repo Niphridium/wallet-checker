@@ -12,6 +12,7 @@ import { EmptyState, SignInPrompt } from "@/components/ui/EmptyState";
 import { Field, Input } from "@/components/ui/Field";
 import { Notice } from "@/components/ui/Notice";
 import { Panel } from "@/components/ui/Panel";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { Tile, TileGrid } from "@/components/ui/Tile";
 import { taskPath } from "@/core/tasks/model";
 import { ownerFetch } from "@/lib/api/client";
@@ -124,7 +125,7 @@ function Addresses({ token, lang, view, focusAddress }: { token: string; lang: L
     ? <Notice kind="error" title={ru ? "Радар не загрузился" : "The radar did not load"}
       action={<Button size="sm" onClick={() => { setFailed(false); setRevision(value => value + 1); }}>{ru ? "Повторить" : "Retry"}</Button>}>
       {ru ? "Адреса на радаре не изменились. Повторите загрузку." : "Your radar addresses are unchanged. Try loading again."}</Notice>
-    : <p role="status" className="text-ink-soft">{ru ? "Загружаем радар…" : "Loading the radar…"}</p>}</div>;
+    : <Skeleton label={ru ? "Загружаем радар…" : "Loading the radar…"} rows={4} />}</div>;
 
   const { wallets, at } = loaded;
   const active = wallets.filter(wallet => wallet.active).length;
@@ -157,7 +158,8 @@ function Addresses({ token, lang, view, focusAddress }: { token: string; lang: L
     </span>;
   };
 
-  return <div className="space-y-6">
+  // wc-handoff-in: the loaded radar shows through where the skeleton stood (motion.css, 5).
+  return <div className="wc-handoff-in space-y-6">
     <div aria-live="polite" className="empty:hidden">{said && <Notice kind={said.kind}>{said.text}</Notice>}</div>
     {wallets.length > 0 && <TileGrid label={ru ? "Фильтры радара" : "Radar filters"}>
       <Tile tone="attention" label={ru ? "Рост риска" : "Risk rose"} value={all.filter(PICK.rise).length} caption={ru ? "за 7 дней" : "in 7 days"}

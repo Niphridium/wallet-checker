@@ -10,7 +10,9 @@ type Variant = "primary" | "secondary" | "quiet" | "quietDanger" | "danger" | "n
 type Size = "md" | "sm" | "icon";
 
 const VARIANT: Record<Variant, string> = {
-  primary: "border-transparent bg-brand text-brand-ink hover:bg-brand-hover",
+  // Во время загрузки главная кнопка — светло-оранжевая дорожка «в работе» (правило трёх цветов), которую заливает
+  // оранжевая полоса (PROGRESS), а не серая заглушка.
+  primary: "border-transparent bg-brand text-brand-ink hover:bg-brand-hover aria-busy:disabled:bg-progress-tint aria-busy:disabled:text-brand-ink",
   secondary: "border-line-strong bg-surface text-ink hover:border-control hover:bg-surface-2",
   quiet: "border-transparent bg-transparent text-ink hover:bg-surface-2",
   quietDanger: "border-transparent bg-transparent text-danger-text hover:bg-danger-tint",
@@ -18,6 +20,14 @@ const VARIANT: Record<Variant, string> = {
   nav: "border-transparent bg-on-nav/12 text-on-nav hover:bg-nav-chip",
 };
 const SIZE: Record<Size, string> = { md: "min-h-12 px-5 text-md", sm: "min-h-11 px-4 text-sm", icon: "size-11 shrink-0 p-0" };
+/**
+ * Кнопка-прогресс (motion.css, переход 6): пока идёт запрос, под подписью растёт заливка — у primary оранжевая по
+ * светло-оранжевой дорожке, у secondary и quiet белая по серой. У остальных видов её нет: на красном и на тёмной капсуле
+ * подпись не читалась бы.
+ */
+const PROGRESS: Partial<Record<Variant, string>> = { primary: "bg-brand", secondary: "bg-surface", quiet: "bg-surface" };
+/** Магнит (motion.css, переход 3): главная кнопка экрана чуть тянется к указателю мыши. Кнопка во всю ширину стоит на месте. */
+const magnetic = (variant: Variant | undefined, fullWidth: boolean | undefined) => variant === "primary" && !fullWidth ? "" : undefined;
 
 /** Классы кнопки-пилюли: общие для Button, ButtonLink и ссылок, которые должны остаться обычным <a>. */
 export function buttonClass(variant: Variant = "secondary", size: Size = "md") {
@@ -37,9 +47,11 @@ type ButtonProps = {
 } & Omit<ComponentProps<"button">, "type">;
 
 export function Button({ variant, size, loading, loadingLabel, icon, fullWidth, type = "button", disabled, className, children, ...rest }: ButtonProps) {
-  const classes = `${buttonClass(variant, size)}${fullWidth ? " w-full" : ""}${className ? ` ${className}` : ""}`;
+  const progress = loading === undefined ? undefined : PROGRESS[variant ?? "secondary"];
+  const classes = `${buttonClass(variant, size)}${fullWidth ? " w-full" : ""}${progress ? " relative isolate overflow-hidden" : ""}${className ? ` ${className}` : ""}`;
   return (
-    <button {...rest} type={type} disabled={disabled || loading} aria-busy={loading || undefined} className={classes}>
+    <button data-magnetic={magnetic(variant, fullWidth)} {...rest} type={type} disabled={disabled || loading} aria-busy={loading || undefined} className={classes}>
+      {progress && <span aria-hidden className={`wc-progress pointer-events-none absolute inset-0 -z-10 ${progress}`} />}
       {loading === undefined ? <>{icon}{children}</> : (
         // Обе подписи занимают одну ячейку сетки: ширина кнопки не меняется во время загрузки.
         <span className="grid">
@@ -65,6 +77,6 @@ type ButtonLinkProps = {
 
 export function ButtonLink({ href, variant, size, icon, fullWidth, external, className, children, ...rest }: ButtonLinkProps) {
   const classes = `${buttonClass(variant, size)}${fullWidth ? " w-full" : ""}${className ? ` ${className}` : ""}`;
-  if (external) return <a {...rest} href={href} target="_blank" rel="noreferrer" className={classes}>{icon}{children}</a>;
-  return <Link {...rest} href={href} className={classes}>{icon}{children}</Link>;
+  if (external) return <a data-magnetic={magnetic(variant, fullWidth)} {...rest} href={href} target="_blank" rel="noreferrer" className={classes}>{icon}{children}</a>;
+  return <Link data-magnetic={magnetic(variant, fullWidth)} {...rest} href={href} className={classes}>{icon}{children}</Link>;
 }

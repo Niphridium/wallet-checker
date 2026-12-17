@@ -3,6 +3,8 @@
 import { Ellipsis } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { buttonClass } from "@/components/ui/Button";
+import { motionAllowed } from "@/components/ui/Motion";
+import { menuOrigin } from "@/lib/ui/motion";
 
 type MoreMenuProps = {
   /** Подпись тихой пилюли «⋯ Ещё»; при своей кнопке (summary) — её aria-label. */
@@ -13,9 +15,13 @@ type MoreMenuProps = {
   summaryClassName?: string;
 };
 
+/** Ширина списка: w-64, но не шире экрана без полей 16 px (те же числа, что в классах списка). */
+const listWidth = () => Math.min(256, window.innerWidth - 32);
+
 /**
  * Меню «Ещё» (правило 13): родной <details>. Enter и пробел открывают, Esc закрывает и возвращает фокус,
  * стрелки ходят по пунктам, щелчок вне меню и выбор пункта закрывают его. Пункты — Button или ButtonLink с variant="quiet".
+ * Список раскрывается из своей кнопки: растёт от её центра (motion.css, переход 7).
  */
 export function MoreMenu({ label, children, summary, summaryClassName }: MoreMenuProps) {
   const menu = useRef<HTMLDetailsElement>(null);
@@ -31,12 +37,28 @@ export function MoreMenu({ label, children, summary, summaryClassName }: MoreMen
     return () => document.removeEventListener("pointerdown", outside);
   }, [open]);
 
+  // Список открывается под кнопкой и не выходит за край экрана: если слева места мало, прижимаем его к левому краю кнопки.
+  const sideOf = (details: HTMLElement) => details.getBoundingClientRect().right < 288 ? "left" as const : "right" as const;
+
   function toggle() {
     const details = menu.current;
     if (!details) return;
     setOpen(details.open);
-    // Список открывается под кнопкой и не выходит за край экрана: если слева места мало, прижимаем его к левому краю кнопки.
-    if (details.open) setSide(details.getBoundingClientRect().right < 288 ? "left" : "right");
+    if (details.open) setSide(sideOf(details));
+  }
+
+  /**
+   * Нажатие на кнопку закрытого меню (мышь, Enter или пробел): сторона и точка роста известны до того, как список появится,
+   * поэтому первый же кадр идёт из центра кнопки. Анимация — Web Animations: она играет при каждом открытии.
+   */
+  function grow() {
+    const details = menu.current, list = details?.querySelector<HTMLElement>("[data-menu-list]"), trigger = details?.querySelector("summary");
+    if (!details || !list || !trigger) return;
+    const next = sideOf(details), box = details.getBoundingClientRect(), width = listWidth();
+    setSide(next);
+    list.style.transformOrigin = menuOrigin(trigger.getBoundingClientRect(), { left: next === "right" ? box.right - width : box.left, top: box.bottom, width, height: 0 });
+    if (motionAllowed()) list.animate([{ opacity: 0, transform: "scale(0.9) translateY(-4px)" }, { opacity: 1, transform: "none" }],
+      { duration: 170, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
   }
 
   function items() {
@@ -62,7 +84,11 @@ export function MoreMenu({ label, children, summary, summaryClassName }: MoreMen
 
   return (
     <details ref={menu} className="relative" onToggle={toggle} onKeyDown={keys}
-      onClick={event => { if ((event.target as HTMLElement).closest("[data-menu-list] a, [data-menu-list] button")) menu.current?.removeAttribute("open"); }}>
+      onClick={event => {
+        const target = event.target as HTMLElement;
+        if (target.closest("[data-menu-list] a, [data-menu-list] button")) menu.current?.removeAttribute("open");
+        else if (target.closest("summary") && !menu.current?.open) grow();
+      }}>
       {summary === undefined
         ? <summary className={`${buttonClass("quiet", "sm")} list-none pr-4 pl-3 [&::-webkit-details-marker]:hidden`}>
           <Ellipsis aria-hidden className="size-5" />{label}

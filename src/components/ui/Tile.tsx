@@ -22,7 +22,10 @@ type TileProps = {
   selected?: boolean;
 } & ({ href: string; onSelect?: never } | { href?: never; onSelect: () => void });
 
-/** Плитка-фильтр «Стеклянного пульта»: фон по тону, подпись, значок в круге, большая цифра; ссылка (aria-current) или кнопка (aria-pressed). */
+/**
+ * Плитка-фильтр «Стеклянного пульта»: фон по тону, подпись, значок в круге, большая цифра; ссылка (aria-current) или кнопка (aria-pressed).
+ * Под мышью плитка чуть кренится от скорости указателя и выравнивается пружиной (data-tilt; motion.css, переход 9).
+ */
 export function Tile({ tone, label, value, caption, icon, selected = false, ...target }: TileProps) {
   const shown = value === 0 || value === "0" || value === "—" ? "neutral" : tone;
   const className = `flex min-h-28 w-full min-w-0 cursor-pointer flex-col justify-between gap-1.5 rounded-card p-3 pl-3.5 text-left text-ink transition-[translate,box-shadow] duration-150 `
@@ -42,8 +45,8 @@ export function Tile({ tone, label, value, caption, icon, selected = false, ...t
     </span>
   </>;
   if (target.href !== undefined)
-    return <Link href={target.href} aria-current={selected ? "true" : undefined} className={className}>{content}</Link>;
-  return <button type="button" aria-pressed={selected} onClick={target.onSelect} className={className}>{content}</button>;
+    return <Link href={target.href} aria-current={selected ? "true" : undefined} data-tilt="" className={className}>{content}</Link>;
+  return <button type="button" aria-pressed={selected} onClick={target.onSelect} data-tilt="" className={className}>{content}</button>;
 }
 
 /** Ряд плиток: на телефоне две колонки, шире — сколько поместится (от 160 px). */

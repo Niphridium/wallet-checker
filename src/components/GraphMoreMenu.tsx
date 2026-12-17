@@ -41,7 +41,10 @@ export function GraphMoreMenu({ label, items, compact }: { label: string; items:
       const below = window.innerHeight - anchor.bottom - 8;
       const above = anchor.top - 8;
       list.style.left = left + "px";
-      if (below >= Math.min(list.scrollHeight, 320) || above < below) {
+      const under = below >= Math.min(list.scrollHeight, 320) || above < below;
+      // Список растёт из центра своей кнопки (wc-pop; motion.css, переход 7): сверху вниз под кнопкой, снизу вверх над ней.
+      list.style.transformOrigin = `${Math.round(anchor.left + anchor.width / 2 - left)}px ${under ? "0" : "100%"}`;
+      if (under) {
         list.style.top = anchor.bottom + 4 + "px";
         list.style.bottom = "auto";
         list.style.maxHeight = below - 4 + "px";
@@ -94,7 +97,7 @@ export function GraphMoreMenu({ label, items, compact }: { label: string; items:
       {label}<ChevronDown aria-hidden className="size-4" />
     </Button>}
     <div ref={menu} id={id} popover="auto" role="menu" aria-label={label} onKeyDown={move}
-      className="fixed inset-auto m-0 max-h-[calc(100dvh-1rem)] min-w-56 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-md border border-rule bg-surface p-1 text-ink shadow-pop">
+      className="wc-pop fixed inset-auto m-0 max-h-[calc(100dvh-1rem)] min-w-56 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-md border border-rule bg-surface p-1 text-ink shadow-pop">
       {items.map(item => {
         const role = item.checked === undefined ? "menuitem" : item.radio ? "menuitemradio" : "menuitemcheckbox";
         const content = <>

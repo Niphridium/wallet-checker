@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Notice } from "@/components/ui/Notice";
+import { Handoff, Skeleton } from "@/components/ui/Skeleton";
 import { Tabs } from "@/components/ui/Tabs";
 import { PRIORITY_LABELS, PRIORITY_TONE, type Priority } from "@/core/codes";
 import { MARKET_TASK_LABEL } from "@/core/kinds/market";
@@ -154,6 +155,8 @@ export function TaskRow({ task, lang, view = "inbox", review, busy, href: target
 }
 
 type Loaded = { rows: Task[]; counts?: TaskPage["counts"]; next: string | null; state: "loading" | "ready" | "more" | "error"; error: string };
+/** The card of the list on a wide screen; on a phone each row is its own card. */
+const CARD = "@2xl:rounded-card @2xl:border @2xl:border-rule @2xl:bg-surface @2xl:px-6 @2xl:pt-4 @2xl:pb-2 @2xl:shadow-card";
 /** Pages read at most for one load when the filter is applied here (the market): five pages of 30. */
 const PAGES = 5;
 
@@ -232,21 +235,25 @@ export function TaskList({ lang, token, state, source, selected, keepScroll }: {
     </div>
     <div aria-live="polite" className="space-y-3 empty:hidden">
       {said && <Notice kind={said.kind}>{said.text}</Notice>}
-      {loaded.state === "loading" && <p className="text-sm text-ink-soft">{ru ? "Загружаем задачи…" : "Loading tasks…"}</p>}
       {loaded.state === "error" && <Notice kind="error" action={<Button size="sm" onClick={() => { setLoaded(before => ({ ...before, state: "loading" })); void load(); }}>
         {ru ? "Повторить" : "Retry"}</Button>}>{taskError(loaded.error, ru)}</Notice>}
     </div>
-    {loaded.state !== "loading" && loaded.state !== "error" && (loaded.rows.length
-      ? <div className="@container">
-        <div className="@2xl:rounded-card @2xl:border @2xl:border-rule @2xl:bg-surface @2xl:px-6 @2xl:pt-4 @2xl:pb-2 @2xl:shadow-card">
-          <TaskHead lang={lang} view={view} />
-          <ol className="grid gap-2.5 @2xl:gap-0" aria-label={STATE_LABELS[state][lang]}>
-            {loaded.rows.map(task => <TaskRow key={task.id} task={task} lang={lang} view={view} review={view === "radar" ? review : undefined}
-              busy={closing.has(task.id)} selected={task.id === selected} keepScroll={keepScroll} href={href(inboxPath({ state, source, task: task.id }), lang)} />)}
-          </ol>
+    {/* The skeleton stands in the list's own card, so the rows take its place without a jump. */}
+    {loaded.state !== "error" && <Handoff loading={loaded.state === "loading"} skeleton={<div className="@container">
+      <div className={CARD}><Skeleton label={ru ? "Загружаем задачи…" : "Loading tasks…"} rows={5} /></div>
+    </div>}>
+      {loaded.rows.length
+        ? <div className="@container">
+          <div className={CARD}>
+            <TaskHead lang={lang} view={view} />
+            <ol className="grid gap-2.5 @2xl:gap-0" aria-label={STATE_LABELS[state][lang]}>
+              {loaded.rows.map(task => <TaskRow key={task.id} task={task} lang={lang} view={view} review={view === "radar" ? review : undefined}
+                busy={closing.has(task.id)} selected={task.id === selected} keepScroll={keepScroll} href={href(inboxPath({ state, source, task: task.id }), lang)} />)}
+            </ol>
+          </div>
         </div>
-      </div>
-      : <EmptyState title={STATE_LABELS[state][lang]} text={empty} />)}
+        : <EmptyState title={STATE_LABELS[state][lang]} text={empty} />}
+    </Handoff>}
     {loaded.next && <Button size="sm" loading={loaded.state === "more"} loadingLabel={ru ? "Загружаем…" : "Loading…"} onClick={more}>
       {ru ? "Показать ещё" : "Show more"}</Button>}
   </div>;

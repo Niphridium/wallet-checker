@@ -82,10 +82,11 @@ function ReportSkeleton({ lang }: { lang: Lang }) {
     <div aria-busy="true" className="mt-2 max-w-180 rounded-window border border-rule bg-surface p-6 shadow-card sm:p-7">
       <h1 className="type-h1">{r.loadingTitle}</h1>
       <p className="mt-2 text-ink-soft">{r.loadingHint}</p>
-      <div aria-hidden className="mt-6 space-y-3 motion-safe:animate-pulse">
-        <div className="h-6.5 w-32 rounded-full bg-surface-2" />
-        <div className="h-9 w-3/4 rounded-field bg-surface-2" />
-        <div className="h-2 w-full rounded-full bg-surface-2" />
+      {/* wc-bone: по полосам идёт светлая волна (motion.css, переход 5). */}
+      <div aria-hidden className="mt-6 space-y-3">
+        <div className="wc-bone h-6.5 w-32 rounded-full" />
+        <div className="wc-bone h-9 w-3/4 rounded-field" />
+        <div className="wc-bone h-2 w-full rounded-full" />
       </div>
       <ul className="mt-6 space-y-2 text-sm text-ink-soft">
         {r.loadingSteps.map((step) => <li key={step}>{step}</li>)}
@@ -201,7 +202,8 @@ function Report({ report, digest, lang }: { report: RiskReport; digest?: string;
         <ReportOwnerActions checkId={report.id} address={report.address} chain={report.chain} recheck={recheck} explorer={explorer}
           url={owner.url} publicKey={owner.publicKey} lang={lang} />
       )}
-      <div className="mt-2 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,45rem)_minmax(0,22.5rem)] lg:items-start lg:justify-between lg:gap-x-10">
+      {/* wc-handoff-in: отчёт проявляется на месте скелета (motion.css, переход 5); без анимации он виден сразу. */}
+      <div className="wc-handoff-in mt-2 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,45rem)_minmax(0,22.5rem)] lg:items-start lg:justify-between lg:gap-x-10">
         <div className="contents lg:grid lg:min-w-0 lg:gap-6">
           <section aria-labelledby="report-title" className="grid min-w-0 gap-2 sm:gap-2.5">
             <h1 id="report-title" className="type-kicker"><span className="max-sm:sr-only">{r.kicker} · </span>{summary.network}</h1>

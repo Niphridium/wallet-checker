@@ -2,8 +2,10 @@ import type { Metadata, Viewport } from "next";
 import { JetBrains_Mono, Manrope } from "next/font/google";
 import { DEFAULT_LANG, getDict, href, isLang, LANGS, type Lang } from "@/lib/i18n";
 import { SITE } from "@/lib/site/config";
+import { MotionRoot } from "@/components/ui/Motion";
 import "../globals.css";
 import "../graph.css";
+import "../motion.css";
 
 /** Manrope — переменный шрифт интерфейса (он же --font-display в globals.css); JetBrains Mono — адреса, суммы, надзаголовки. */
 const sans = Manrope({ variable: "--font-sans", subsets: ["latin", "cyrillic"] });
@@ -48,6 +50,7 @@ export default async function LangLayout({ children, params }: LayoutProps<"/[la
     <html lang={getDict(lang).htmlLang} className={`${sans.variable} ${mono.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col bg-paper text-ink">
         {children}
+        <MotionRoot />
       </body>
     </html>
   );

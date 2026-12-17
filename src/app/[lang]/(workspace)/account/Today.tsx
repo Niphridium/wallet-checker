@@ -10,6 +10,7 @@ import { SmartCheckField } from "@/components/SmartCheckField";
 import { levelTone } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Notice";
+import { Handoff, Skeleton } from "@/components/ui/Skeleton";
 import { Tile, TileGrid } from "@/components/ui/Tile";
 import { caseHeader, caseOverdue } from "@/core/cases/decision";
 import { SIGNAL_KIND_LABELS, SIGNAL_KINDS } from "@/core/signals/model";
@@ -167,8 +168,8 @@ function Attention({ filter, lang, tasks, open, partial, working, cases, wallets
   return <section aria-labelledby="attention" className="@container min-w-0">
     <div className="@2xl:rounded-card @2xl:border @2xl:border-rule @2xl:bg-surface @2xl:px-6 @2xl:pt-4.5 @2xl:pb-2 @2xl:shadow-card">
       <h2 id="attention" className="type-h2 mb-3">{ru ? "Что требует внимания" : "Needs attention"}</h2>
-      {loading ? <p role="status" className="py-4 text-ink-soft">{ru ? "Загружаем…" : "Loading…"}</p>
-        : tasks === "error" && filter !== "cases" ? <p className="py-4 text-ink-soft">{ru ? "Задачи не загрузились." : "The tasks did not load."}</p>
+      <Handoff loading={loading} skeleton={<Skeleton label={ru ? "Загружаем…" : "Loading…"} rows={4} />}>
+        {tasks === "error" && filter !== "cases" ? <p className="py-4 text-ink-soft">{ru ? "Задачи не загрузились." : "The tasks did not load."}</p>
           : !count ? <p className="py-4 text-ink-soft">{empty}</p>
             : filter === "cases" ? <>
               <CaseHead lang={lang} />
@@ -178,6 +179,7 @@ function Attention({ filter, lang, tasks, open, partial, working, cases, wallets
               <ol className="grid gap-2.5 @2xl:gap-0">{rows.slice(0, SHOWN).map(task => <TaskRow key={task.id} task={task} lang={lang}
                 line={lineOf(task, lang, wallets, cases)} />)}</ol>
             </>}
+      </Handoff>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 @2xl:border-t @2xl:border-rule">
         <AllLink href={href(footer.href, lang)}>{footer.label}{(hidden > 0 || (partial && filter !== "cases")) && <span className="font-semibold text-ink-soft">
           {" · "}{ru ? "ещё" : "more"} {Math.max(hidden, 0)}{partial && filter !== "cases" ? "+" : ""}</span>}</AllLink>
