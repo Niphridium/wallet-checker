@@ -1829,6 +1829,41 @@ test('a case closed as «suspicion» shows the code, its list, «одобрен�
   assert.ok(!app.csvCells(await (await get('csv')).text()).find(cells => cells[2] === 'case_decision')[12].includes('одобрено автором'));
 });
 
+test('a copy names no other case in any export: rows say «из исходного кейса» only (owner, 2026-12-17)', async () => {
+  const renderer = await import('@react-pdf/renderer');
+  const documents = [];
+  const db = mockDatabase();
+  const app = loadApp(db, { renderer, onDossierDocument: value => documents.push(value) });
+  const { unzipSync } = require('fflate');
+  const source = crypto.randomUUID(), txId = 'c'.repeat(64);
+  // A copy saved before 17.12, written past commitCase as it was: it names its source three times.
+  await db.storageClient().rpc('commit_wallet_case', { p_owner: 'alice', p_case: id, p_base: 0, p_document: { title: 'Copy', notes: '', positions: {},
+    addresses: [{ chain: 'tron', address: tron }], snapshots: [], importedFrom: { caseId: source, version: 3 },
+    transferDecisions: [{ txId, eventIndex: 0, mode: 'follow_up', note: 'Copied decision', savedAt: stamp, version: 2, sourceCaseId: source }],
+    receiptReviews: [{ id: checkId, runId: checkId, version: 3, checkedAt: stamp, results: [{ txId, status: 'deferred' }], sourceCaseId: source }] } });
+  const get = format => app.dossier[format === 'zip' ? 'POST' : 'GET'](new Request(
+    `https://wallet.example/api/cases/${id}/dossier?version=1&lang=ru&format=${format}`,
+    { method: format === 'zip' ? 'POST' : 'GET', headers: { authorization: 'alice' } }), { params: Promise.resolve({ id }) });
+  const json = await (await get('json')).json();
+  assert.equal(json.importedFrom, undefined);
+  assert.deepEqual([json.transferDecisions[0].copied, json.receiptReviews[0].copied], [true, true]);
+  const csv = await (await get('csv')).text();
+  assert.match(app.csvCells(csv).find(cells => cells[2] === 'transfer_decision')[13], /"copied":true/);
+  assert.equal((await get('pdf')).status, 200);
+  const pdf = pdfText(documents.at(-1)).replace(/\s+/g, ' ');
+  assert.ok(pdf.includes('из исходного кейса'));
+  const { unzipSync: unzipExcel } = require(require.resolve('fflate', { paths: [require.resolve('write-excel-file/node')] }));
+  const sheets = Object.values(unzipExcel(new Uint8Array(await (await get('xlsx')).arrayBuffer()))).map(xml => Buffer.from(xml).toString()).join('');
+  assert.ok(sheets.includes('Из исходного кейса'));
+  const files = unzipSync(new Uint8Array(await (await get('zip')).arrayBuffer()));
+  for (const [format, text] of [['json', JSON.stringify(json)], ['csv', csv], ['pdf', pdf], ['xlsx', sheets],
+    ...Object.entries(files).filter(([name]) => name !== 'version.json' && name !== 'dossier.pdf').map(([name, bytes]) => [name, Buffer.from(bytes).toString()])]) {
+    assert.ok(!text.includes(source), format);
+  }
+  // The saved text of that older version stays as it was; its next save drops the number (withoutCopySource).
+  assert.ok(Buffer.from(files['version.json']).toString().includes(source));
+});
+
 test('traps in the owner\'s personal lists and their labels and notes reach no export format (core 16)', async () => {
   const renderer = await import('@react-pdf/renderer');
   const documents = [];
