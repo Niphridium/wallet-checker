@@ -3,8 +3,11 @@ import type { Chain } from "@/lib/risk/types";
 export const workspaceSearchModes = ["auto", "address", "transaction", "case"] as const;
 export type WorkspaceSearchMode = typeof workspaceSearchModes[number];
 
+/** The kinds of result this release opens; workspaceResultPath has a page for each. */
+export const workspaceResultKinds = ["case", "report", "transaction", "task", "monitor", "personal_list"] as const;
+
 export type WorkspaceSearchResult = {
-  kind: "case" | "report" | "transaction" | "task" | "monitor" | "personal_list";
+  kind: typeof workspaceResultKinds[number];
   id: string;
   version: number;
   chain: Chain | null;

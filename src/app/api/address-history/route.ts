@@ -53,6 +53,9 @@ export async function GET(request: Request) {
     const { data, error } = await storageClient().from("wallet_address_mentions")
       .select("source_type,source_id,version,role,tx_id,seen_at,annotation_ids")
       .eq("owner_id", owner).eq("chain", wallet.chain).eq("address", wallet.address)
+      // Rows of old alerts ('alert') stay until 20261217070200; this release shows those alerts from the journal
+      // (source=legacy), so the list of places takes only the sources the page opens (AddressHistory.tsx, `sources`).
+      .in("source_type", ["report", "case", "personal_list"])
       .order("seen_at", { ascending: false }).order("source_type").order("source_id").order("version", { ascending: false })
       .order("role").order("tx_id").range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
     if (error) throw error;

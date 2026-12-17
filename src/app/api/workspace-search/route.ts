@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { workspaceSearchModes, type WorkspaceSearchResponse, type WorkspaceSearchResult } from "@/lib/analysis/workspace-search";
+import { workspaceResultKinds, workspaceSearchModes, type WorkspaceSearchResponse, type WorkspaceSearchResult } from "@/lib/analysis/workspace-search";
 import { ownerRoute, privateJson } from "@/lib/api/owner-route";
 import { validateAddress } from "@/lib/chains/address";
 import { storageClient } from "@/lib/storage/server";
@@ -29,7 +29,11 @@ export async function GET(request: Request) {
       p_owner: owner, p_kind: kind, p_query: query, p_chain: chain, p_offset: page * pageSize,
     });
     if (error) throw error;
-    const results = data as WorkspaceSearchResult[];
-    return privateJson({ kind, query, chain, results: results.slice(0, pageSize), more: results.length > pageSize } satisfies WorkspaceSearchResponse);
+    // Until 20261217070200 the search of the previous release also returns old alerts (kind 'alert'). This release shows
+    // them only in the address history, from the journal, so a row of a kind it cannot open is left out.
+    const rows = data as Array<Omit<WorkspaceSearchResult, "kind"> & { kind: string }>;
+    const known = new Set<string>(workspaceResultKinds);
+    const results = rows.filter((row): row is WorkspaceSearchResult => known.has(row.kind));
+    return privateJson({ kind, query, chain, results: results.slice(0, pageSize), more: rows.length > pageSize } satisfies WorkspaceSearchResponse);
   });
 }

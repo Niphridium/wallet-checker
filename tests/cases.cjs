@@ -25,7 +25,7 @@ const taskOf = row => Object.fromEntries(Object.entries(row).filter(([key]) => k
 const auditHash = (row, owner) => sha256([row.prev_hash, String(row.seq), owner, row.at, row.actor_kind, row.actor_id ?? '', row.action,
   row.object_kind, row.object_id, row.detail_sha256].join('\n'));
 
-function mockDatabase({ lifecycleRpc, graphVersionMatches = [], graphNameMatches = [] } = {}) {
+function mockDatabase({ lifecycleRpc, graphVersionMatches = [], graphNameMatches = [], workspaceRows = [] } = {}) {
   const packages = [];
   const jobs = [];
   const jobStates = [];
@@ -357,7 +357,7 @@ function mockDatabase({ lifecycleRpc, graphVersionMatches = [], graphNameMatches
         }
         if (name === 'search_wallet_workspace') {
           searches.push(args);
-          return { data: [] };
+          return { data: args.p_owner === 'alice' ? workspaceRows.map(row => ({ ...row })) : [] };
         }
         if (name === 'search_wallet_graph_versions') {
           searches.push(args);
@@ -4413,4 +4413,24 @@ test('graph report: the dossier route gives the PDF of one saved version at the 
   assert.equal((await get(1, { lang: 'en' })).status, 200);
   for (const value of ["Author's working document. This is not a public Nexus report and not a legal opinion.", 'Version 1', 'Desk',
     'No conclusion recorded.']) assert.ok(text().includes(value), value);
+});
+
+test('until the old alert tables go (20261217070200), search and the address history leave out the old alert rows they cannot open (release order)', async () => {
+  const caseRow = { kind: 'case', id, version: 2, chain: null, title: 'Audit', subject: null, observed_at: stamp, deep_check_id: null };
+  const db = mockDatabase({ workspaceRows: [{ ...caseRow, kind: 'alert', id: checkId }, caseRow] });
+  const app = loadApp(db, {});
+  const search = await app.workspaceSearch.GET(new Request(`http://fixture.test/api/workspace-search?${new URLSearchParams({ q: tron })}`,
+    { headers: { Authorization: 'alice' } }));
+  assert.equal(search.status, 200);
+  const { results, more } = await search.json();
+  assert.deepEqual(results.map(row => [row.kind, row.id]), [['case', id]], 'the old search answers kind alert: it is left out');
+  assert.equal(more, false);
+  for (const row of results) assert.ok(app.workspaceLinks.workspaceResultPath(row, { kind: 'address', query: tron }).startsWith('/cases/'));
+
+  db.mentions.push({ owner_id: 'alice', chain: 'tron', address: tron, source_type: 'alert', source_id: checkId, version: 1, role: 'monitored', tx_id: '', seen_at: stamp });
+  db.mentions.push({ owner_id: 'alice', chain: 'tron', address: tron, source_type: 'case', source_id: id, version: 2, role: 'path_node', tx_id: 'd'.repeat(64), seen_at: stamp });
+  const history = await app.addressHistory.GET(new Request(`https://wallet.example/api/address-history?${new URLSearchParams({ address: tron, page: '0' })}`,
+    { headers: { authorization: 'alice' } }));
+  assert.equal(history.status, 200);
+  assert.deepEqual((await history.json()).mentions.map(row => row.source_type), ['case'], 'an old alert row is not a place this page opens');
 });
