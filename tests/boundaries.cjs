@@ -113,6 +113,7 @@ const TRANSITION = {
   'src/components/PersonalLists.tsx': 'graph',
   'src/components/PersonalListsPanel.tsx': 'graph',
   'src/components/SavedRiskReports.tsx': 'graph',
+  'src/components/SmartCheckField.tsx': 'graph', // the one check field (layout 17.12); «Сегодня» shows it in its header
   'src/components/SourceAnalysis.tsx': 'graph',
   'src/components/TransactionAnalysisForm.tsx': 'graph',
   'src/components/TransferUsdEstimate.tsx': 'graph',

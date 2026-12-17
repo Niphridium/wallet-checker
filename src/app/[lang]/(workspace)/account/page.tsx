@@ -1,5 +1,6 @@
 import { graphCopyPath, graphCopySource } from "@/lib/cases/graph-import";
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { Account } from "@/components/Account";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -9,6 +10,7 @@ import { href, type Lang } from "@/lib/i18n";
 import { validateAddress } from "@/lib/chains/address";
 import { monitorAddressPath } from "@/programs/graph/radar/model";
 import { TASK_STATES, taskPath } from "@/core/tasks/model";
+import { INBOX_SOURCES, inboxPath } from "@/core/tasks/inbox";
 import { reportSourceQuery } from "@/lib/cases/report-source";
 import { parseCaseReportSource, parseGraphLibraryFocus } from "@/lib/cases/server";
 import { graphLibraryFocusQuery, readGraphSearch, graphListPath, withGraphReturn } from "@/lib/cases/graph-library";
@@ -18,6 +20,7 @@ import { fundSourcePath, sourceLocation } from "@/lib/reports/fund-source-locati
 import { historyPath, readHistoryLocation } from "@/lib/analysis/history";
 import { workspaceSearchModes, workspaceSearchPath } from "@/lib/analysis/workspace-search";
 import { caseFocusHash } from "@/lib/cases/evidence";
+import { Today } from "./Today";
 export const instant = false;
 
 type Props = { params: Promise<{ lang: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
@@ -30,13 +33,17 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function AccountPage({ params, searchParams }: Props) {
   const lang = await langFrom(params);
   const query = await searchParams;
-  const personal = typeof query.personal === "string" ? query.personal : undefined;
+  // An entry of a personal list opened here before «Списки» had its own page.
+  const personal = z.uuid().safeParse(query.personal).data;
+  if (personal) redirect(href(`/lists?entry=${personal}`, lang));
   const report = typeof query.report === "string" ? query.report : undefined;
   const next = typeof query.next === "string" ? await requestedPage(query.next, lang) : undefined;
   const url = process.env.SUPABASE_URL;
   const publicKey = process.env.SUPABASE_PUBLISHABLE_KEY;
   const ru = lang === "ru";
-  return url && publicKey ? <Account url={url} publicKey={publicKey} lang={lang} reportId={report} personal={personal} next={next} />
+  return url && publicKey ? <Account url={url} publicKey={publicKey} lang={lang} reportId={report} next={next}>
+    <Today lang={lang} url={url} publicKey={publicKey} />
+  </Account>
     : <><PageHeader title={ru ? "Вход для владельца" : "Owner sign-in"} /><StorageNotice lang={lang} /></>;
 }
 
@@ -88,14 +95,12 @@ async function requestedPage(next: string, lang: Lang): Promise<string | undefin
       if (task) return href(taskPath(task), lang);
       if (signal) return href(`/inbox?signal=${signal}`, lang);
       const state = TASK_STATES.find(value => value === returnParams.get("state"));
-      return href(state && state !== "open" ? `/inbox?state=${state}` : "/inbox", lang);
+      return href(inboxPath({ state, source: INBOX_SOURCES.find(value => value === returnParams.get("source")) }), lang);
     }
     case "radar":
     case "monitoring": {
-      if (returnParams.get("view") === "signals") {
-        const state = TASK_STATES.find(value => value === returnParams.get("state"));
-        return href(`/radar?view=signals${state && state !== "open" ? `&state=${state}` : ""}`, lang);
-      }
+      // The radar's tab «Сигналы» became «Входящие» filtered by the radar.
+      if (returnParams.get("view") === "signals") return href(inboxPath({ state: TASK_STATES.find(value => value === returnParams.get("state")), source: "radar" }), lang);
       const wallet = z.uuid().safeParse(returnParams.get("wallet")).data;
       if (wallet) return href(`/radar?wallet=${wallet}`, lang);
       const address = returnParams.get("address");
