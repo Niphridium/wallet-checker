@@ -148,7 +148,7 @@ function WalletFacts({ wallet, lang }: { wallet: CardData["wallet"]; lang: Lang 
     </dl>
     {wallet.last_error && <Notice kind="warn">{failureText(wallet.last_error, ru)}</Notice>}
     {wallet.cases.length > 0 && <p className="flex flex-wrap items-center gap-x-4 text-sm"><span className="text-ink-soft">{ru ? "Кейсы:" : "Cases:"}</span>
-      {wallet.cases.map(item => <Link key={item.id} className="link inline-flex min-h-11 items-center break-words" href={href(`/cases/${item.id}`, lang)}>{item.title}</Link>)}</p>}
+      {wallet.cases.map(item => <Link key={item.id} className="link inline-flex min-h-11 items-center wrap-anywhere" href={href(`/cases/${item.id}`, lang)}>{item.title}</Link>)}</p>}
   </div>;
 }
 

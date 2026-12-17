@@ -189,7 +189,7 @@ export function CaseList({ token, lang, source, graphLibrary, initialSearch }: S
                     aria-label={ru ? `Добавить в кейс «${item.title}»` : `Add to case “${item.title}”`}>
                     {attaching === item.id ? (ru ? "Добавляем…" : "Adding…") : (ru ? "Добавить" : "Add")}
                   </Button>
-                </div> : <a className={`link inline-flex min-h-11 items-center break-words font-medium${graphLibrary ? " after:absolute after:inset-0 after:rounded-md" : ""}`} href={withGraphReturn(item.match
+                </div> : <a className={`link inline-flex min-h-11 items-center font-medium wrap-anywhere${graphLibrary ? " after:absolute after:inset-0 after:rounded-md" : ""}`} href={withGraphReturn(item.match
                   ? `${casePath(lang, item.id)}?${new URLSearchParams({ version: String(item.match.version), ...Object.fromEntries(graphLibraryFocusQuery(item.match)) })}#case-${item.match.section}`
                   : casePath(lang, item.id) + (source ? `?${reportSourceQuery(source)}` : "") + (graphLibrary && item.nodes ? "#case-graph" : ""), graphLibrary ? query : undefined)}>{item.title}</a>}
                 <p className="mt-1 text-sm text-ink-soft tabular-nums">{item.closed && (ru ? "Закрыт · " : "Closed · ")}{ru ? "Версия" : "Version"} {item.match?.version ?? item.current_version}

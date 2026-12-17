@@ -250,7 +250,7 @@ function TransactionResult({ result, lang, action, token }: { token?: string; re
         {screening.matches.map(match => {
           const recordUrl = ofacRecordUrl(match.uid);
           return <li key={match.address} className="py-2 text-sm">
-            {recordUrl ? <a className="link inline-flex min-h-11 items-center" href={recordUrl} target="_blank" rel="noreferrer">{match.name}</a> : match.name}
+            {recordUrl ? <a className="link inline-flex min-h-11 items-center wrap-anywhere" href={recordUrl} target="_blank" rel="noreferrer">{match.name}</a> : match.name}
             <p className="break-all font-mono text-xs">{match.address}</p>
           </li>;
         })}

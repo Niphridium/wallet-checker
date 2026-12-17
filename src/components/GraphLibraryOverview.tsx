@@ -41,7 +41,7 @@ export function GraphLibraryOverview({ token, lang, search }: { token: string; l
     <div className="col-span-2 min-w-0 bg-surface p-3 sm:p-4 md:col-span-1">
       <p className="text-sm text-ink-soft">{ru ? "Последнее изменение" : "Most recently updated"}</p>
       {data?.latest ? <>
-        <a className="link inline-flex min-h-11 items-center break-words font-semibold" href={withGraphReturn(
+        <a className="link inline-flex min-h-11 items-center font-semibold wrap-anywhere" href={withGraphReturn(
           href(`/cases/${data.latest.id}?version=${data.latest.current_version}#case-graph`, lang), search)}>
           {data.latest.title}
         </a>

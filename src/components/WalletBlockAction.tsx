@@ -220,7 +220,7 @@ function LiveWalletStatus({ address, lang, token }: Required<Pick<Props, "addres
         {conflict && <p className="font-semibold text-warn-text">{ru ? "Адрес одновременно в чёрном списке и в доверенных." : "Address is both blocked and trusted."}</p>}
         <ul className="space-y-1.5">{matches.map(m => <li key={m.listId ?? m.id} className="break-words">
           <a target="_blank" rel="noopener noreferrer" href={href(m.listId ? namedWalletPath(m.listId, address) : "/lists?entry=" + m.id, lang)}
-            className={`inline-flex min-h-11 items-center underline underline-offset-2 ${m.category === "blacklist" ? "text-warn-text" : m.category === "trusted" ? "text-brand" : "text-ink"}`}>
+            className={`inline-flex min-h-11 items-center underline underline-offset-2 wrap-anywhere ${m.category === "blacklist" ? "text-warn-text" : m.category === "trusted" ? "text-brand" : "text-ink"}`}>
             {m.category === "custom" ? (ru ? "Список" : "Custom") : personalCategoryLabel[m.category][lang]} · {m.label} ↗
           </a>
           {m.valid_until && <span className="text-ink-soft"> · {ru ? "по" : "through"} {m.valid_until} UTC</span>}

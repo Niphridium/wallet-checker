@@ -255,7 +255,7 @@ function ListMentions({ token, address, lang }: { token: string; address: string
         {active.has("blacklist") && active.has("trusted") && <p className="text-warn-text">
           {ru ? "Адрес одновременно в чёрном списке и в доверенных." : "Address is both blocked and trusted."}</p>}
         <ul className="divide-y divide-rule">{rows.map(({ entry, list, expired }) => <li className="space-y-1 break-words py-2" key={entry.id}>
-          <a className={`inline-flex min-h-11 items-center ${expired ? "text-ink-soft underline" : "link"}`} href={href(namedWalletPath(list.id, address, entry.id), lang)}>
+          <a className={`inline-flex min-h-11 items-center wrap-anywhere ${expired ? "text-ink-soft underline" : "link"}`} href={href(namedWalletPath(list.id, address, entry.id), lang)}>
             {list.name} · {list.category === "custom" ? (ru ? "Пользовательский" : "Custom") : personalCategoryLabel[list.category][lang]}
           </a>
           <p className={expired ? "text-ink-soft" : "font-medium"}>{expired ? (ru ? "Срок истёк" : "Expired")

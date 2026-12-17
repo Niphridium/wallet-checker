@@ -59,6 +59,26 @@ test('<button> is written only inside src/components/ui/', () => {
   assert.deepEqual(matches(/<button\b/).filter(line => !line.startsWith('src/components/ui/')), []);
 });
 
+test('a flex link breaks a long name with wrap-anywhere, not break-words', () => {
+  // break-words leaves a flex link as wide as its longest word: a title without spaces would widen a phone page.
+  const found = sources.filter(({ file }) => file.endsWith('.tsx')).flatMap(({ file, text }) => {
+    const tree = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const lines = [];
+    const visit = node => {
+      if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && /^(?:a|Link)$/.test(node.tagName.getText(tree))) {
+        const className = node.attributes.properties.find(attribute => ts.isJsxAttribute(attribute) && attribute.name.getText(tree) === 'className');
+        const value = className?.initializer?.getText(tree) ?? '';
+        if (/(?<![\w-])(?:inline-)?flex(?![\w-])/.test(value) && /\bbreak-words\b/.test(value))
+          lines.push(`${file}:${tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1}`);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(tree);
+    return lines;
+  });
+  assert.deepEqual(found, []);
+});
+
 test('the brand name is written only in src/lib/site/config.ts', () => {
   // types.ts mentions the name in its doc comment and must stay unchanged (spec 9.3).
   assert.deepEqual(matches(/Wallet Checker/, ['src/lib/site/config.ts', 'src/lib/risk/types.ts']), []);
