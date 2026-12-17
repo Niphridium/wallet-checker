@@ -22,7 +22,7 @@ export function WalletBlockAction({ showStatus, token, url, publicKey, address, 
   const access = token ?? session?.access_token;
   return access ? <>
     {showStatus && <LiveWalletStatus key={address + access} address={address} lang={lang} token={access} />}
-    <a className="link inline-flex min-h-11 items-center px-2 text-sm" target="_blank" rel="noopener noreferrer"
+    <a className="link inline-flex tap items-center px-2 text-sm" target="_blank" rel="noopener noreferrer"
       href={href("/address-history?" + new URLSearchParams({ address }), lang)}>
       {lang === "ru" ? "Где встречался адрес? ↗" : "Find address mentions ↗"}
     </a>
@@ -58,7 +58,7 @@ function BlockDialog({ token, address, lang }: Required<Pick<Props, "token" | "a
   const existing = target ? options?.memberships.find(row => row.list_id === target) : options?.personal;
   const listPath = (id: string) => href(namedWalletPath(id, address), lang);
   const defaultPath = (id: string) => href("/lists?entry=" + id, lang);
-  const openLink = (path: string) => <a className="link inline-flex min-h-11 items-center" target="_blank" rel="noopener noreferrer" href={path}>
+  const openLink = (path: string) => <a className="link inline-flex tap items-center" target="_blank" rel="noopener noreferrer" href={path}>
     {target ? (ru ? "Открыть список ↗" : "Open list ↗") : (ru ? "Открыть запись ↗" : "Open entry ↗")}
   </a>;
 
@@ -71,7 +71,7 @@ function BlockDialog({ token, address, lang }: Required<Pick<Props, "token" | "a
       onKeyDown={event => event.stopPropagation()}
       className="fixed inset-0 m-auto max-h-[90dvh] w-[min(28rem,94vw)] overflow-y-auto overscroll-contain rounded-md border border-rule bg-paper p-5 text-left text-sm text-ink shadow-xl backdrop:bg-black/65">
       <div className="flex items-center justify-between gap-3">
-        <h2 id={heading} className="text-lg font-semibold">{ru ? "Добавить в блок-лист" : "Add to blocklist"}</h2>
+        <h2 id={heading} className="type-h2">{ru ? "Добавить в блок-лист" : "Add to blocklist"}</h2>
         <Button size="sm" disabled={busy} aria-label={ru ? "Закрыть" : "Close"} onClick={() => dialog.current?.close()}>×</Button>
       </div>
       <p className="my-3 break-all rounded-md bg-surface-2 p-3 font-mono text-xs">{address}</p>
@@ -217,10 +217,10 @@ function LiveWalletStatus({ address, lang, token }: Required<Pick<Props, "addres
         <Button variant="quiet" size="sm" onClick={() => setRetry(n => n + 1)}>{ru ? "Повторить" : "Retry"}</Button></p>
       : !matches.length ? <p className="text-ink-soft">{ru ? "Нет действующих меток" : "No active labels"}</p>
       : <>
-        {conflict && <p className="font-semibold text-warn-text">{ru ? "Адрес одновременно в чёрном списке и в доверенных." : "Address is both blocked and trusted."}</p>}
+        {conflict && <p className="font-medium text-warn-text">{ru ? "Адрес одновременно в чёрном списке и в доверенных." : "Address is both blocked and trusted."}</p>}
         <ul className="space-y-1.5">{matches.map(m => <li key={m.listId ?? m.id} className="break-words">
           <a target="_blank" rel="noopener noreferrer" href={href(m.listId ? namedWalletPath(m.listId, address) : "/lists?entry=" + m.id, lang)}
-            className={`inline-flex min-h-11 items-center underline underline-offset-2 wrap-anywhere ${m.category === "blacklist" ? "text-warn-text" : m.category === "trusted" ? "text-ok" : "text-ink"}`}>
+            className={`inline-flex tap items-center underline underline-offset-2 wrap-anywhere ${m.category === "blacklist" ? "text-warn-text" : m.category === "trusted" ? "text-ok" : "text-ink"}`}>
             {m.category === "custom" ? (ru ? "Список" : "Custom") : personalCategoryLabel[m.category][lang]} · {m.label} ↗
           </a>
           {m.valid_until && <span className="text-ink-soft"> · {ru ? "по" : "through"} {m.valid_until} UTC</span>}

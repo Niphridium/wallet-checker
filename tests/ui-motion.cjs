@@ -170,7 +170,7 @@ test('a confirmation in red is held: every danger ConfirmDialog names the langua
 
 test('glide, magnet and tilt are opt-in marks the primitives set', () => {
   assert.match(read('src/components/ui/Tabs.tsx'), /<GlidePlate as="li" watch=\{shown\}/);
-  assert.match(read('src/components/WorkspaceShell.tsx'), /<GlidePlate as="li" watch=\{shown\} className="rounded-full bg-nav-chip" \/>/);
+  assert.match(read('src/components/WorkspaceShell.tsx'), /<GlidePlate as="li" watch=\{shown\} className=\{plate\} \/>/);
   assert.match(read('src/components/ui/Button.tsx'), /data-magnetic=\{magnetic\(variant, fullWidth\)\}/);
   assert.match(read('src/components/ui/Tile.tsx'), /data-tilt=""/);
   assert.match(read('src/app/[lang]/layout.tsx'), /<MotionRoot \/>/);

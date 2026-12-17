@@ -7,10 +7,11 @@ import { connectionUsdEstimate, connectionUsdLabel, visibleUsdFlows } from "@/li
 import { chainByFormat } from "@/lib/chains/address";
 import { chainLabel } from "@/lib/chains/chain";
 import { fmtBalance, fmtDate, fmtDateTime, getDict, sourceDisplayName, type Lang } from "@/lib/i18n";
-import { graphNodeTransfers, shortAddr, type GraphAssessment, type GraphBalance, type GraphEdge, type GraphNode } from "@/lib/risk/graph";
+import { graphNodeTransfers, type GraphAssessment, type GraphBalance, type GraphEdge, type GraphNode } from "@/lib/risk/graph";
 import { categoryNames, graphNodeActivity, observationsByPeer } from "@/lib/risk/graph-counterparties";
 import { formatGraphUnits } from "@/lib/risk/graph-transfer-filter";
 import { Button } from "@/components/ui/Button";
+import { shortAddr } from "@/shared/short-addr";
 
 export const activityThresholds = [1, 10, 100, 1000, 10000];
 export function NodeTransferCounts({ summary, ru, unloaded, assessment, showScale }: {
@@ -61,13 +62,13 @@ export function NodeActivity({ summary, lang, usdAnnotations, open }: { summary:
   const start = fmtDate(first, lang);
   const end = fmtDate(last, lang);
   return <section aria-label={ru ? "Оборот на графе" : "Flow on canvas"} className="mt-2 border-t border-rule pt-2 text-xs">
-    <h4 className="mb-1 font-semibold">{ru ? "На видимых связях" : "On visible links"}</h4>
+    <h4 className="mb-1 font-medium">{ru ? "На видимых связях" : "On visible links"}</h4>
     <dl className="space-y-1">
       {usdFlows ? usdFlows.map(({ direction, links, valued, estimate }) => <div key={direction} className="flex items-baseline justify-between gap-2">
         <dt className="text-ink-soft">{direction === "in" ? (ru ? "Получено" : "Received") : direction === "out" ? (ru ? "Отправлено" : "Sent") : (ru ? "Себе" : "Self-transfer")}</dt>
         <dd className="min-w-0 text-right tabular-nums">
           {connectionUsdLabel(estimate, ru)}
-          {open && <details className="mt-1"><summary className="min-h-11 cursor-pointer py-3 font-semibold text-ink">{ru ? "Из чего сумма" : "Amount breakdown"}</summary>
+          {open && <details className="mt-1"><summary className="tap cursor-pointer py-3 font-medium text-ink">{ru ? "Из чего сумма" : "Amount breakdown"}</summary>
             <p>{ru ? "Связи с сохранённым курсом" : "Links with a saved rate"} · {valued} / {links.length}</p>
             <div className="grid">{links.map(({ edge }) => <Button variant="quiet" size="sm" key={edge.id} fullWidth onClick={() => open(edge)}>
               <span className="block w-full min-w-0 text-left">{shortAddr((direction === "out" ? edge.target : edge.source).replace(/^a:/, ""))} · {edge.asset} · {connectionUsdLabel(connectionUsdEstimate(usdAnnotations ?? [], edge), ru)}</span>
@@ -79,7 +80,7 @@ export function NodeActivity({ summary, lang, usdAnnotations, open }: { summary:
           ? (ru ? "Получено" : "Received") : (ru ? "Себе" : "Self-transfer")}</dt>
         <dd className="min-w-0 text-right tabular-nums [overflow-wrap:anywhere]">{units !== undefined && asset
           ? formatGraphUnits(units.toString(), asset, getDict(lang).locale) : (ru ? "Нет суммы" : "Amount unavailable")}{asset && " " + asset}
-          {open && <details className="mt-1"><summary className="min-h-11 cursor-pointer py-3 font-semibold text-ink">{ru ? "Из чего сумма" : "Amount breakdown"}</summary>
+          {open && <details className="mt-1"><summary className="tap cursor-pointer py-3 font-medium text-ink">{ru ? "Из чего сумма" : "Amount breakdown"}</summary>
             <p>{ru ? "Сумма видимых связей одного актива и направления. Каждая связь учтена один раз." : "Sum of visible links for this asset and direction. Each link counts once."}</p>
             <div className="grid">{summary.links.filter(link => link.direction === direction && link.edge.asset === asset).map(({ edge, peer }) =>
               <Button variant="quiet" size="sm" key={edge.id} fullWidth onClick={() => open(edge)}>
@@ -99,7 +100,7 @@ export function NodeBalance({ assessment, lang }: { assessment?: GraphAssessment
   const ru = lang === "ru";
   if (!assessment?.balances?.length) return <p className="text-xs text-ink-soft">{ru ? "Баланс в графе не сохранён" : "No balance saved in this graph"}</p>;
   return <section aria-label={ru ? "Баланс в снимке" : "Snapshot balance"} className="space-y-1 text-xs">
-    <p className="font-semibold">{ru ? "Баланс в снимке" : "Snapshot balance"}</p>
+    <p className="font-medium">{ru ? "Баланс в снимке" : "Snapshot balance"}</p>
     <p className="break-words text-sm tabular-nums">{assessment.balances.map(balance => balanceAmount(balance, lang)).join(" · ")}</p>
     <p className="text-ink-soft"><time dateTime={assessment.generatedAt}>{fmtDateTime(assessment.generatedAt, lang)} UTC</time>
       {assessment.chain === "bitcoin" && (ru ? " · Подтверждённый баланс" : " · Confirmed balance")}</p>
@@ -114,7 +115,7 @@ export function NodeAssessment({ assessment, node, lang }: { assessment?: GraphA
     {node.address && (ru ? "Балл для адреса не сохранён" : "No saved score for this address")}
   </p>;
   return <div className="space-y-1 text-xs">
-    <p className="font-semibold">{assessment.score === null ? d.verdict.insufficient : <>
+    <p className="font-medium">{assessment.score === null ? d.verdict.insufficient : <>
       {ru ? "Балл риска" : "Risk score"} {assessment.score}/100{assessment.level && <> · {d.level[assessment.level]}</>}
     </>}</p>
     <p className="text-ink-soft"><time dateTime={assessment.generatedAt}>{fmtDateTime(assessment.generatedAt, lang)} UTC</time>

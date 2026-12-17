@@ -25,8 +25,8 @@ export default async function GuideIndexPage({ params }: PageProps<"/[lang]/guid
         {guides.map((g) => (
           <li key={g.slug}>
             <Link href={href(`/guide/${g.slug}`, lang)}
-              className="group grid h-full content-start gap-2 rounded-card border border-rule bg-surface p-5 shadow-card transition-colors duration-150 hover:border-ink sm:px-6">
-              <h2 className="text-lg leading-snug font-extrabold tracking-tight text-balance text-ink group-hover:underline">{g.title}</h2>
+              className="group grid h-full content-start gap-2 rounded-card border border-rule bg-surface p-5 transition-colors duration-150 hover:border-ink sm:px-6">
+              <h2 className="text-lg leading-snug font-semibold text-balance text-ink group-hover:underline">{g.title}</h2>
               <p className="text-ink-soft text-pretty">{g.description}</p>
               <p className="type-meta mt-1 text-ink-soft">{t.updated} {fmtDate(Date.parse(g.updated), lang, "long")}</p>
             </Link>

@@ -68,18 +68,18 @@ export function ReportActions({ checkId, address, chain, level, verdict, verdict
           )}
         </div>
         <p className="type-small text-ink-soft">{expiry}</p>
-        <p role="status" className="type-small font-semibold">{copied ? a.shared : ""}</p>
+        <p role="status" className="type-small font-medium">{copied ? a.shared : ""}</p>
       </div>
 
       {/* Phone: the bar stays at the bottom; the page leaves room for it (layout.tsx). */}
       <div className="fixed inset-x-0 bottom-0 z-30 flex h-18 items-center gap-2 border-t border-rule bg-paper px-4 lg:hidden">
         <a href={pdf} download className={`${buttonClass("primary")} min-h-13 min-w-0 flex-1`}><Download aria-hidden className="size-5" />{a.pdf}</a>
-        <Button aria-label={a.more} aria-haspopup="dialog" className="size-13 shrink-0 px-0" onClick={() => sheet.current?.showModal()}>
+        <Button aria-label={a.more} aria-haspopup="dialog" className="size-13 shrink-0 px-0!" onClick={() => sheet.current?.showModal()}>
           <Ellipsis aria-hidden className="size-5" />
         </Button>
       </div>
       <dialog ref={sheet} aria-labelledby="report-sheet-title" onClick={(event) => { if (event.target === sheet.current) sheet.current?.close(); }}
-        className="fixed inset-x-0 top-auto bottom-0 m-0 max-h-[85dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-window bg-surface p-0 text-ink shadow-pop backdrop:bg-ink/40 lg:hidden">
+        className="fixed inset-x-0 top-auto bottom-0 m-0 max-h-[85dvh] w-full max-w-none overflow-y-auto overscroll-contain rounded-t-card bg-surface p-0 text-ink shadow-pop backdrop:bg-scrim/60 lg:hidden">
         <div className="grid gap-3 px-4 pt-3 pb-6">
           <div className="flex items-center justify-between gap-3">
             <h2 id="report-sheet-title" className="type-h2">{a.title}</h2>
@@ -91,7 +91,7 @@ export function ReportActions({ checkId, address, chain, level, verdict, verdict
             <a className={buttonClass("quiet")} href={href("/", lang)}>{a.other}</a>
             <a className={buttonClass("quiet")} href={explorer} target="_blank" rel="noreferrer">{a.explorer}<span aria-hidden>↗</span></a>
           </div>
-          <p role="status" className="px-5 type-small font-semibold">{copied ? a.shared : ""}</p>
+          <p role="status" className="px-5 type-small font-medium">{copied ? a.shared : ""}</p>
           <p className="px-5 type-small text-ink-soft">{expiry}</p>
           {session && url && publicKey && (
             <OwnerSheetSection checkId={checkId} address={address} chain={chain} url={url} publicKey={publicKey} lang={lang} />

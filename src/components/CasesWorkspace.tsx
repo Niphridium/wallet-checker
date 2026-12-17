@@ -1,6 +1,6 @@
 "use client";
 
-import { FileText, Plus, Redo2, RotateCw, Save, Undo2 } from "lucide-react";
+import { FileText, Plus, Redo2, RotateCw, Save, Undo2, X } from "lucide-react";
 import { GraphEntityPicker } from "./AddressEntities";
 
 import { edgeAmount } from "@/lib/risk/graph-transfer-filter";
@@ -37,7 +37,7 @@ import { graphRouteKey, type GraphDraftDocument } from "@/lib/cases/graph-route-
 import { matchesGraphRoute } from "@/lib/cases/graph-route";
 import type { GraphRouteSelection } from "@/lib/risk/graph-indirect";
 import type { CasePathInput } from "@/lib/cases/paths";
-import { buildCaseReportGraph, shortAddr, type GraphNode, type ReportGraph } from "@/lib/risk/graph";
+import { buildCaseReportGraph, type GraphNode, type ReportGraph } from "@/lib/risk/graph";
 import type { RiskReport } from "@/lib/risk/types";
 import { validateAddress } from "@/lib/chains/address";
 import { dossierFilename, DOSSIER_FORMATS, type DossierFormat } from "@/lib/cases/dossier";
@@ -65,6 +65,7 @@ import { casePath, confirmedSaveText, lifecycleHistory, savedGraphPath, statusTe
 import { CaseHeaderBadges, CaseLifecycleDialog, type LifecycleDialog, type LifecycleRequest } from "@/components/CaseLifecycle";
 import { CaseHistory } from "@/programs/relay/audit/AuditJournal";
 import { CaseList, type SignedProps } from "@/components/CaseList";
+import { shortAddr } from "@/shared/short-addr";
 
 const emptyDraft: CaseDocument = { title: "", notes: "", addresses: [], snapshots: [], positions: {} };
 type Props = { initialWallet?: CaseAddress; librarySearch?: GraphLibrarySearch; newGraph?: boolean; importGraph?: boolean; copyFrom?: GraphImportSource; url: string; publicKey: string; lang: Lang; id?: string; source?: CaseReportSource; initialVersion?: number; threadId?: string; graphLibrary?: boolean; showInitialPath?: boolean; focus?: GraphLibraryFocus };
@@ -1309,7 +1310,7 @@ function CaseEditor({ initialWallet, token, ownerId, lang, source, id, initialVe
       }}>{locked ? (ru ? "К текущему состоянию кейса" : "Back to current case") : (ru ? "Редактировать кейс" : "Edit case")}</Button>}
     </div>}
     {document.travelRuleDemo && <Notice kind="warn">{ru ? "Синтетические данные." : "Synthetic data."}</Notice>}
-    {document.importedFrom && <a className="link inline-flex min-h-11 items-center"
+    {document.importedFrom && <a className="link inline-flex tap items-center"
       href={withGraphReturn(savedGraphPath(lang, document.importedFrom.caseId, document.importedFrom.version), librarySearch ?? readGraphSearch({}))}>
       {ru ? `Исходный граф · версия ${document.importedFrom.version}` : `Source graph · version ${document.importedFrom.version}`}
     </a>}
@@ -1324,7 +1325,7 @@ function CaseEditor({ initialWallet, token, ownerId, lang, source, id, initialVe
           }} />
       </Field>
       {importPreview && <section aria-label={ru ? "Предпросмотр импорта" : "Import preview"} className="space-y-2 border-t border-rule pt-3">
-        <h2 className="break-all font-bold">{importPreview.name}</h2>
+        <h2 className="break-all font-medium">{importPreview.name}</h2>
         <p>{importPreview.source
           ? (ru ? `JSON-досье · версия ${importPreview.source.version}` : `JSON dossier · version ${importPreview.source.version}`)
           : (ru ? "JSON-черновик" : "JSON draft")}</p>
@@ -1356,7 +1357,7 @@ function CaseEditor({ initialWallet, token, ownerId, lang, source, id, initialVe
       onChoose={(id, value) => setMergeChoices(current => ({ ...current, [id]: value }))}
       onApply={applyMergedDraft} onCancel={() => { setComparison(undefined); graphSection.current?.focus(); }} />}
     {!preview && draft?.pendingRoutes && draft.pendingRoutes.length > 0 && <details ref={draftRouteList} className="rounded-md border border-rule px-3">
-      <summary className="flex min-h-11 cursor-pointer items-center font-medium">{id ? (ru ? "Пути к сохранению" : "Paths to save") : (ru ? "Пути в первой версии" : "Paths in first version")} · {draft.pendingRoutes.length}</summary>
+      <summary className="flex tap cursor-pointer items-center font-medium">{id ? (ru ? "Пути к сохранению" : "Paths to save") : (ru ? "Пути в первой версии" : "Paths in first version")} · {draft.pendingRoutes.length}</summary>
       <ul className="mt-2 space-y-2">{draft.pendingRoutes.map(route => <li key={graphRouteKey(route)} className="break-all">
         <span>{[route.hops[0].from, ...route.hops.map(h => h.to)].join(" → ")} · {route.asset}</span>
         <span className="block font-mono text-xs text-ink-soft">{route.hops.map(h => h.txId).join(" → ")}</span>
@@ -1416,12 +1417,12 @@ function CaseEditor({ initialWallet, token, ownerId, lang, source, id, initialVe
   const unsavedText = ru ? `${unsaved} ${plural(unsaved, ["правка не сохранена", "правки не сохранены", "правок не сохранено"], lang)}`
     : `${unsaved} unsaved ${plural(unsaved, ["edit", "edits"], lang)}`;
   if (desk) return <section ref={graphSection} id="case-graph" data-fullscreen tabIndex={-1} onKeyDown={graphShortcut} aria-labelledby="case-graph-title"
-    className="flex h-[calc(100dvh-0.25rem)] min-h-0 flex-col outline-none md:h-[calc(100dvh-4rem)]">
+    className="flex h-dvh min-h-0 flex-col outline-none md:h-[calc(100dvh-3.5rem)]">
     {discardDialog}
     <CaseCanvas key={preview?.version ?? "editing"} graph={graph} lang={lang} workspace monitorAccess={{ token }}
       header={{
         start: <>
-          <Link href={back.href} title={back.label} className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full px-3 text-sm font-bold text-ink transition-colors duration-150 hover:bg-surface-2 max-lg:px-0">
+          <Link href={back.href} title={back.label} className="inline-flex tap min-w-11 shrink-0 items-center justify-center gap-2 rounded-field px-3 text-sm font-medium text-ink transition-colors duration-150 hover:bg-surface-2 max-lg:px-0">
             <span aria-hidden>←</span><span className="max-lg:sr-only">{back.label}</span>
           </Link>
           <h1 id="case-graph-title" className="type-h3 min-w-0 truncate">{title}</h1>
@@ -1499,7 +1500,7 @@ function CaseEditor({ initialWallet, token, ownerId, lang, source, id, initialVe
       onRestorePath={selectPath}
       pathAction={selection => {
         const saved = document.paths?.find(path => matchesGraphRoute(path, selection));
-        if (saved) return id ? <a className="link inline-flex min-h-11 items-center" href={`${casePath(lang, id)}#saved-path-${saved.id}`}>
+        if (saved) return id ? <a className="link inline-flex tap items-center" href={`${casePath(lang, id)}#saved-path-${saved.id}`}>
           {ru ? "Открыть сохранённый путь" : "Open saved path"}</a> : <span>{ru ? "Путь включён в копию" : "Path included in copy"}</span>;
         if (preview) return null;
         if (!id || dirty) {
@@ -1587,13 +1588,13 @@ function CaseEditor({ initialWallet, token, ownerId, lang, source, id, initialVe
   const overview = <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22.5rem]">
     <div className="min-w-0 space-y-5">
       <Panel title={ru ? "Вывод" : "Conclusion"} titleId="case-overview-conclusion"
-        aside={<a className="link inline-flex min-h-11 items-center text-sm" href="#case-tab-notes">{document.conclusion ? (ru ? "Открыть вывод" : "Open conclusion") : (ru ? "Записать вывод" : "Write a conclusion")}</a>}>
+        aside={<a className="link inline-flex tap items-center text-sm" href="#case-tab-notes">{document.conclusion ? (ru ? "Открыть вывод" : "Open conclusion") : (ru ? "Записать вывод" : "Write a conclusion")}</a>}>
         {document.conclusion ? <p className="whitespace-pre-wrap wrap-anywhere">{document.conclusion.text}</p>
           : <p className="text-ink-soft">{ru ? "Вывод ещё не записан." : "No conclusion yet."}</p>}
         {document.notes && <p className="mt-3 whitespace-pre-wrap wrap-anywhere text-sm text-ink-soft">{document.notes}</p>}
       </Panel>
       <Panel title={`${ru ? "Адреса" : "Addresses"} · ${document.addresses.length}`} titleId="case-overview-addresses">
-        {document.addresses.length ? <ul className="divide-y divide-rule">{document.addresses.map(entry => <li key={entry.address} className="flex min-h-11 items-center gap-3 py-2">
+        {document.addresses.length ? <ul className="divide-y divide-rule">{document.addresses.map(entry => <li key={entry.address} className="flex tap items-center gap-3 py-2">
           <Badge tone="neutral">{chainLabel(entry.chain)}</Badge>
           <span className="min-w-0 font-mono text-sm wrap-anywhere" translate="no">{entry.address}</span>
         </li>)}</ul> : <p className="text-ink-soft">{ru ? "Адресов пока нет. Добавьте их на графе." : "No addresses yet. Add them on the graph."}</p>}
@@ -1606,14 +1607,14 @@ function CaseEditor({ initialWallet, token, ownerId, lang, source, id, initialVe
             [ru ? "Группы" : "Groups", document.groups?.length ?? 0], [ru ? "Заметки" : "Notes", document.annotations?.length ?? 0]] as const).map(([name, value]) =>
             <div key={name}><dt className="text-ink-soft">{name}</dt><dd className="type-h3 tabular-nums">{value}</dd></div>)}
         </dl>
-        {document.importedFrom && <a className="link mt-3 inline-flex min-h-11 items-center text-sm"
+        {document.importedFrom && <a className="link mt-3 inline-flex tap items-center text-sm"
           href={withGraphReturn(savedGraphPath(lang, document.importedFrom.caseId, document.importedFrom.version), readGraphSearch({}))}>
           {ru ? `Исходный граф · версия ${document.importedFrom.version}` : `Source graph · version ${document.importedFrom.version}`}
         </a>}
       </Panel>
       <Panel title={displayed ? `${ru ? "Версия" : "Version"} ${displayed}` : (ru ? "Черновик" : "Draft")} titleId="case-overview-version">
         <p className="text-sm text-ink-soft">{ru ? "Сохранена" : "Saved"} {fmtDateTime(view.versionCreatedAt, lang)} UTC</p>
-        <a className="link inline-flex min-h-11 items-center text-sm" href="#case-tab-versions">{ru ? "История и сравнение версий" : "History and version comparison"}</a>
+        <a className="link inline-flex tap items-center text-sm" href="#case-tab-versions">{ru ? "История и сравнение версий" : "History and version comparison"}</a>
         {document.monitorAlert && <p className="text-sm text-ink-soft">
           <a className="link" href={href(`/inbox?signal=${document.monitorAlert.id}`, lang)}>{ru ? "Сигнал радара" : "Radar signal"}</a>
           {" · "}{fmtDateTime(document.monitorAlert.at, lang)} UTC
@@ -1667,7 +1668,7 @@ function CaseEditor({ initialWallet, token, ownerId, lang, source, id, initialVe
       {receipt?.scope === `${id}/${displayed}/${lang}` && <Notice kind="info" title={ru ? "Как проверить ZIP без сети" : "How to verify the ZIP offline"}>
         <p className="text-sm">{ru ? "Скачайте квитанцию и файл проверки («Ещё»). Откройте файл проверки в браузере и выберите в нём ZIP и квитанцию." : "Download the checksum receipt and the verifier («More»). Open the verifier in your browser and select the ZIP and receipt."}</p>
         <p className="mt-2 break-all text-sm">SHA-256 {ru ? "описи" : "of manifest"} · <code>{receipt.manifest}</code></p>
-        <a className="link inline-flex min-h-11 items-center text-sm" download={`nexus-case-${id}-v${displayed}-${lang}-receipt.json`}
+        <a className="link inline-flex tap items-center text-sm" download={`nexus-case-${id}-v${displayed}-${lang}-receipt.json`}
           href={`data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify({caseId:id,version:displayed,lang,
             manifest_sha256:receipt.manifest, archive_sha256:receipt.archive}))}`}>{ru ? "Скачать квитанцию" : "Download checksum receipt"}</a>
       </Notice>}
@@ -1697,9 +1698,9 @@ function CaseEditor({ initialWallet, token, ownerId, lang, source, id, initialVe
       <div hidden={section !== "notes"} className="space-y-5">
         {preview ? (
           <section className="rounded-md border border-rule bg-surface p-5">
-            <h3 id="case-saved-notes" className="scroll-mt-24 font-semibold">{ru ? "Сохранённые заметки" : "Saved notes"}</h3>
+            <h3 id="case-saved-notes" className="scroll-mt-24 type-h2">{ru ? "Сохранённые заметки" : "Saved notes"}</h3>
             <p className="mt-2 whitespace-pre-wrap break-words text-sm">{document.notes || "—"}</p>
-            <h3 className="mt-4 font-semibold">{ru ? "Адреса" : "Addresses"}</h3>
+            <h3 className="mt-4 type-h2">{ru ? "Адреса" : "Addresses"}</h3>
             <ul className="mt-2 space-y-1 break-all font-mono text-sm">{document.addresses.map(entry => <li key={entry.address}>{entry.address}</li>)}</ul>
           </section>
         ) : (
@@ -1742,8 +1743,8 @@ function CaseEditor({ initialWallet, token, ownerId, lang, source, id, initialVe
           {ru ? `Копировать граф из версии ${displayed}` : `Copy graph from version ${displayed}`}
         </ButtonLink> : null}
         <aside className="rounded-md border border-rule bg-surface h-fit p-5">
-          <h3 className="font-semibold">{ru ? "История версий" : "Version history"}</h3>
-          {current.version > 1 && <a className="link inline-flex min-h-11 items-center text-sm" href="#case-version-changes" onClick={() => {
+          <h3 className="type-h2">{ru ? "История версий" : "Version history"}</h3>
+          {current.version > 1 && <a className="link inline-flex tap items-center text-sm" href="#case-version-changes" onClick={() => {
             const panel = window.document.querySelector<HTMLDetailsElement>("#case-version-changes");
             if (panel) panel.open = true;
           }}>{ru ? "Сравнить сохранённые версии" : "Compare saved versions"}</a>}
@@ -1813,9 +1814,9 @@ function DeskGraphAddresses({ lang, token, disabled, addresses, removing, add, r
       <ul className="flex flex-wrap gap-1.5" aria-label={ru ? "Адреса графа" : "Graph addresses"}>
         {addresses.map(entry => <li key={entry.address} className="inline-flex shrink-0 items-center gap-1 rounded-md border border-rule pl-2" title={entry.address}>
           <span className="font-mono">{chainLabel(entry.chain)} · {shortAddr(entry.address)}</span>
-          <Button variant="quiet" size="sm" className="size-11 p-0 text-lg text-ink-soft hover:text-danger-text"
+          <Button variant="quiet" size="icon" className="hover:text-danger-text"
             disabled={removing} onClick={() => remove(entry.address)}
-            aria-label={`${ru ? "Убрать адрес" : "Remove address"} ${entry.address}`} title={ru ? "Убрать адрес" : "Remove address"}>×</Button>
+            aria-label={`${ru ? "Убрать адрес" : "Remove address"} ${entry.address}`} title={ru ? "Убрать адрес" : "Remove address"}><X size={16} aria-hidden /></Button>
         </li>)}
       </ul>
     </Disclosure></div>}

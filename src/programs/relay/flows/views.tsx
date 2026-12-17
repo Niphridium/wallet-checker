@@ -36,9 +36,9 @@ function versionDoc(text: string | null): DocShape | null {
 
 const external = (url: string, label: ReactNode) => <a className="link break-all" href={url} target="_blank" rel="noopener noreferrer">{label}</a>;
 
-/** A table of design A: in a card from 640 px; below that its rows are cards of their own (DataTable). */
+/** A table: in a card from 640 px; below that its rows are cards of their own (DataTable). */
 export function TableCard({ title, children }: { title?: string; children: ReactNode }) {
-  return <div className="sm:rounded-card sm:border sm:border-rule sm:bg-surface sm:p-6 sm:shadow-card">
+  return <div className="sm:rounded-card sm:border sm:border-rule sm:bg-surface sm:p-5">
     {title && <h2 className="type-h2 mb-4">{title}</h2>}
     {children}
   </div>;
@@ -61,7 +61,7 @@ export function VersionTable({ versions, lang }: { versions: VersionRecord[]; la
       text={ru ? "«Выпустить» замораживает проверенный черновик как следующую версию." : "«Release» freezes the checked draft as the next version."} />}
     columns={[
       { key: "n", header: ru ? "Версия" : "Version", primary: true, render: version =>
-        <span className="whitespace-nowrap font-semibold">{ru ? "Версия" : "Version"} {version.n}</span> },
+        <span className="whitespace-nowrap font-medium">{ru ? "Версия" : "Version"} {version.n}</span> },
       { key: "state", header: ru ? "Статус" : "Status", render: version => <PillCell>
         <VersionState version={version} lang={lang} />
         {!version.intact && <Badge tone="critical">{ru ? "сумма не сходится" : "sum mismatch"}</Badge>}
@@ -107,7 +107,7 @@ export function RunSummary({ view, lang }: { view: RunView; lang: Lang }) {
   const term = "text-ink-soft";
   return <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[minmax(0,12rem)_1fr]">
     <dt className={term}>{ru ? "Итог" : "Outcome"}</dt>
-    <dd><span className="font-mono font-semibold">{body?.outcome ?? "—"}</span> · {POLICY_LABEL[lang]}</dd>
+    <dd><span className="font-mono font-medium">{body?.outcome ?? "—"}</span> · {POLICY_LABEL[lang]}</dd>
     <dt className={term}>{ru ? "Состояние" : "State"}</dt>
     <dd>{body ? <PillCell>
       <Badge tone={RUN_STATE_TONE[body.state]}>{RUN_STATE_LABELS[body.state][lang]}</Badge>

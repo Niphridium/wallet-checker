@@ -52,14 +52,14 @@ export function CaseDraftComparison({ ru, base, version, conflicts, choices, exc
 }) {
   const pending = conflicts.some(({ id }) => !choices[id]);
   return <section id="case-draft-comparison" tabIndex={-1} className="rounded-md bg-surface scroll-mt-20 space-y-3 border border-warn p-4" aria-labelledby="case-merge-title">
-    <h3 id="case-merge-title" className="font-semibold">{ru ? "Совместить правки кейса" : "Merge case edits"}</h3>
+    <h3 id="case-merge-title" className="type-h2">{ru ? "Совместить правки кейса" : "Merge case edits"}</h3>
     <p className="text-sm text-ink-soft">{ru ? `Черновик версии ${base} и сохранённая версия ${version}. Независимые изменения объединятся. Результат откроется как черновик.`
       : `Draft from version ${base} and saved version ${version}. Independent changes will be combined. The result opens as a draft.`}</p>
     {conflicts.length === 0 && <p className="text-sm">{ru ? "Конфликтующих полей нет." : "There are no conflicting fields."}</p>}
     {conflicts.map(conflict => <fieldset key={conflict.id} className="rounded-md border border-rule p-3">
       <legend className="max-w-full break-all px-1 text-sm font-medium">{fieldNames[conflict.field][ru ? 0 : 1]}
         {conflict.subject && ` · ${conflict.field.startsWith("annotation") ? conflict.subject.slice(0, 8) : conflict.subject.replace(/^[ae]:/, "")}`}</legend>
-      {conflict.field === "missingNode" || conflict.field === "missingConnection" ? <label className="flex min-h-11 items-center gap-2 text-sm">
+      {conflict.field === "missingNode" || conflict.field === "missingConnection" ? <label className="flex tap items-center gap-2 text-sm">
         <input type="checkbox" className="accent-brand" checked={choices[conflict.id] === "saved"}
           onChange={event => onChoose(conflict.id, event.target.checked ? "saved" : undefined)} />
         {conflict.field === "missingConnection" ? (ru ? "Продолжить без цвета этой связи" : "Continue without this connection color")

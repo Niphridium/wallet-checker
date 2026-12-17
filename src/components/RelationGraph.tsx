@@ -7,7 +7,7 @@ import { ChevronDown, ChevronUp, Ellipsis, LoaderCircle, Minus, PanelLeftClose, 
   SlidersHorizontal, SquareDashed, StickyNote, X } from "lucide-react";
 
 import { createContext, useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import type { Core, EdgeSingular } from "cytoscape";
+import type { Core } from "cytoscape";
 import { graphFlowPreview } from "@/lib/risk/graph-flow-preview";
 import { graphArrows, transferArrowId } from "@/lib/risk/graph-arrows";
 import { connectionColorKey, MAX_COLORED_CONNECTIONS, type ConnectionColors } from "@/lib/cases/connection-colors";
@@ -39,8 +39,8 @@ import { casePathElements } from "@/lib/cases/graph-path";
 import { CASE_LIMITS, type CaseNodeView, type CaseNodeViews } from "@/lib/cases/model";
 import type { SavedCasePath } from "@/lib/cases/paths";
 import { graphFocusMatches, type GraphLibraryFocus } from "@/lib/cases/graph-library";
-import { canExpandAddress, expandGraph, filterGraph, graphNodeTransfers, rankTronCounterparties, shortAddr, TRON_VISIBLE_COUNTERPARTIES, visibleTronGraph, type GraphEdge, type GraphNode, type ReportGraph } from "@/lib/risk/graph";
-import { categoryPriority, graphCategoryBadge, graphKindGlyph, graphNetworkBadges } from "@/lib/risk/graph-network-badge";
+import { canExpandAddress, expandGraph, filterGraph, graphNodeTransfers, rankTronCounterparties, TRON_VISIBLE_COUNTERPARTIES, visibleTronGraph, type GraphEdge, type GraphNode, type ReportGraph } from "@/lib/risk/graph";
+import { categoryPriority, graphCategoryBadge, graphKindGlyph } from "@/lib/risk/graph-network-badge";
 import { renderGraphSvg } from "@/lib/risk/graph-svg";
 import { columnPositions } from "@/lib/risk/graph-columns";
 import { graphPngFilters, renderGraphPng, type GraphPngSource } from "@/lib/risk/graph-png";
@@ -54,12 +54,15 @@ import { Badge, RiskBadge } from "@/components/ui/Badge";
 import { levelFromScore } from "@/lib/risk/scoring";
 import { GraphMoreMenu, type GraphMenuItem } from "@/components/GraphMoreMenu";
 import { BRAND } from "@/lib/site/config";
-import { GRAPH, GRAPH_ANNOTATION_COLORS, PALETTE, RISK, type NodeMark } from "@/lib/ui/palette";
+import { GRAPH, GRAPH_ANNOTATION_COLORS, type NodeMark, type Theme } from "@/lib/ui/palette";
 import { displayNodeLabel, NodeActivity, NodeAssessment, NodeBalance, NodeClassification, NodeTransferCounts } from "@/components/GraphNodeDetails";
+import { graphCanvasStyle } from "@/check/graph-canvas-style";
 import { annotationNodeId, applyGraphLabels, canvasElementsForId, canvasFontFamily, graphViewSettings, syncAnnotations, transferArrowLabel } from "@/components/relation-graph-canvas";
+import { shortAddr } from "@/shared/short-addr";
 
 const narrowCanvasWidth = 510;
-const selectedAddressHalo = { "overlay-shape": "ellipse", "overlay-padding": 4, "overlay-opacity": 0.16 } as const;
+/** Уже этого карта отчёта ставит колонки теснее, а стол ведёт поток сверху вниз. */
+const narrowColumnsWidth = 640;
 
 // Цвета пометок хранятся в графах пользователей: значения — GRAPH_ANNOTATION_COLORS, названия идут в том же порядке.
 const colorNames = [["Голубой", "Blue"], ["Фиолетовый", "Purple"], ["Розовый", "Pink"], ["Оранжевый", "Orange"],
@@ -111,13 +114,13 @@ export type GraphDeskReport = {
 export type GraphDeskInput = { marks: GraphDeskMarks; order?: "time"; edit?: GraphDeskEdit; expansion: GraphDeskExpansion; report?: GraphDeskReport };
 export type GraphDeskLayout = {
   /** Open groups: a box around their nodes. */
-  parents: { id: string; group: string; label: string; color: string }[];
+  parents: { id: string; group: string; label: string; mark: NodeMark }[];
   parentOf: ReadonlyMap<string, string>;
   /** Closed groups: one node in place of theirs. */
-  collapsed: { id: string; group: string; label: string; color: string; position: Point }[];
+  collapsed: { id: string; group: string; label: string; mark: NodeMark; position: Point }[];
   closedBy: ReadonlyMap<string, string>;
   /** Node colours: a ring around the node. */
-  rings: ReadonlyMap<string, string>;
+  rings: ReadonlyMap<string, NodeMark>;
   /** The ends of an edge once closed groups stand in for their nodes; undefined for an edge inside one closed group. */
   rewire: (edge: { source: string; target: string }) => { source: string; target: string } | undefined;
   /** Places the desk chose (time columns, group bands), and the dates over the columns. */
@@ -252,6 +255,10 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
   const nodePanel = useRef<HTMLElement>(null);
   const nodeReturnControl = useRef<HTMLElement>(null);
   const cyRef = useRef<Core | null>(null);
+  // Стол тёмный; граф в отчёте — часть светлой страницы.
+  const theme: Theme = workspace ? "console" : "report";
+  const colors = GRAPH[theme];
+  const restyle = useRef<(core: Core, next: Theme) => void>(undefined);
   const presentation = useRef<{ views?: CaseNodeViews; labels: GraphLabelOptions; usdLabels: ReadonlyMap<string, string>; marked?: ReadonlySet<string> }>(
     { views: nodeViews, labels: graphView?.labels ?? defaultGraphLabels, usdLabels: new Map<string, string>() });
   const annotationsRef = useRef(annotations);
@@ -373,6 +380,16 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
     }
     return flowPositions;
   }, [simpleFlow, previewFlow, visible.nodes, manualPositions]);
+  // Колонки вида «весь граф»: отправители слева, проверяемый адрес в центре, получатели справа.
+  const layoutColumns = useCallback((width: number) => {
+    if (simpleFlow) return undefined;
+    const root = previewFlow?.root.id ?? visible.nodes.find(n => n.type === "address")?.id;
+    const origin = visible.nodes.find(n => n.id === root) ?? { x: 0, y: 0 };
+    const narrow = width < narrowColumnsWidth;
+    const columns = columnPositions(visible.nodes, visible.edges, root, undefined, narrow && !workspace ? 0.7 : undefined);
+    return new Map([...columns].map(([id, { x, y }]) => [id, !narrow ? { x: origin.x + x, y: origin.y + y }
+      : workspace ? { x: origin.x + y * 1.25, y: origin.y + x * 0.8 } : { x: origin.x + x * 0.37, y: origin.y + y }]));
+  }, [simpleFlow, previewFlow, visible, workspace]);
   const labels = useMemo(() => new Map(network.nodes.map(node => [node.id, node.address ?? node.label])), [network]);
   const visibleNodes = useMemo(() => new Map(visible.nodes.map(node => [node.id, node])), [visible]);
   // Sender or recipient of the checked address. The report writes it under the node name; the desk shows it in the node panel.
@@ -654,10 +671,10 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
     const node = cy.getElementById(selected);
     if (workspace && node.isNode()) {
       const { x, y } = node.renderedPosition();
-      if (x < 0 || y < 0 || x > cy.width() || y > cy.height()) cy.center(node);
+      if (!desktop || x < 0 || y < 0 || x > cy.width() || y > cy.height()) cy.center(node);
     }
     positionNodeAction(cy);
-  }, [selected, canvasId, focusSelection, positionNodeAction, workspace, branchAction, canDismiss, commandsOpen, drawingArrow]);
+  }, [selected, canvasId, focusSelection, positionNodeAction, workspace, desktop, branchAction, canDismiss, commandsOpen, drawingArrow]);
 
   useEffect(() => {
     const cy = rendered?.core;
@@ -722,10 +739,9 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
 
   const fitGraph = useCallback((cy = cyRef.current) => {
     if (!cy || cy.elements().empty()) return;
-    cy.fit(undefined, cy.width() < 500 ? 24 : 55);
-    const maxInitialZoom = workspace ? 1.3 : 2.5;
-    if (cy.zoom() > maxInitialZoom) {
-      cy.zoom(maxInitialZoom);
+    cy.fit(undefined, cy.width() < 500 || !workspace ? 24 : 55);
+    if (cy.zoom() > 1.3) {
+      cy.zoom(1.3);
       cy.center();
     }
   }, [workspace]);
@@ -749,10 +765,13 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
     const selected = cy.getElementById(selectedId.current);
     const focus = selected.isNode() ? selected : cy.nodes('node[type = "address"]').first();
     if (focus.empty()) return;
-    cy.zoom(1);
-    cy.center(focus);
+    // Целиком граф мелок: показываем его у выбранного адреса в читаемом размере и не оставляем пустоты за краем графа.
+    const box = cy.elements().boundingBox(), at = focus.position(), pad = cy.width() < 500 ? 24 : 55;
+    const pan = (size: number, from: number, to: number, center: number) => (to - from) * readable <= size - 2 * pad
+      ? size / 2 - (from + to) / 2 * readable
+      : Math.min(pad - from * readable, Math.max(size - pad - to * readable, size / 2 - center * readable));
+    cy.viewport({ zoom: readable, pan: { x: pan(cy.width(), box.x1, box.x2, at.x), y: pan(cy.height(), box.y1, box.y2, at.y) } });
   }, [fitGraph, workspace, fullGraph, timeOrder]);
-
 
   useEffect(() => {
     const cy = rendered?.core;
@@ -764,6 +783,8 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
       if (element.clientWidth === width && element.clientHeight === height) return;
       const liveCamera = camera && captureGraphCamera(cy.pan(), cy.zoom(), width, height);
       const layoutChanged = workspace && (width < narrowCanvasWidth) !== (element.clientWidth < narrowCanvasWidth);
+      // Карта отчёта рисуется в закрытой вкладке шириной 0: колонки встают по месту, когда вкладку открыли.
+      const columnsChanged = !workspace && (width < narrowColumnsWidth) !== (element.clientWidth < narrowColumnsWidth);
       width = element.clientWidth;
       height = element.clientHeight;
       cy.resize();
@@ -772,12 +793,16 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
         if (!deskPlaced.current) for (const [id, point] of layoutFlow(width < narrowCanvasWidth)) cy.getElementById(id).position(point);
         applyGraphLabels(cy, presentation.current.views, presentation.current.labels, presentation.current.usdLabels, presentation.current.marked);
       }
+      if (columnsChanged) {
+        for (const [id, point] of layoutColumns(width) ?? []) cy.getElementById(id).position(point);
+        cy.style().update();
+      }
       if (liveCamera) cy.viewport(restoreGraphCamera(liveCamera, width, height));
       else frameGraph(cy);
     });
     resize.observe(element);
     return () => resize.disconnect();
-  }, [rendered, ready, frameGraph, camera, workspace, layoutFlow]);
+  }, [rendered, ready, frameGraph, camera, workspace, layoutFlow, layoutColumns]);
 
   useEffect(() => {
     if (!workspace || camera || initialFocus) return;
@@ -788,7 +813,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
     return () => cancelAnimationFrame(frame);
   }, [frameGraph, workspace, camera, initialFocus]);
 
-  // Desk: the capsule shows the zoom; «Рамка» turns a drag on the empty canvas from panning into a frame that picks nodes.
+  // Desk: the toolbar shows the zoom; «Рамка» turns a drag on the empty canvas from panning into a frame that picks nodes.
   useEffect(() => {
     const cy = rendered?.core;
     if (!cy || cy.destroyed() || !workspace) return;
@@ -881,9 +906,9 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
     import("cytoscape").then(({ default: cytoscape }) => {
       if (cancelled || !box.current) return;
       const compact = workspace && box.current.clientWidth < narrowCanvasWidth;
-      // Цвета холста — из палитры; шрифт — Inter страницы (next/font прячет имя семейства за переменной).
-      const sans = canvasFontFamily(box.current);
-      const riskColor = { high: GRAPH.riskHigh, medium: GRAPH.riskMedium, low: GRAPH.riskLow, none: GRAPH.nodeFill };
+      // Шрифт — Inter страницы (next/font прячет имя семейства за переменной).
+      const font = canvasFontFamily(box.current);
+      const look = (next: Theme) => graphCanvasStyle({ theme: next, workspace, flow: simpleFlow, desk: Boolean(deskLayoutOf), font });
       const maxByAsset = new Map<GraphEdge["asset"], number>();
       for (const edge of arrows) {
         maxByAsset.set(edge.asset, Math.max(maxByAsset.get(edge.asset) ?? Number.EPSILON, edge.volume ?? 0));
@@ -891,12 +916,14 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
 
       const flowPositions = layoutFlow(compact);
       const columnRoot = previewFlow?.root.id ?? visible.nodes.find(n => n.type === "address")?.id;
-      const columnFlat = !simpleFlow ? columnPositions(visible.nodes, visible.edges, columnRoot) : undefined;
-      // На узком экране поток идёт сверху вниз: отправители сверху, получатели снизу.
-      const columnVertical = box.current.clientWidth < 640;
-      const columnOrigin = visible.nodes.find(n => n.id === columnRoot) ?? { x: 0, y: 0 };
-      const columnPos = columnFlat && new Map([...columnFlat].map(([id, p]) => [id, columnVertical
-        ? { x: columnOrigin.x + p.y * 1.25, y: columnOrigin.y + p.x * 0.8 } : { x: columnOrigin.x + p.x, y: columnOrigin.y + p.y }]));
+      const columnPos = layoutColumns(box.current.clientWidth);
+      // Карта отчёта пишет сумму под узлом контрагента, если с проверяемым адресом его связывает одна стрелка.
+      const amountUnder = new Map<string, string>();
+      if (!workspace) {
+        const direct = arrows.filter(e => e.kind === "transfer" && (e.source === columnRoot) !== (e.target === columnRoot));
+        const peerOf = (e: GraphEdge) => e.source === columnRoot ? e.target : e.source;
+        for (const e of direct) if (direct.filter(other => peerOf(other) === peerOf(e)).length === 1) amountUnder.set(peerOf(e), edgeLabel(e)).set(e.id, "");
+      }
       const placed = (id: string) => {
         const node = visibleNodes.get(id);
         return flowPositions.get(id) ?? manualPositions?.[id] ?? columnPos?.get(id) ?? (node ? { x: node.x, y: node.y } : { x: 0, y: 0 });
@@ -911,39 +938,38 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
         elements: [
           // Desk boxes come first: a node names its group's box as its parent.
           ...(deskLayout ? [
-            ...deskLayout.parents.map(group => ({ data: { id: group.id, deskGroup: group.group, canvasLabel: group.label, color: group.color, desk: true },
+            ...deskLayout.parents.map(group => ({ data: { id: group.id, deskGroup: group.group, canvasLabel: group.label, mark: group.mark, desk: true },
               classes: "desk-group", grabbable: false })),
-            ...deskLayout.collapsed.map(group => ({ data: { id: group.id, deskGroup: group.group, canvasLabel: group.label, color: group.color, desk: true },
+            ...deskLayout.collapsed.map(group => ({ data: { id: group.id, deskGroup: group.group, canvasLabel: group.label, mark: group.mark, desk: true },
               position: group.position, classes: "desk-group-node", grabbable: false })),
-            ...(deskLayout.headers ?? []).map(header => ({ data: { id: header.id, canvasLabel: header.label, color: GRAPH.canvas, desk: true },
+            ...(deskLayout.headers ?? []).map(header => ({ data: { id: header.id, canvasLabel: header.label, desk: true },
               position: { x: header.x, y: header.y }, classes: "desk-time-header", selectable: false, grabbable: false })),
           ] : []),
           ...visible.nodes.filter(n => !deskLayout?.closedBy.has(n.id)).map(n => {
             const assessment = n.address ? assessments.get(n.address) : undefined;
             const network = n.address && n.type !== "entity" ? assessment?.chain ?? chainByFormat(n.address) : undefined;
-            const observations = workspace && n.address ? categories.get(n.id) : undefined;
+            const observations = n.address ? categories.get(n.id) : undefined;
             const recorded = observations && categoryPriority.filter(category => observations.some(item => item.category === category));
             const primary = recorded?.[0];
             const scoreLabel = assessment?.score != null
               ? `${workspace ? "" : chainLabel(assessment.chain) + " · "}${assessment.score}/100` : "";
             return {
-              // The report writes the role under the name; the desk keeps it for the node panel and the legend.
-              data: { id: n.id, flowRole: workspace ? undefined : flowRoles.get(n.id), address: n.address, network, label: n.label, compactAddress: n.address && compactAddresses.get(n.address), sourceLabel: n.address && n.label === shortAddr(n.address) ? compactAddresses.get(n.address) ?? n.label : n.label, scoreLabel,
-                categoryIcon: primary && graphCategoryBadge(primary),
+              // The report writes the amount (or the role) under the name; the desk keeps the role for the node panel and the legend.
+              data: { id: n.id, flowRole: workspace ? undefined : amountUnder.get(n.id) ?? flowRoles.get(n.id), address: n.address, network, label: n.label, compactAddress: n.address && compactAddresses.get(n.address), sourceLabel: n.address && n.label === shortAddr(n.address) ? compactAddresses.get(n.address) ?? n.label : n.label, scoreLabel,
+                category: primary, categoryIcon: primary && graphCategoryBadge(primary),
                 categoryNetworkIcon: primary && graphCategoryBadge(primary, network),
                 canvasLabel: n.label, type: n.type,
-                // Значок вида внутри круга: на серой заливке (нет сигналов или вид «колонки») — тёмный, на цвете риска — светлый.
-                glyph: n.type === "entity" ? undefined : graphKindGlyph(n.type, Boolean(columnPos) || n.risk === "none"),
-                color: riskColor[n.risk], risk: n.risk, labelWidth: Math.max(40, n.label.length * 7),
-                parent: deskLayout?.parentOf.get(n.id), ring: deskLayout?.rings.get(n.id) },
+                glyph: n.type === "entity" ? undefined : graphKindGlyph(n.type),
+                risk: n.risk, labelWidth: Math.max(40, n.label.length * 7),
+                parent: deskLayout?.parentOf.get(n.id), mark: deskLayout?.rings.get(n.id) },
               position: place(n.id, deskLayout?.positions?.get(n.id)),
-              classes: [pathElements.nodes.has(n.id) && "graph-path", columnPos && network && "graph-network-badge"].filter(Boolean).join(" ") || undefined,
+              classes: pathElements.nodes.has(n.id) ? "graph-path" : undefined,
             };
           }),
           ...arrows.flatMap(e => {
             const ends = deskLayout ? deskLayout.rewire(e) : e;
             if (!ends) return [];
-            const text = edgeLabel(e);
+            const text = amountUnder.get(e.id) ?? edgeLabel(e);
             return [{
               data: {
                 id: e.id, colorKey: connectionColorKey(e), connectionId: e.connectionId ?? e.id, txId: e.txId,
@@ -951,7 +977,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
                 target: ends.target,
                 kind: e.kind,
                 direction: e.direction,
-                label: text, defaultLabel: text, amountLabel: e.kind === "transfer" ? text : undefined,
+                label: text, defaultLabel: text, amountLabel: e.kind === "transfer" ? text : undefined, smooth: amountUnder.has(e.id) || undefined,
                 // в виде «поток» сумма стоит у дальнего от проверяемого адреса конца стрелки, чтобы подписи не сходились в центре
                 labelAt: columnPos && e.kind === "transfer" ? e.source === columnRoot ? "target" : e.target === columnRoot ? "source" : "mid" : undefined,
                 w: simpleFlow && e.kind === "transfer" ? 2.6 : e.volume ? 1.5 + 5 * Math.sqrt(e.volume / maxByAsset.get(e.asset)!) : 1.5,
@@ -968,161 +994,9 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
         autoungrabify: !checkId && !onMove && !onChangeAnnotation,
         minZoom: workspace ? MIN_CASE_ZOOM : 0.3,
         maxZoom: 2.5,
-        style: [
-          {
-            selector: "node",
-            style: {
-              "background-color": "data(color)",
-              "border-width": 2,
-              "border-color": GRAPH.nodeBorder,
-              label: "data(canvasLabel)",
-              color: GRAPH.label,
-              "font-family": sans,
-              "font-size": workspace ? 14 : 13,
-              // Подпись мельче 11 px на экране не рисуется: при малом масштабе остаются узлы и стрелки.
-              "min-zoomed-font-size": 11,
-              "text-valign": "bottom",
-              "text-margin-y": 6,
-              // The desk: two lines at most (the name, then the score), spaced so the first line stays inside its label box.
-              // The public report keeps its own label spacing.
-              ...(workspace ? { "line-height": 1.25, "text-background-padding": "3px" } : {}),
-              "text-outline-color": GRAPH.labelBg,
-              "text-outline-width": 3,
-              width: workspace ? 32 : 24,
-              height: workspace ? 32 : 24,
-            },
-          },
-          { selector: "node.narrow-graph", style: { width: 40, height: 40, "font-size": 21 } },
-          { selector: "node[glyph]", style: { "background-image": "data(glyph)", "background-width": "58%", "background-height": "58%" } },
-          { selector: "node.graph-network-badge", style: { "background-width": "80%", "background-height": "35%" } },
-          { selector: 'node.graph-network-badge[network = "tron"]', style: { "background-image": graphNetworkBadges.tron } },
-          { selector: 'node.graph-network-badge[network = "bitcoin"]', style: { "background-image": graphNetworkBadges.bitcoin } },
-          { selector: "node.graph-category-icon", style: { "background-image": "data(icon)", "background-width": "100%", "background-height": "100%" } },
-          { selector: "node[address]", style: { "text-wrap": "wrap", "text-overflow-wrap": "anywhere", "text-max-width": "260px" } },
-          { selector: 'node[type = "address"]', style: { width: 46, height: 46, "border-width": 4, "border-color": PALETTE.ink, "font-size": workspace ? 16 : 14, "font-weight": 600 } },
-          { selector: "node[address].narrow-graph", style: { "text-max-width": "280px" } },
-          { selector: 'node[type = "address"].narrow-graph', style: { width: 54, height: 54, "font-size": 23 } },
-          { selector: 'node[type = "wallet"][risk = "high"]', style: { "border-color": GRAPH.riskHigh } },
-          {
-            selector: 'node[type = "entity"]',
-            style: {
-              shape: "round-rectangle",
-              width: "data(labelWidth)",
-              height: 30,
-              padding: "10px",
-              "text-valign": "center",
-              "text-margin-y": 0,
-              "font-size": 12,
-              "font-weight": 600,
-              "background-color": PALETTE.surface,
-              "border-color": GRAPH.entity,
-              "text-outline-width": 0,
-            } as never, // padding есть в Cytoscape, но нет в его типах
-          },
-          { selector: 'node[type = "entity"][risk = "high"]', style: { "border-color": GRAPH.riskHigh, "border-width": 3 } },
-          { selector: "node.case-annotation", style: {
-            label: "data(label)",
-            shape: "round-rectangle", width: "data(cardWidth)", height: "data(cardHeight)",
-            "background-color": RISK.medium.tint, "border-color": RISK.medium.fill, "border-width": 1,
-            "text-valign": "center", "text-margin-y": 0, "text-outline-width": 0,
-            // syncAnnotations wraps the lines itself; the padding keeps the first line inside the label box.
-            "text-wrap": "wrap", "text-max-width": "240px", "line-height": 1.3, "text-background-padding": "4px",
-            "font-size": 15, "font-weight": 500, "z-index": 12,
-          } },
-          {
-            selector: "edge",
-            style: {
-              width: "data(w)",
-              "line-color": GRAPH.edge,
-              "curve-style": "bezier",
-              label: "data(label)",
-              "font-family": sans,
-              "font-size": workspace ? 13 : 12,
-              // Суммы на стрелках при малом масштабе скрываются.
-              "min-zoomed-font-size": 11,
-              color: PALETTE.inkSoft,
-              "text-background-color": GRAPH.labelBg,
-              "text-background-opacity": 0.9,
-              "text-background-padding": "2px",
-              "text-rotation": "autorotate",
-            },
-          },
-          { selector: "edge.narrow-graph", style: { "font-size": 20 } },
-          { selector: "edge.case-hypothesis", style: { "line-style": "dashed", "line-color": GRAPH.path, color: GRAPH.path,
-            "target-arrow-shape": "vee", "target-arrow-color": GRAPH.path, "curve-style": "unbundled-bezier", "control-point-distances": [38] } },
-          { selector: 'edge[kind = "owner"]', style: { "line-color": GRAPH.riskHigh, width: 2.5, "line-style": "dashed", color: GRAPH.label } },
-          { selector: 'edge[kind = "wallet"]', style: { "line-color": GRAPH.riskHigh, width: 1.5, "line-style": "dotted" } },
-          { selector: 'edge[kind = "transfer"]', style: { "target-arrow-shape": "triangle", "target-arrow-color": simpleFlow ? GRAPH.edge : GRAPH.outflow, "line-color": simpleFlow ? GRAPH.edge : GRAPH.outflow, "arrow-scale": simpleFlow ? 1.5 : 1, "overlay-padding": 8 } },
-          { selector: 'edge[kind = "transfer"][direction = "in"]', style: { "target-arrow-color": GRAPH.edge, "line-color": GRAPH.edge } },
-          { selector: 'edge[kind][kind != "transfer"][kind != "owner"][kind != "wallet"]', style: { "line-color": GRAPH.nodeFill, "target-arrow-shape": "triangle", "target-arrow-color": GRAPH.nodeBorder, "arrow-scale": 0.8 } },
-          ...(simpleFlow ? [
-            { selector: "node[address]", style: { "font-size": 14 } },
-            { selector: "node[address].narrow-graph", style: { "font-size": 13, "text-valign": "center", "text-halign": "right", "text-margin-x": 7, "text-margin-y": 0 } },
-            { selector: 'edge[kind = "transfer"]', style: { "control-point-step-size": 85, "text-rotation": "none", "font-weight": 500 } },
-            { selector: 'edge.narrow-graph[kind = "transfer"]', style: { "font-size": 12 } },
-          ] as const : []),
-          { selector: "edge.auto-amount", style: { "text-rotation": "none", "font-size": "data(autoAmountSize)",
-            "text-events": "yes", "z-index": 2, "text-margin-x": (edge: EdgeSingular) => edge.data("autoAmountX"), "text-margin-y": (edge: EdgeSingular) => edge.data("autoAmountY") } },
-          { selector: "edge.crowded-label", style: { "text-opacity": 0, "text-events": "no", "z-index": 0 } },
-          { selector: ".graph-context", style: { opacity: 0.26 } },
-          { selector: "node.graph-note", style: { "text-background-color": PALETTE.surface2, "text-background-opacity": 1, "text-background-padding": "4px" } },
-          { selector: "node.graph-pinned", style: { "border-width": 4, "border-style": "double", "border-color": PALETTE.ink } },
-          { selector: "node.graph-path", style: { opacity: 1, "border-color": GRAPH.path, "border-width": 4 } },
-          { selector: "edge.graph-path", style: { opacity: 1, "line-color": GRAPH.path, "target-arrow-color": GRAPH.path, color: GRAPH.label, "z-index": 10 } },
-          { selector: "node.arrow-candidate", style: { opacity: 1 } },
-          { selector: "node.arrow-destination", style: { "overlay-color": GRAPH.path, "overlay-padding": 8, "overlay-opacity": 0.3 } },
-          { selector: "node:selected", style: { "overlay-color": GRAPH.selected, "overlay-opacity": 0.24, "border-color": GRAPH.selected } },
-          { selector: "node[address]:selected", style: selectedAddressHalo },
-          { selector: 'edge[kind = "transfer"]:selected', style: { "line-color": GRAPH.path, "target-arrow-color": GRAPH.path, color: GRAPH.label, "overlay-opacity": 0.12 } },
-          { selector: "edge[analystColor]", style: { "line-color": "data(analystColor)", "target-arrow-color": "data(analystColor)" } },
-          { selector: "edge[analystColor].graph-path", style: { "overlay-color": GRAPH.path, "overlay-opacity": 0.35, "overlay-padding": 4 } },
-          ...(!simpleFlow ? [
-            // Вид «колонки»: серые круглые узлы с кольцом цвета риска, подпись под узлом, плавные стрелки с суммой.
-            { selector: "node[address]", style: { "background-color": GRAPH.nodeFill, "border-width": 3, "border-color": GRAPH.nodeBorder, width: workspace ? 44 : 38, height: workspace ? 44 : 38,
-              color: GRAPH.label, "text-outline-width": 0, "text-background-color": GRAPH.labelBg, "text-background-opacity": 0.92, "text-background-padding": workspace ? "3px" : "2px",
-              "font-size": workspace ? 13 : 12, "font-weight": 500, "text-margin-y": 7, "line-height": workspace ? 1.25 : 1.2 } },
-            { selector: 'node[type = "address"]', style: { width: workspace ? 62 : 56, height: workspace ? 62 : 56, "border-width": 6, "border-color": PALETTE.ink, "font-weight": 600, "font-size": workspace ? 15 : 13 } },
-            { selector: 'node[risk = "high"]', style: { "border-color": GRAPH.riskHigh, "border-width": 4 } },
-            { selector: 'node[risk = "medium"]', style: { "border-color": GRAPH.riskMedium, "border-width": 4 } },
-            { selector: 'node[risk = "low"]', style: { "border-color": GRAPH.riskLow } },
-            { selector: 'node[type = "entity"]', style: { "background-color": PALETTE.surface, "border-color": GRAPH.entity, color: GRAPH.label, "border-width": 2 } },
-            // Как в режиме «поток»: одиночный перевод — прямая стрелка, встречные — две дуги, сумма на линии
-            { selector: 'edge[kind = "transfer"]', style: { "curve-style": "bezier", "control-point-step-size": 70,
-              "line-color": GRAPH.edge, "target-arrow-color": GRAPH.edge, "target-arrow-shape": "triangle", "arrow-scale": 1.4,
-              color: GRAPH.label, "font-size": workspace ? 13 : 12, "font-weight": 500, "text-rotation": "none",
-              "text-background-color": GRAPH.labelBg, "text-background-opacity": 0.92, "text-background-padding": "2px", "text-border-width": 0 } },
-            { selector: 'edge[kind = "transfer"][direction = "in"]', style: { "line-color": GRAPH.edge, "target-arrow-color": GRAPH.edge } },
-            { selector: 'edge[labelAt = "source"]', style: { label: "", "source-label": "data(label)", "source-text-offset": 82 } },
-            { selector: 'edge[labelAt = "target"]', style: { label: "", "target-label": "data(label)", "target-text-offset": 82 } },
-            { selector: 'edge[kind = "owner"]', style: { "line-color": GRAPH.entity, color: GRAPH.label, "text-background-color": PALETTE.surface, "text-background-opacity": 1 } },
-            { selector: "node:selected", style: { "overlay-color": GRAPH.selected, "overlay-opacity": 0.16, "border-color": GRAPH.selected } },
-            { selector: 'edge[kind = "transfer"]:selected', style: { "line-color": GRAPH.selected, "target-arrow-color": GRAPH.selected, width: 4 } },
-            { selector: "edge.graph-path", style: { "line-color": GRAPH.path, "target-arrow-color": GRAPH.path } },
-            { selector: "edge[analystColor]", style: { "line-color": "data(analystColor)", "target-arrow-color": "data(analystColor)" } },
-          ] as const : []),
-          { selector: "edge.peer-link", style: {
-            "curve-style": "unbundled-bezier", "control-point-distances": [simpleFlow ? -125 : -52], "control-point-weights": [0.5],
-            "target-arrow-shape": "triangle", "target-arrow-color": GRAPH.peerLink, "line-color": GRAPH.peerLink,
-            "arrow-scale": 1.35, width: 2.5, label: "data(label)", "font-size": 12,
-            "text-background-color": GRAPH.labelBg, "text-background-opacity": 0.95, color: GRAPH.label, "z-index": 4,
-          } },
-          ...(deskLayoutOf ? [
-            // Desk: a node colour is a ring under the node; an open group is a box, a closed one a single node.
-            { selector: "node[ring]", style: { "underlay-color": "data(ring)", "underlay-opacity": 1, "underlay-padding": 5, "underlay-shape": "ellipse" } as never },
-            { selector: 'node[ring][type = "entity"]', style: { "underlay-shape": "round-rectangle" } as never },
-            { selector: "node.desk-group", style: { shape: "round-rectangle", "background-color": "data(color)", "background-opacity": 0.08,
-              "border-color": "data(color)", "border-width": 2, padding: "26px", "text-valign": "top", "text-halign": "center", "text-margin-y": -4,
-              "font-size": 13, "font-weight": 600, "text-outline-width": 0, "text-background-color": GRAPH.labelBg, "text-background-opacity": 0.92 } as never },
-            { selector: "node.desk-group-node", style: { shape: "round-rectangle", width: 64, height: 40, "background-color": PALETTE.surface,
-              "border-color": "data(color)", "border-width": 3, "font-weight": 600, "text-outline-width": 0,
-              "text-background-color": GRAPH.labelBg, "text-background-opacity": 0.92 } },
-            { selector: "node.desk-time-header", style: { width: 1, height: 1, "background-opacity": 0, "border-width": 0, events: "no",
-              "text-valign": "center", "text-margin-y": 0, "font-size": 13, "font-weight": 600, color: PALETTE.inkSoft, "text-outline-width": 0,
-              "text-background-color": PALETTE.surface2, "text-background-opacity": 1, "text-background-shape": "roundrectangle", "text-background-padding": "6px" } },
-            { selector: "node.desk-picked", style: { "overlay-color": GRAPH.selected, "overlay-opacity": 0.22, "overlay-padding": 7 } },
-          ] as const : []),
-        ],
+        style: look(theme),
       });
+      restyle.current = (core, next) => { core.style(look(next)); };
 
       cy.on("tap", "node", (evt) => {
         if (workspace) box.current?.focus({ preventScroll: true });
@@ -1256,7 +1130,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
       cyRef.current = null;
     };
   }, [manualPositions, simpleFlow, previewFlow, layoutFlow, visible, arrows, individualTransfers, highlightedPath, ru, visibleNodes, compactAddresses, assessments, categories, d, selectNode, selectAnnotation, checkId, onMove, onChangeAnnotation, workspace, frameGraph,
-    focusSelection, positionNodeAction, pathElements, activeFilter, camera, revision, initialFocus, keepPreview, leavePreview, flowRoles, deskLayoutOf, pickNodes]);
+    focusSelection, positionNodeAction, pathElements, activeFilter, camera, revision, initialFocus, keepPreview, leavePreview, flowRoles, deskLayoutOf, pickNodes, theme, layoutColumns]);
 
   const flowEdges = visible.edges.filter(edge => edge.kind === "transfer");
   const nodeActionLabel = removeFromCase ? (ru ? "Убрать выбранный адрес из графа" : "Remove selected case address")
@@ -1425,13 +1299,16 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
       // The ✓ of the report assembly stays on screen only.
       const { views, labels: options, usdLabels: usd, marked } = presentation.current;
       if (marked) applyGraphLabels(cy, views, options, usd);
-      let blob: Blob;
+      // A picture leaves the desk, so it is drawn in the light theme. Both renderers draw before they return.
+      if (theme !== "report") restyle.current?.(cy, "report");
+      let blob: Blob | Promise<Blob>;
       try {
-        blob = format === "SVG" ? renderGraphSvg(cy, BRAND.name[lang], pngSource.title, metadata) : await renderGraphPng(cy, BRAND.name[lang], pngSource.title, metadata);
+        blob = (format === "SVG" ? renderGraphSvg : renderGraphPng)(cy, BRAND.name[lang], pngSource.title, metadata);
       } finally {
-        if (marked && !cy.destroyed()) applyGraphLabels(cy, views, options, usd, presentation.current.marked);
+        if (theme !== "report") restyle.current?.(cy, theme);
+        if (marked) applyGraphLabels(cy, views, options, usd, presentation.current.marked);
       }
-      downloadBlob(blob, pngSource.filename.replace(/\.png$/i, "." + format.toLowerCase()));
+      downloadBlob(await blob, pngSource.filename.replace(/\.png$/i, "." + format.toLowerCase()));
       setImageState(undefined);
     } catch {
       setImageState({ format, error: true });
@@ -1469,7 +1346,10 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
     });
     if (hide) setSelection(activeNode ? { id: activeNode.id, reveal: selection.reveal } : { id: "" });
   }
-  const checkbox = "flex min-h-11 items-center gap-2 text-sm";
+  const checkbox = "flex tap items-center gap-2 text-sm";
+  // Сеть пишется на узлах, только когда на графе их несколько: с одной сетью переключать нечего.
+  const mixedNetworks = showViewControls && new Set(network.nodes.flatMap(node => node.address && node.type !== "entity"
+    ? assessments.get(node.address)?.chain ?? chainByFormat(node.address) ?? [] : [])).size > 1;
   const labelPanel = showViewControls && <div id={toolsId + "-view"} className={`flex flex-wrap items-end gap-3 ${workspace ? "rounded-md border border-rule bg-surface p-3" : "border-t border-rule pt-3"}`}
     role="group" aria-label={ru ? "Настройки вида графа" : "Graph view settings"}>
     <Field label={ru ? "Имена узлов" : "Node names"}>
@@ -1491,8 +1371,8 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
         onChange={e => changeLabels({ activity: e.target.checked ? undefined : false })} />{ru ? "Шкала активности узлов" : "Node activity scale"}</label>
       <label className={checkbox}><input type="checkbox" checked={viewSettings.labels.categoryIcons !== false}
         onChange={e => changeLabels({ categoryIcons: e.target.checked ? undefined : false })} />{ru ? "Значки категорий" : "Category icons"}</label>
-      <label className={checkbox}><input type="checkbox" checked={viewSettings.labels.networks !== false}
-        onChange={e => changeLabels({ networks: e.target.checked ? undefined : false })} />{ru ? "Сеть на узлах" : "Network badges"}</label>
+      {mixedNetworks && <label className={checkbox}><input type="checkbox" checked={viewSettings.labels.networks !== false}
+        onChange={e => changeLabels({ networks: e.target.checked ? undefined : false })} />{ru ? "Сеть на узлах" : "Network badges"}</label>}
       <label className={checkbox}><input type="checkbox" checked={viewSettings.labels.scores}
         onChange={e => changeLabels({ scores: e.target.checked })} />{ru ? "Баллы риска на узлах" : "Risk scores on nodes"}</label>
     </div>
@@ -1543,7 +1423,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
     desk.arrange(captured);
   }
   // «Ещё» of the desk (05-app.md, г): the case's items, the PNG and SVG of the canvas with the case's files, the view, the
-  // dangerous ones last. A phone also finds here what its short header and capsule leave out. The report map has no «Ещё».
+  // dangerous ones last. A phone also finds here what its short header and toolbar leave out. The report map has no «Ещё».
   const menuGroups: GraphMenuItem[][] = [
     !desktop ? caseMenu?.narrow ?? [] : [],
     caseMenu?.start ?? [],
@@ -1689,31 +1569,32 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
           onChangeAnnotation?.(activeAnnotation.id, { ...activeAnnotation, ...point });
         }} />;
 
-  // Легенда: риск — точка и слово, вид узла — значок и слово.
-  const riskLegend = [
-    [GRAPH.riskHigh, ru ? "Высокий риск" : "High risk"], [GRAPH.riskMedium, ru ? "Средний риск" : "Medium risk"],
-    [GRAPH.riskLow, ru ? "Низкий риск" : "Low risk"], [GRAPH.nodeFill, ru ? "Нет сигналов" : "No signals"],
-  ] as const;
+  // Легенда повторяет холст: обводка — риск, форма и заливка — вид узла.
+  const legendNode = (text: string, style: { border: string; fill?: string; icon?: string; ring?: string; square?: boolean }) =>
+    <li key={text} className="flex items-center gap-1.5">
+      <span aria-hidden className={`grid size-4 shrink-0 place-items-center border-2 ${style.square ? "rounded-sm" : "rounded-full"}`}
+        style={{ borderColor: style.border, backgroundColor: style.fill ?? colors.nodeFill, ...(style.ring && { outline: `1.5px solid ${style.ring}`, outlineOffset: 1 }) }}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- встроенный SVG-значок, оптимизация изображения не нужна */}
+        {style.icon && <img src={style.icon} alt="" width={10} height={10} className="size-2.5" />}</span>{text}</li>;
+  // Под картой отчёта — только те знаки, которые на ней есть; на столе — все.
+  const onMap = (test: (node: GraphNode) => boolean) => workspace || visible.nodes.some(test);
   const legendItems = <>
-    {riskLegend.map(([color, text]) => <li key={text} className="flex items-center gap-1.5">
-      <span aria-hidden className="size-2.5 rounded-full" style={{ backgroundColor: color }} />{text}</li>)}
-    <li className="flex items-center gap-1.5"><span aria-hidden className="grid size-4 place-items-center rounded-full border-2 border-ink" style={{ backgroundColor: GRAPH.nodeFill }}>
-      {/* eslint-disable-next-line @next/next/no-img-element -- встроенный SVG-значок, оптимизация изображения не нужна */}
-      <img src={graphKindGlyph("address", true)} alt="" width={10} height={10} className="size-2.5" /></span>{d.graph.legend.address}</li>
-    <li className="flex items-center gap-1.5"><span aria-hidden className="grid size-4 place-items-center rounded-full" style={{ backgroundColor: GRAPH.nodeFill }}>
-      {/* eslint-disable-next-line @next/next/no-img-element -- встроенный SVG-значок */}
-      <img src={graphKindGlyph("wallet", true)} alt="" width={10} height={10} className="size-2.5" /></span>{d.graph.legend.wallet}</li>
-    <li className="flex items-center gap-1.5"><span aria-hidden className="h-3 w-5 rounded border-2 bg-surface" style={{ borderColor: GRAPH.entity }} />{d.graph.legend.entity}</li>
+    {onMap(node => node.risk === "high") && legendNode(ru ? "Высокий риск" : "High risk", { border: colors.riskHigh })}
+    {onMap(node => node.risk === "medium") && legendNode(ru ? "Средний риск" : "Medium risk", { border: colors.riskMedium })}
+    {workspace && legendNode(ru ? "Низкий риск или нет сигналов" : "Low risk or no signals", { border: colors.nodeBorder })}
+    {legendNode(d.graph.legend.address, { border: colors.nodeBorder, ring: colors.root, icon: graphKindGlyph("address") })}
+    {onMap(node => node.type === "wallet" && !categories.has(node.id)) && legendNode(d.graph.legend.wallet, { border: colors.nodeBorder, icon: graphKindGlyph("wallet") })}
+    {categoryPriority.filter(category => onMap(node => Boolean(categories.get(node.id)?.some(item => item.category === category))))
+      .map(category => legendNode(categoryNames[category][lang], category === "service"
+        ? { border: colors.serviceBorder, fill: colors.service, square: true, icon: graphCategoryBadge(category) }
+        : { border: colors.critical, fill: colors.critical, ring: colors.riskHigh, icon: graphCategoryBadge(category) }))}
+    {onMap(node => node.type === "entity") && <li className="flex items-center gap-1.5"><span aria-hidden className="h-3 w-5 rounded-sm border-2" style={{ borderColor: colors.entity }} />{d.graph.legend.entity}</li>}
   </>;
   const legendId = toolsId + "-legend";
   // The desk: the legend of «ничего не выбрано» (05-app.md, г), in words that match this canvas.
   const legendRows = <section aria-labelledby={legendId} className="space-y-2 border-t border-rule pt-3 text-xs text-ink-soft">
-    <h3 id={legendId} className="text-sm font-bold text-ink">{ru ? "Легенда" : "Legend"}</h3>
-    <ul className="flex flex-wrap gap-x-4 gap-y-1">{legendItems}
-      {categoryPriority.map(category => <li key={category} className="flex items-center gap-1.5">
-        {/* eslint-disable-next-line @next/next/no-img-element -- встроенный SVG-значок */}
-        <img src={graphCategoryBadge(category)} alt="" width={16} height={16} className="size-4" />{categoryNames[category][lang]}</li>)}
-    </ul>
+    <h3 id={legendId} className="text-sm font-medium text-ink">{ru ? "Легенда" : "Legend"}</h3>
+    <ul className="flex flex-wrap gap-x-4 gap-y-1.5">{legendItems}</ul>
     <ul className="list-disc space-y-1 pl-4">
       <li>{ru ? "Стрелка — куда шли средства; на ней сумма и число переводов." : "An arrow shows where funds went, with the amount and the number of transfers."}</li>
       <li>{timeOrder ? (ru ? "Колонки слева направо — по дате первого перевода, последняя — без даты." : "Columns run left to right by first transfer date; the last holds undated nodes.")
@@ -1744,12 +1625,12 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
   const remainingList = !fullGraph && remaining.length > 0 && <div className="space-y-2 text-sm">
     <p className="text-ink-soft">{ru ? "Топ‑20 контрагентов по каждому активу" : "Top 20 counterparties per asset"}</p>
     <details className="rounded-md border border-rule bg-surface px-3" onToggle={event => setShowRemaining(event.currentTarget.open)}>
-      <summary className="flex min-h-11 cursor-pointer items-center font-medium">
+      <summary className="flex tap cursor-pointer items-center font-medium">
         {ru ? "Остальные контрагенты" : "Other counterparties"} · {remaining.length}
       </summary>
       {showRemaining && <ul className="max-h-72 divide-y divide-rule overflow-auto">
         {remaining.slice(0, remainingLimit).map(item => <li key={item.id}>
-          <label className="flex min-h-11 min-w-0 items-start gap-2 py-2">
+          <label className="flex tap min-w-0 items-start gap-2 py-2">
             <input className="mt-1 shrink-0" type="checkbox" checked={revealed.has(item.id)} onChange={event => {
               const checked = event.target.checked;
               viewport.current = null;
@@ -1818,7 +1699,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
     {desk && pickedNodes.length > 0 && desk.picked(pickedNodes.map(node => ({ node, label: displayNodeLabel(node, nodeViews), score: scoreOf(node) })), () => setPicked([]))}
     {desk && activeGroup && desk.group(activeGroup, id => nodeName(id), () => setSelection({ id: "" }))}
     {pathPicks.length > 0 && <section aria-label={ru ? "Выбранный путь" : "Selected path"} className="space-y-2 rounded-md border border-rule p-3 text-sm">
-      <h3 className="font-semibold">{ru ? "Выбранный путь" : "Selected path"} · {pathPicks.length}/2</h3>
+      <h3 className="font-medium">{ru ? "Выбранный путь" : "Selected path"} · {pathPicks.length}/2</h3>
       {stalePath ? <p role="status">{ru ? "Данные выбранного перевода изменились. Выберите переводы заново." : "The selected transfer evidence changed. Select the transfers again."}</p> : <>
         <ol className="space-y-2">{(manualRoute?.hops ?? pathPicks.map(p => ({ ...p, from: p.from.slice(2), to: p.to.slice(2) }))).map(hop =>
           <li key={hop.txId}><div className="font-mono" translate="no">{shortAddr(hop.from)} → {shortAddr(hop.to)}</div>
@@ -1849,8 +1730,8 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
         {workspace ? <div>
           <p className="type-h2 tabular-nums">{edgeAmount(activeEdge, d.locale)} <span className="text-base">{activeEdge.asset}</span></p>
           <p className="text-sm text-ink-soft">{connectionCountText(activeEdge, ru)} · <ConnectionPeriod edge={activeEdge} lang={lang} /></p>
-          {individualTransfers && txId && <p className="text-sm font-semibold">{ru ? "Выбранная транзакция" : "Selected transaction"}</p>}
-        </div> : <h3 className="font-semibold">{individualTransfers && txId
+          {individualTransfers && txId && <p className="text-sm font-medium">{ru ? "Выбранная транзакция" : "Selected transaction"}</p>}
+        </div> : <h3 className="font-medium">{individualTransfers && txId
           ? (ru ? "Выбранная транзакция" : "Selected transaction")
           : (ru ? "Транзакции по связи" : "Transactions on this connection")}</h3>}
         {individualTransfers && txId && connection && (connection.transactions?.length ?? 0) > 1 &&
@@ -1945,11 +1826,11 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
         {previousPeerId && <Button variant="quiet" size="sm" className="-ml-3" onClick={() => {
           setSelection({ id: previousPeerId, reveal: [previousPeerId], peerTrail: selection.peerTrail?.slice(0,-1), connectionsRequest: 1, scrollDetails: true });
         }}>{ru ? "← К контрагентам " : "← Back to counterparties of "}{shortAddr(networkNodes.get(previousPeerId)?.address ?? previousPeerId)}</Button>}
-        {!workspace && <h3 className="break-words font-semibold">{activeView?.label?.trim() || inspectorNode.address || inspectorNode.fullLabel || inspectorNode.label}</h3>}
+        {!workspace && <h3 className="break-words font-medium">{activeView?.label?.trim() || inspectorNode.address || inspectorNode.fullLabel || inspectorNode.label}</h3>}
         {workspace && (activeScore !== undefined || serviceLabel) && <div className="flex flex-wrap items-center gap-1.5">
           {serviceLabel && <Badge tone="neutral">{serviceLabel}</Badge>}
           {activeScore !== undefined && <RiskBadge level={activeScore === null ? "unknown" : levelFromScore(activeScore)} lang={lang} size="sm" />}
-          {activeScore !== undefined && activeScore !== null && <span className="font-mono text-sm font-bold tabular-nums">{activeScore}</span>}
+          {activeScore !== undefined && activeScore !== null && <span className="font-mono text-sm font-medium tabular-nums">{activeScore}</span>}
         </div>}
         {inspectorNode.address && (workspace ? <div className="rounded-md bg-surface-2 px-3 pt-2">
           <p translate="no" className="font-mono text-sm break-all text-ink">{inspectorNode.address}</p>
@@ -2012,14 +1893,15 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
           {activeView?.hidden && <p className="text-xs text-warn-text">{ru
             ? "Узел скрыт в настройках графа и временно показан для просмотра."
             : "This node is hidden in the graph settings and temporarily visible here."}</p>}
-          {activeView?.label?.trim() && <p className="break-all text-xs text-ink-soft">{ru ? "Метка аналитика" : "Analyst label"} · {inspectorNode.address ?? inspectorNode.fullLabel ?? inspectorNode.label}</p>}
+          {activeView?.label?.trim() && <p className="break-all text-xs text-ink-soft">{ru ? "Метка аналитика" : "Analyst label"} · {activeView.label}
+            {!inspectorNode.address && <> · {ru ? "в источнике" : "in the source"}: {inspectorNode.fullLabel ?? inspectorNode.label}</>}</p>}
           <NodeAssessment assessment={assessments.get(inspectorNode.address ?? "")} node={inspectorNode} lang={lang} />
           {inspectorNode.address && <NodeBalance assessment={assessments.get(inspectorNode.address)} lang={lang} />}
           {workspace && <NodeTransferCounts summary={activeTransfers} ru={ru} assessment={assessments.get(inspectorNode.address ?? "")}
             showScale={Boolean(inspectorNode.address) && viewSettings.labels.activity !== false} unloaded={unloadedAddresses?.includes(inspectorNode.address ?? "")} />}
           <NodeActivity summary={activeTransfers} lang={lang} usdAnnotations={showUsd ? annotations : undefined} open={edge => setSelection({ id: edge.id, fromNode: inspectorNode.id, scrollDetails: true })} />
           {inspectorNode.address && activeTransfers.links.length > 0 && <GraphDirectExposure focus={inspectorNode.address} usdAnnotations={showUsd ? annotations : undefined} key={`exposure:${inspectorNode.id}`} lang={lang}
-            links={activeTransfers.links} observations={network.categoryObservations}
+            links={activeTransfers.links} observations={network.categoryObservations} theme={theme}
             open={edge => setSelection({ id: edge.id, fromNode: inspectorNode.id })} />}
           {inspectorNode.address && activeTransfers.links.length > 0 && <GraphIndirectExposure pathAction={pathAction} key={`indirect:${inspectorNode.id}`} focus={inspectorNode.id}
             edges={visible.edges} observations={network.categoryObservations} lang={lang}
@@ -2046,13 +1928,13 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
               </li>;
             })}
           </ul>}
-          {!workspace && inspectorNode.address && <p className="mt-2"><a className="link inline-flex min-h-11 items-center" target="_blank" rel="noreferrer"
+          {!workspace && inspectorNode.address && <p className="mt-2"><a className="link inline-flex tap items-center" target="_blank" rel="noreferrer"
             href={href("/entities?address=" + encodeURIComponent(inspectorNode.address), lang)}>
             {ru ? "Метки адреса в каталоге ↗" : "Address labels in catalog ↗"}
           </a></p>}
-          {!workspace && inspectorNode.address && !checkId && <a className="link inline-flex min-h-11 items-center" href={href(`/report/${inspectorNode.address}`, lang)}>{ru ? "Открыть отдельную проверку" : "Open a separate check"}</a>}
+          {!workspace && inspectorNode.address && !checkId && <a className="link inline-flex tap items-center" href={href(`/report/${inspectorNode.address}`, lang)}>{ru ? "Открыть отдельную проверку" : "Open a separate check"}</a>}
           {/* Entity nodes come only from reports saved while OpenSanctions was used. */}
-          {inspectorNode.type === "entity" && <a className="link inline-flex min-h-11 items-center" target="_blank" rel="noreferrer" href={`https://www.opensanctions.org/entities/${encodeURIComponent(inspectorNode.id.slice(2))}/`}>OpenSanctions</a>}
+          {inspectorNode.type === "entity" && <a className="link inline-flex tap items-center" target="_blank" rel="noreferrer" href={`https://www.opensanctions.org/entities/${encodeURIComponent(inspectorNode.id.slice(2))}/`}>OpenSanctions</a>}
           {activeView?.pinned && <p className="mt-2 text-xs text-ink-soft">{ru ? "Положение закреплено" : "Position pinned"}</p>}
           {walletStatus && <p className="mt-1 text-ink-soft" role="status">{
             walletStatus === "loading" ? (ru ? "Загружаем второй уровень…" : "Loading the second hop…")
@@ -2105,11 +1987,11 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
       dismissNode();
     },
   };
-  const canvasStyle = { backgroundColor: GRAPH.canvas, backgroundImage: `radial-gradient(circle, ${GRAPH.dot} 1px, transparent 1.25px)`, backgroundSize: "22px 22px", backgroundPosition: "center" };
+  const canvasStyle = { backgroundColor: colors.canvas, backgroundImage: `radial-gradient(circle, ${colors.dot} 1px, transparent 1.25px)`, backgroundSize: "22px 22px", backgroundPosition: "center" };
   const canvasBox = <div ref={box} data-flow-preview={simpleFlow || undefined} tabIndex={workspace ? 0 : -1}
     // Sync the renderer before hit testing if scrolling or toolbars moved the canvas.
     onPointerDownCapture={() => cyRef.current?.resize()} aria-keyshortcuts={onPasteAddress ? "Control+V Meta+V" : undefined} onPointerEnter={() => cyRef.current?.resize()}
-    className={workspace ? "size-full" : "h-[max(360px,60dvh)] w-full sm:h-[480px]"} role="img" aria-label={d.graph.title} />;
+    className={workspace ? "size-full" : "h-[max(360px,60dvh)] w-full sm:h-[540px]"} role="img" aria-label={d.graph.title} />;
   const canvasMessages = <>
     {emptyHint && <div className="pointer-events-none absolute inset-x-4 top-1/2 mx-auto max-w-md -translate-y-1/2 rounded-md border border-rule bg-surface p-3 text-center text-sm text-ink-soft">{emptyHint}</div>}
     {(!ready || mapError) && <p className="pointer-events-none absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-ink-soft">
@@ -2122,15 +2004,15 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
   const fitButton = <Button variant="quiet" size="sm" icon={<Scan size={16} aria-hidden />} onClick={() => fitGraph()}>{ru ? "Вписать" : "Fit"}</Button>;
   const canvasReady = ready && !mapError && hasCanvasContent;
 
-  // Отчёт (05-app.md, б): карта без панели инструментов — в углу «−», «+», «Вписать», под картой легенда в одну строку.
+  // Отчёт (05-app.md, б): над картой — как её читать и «−», «+», «Вписать»; под картой — легенда в одну строку.
   if (!workspace) return <div {...root}>
     {savedHistory && <div className="mb-3">{savedHistory}</div>}
-    <div className="relative overflow-hidden rounded-md border border-rule" style={canvasStyle}>
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <p className="min-w-0 flex-1 basis-72 text-sm text-ink-soft">{d.graph.aside}</p>
+      {canvasReady && <div role="group" aria-label={ru ? "Масштаб карты" : "Map zoom"} className="flex items-center gap-0.5">{zoomOut}{zoomIn}{fitButton}</div>}
+    </div>
+    <div className="relative overflow-hidden rounded-card border border-rule" style={canvasStyle}>
       {canvasBox}
-      {canvasReady && <div role="group" aria-label={ru ? "Масштаб карты" : "Map zoom"}
-        className="absolute right-2 bottom-2 z-[1] flex items-center gap-0.5 rounded-full border border-rule bg-surface p-0.5 shadow-pop">
-        {zoomOut}{zoomIn}{fitButton}
-      </div>}
       {canvasMessages}
     </div>
     {mapError && nodePicker && <div className="mt-3 max-w-md">{nodePicker}</div>}
@@ -2174,14 +2056,14 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
   }
   const transfersTitle = `${ru ? "Переводы" : "Transfers"} · ${transferCount}`;
   const transfersTools = <>
-    {filterPills.map(pill => <span key={pill} className="type-pill inline-flex h-8 shrink-0 items-center rounded-full border border-line-strong bg-surface px-3 text-ink">{pill}</span>)}
+    {filterPills.map(pill => <span key={pill} className="type-pill inline-flex h-7 shrink-0 items-center rounded-sm border border-rule bg-surface-2 px-2.5 text-ink">{pill}</span>)}
     {showFilters && <Button size="sm" className="shrink-0 aria-expanded:border-ink" aria-expanded={filtersOpen} aria-controls={filtersOpen ? filtersId : undefined}
       icon={<SlidersHorizontal size={16} aria-hidden />} onClick={() => setFiltersOpen(open => !open)}>
       {ru ? "Фильтры" : "Filters"}{filterCount > 0 && ` · ${filterCount}`}</Button>}
     {filtered && <Button variant="quiet" size="sm" className="shrink-0 px-3" onClick={resetFilters}>{ru ? "Сбросить" : "Reset"}</Button>}
   </>;
   const filtersCard = filtersOpen && showFilters && <section id={filtersId} aria-label={ru ? "Фильтры" : "Filters"}
-    className={sheet ? "space-y-2 rounded-md border border-rule p-3" : "absolute bottom-3 left-3 z-[4] max-h-[calc(100%-1.5rem)] w-[min(40rem,calc(100%-1.5rem))] space-y-2 overflow-y-auto rounded-window border border-rule bg-surface p-4 shadow-pop"}>
+    className={sheet ? "space-y-2 rounded-md border border-rule p-3" : "absolute bottom-3 left-3 z-[4] max-h-[calc(100%-1.5rem)] w-[min(40rem,calc(100%-1.5rem))] space-y-2 overflow-y-auto rounded-card border border-rule bg-surface p-4 shadow-pop"}>
     <div className="flex items-center justify-between gap-2">
       <h2 className="type-h3">{ru ? "Фильтры" : "Filters"}</h2>
       <Button variant="quiet" size="icon" aria-label={ru ? "Закрыть фильтры" : "Close filters"} onClick={() => setFiltersOpen(false)}><X size={18} aria-hidden /></Button>
@@ -2194,7 +2076,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
   const transfersId = toolsId + "-transfers";
   const bottomPanel = <section aria-label={transfersTitle} className={`flex shrink-0 flex-col border-t border-rule bg-surface ${panels.bottom ? "h-[200px]" : "h-11"}`}>
     <div className="flex h-11 shrink-0 items-center gap-2 pl-3">
-      <h2 className="shrink-0 text-sm font-bold tabular-nums">{transfersTitle}</h2>
+      <h2 className="shrink-0 text-sm font-medium tabular-nums">{transfersTitle}</h2>
       <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">{transfersTools}</div>
       <Button variant="quiet" size="icon" aria-expanded={panels.bottom} aria-controls={transfersId}
         aria-label={panels.bottom ? (ru ? "Свернуть «Переводы»" : "Collapse “Transfers”") : (ru ? "Развернуть «Переводы»" : "Expand “Transfers”")}
@@ -2230,8 +2112,8 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
         <div key={name} className="rounded-md bg-surface-2 px-3 py-2"><dt className="text-xs text-ink-soft">{name}</dt><dd className="type-h3 tabular-nums">{value}</dd></div>)}
     </dl>
     <div className="flex flex-wrap gap-1.5">
-      <Badge tone="critical">{d.level.high} · {riskCount("high")}</Badge>
-      <Badge tone="attention">{d.level.medium} · {riskCount("medium")}</Badge>
+      <Badge tone={riskCount("high") ? "critical" : "neutral"}>{d.level.high} · {riskCount("high")}</Badge>
+      <Badge tone={riskCount("medium") ? "attention" : "neutral"}>{d.level.medium} · {riskCount("medium")}</Badge>
       <Badge>{d.level.low} · {riskCount("low")}</Badge>
     </div>
     <p className="text-xs text-ink-soft">{[
@@ -2247,7 +2129,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
     {savedHistory}
     {coverage}
     {legendRows}
-    <p className="rounded-md bg-surface-2 p-3 font-semibold">{ru ? "Нажмите на узел или связь — подробности появятся здесь." : "Select a node or a connection to see its details here."}</p>
+    <p className="rounded-md bg-surface-2 p-3 font-medium">{ru ? "Нажмите на узел или связь — подробности появятся здесь." : "Select a node or a connection to see its details here."}</p>
   </div>;
 
   const closeLabel = ru ? "Закрыть и снять выбор" : "Close and clear selection";
@@ -2261,7 +2143,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
     </Button>
   </div>;
   const collapse = (side: "left" | "right", label: string) => <Button size="icon" aria-expanded aria-label={label} title={label}
-    className={`absolute top-1/2 z-[2] -translate-y-1/2 shadow-plate ${side === "left" ? "left-2" : "right-2"}`}
+    className={`absolute top-1/2 z-[2] -translate-y-1/2 ${side === "left" ? "left-2" : "right-2"}`}
     onClick={() => setPanels(current => ({ ...current, [side]: false }))}>
     {side === "left" ? <PanelLeftClose size={18} aria-hidden /> : <PanelRightClose size={18} aria-hidden />}
   </Button>;
@@ -2275,14 +2157,14 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
   </aside> : strip("right", ru ? "Показать инспектор" : "Show the inspector");
 
   const divider = <span aria-hidden className="mx-1 h-6 w-px shrink-0 bg-rule" />;
-  const capsule = canvasReady && <div role="toolbar" aria-label={ru ? "Инструменты холста" : "Canvas tools"}
-    className="absolute bottom-3 left-1/2 z-[3] flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-0.5 overflow-x-auto rounded-full border border-rule bg-surface p-1 shadow-pop">
+  const canvasTools = canvasReady && <div role="toolbar" aria-label={ru ? "Инструменты холста" : "Canvas tools"}
+    className="absolute bottom-3 left-1/2 z-[3] flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-0.5 overflow-x-auto rounded-field border border-rule bg-surface p-1 shadow-pop">
     {editControls}{editControls && divider}
     {desktop && <>{zoomOut}<span className="w-12 shrink-0 text-center font-mono text-sm tabular-nums">{Math.round(zoomLevel * 100)} %</span>{zoomIn}</>}
     {fitButton}
-    {desktop && desk?.arrange && <>{divider}<div role="group" aria-label={ru ? "Расставить" : "Arrange"} className="flex shrink-0 rounded-full bg-surface-2 p-0.5">
+    {desktop && desk?.arrange && <>{divider}<div role="group" aria-label={ru ? "Расставить" : "Arrange"} className="flex shrink-0 rounded-sm bg-surface-2 p-0.5">
       {([undefined, "time"] as const).map(order => <Button key={order ?? "steps"} variant="quiet" size="sm" aria-pressed={desk.order === order}
-        className="aria-pressed:bg-surface aria-pressed:shadow-card" onClick={() => arrange(order)}>
+        className="rounded-sm aria-pressed:bg-plate" onClick={() => arrange(order)}>
         {order ? (ru ? "Время" : "Time") : (ru ? "Шаги" : "Steps")}</Button>)}
     </div></>}
     {onChangeAnnotation && <Button variant="quiet" size="sm" aria-pressed={addingAnnotation} disabled={annotations.length >= CASE_ANNOTATION_LIMIT}
@@ -2316,22 +2198,17 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
     unloadedAddresses?.length ? (ru ? `загружается ${unloadedAddresses.length}` : `loading ${unloadedAddresses.length}`) : (ru ? "загружено всё" : "all loaded"),
   ].join(" · ")}</p>;
 
+  // A phone sheet covers the bottom of the canvas: the graph moves up by half of the sheet, so its middle stays in sight.
+  const lift = !sheet ? "" : "motion-safe:transition-transform motion-safe:duration-200 " + (phoneSheet ? "-translate-y-[30dvh]" : hasDetails ? "-translate-y-[20dvh]" : "");
   const canvasArea = <div onPointerLeave={leavePreview} className="relative min-h-0 flex-1 overflow-hidden" style={canvasStyle}>
     {/* Cytoscape makes its container `position: relative`, so the box fills a positioned wrapper instead of being one. */}
-    <div className="absolute inset-0">{canvasBox}</div>
-    {counts}
-    {statusCard}
-    {desktop && panels.left && collapse("left", ru ? "Свернуть панель «Узлы»" : "Collapse the “Nodes” panel")}
-    {desktop && panels.right && collapse("right", ru ? "Свернуть инспектор" : "Collapse the inspector")}
-    {!sheet && filtersCard}
-    {capsule}
-    {desktop && showMinimap && canvasReady && rendered && <GraphMinimap core={rendered.core} id={minimapId} ru={ru} className="absolute right-3 bottom-[4.75rem]" />}
+    <div className={`absolute inset-0 ${lift}`}>{canvasBox}
     {!commandsOpen && !drawingArrow && hover && (hoveredArrow || hoveredTransfers) && <aside ref={preview} key={hover.id}
       aria-label={hoveredArrow ? (ru ? "Кратко о связи" : "Connection preview") : (ru ? "Кратко об узле" : "Node preview")}
       onPointerEnter={keepPreview} onPointerLeave={leavePreview} onFocus={keepPreview} onBlur={leavePreview}
       className="absolute z-[3] w-56 max-w-[calc(100%_-_1rem)] overflow-auto overscroll-contain rounded-md border border-rule bg-surface p-3 shadow-pop"
       style={{ [hover.horizontal]: hover.offsetX, top: hover.top, maxHeight: `calc(100% - ${hover.top + 8}px)` }}>
-      {hoveredNode && hoveredTransfers && <><p className="break-words text-sm font-semibold">{displayNodeLabel(hoveredNode, nodeViews)}</p>
+      {hoveredNode && hoveredTransfers && <><p className="break-words text-sm font-medium">{displayNodeLabel(hoveredNode, nodeViews)}</p>
       {hoveredNode.address && <GraphAddressCopy address={hoveredNode.address} ru={ru} showField />}
       <NodeClassification node={hoveredNode} categories={categories} lang={lang} />
       <NodeAssessment assessment={assessments.get(hoveredNode.address ?? "")} node={hoveredNode} lang={lang} />
@@ -2345,7 +2222,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
         if (hoveredNode.id === activeNodeId) nodePanel.current?.focus({ preventScroll: true });
       }}>{ru ? "Открыть карточку" : "Open node details"}</Button></>}
       {hoveredArrow && <>
-        <p className="text-sm font-semibold tabular-nums">{edgeAmount(hoveredArrow, d.locale)} {hoveredArrow.asset}</p>
+        <p className="text-sm font-medium tabular-nums">{edgeAmount(hoveredArrow, d.locale)} {hoveredArrow.asset}</p>
         {(showUsd || hoveredUsd) && <p className="text-xs">{connectionUsdLabel(hoveredUsd, ru)}</p>}
         <p className="mt-1 break-words font-mono text-xs" translate="no">{flowLabel(hoveredArrow)}</p>
         <p className="mt-2 text-xs">{connectionCountText(hoveredArrow, ru)}</p>
@@ -2431,6 +2308,14 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
         {bulkColorLimit && <p className="mt-1 text-xs text-ink-soft">{ru ? "Предел цветных связей" : "Colored connection limit"} · {MAX_COLORED_CONNECTIONS}</p>}
       </div>}
     </div>}
+    </div>
+    {counts}
+    {statusCard}
+    {desktop && panels.left && collapse("left", ru ? "Свернуть панель «Узлы»" : "Collapse the “Nodes” panel")}
+    {desktop && panels.right && collapse("right", ru ? "Свернуть инспектор" : "Collapse the inspector")}
+    {!sheet && filtersCard}
+    {canvasTools}
+    {desktop && showMinimap && canvasReady && rendered && <GraphMinimap core={rendered.core} id={minimapId} ru={ru} className="absolute right-3 bottom-[4.75rem]" />}
     {canvasMessages}
   </div>;
 
@@ -2441,7 +2326,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
     {grow}
     <Button variant="quiet" size="icon" aria-label={ru ? "Закрыть лист" : "Close sheet"} onClick={close}><X size={18} aria-hidden /></Button>
   </div>;
-  const sheetClass = "absolute inset-x-0 bottom-12 z-[6] flex flex-col rounded-t-window border-t border-rule bg-surface shadow-pop";
+  const sheetClass = "absolute inset-x-0 bottom-12 z-[6] flex flex-col rounded-t-card border-t border-rule bg-surface shadow-pop";
   const growLabel = tallSheet ? (ru ? "Свернуть лист" : "Shrink sheet") : (ru ? "Развернуть лист" : "Expand sheet");
   const phone = sheet && <>
     {phoneSheet && <section aria-label={phoneSheet === "nodes" ? nodesLabel : transfersTitle} className={`${sheetClass} h-[60%]`}>
@@ -2461,7 +2346,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
     </section>}
     <div role="group" aria-label={ru ? "Разделы стола" : "Desk sections"} className="flex h-12 shrink-0 items-center gap-1 border-t border-rule bg-surface px-2">
       {segments.map(([key, label]) => <Button key={label} variant="quiet" size="sm" aria-pressed={phoneSheet === key}
-        className="flex-1 aria-pressed:bg-ink aria-pressed:text-paper" onClick={() => setPhoneSheet(key)}>{label}</Button>)}
+        className="flex-1 aria-pressed:bg-plate" onClick={() => setPhoneSheet(key)}>{label}</Button>)}
     </div>
   </>;
 

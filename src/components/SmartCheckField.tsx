@@ -140,14 +140,15 @@ export function SmartCheckField({ lang, variant = "page" }: { lang: Lang; varian
       event.preventDefault();
       void check();
     }}
-    className={`block max-h-60 w-full resize-none rounded-field border border-control bg-surface pl-4 font-mono text-sm leading-6 text-ink field-sizing-content `
-      + `transition-colors duration-150 placeholder:text-ink-mute hover:border-ink-soft aria-invalid:border-danger `
-      + (full ? "min-h-14 py-3.75 pr-14" : "min-h-14 py-3.75 pr-34 sm:min-h-12 sm:py-2.75 sm:pr-4")} />;
+    className={`block max-h-60 w-full resize-none rounded-field border border-control bg-surface pl-4 font-mono text-base leading-6 text-ink field-sizing-content `
+      // 16 px под палец: мельче iOS увеличивает страницу при касании поля.
+      + `transition-colors duration-150 placeholder:text-sm placeholder:leading-6 placeholder:text-ink-mute hover:border-ink-soft aria-invalid:border-danger-text pointer-fine:text-sm `
+      + (full ? "min-h-14 py-3.75 pr-14" : "min-h-14 py-3.75 pr-34 sm:min-h-10 sm:py-1.75 sm:pr-4 sm:pointer-coarse:min-h-11 sm:pointer-coarse:py-2.25")} />;
   const word = ru ? "Проверить" : "Check";
   // In the header the button sits inside the field on a phone, so it stays as narrow as its word: no wider loading label there.
   const submit = full
     ? <Button type="submit" variant="primary" loading={working} loadingLabel={ru ? "Проверяем…" : "Checking…"} className="w-full px-6.5">{word}</Button>
-    : <Button type="submit" variant="primary" disabled={working} className="max-sm:min-h-11 max-sm:px-4.5">{word}</Button>;
+    : <Button type="submit" variant="primary" disabled={working} className="max-sm:tap max-sm:px-4.5">{word}</Button>;
 
   return <form noValidate className="min-w-0" onSubmit={event => { event.preventDefault(); void check(); }}>
     <label htmlFor={id} className="sr-only">{label}</label>
@@ -155,7 +156,7 @@ export function SmartCheckField({ lang, variant = "page" }: { lang: Lang; varian
     <div className={`relative grid gap-x-2 gap-y-3 sm:items-start ${full ? "sm:grid-cols-[minmax(0,1fr)_auto]" : "sm:grid-cols-[minmax(0,26.25rem)_auto]"}`}>
       {full ? <div className="relative min-w-0">
         {field}
-        <span className="absolute top-1.5 right-1.5">
+        <span className="absolute top-0 right-1.5 flex h-14 items-center">
           <Button variant="quiet" size="icon" aria-label={ru ? "Вставить из буфера" : "Paste from clipboard"} onClick={() => void paste()}
             icon={<ClipboardPaste aria-hidden className="size-5 text-ink-soft" />} />
         </span>
@@ -170,11 +171,11 @@ export function SmartCheckField({ lang, variant = "page" }: { lang: Lang; varian
     </p>}
     {full && <>
       <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-1">
-        <Link className="link inline-flex min-h-11 items-center text-sm font-semibold" href={href("/analysis/trace", lang)}>{ru ? "Связь двух адресов" : "Link between two addresses"}</Link>
-        <Link className="link inline-flex min-h-11 items-center text-sm font-semibold" href={href("/analysis/sanctions", lang)}>{ru ? "Только списки и метки" : "Lists and labels only"}</Link>
+        <Link className="link inline-flex tap items-center text-sm font-medium" href={href("/analysis/trace", lang)}>{ru ? "Связь двух адресов" : "Link between two addresses"}</Link>
+        <Link className="link inline-flex tap items-center text-sm font-medium" href={href("/analysis/sanctions", lang)}>{ru ? "Только списки и метки" : "Lists and labels only"}</Link>
         {storage && <span className="inline-flex flex-wrap items-center gap-x-3">
           <Switch checked={deep} disabled={!session} onChange={setDeep}>{ru ? "Глубокая — создаст кейс" : "Deep — opens a case"}</Switch>
-          {session === null && <Link className="link inline-flex min-h-11 items-center text-sm" href={href("/account", lang)}>{ru ? "Войти" : "Sign in"}</Link>}
+          {session === null && <Link className="link inline-flex tap items-center text-sm" href={href("/account", lang)}>{ru ? "Войти" : "Sign in"}</Link>}
         </span>}
       </div>
       {deep && <div className="mt-3 max-w-xl space-y-2">
@@ -185,7 +186,7 @@ export function SmartCheckField({ lang, variant = "page" }: { lang: Lang; varian
           ? "Результат сохраняется в новом приватном кейсе. На адрес — до 800 переводов USDT-TRC20 или 100 транзакций Bitcoin."
           : "Results are saved in a new private case. Each address is checked for up to 800 USDT-TRC20 transfers or 100 Bitcoin transactions."}</p>
       </div>}
-      {caseUrl && <Link className="link mt-2 inline-flex min-h-11 items-center text-sm" href={caseUrl}>{ru ? "Открыть кейс" : "Open case"}</Link>}
+      {caseUrl && <Link className="link mt-2 inline-flex tap items-center text-sm" href={caseUrl}>{ru ? "Открыть кейс" : "Open case"}</Link>}
     </>}
   </form>;
 }

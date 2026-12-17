@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { WalletBlockAction } from "./WalletBlockAction";
@@ -7,7 +8,7 @@ import { BitcoinWalletPatterns } from "./BitcoinOutputReview";
 import { TronReportTransfers } from "./TronReportTransfers";
 import { FundSources } from "@/components/FundSources";
 import { AddressText } from "@/components/ui/AddressText";
-import { RiskBadge, SeverityBadge } from "@/components/ui/Badge";
+import { RiskBadge, RiskScore, SeverityBadge } from "@/components/ui/Badge";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { SignInPrompt } from "@/components/ui/EmptyState";
 import { Field, Input, Select } from "@/components/ui/Field";
@@ -70,7 +71,7 @@ export function ReadRiskSnapshot({ id, token, lang, transaction, sourcesBack, mo
     return () => controller.abort();
   }, [id, token]);
   return <div className="space-y-3">
-    <Link className="-ml-3 inline-flex min-h-11 items-center gap-2 rounded-full pr-4 pl-3 text-sm font-bold hover:bg-surface-2" href={sourcesBack ?? href("/analysis/history", lang)}>
+    <Link className="-ml-2 inline-flex tap items-center gap-2 rounded-field pr-3 pl-2 text-sm font-medium text-ink-soft hover:bg-surface-2 hover:text-ink" href={sourcesBack ?? href("/analysis/history", lang)}>
       <span aria-hidden>←</span>{sourcesBack ? (ru ? "Другой отчёт" : "Another report") : (ru ? "История проверок" : "Check history")}</Link>
     {snapshot === undefined ? <p role="status" className="text-ink-soft">{ru ? "Открываем сохранённый отчёт…" : "Opening saved report…"}</p>
       : snapshot && sourcesBack ? <SourceSnapshot token={token} snapshot={snapshot} lang={lang} mode={mode} />
@@ -87,7 +88,7 @@ export function SavedReportRow({ report, lang, action, showAddress = true }: { r
   return <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
     <div className="min-w-0 space-y-1">
       {showAddress && <p className="font-mono text-sm break-all" translate="no">{report.address}</p>}
-      <p className={showAddress ? "type-meta text-ink-soft" : "font-semibold"}>{[showAddress && chainLabel(report.chain), `${fmtDateTime(report.generated_at, lang)} UTC`,
+      <p className={showAddress ? "type-meta text-ink-soft" : "font-medium"}>{[showAddress && chainLabel(report.chain), `${fmtDateTime(report.generated_at, lang)} UTC`,
         !showAddress && coverage].filter(Boolean).join(" · ")}</p>
       {!showAddress && <p className="type-meta break-all text-ink-soft">{report.id}</p>}
     </div>
@@ -100,8 +101,8 @@ export function SavedReportRow({ report, lang, action, showAddress = true }: { r
 
 function Risk({ level, score, lang, size = "sm" }: { level: RiskLevel | null; score: number | null; lang: Lang; size?: "sm" | "md" }) {
   if (!level || score === null) return <RiskBadge level="unknown" lang={lang} size={size} />;
-  return <span className="inline-flex items-center gap-2"><RiskBadge level={level} lang={lang} size={size} />
-    <span className={size === "md" ? "type-number" : "font-bold tabular-nums"}>{score}</span></span>;
+  if (size === "sm") return <RiskScore level={level} score={score} lang={lang} />;
+  return <span className="inline-flex items-center gap-2"><RiskBadge level={level} lang={lang} /><span className="type-number">{score}</span></span>;
 }
 
 /** The head of a saved report: the network, the address, the risk, when and how it was checked, and its number. */
@@ -148,13 +149,13 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
 function SourceSnapshot({ token, snapshot, lang, mode }: { token: string; snapshot: SavedRiskSnapshot; lang: Lang; mode: SnapshotMode }) {
   const ru = lang === "ru";
   const { report } = snapshot;
-  return <article className="space-y-5 rounded-card border border-rule bg-surface p-5 shadow-card sm:p-6">
+  return <article className="space-y-5 rounded-card border border-rule bg-surface p-4 sm:p-5">
     <SnapshotHead snapshot={snapshot} lang={lang} title={ru ? "Сохранённый отчёт" : "Saved report"} />
     <SnapshotActions token={token} snapshot={snapshot} lang={lang} />
     {mode === "coinjoin" ? <Part title={ru ? "Признаки CoinJoin" : "CoinJoin patterns"}>{report.chain === "bitcoin" ? <BitcoinWalletPatterns report={report} lang={lang} />
       : <p>{ru ? "Для этого разбора нужен сохранённый отчёт Bitcoin." : "This review requires a saved Bitcoin report."}</p>}</Part>
       : <FundSources report={report} lang={lang} outgoing={mode === "fund-destinations"} />}
-    <Link className="link inline-flex min-h-11 items-center text-sm font-semibold" href={href(`/risk-reports?report=${snapshot.id}`, lang)}>
+    <Link className="link inline-flex tap items-center text-sm font-medium" href={href(`/risk-reports?report=${snapshot.id}`, lang)}>
       {ru ? "Открыть полный отчёт" : "Open full report"}
     </Link>
   </article>;
@@ -240,7 +241,7 @@ function ReportSearch({ token, lang, initial }: { token: string; lang: Lang; ini
       {/* Found by an address, every report is of that address: it is shown once, above the rows. */}
       {query?.kind === "address" && matches.reports[0] && <p className="font-mono text-sm break-all text-ink-soft" translate="no">{matches.reports[0].address}</p>}
       {matches.reports.length ? <ul className="divide-y divide-rule">{matches.reports.map(report => <SavedReportRow key={report.id} report={report} lang={lang}
-        showAddress={query?.kind !== "address"} action={<Button variant="quiet" size="sm" disabled={busy} onClick={() => void open(report.id)}>{ru ? "Открыть ›" : "Open ›"}</Button>} />)}</ul>
+        showAddress={query?.kind !== "address"} action={<Button variant="quiet" size="sm" disabled={busy} onClick={() => void open(report.id)}>{ru ? "Открыть" : "Open"}<ChevronRight aria-hidden className="-ml-1.5 size-4" /></Button>} />)}</ul>
         : <p className="text-ink-soft">{ru ? "По этому запросу сохранённых отчётов нет." : "No saved reports match this search."}</p>}
       {query && (query.page > 0 || matches.more) && <div className="mt-3 flex gap-2">
         <Button size="sm" disabled={busy || query.page === 0} onClick={() => void search({ ...query, page: query.page - 1 })}>{ru ? "Назад" : "Previous"}</Button>
@@ -261,14 +262,14 @@ function Snapshot({ token, snapshot, direction, txId, lang }: {
   const flags = [...report.flags].sort((a, b) => GRAVITY[b.severity] - GRAVITY[a.severity]);
   const analyses = (["fund-destinations", ...report.chain === "bitcoin" ? ["coinjoin" as const] : []] as const)
     .map(mode => ({ mode, path: href(fundSourcePath({ chain: report.chain, address: report.address, report: snapshot.id, page: 0, mode }), lang) }));
-  return <article className="space-y-5 rounded-card border border-rule bg-surface p-5 shadow-card sm:p-6">
+  return <article className="space-y-5 rounded-card border border-rule bg-surface p-4 sm:p-5">
     <SnapshotHead snapshot={snapshot} lang={lang} title={ru ? "Сохранённый отчёт" : "Saved report"} />
     <SnapshotActions token={token} snapshot={snapshot} lang={lang} />
     {flags.length > 0 && <Part title={ru ? "Факторы и наблюдения" : "Factors and observations"}>
       <ul className="divide-y divide-rule">{flags.map((flag, index) => {
         const text = flagText(flag, lang, report.chain);
         return <li key={`${flag.code}:${index}`} className="flex items-start justify-between gap-3 py-3">
-          <div className="min-w-0"><p className="text-sm font-semibold">{text.title}</p>{text.detail && <p className="type-small text-ink-soft">{text.detail}</p>}</div>
+          <div className="min-w-0"><p className="text-sm font-medium">{text.title}</p>{text.detail && <p className="type-small text-ink-soft">{text.detail}</p>}</div>
           <SeverityBadge severity={flag.severity} lang={lang} />
         </li>;
       })}</ul>
@@ -279,14 +280,14 @@ function Snapshot({ token, snapshot, direction, txId, lang }: {
     <Part title={ru ? "Ваша политика" : "Your policy"}>
       <p className="type-small text-ink-soft">{ru ? "Схема из раздела «Схемы» решает, что делать с этим отчётом; итог — ваша политика, не оценка сервиса."
         : "A scheme from «Schemes» decides what to do with this report; its outcome is your policy, not the service's rating."}</p>
-      <Link className="link inline-flex min-h-11 items-center text-sm font-semibold" href={`${href("/runs", lang)}?report=${snapshot.id}`}>{ru ? "Запустить политику" : "Run a policy"}</Link>
+      <Link className="link inline-flex tap items-center text-sm font-medium" href={`${href("/runs", lang)}?report=${snapshot.id}`}>{ru ? "Запустить политику" : "Run a policy"}</Link>
     </Part>
     <Part title={`${ru ? "Транзакции" : "Transactions"} · ${directionLabel[direction][lang]}`}>
       {report.chain === "tron" ? <TronReportTransfers key={snapshot.id} lang={lang} address={report.address} evidence={report.evidence ?? []}
         native={report.nativeTrxHistory} conflicts={report.tronTransferConflicts} usdtUnavailable={report.facts.historyStatus === "error"} direction={direction} hash={txId ?? undefined} />
         : transactions.length ? <ul className="divide-y divide-rule">
           {transactions.map((tx, index) => <li key={`${tx.txId}:${index}`} className="py-2 text-sm">
-            <a className="link inline-flex min-h-11 items-center font-mono break-all" href={transactionUrl(tx)} target="_blank" rel="noreferrer">{tx.txId}</a>
+            <a className="link inline-flex tap items-center font-mono break-all" href={transactionUrl(tx)} target="_blank" rel="noreferrer">{tx.txId}</a>
             <p className="type-small text-ink-soft">
               {directionLabel[tx.direction]?.[lang] ?? "—"} · {tx.amount} {tx.asset}
               {tx.timestamp ? ` · ${fmtDateTime(new Date(tx.timestamp).toISOString(), lang)} UTC` : ""}

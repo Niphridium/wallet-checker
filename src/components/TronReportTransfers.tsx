@@ -34,7 +34,7 @@ const STEP = 25;
 /** Ссылка на транзакцию в обозревателе (новая вкладка): короткий хеш, полный — в подсказке и для экранного диктора. */
 export function TxLink({ txId, url, lang }: { txId: string; url: string; lang: Lang }) {
   return (
-    <a href={url} target="_blank" rel="noreferrer" translate="no" className="link inline-flex min-h-11 items-center">
+    <a href={url} target="_blank" rel="noreferrer" translate="no" className="link inline-flex tap items-center">
       <AddressText value={txId} kind="hash" display="short" lang={lang} />
     </a>
   );
@@ -85,7 +85,7 @@ export function TronReportTransfers({ evidence, native, conflicts = [], usdtUnav
           {Object.entries(directions).map(([key, label]) => <option value={key} key={key}>{label}</option>)}
         </Select>
       </Field>}
-      <p role="status" className="flex min-h-11 items-center text-sm text-ink-soft">{ru ? "Строк" : "Rows"}: {rows.length}</p>
+      <p role="status" className="flex tap items-center text-sm text-ink-soft">{ru ? "Строк" : "Rows"}: {rows.length}</p>
     </div>}
     {asset !== "USDT" && <p className={note}>{!native
       ? (ru ? "В этом снимке история TRX не собиралась." : "TRX history was not collected for this snapshot.")
@@ -101,12 +101,12 @@ export function TronReportTransfers({ evidence, native, conflicts = [], usdtUnav
       {rows.slice(0, limit).map(row => <li key={row.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-1.5">
         <span className="type-meta w-34 shrink-0 text-ink-soft">{row.time ? compactDateTime(row.time, lang) : "—"}</span>
         <span className="flex min-w-0 flex-1 basis-40 items-center gap-2">
-          <span aria-hidden className="w-4 shrink-0 text-center font-bold">{row.direction === "incoming" ? "←" : row.direction === "outgoing" ? "→" : "↔"}</span>
+          <span aria-hidden className="w-4 shrink-0 text-center font-medium">{row.direction === "incoming" ? "←" : row.direction === "outgoing" ? "→" : "↔"}</span>
           <span className="sr-only">{rowDirection[row.direction]}</span>
-          {row.peer && labels[row.peer] ? <span className="truncate font-semibold" title={row.peer}>{labels[row.peer]}</span>
+          {row.peer && labels[row.peer] ? <span className="truncate font-medium" title={row.peer}>{labels[row.peer]}</span>
             : row.peer && <span translate="no"><AddressText value={row.peer} display="short" lang={lang} /></span>}
         </span>
-        <span className="font-bold whitespace-nowrap tabular-nums">{row.amount}</span>
+        <span className="font-medium whitespace-nowrap tabular-nums">{row.amount}</span>
         <TxLink txId={row.txId} url={transactionUrl(row)} lang={lang} />
         {filters && <AnalyzeTransactionLink lang={lang} chain="tron" txId={row.txId} />}
       </li>)}

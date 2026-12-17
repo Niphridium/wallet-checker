@@ -12,12 +12,13 @@ import { chainByFormat } from "@/lib/chains/address";
 import { getDict, href, plural, type Lang } from "@/lib/i18n";
 import { fundSourcePath } from "@/lib/reports/fund-source-location";
 import { levelFromScore } from "@/lib/risk/scoring";
-import { shortAddr, type GraphEdge, type GraphNode } from "@/lib/risk/graph";
+import type { GraphEdge, GraphNode } from "@/lib/risk/graph";
 import { graphCounterpartyRows } from "@/lib/risk/graph-counterparties";
 import { formatGraphUnits } from "@/lib/risk/graph-transfer-filter";
 import { NODE_MARK_KEYS, NODE_MARKS, type NodeMark } from "@/lib/ui/palette";
 import { nodeId } from "@/core/cases/desk-fields";
 import { GRAPH_REPORT_LIMITS } from "@/core/cases/graph-report";
+import { shortAddr } from "@/shared/short-addr";
 import { GraphReportPanel } from "../report/GraphReportPanel";
 import { bandedSteps } from "./bands";
 import { EXPAND_LIMIT, expansionBatch, pickPeer } from "./expand-choice";
@@ -98,7 +99,7 @@ function GroupDialog({ lang, title, submitLabel, groups, name: initialName = "",
     else dialog.current?.close();
   }
   return <dialog ref={dialog} aria-labelledby={titleId} onClose={onClose}
-    className="m-auto w-[min(28rem,calc(100%-2rem))] overscroll-contain rounded-md border border-rule bg-surface p-6 text-ink shadow-pop backdrop:bg-ink/40">
+    className="m-auto w-[min(28rem,calc(100%-2rem))] overscroll-contain rounded-md border border-rule bg-surface p-6 text-ink shadow-pop backdrop:bg-scrim/60">
     <form onSubmit={submit} className="space-y-4">
       <h2 id={titleId} className="type-h3">{title}</h2>
       {groups && groups.length > 0 && <Field label={ru ? "Куда добавить" : "Add to"}>
@@ -157,10 +158,10 @@ function PickedNodes({ lang, marks, nodes, edit, clear, report }: {
         className="flex items-center gap-2.5 rounded-md border border-ink bg-surface px-3 py-2">
         <span aria-hidden className={`size-2.5 shrink-0 rounded-full ${score == null ? "border border-control" : levelDot[levelFromScore(score)]}`} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-semibold">{label}</span>
+          <span className="block truncate font-medium">{label}</span>
           {node.address && <span translate="no" className="block truncate font-mono text-xs text-ink-soft">{shortAddr(node.address)}</span>}
         </span>
-        {score != null && <span className="shrink-0 font-mono font-semibold tabular-nums">{score}</span>}
+        {score != null && <span className="shrink-0 font-mono font-medium tabular-nums">{score}</span>}
       </li>)}
     </ul>
     {edit ? <div className="grid grid-cols-2 gap-2">
@@ -208,7 +209,7 @@ function ColorDialog({ lang, title, value, onSubmit, onClose }: {
     if (element && !element.open) element.showModal();
   }, []);
   return <dialog ref={dialog} aria-labelledby={titleId} onClose={onClose}
-    className="m-auto w-[min(24rem,calc(100%-2rem))] overscroll-contain rounded-window border border-rule bg-surface p-6 text-ink shadow-pop backdrop:bg-ink/40">
+    className="m-auto w-[min(24rem,calc(100%-2rem))] overscroll-contain rounded-card border border-rule bg-surface p-6 text-ink shadow-pop backdrop:bg-scrim/60">
     <form className="space-y-4" onSubmit={event => {
       event.preventDefault();
       const refusal = onSubmit(color || undefined);
@@ -242,8 +243,8 @@ function GroupList({ lang, marks, edit, selected, open }: {
     <h3 id={heading} className="type-kicker text-ink-soft">{ru ? "Группы" : "Groups"}</h3>
     <ul className="space-y-1">{marks.groups.map(group => <li key={group.id} className="flex items-center gap-1">
       <Button variant="quiet" size="sm" aria-current={selected === group.id || undefined} onClick={() => open(group.id)}
-        className="min-w-0 flex-1 justify-start rounded-md! px-2 aria-[current=true]:border-ink">
-        <span aria-hidden className="size-3 shrink-0 rounded-full border-2" style={{ borderColor: NODE_MARKS[group.color] }} />
+        className="min-w-0 flex-1 justify-start rounded-md! px-2! aria-[current=true]:border-ink">
+        <span aria-hidden className="size-3 shrink-0 rounded-full border-2" style={{ borderColor: NODE_MARKS.console[group.color] }} />
         <span className="truncate">{group.name} · {nodeCount(group.members.length, lang)}</span>
       </Button>
       {edit && <Button variant="quiet" size="icon" aria-pressed={Boolean(group.collapsed)}
@@ -266,8 +267,8 @@ function GroupPanel({ lang, marks, id, label, edit, close }: {
   if (!group) return <p role="status" className="text-sm text-ink-soft">{refusalText("no_group", ru)}</p>;
   return <section aria-label={ru ? "Группа узлов" : "Node group"} className="space-y-3 text-sm">
     <div className="flex items-center gap-2">
-      <span aria-hidden className="size-3 shrink-0 rounded-full" style={{ backgroundColor: NODE_MARKS[group.color] }} />
-      <h4 className="min-w-0 break-words font-semibold">{group.name}</h4>
+      <span aria-hidden className="size-3 shrink-0 rounded-full" style={{ backgroundColor: NODE_MARKS.console[group.color] }} />
+      <h4 className="min-w-0 break-words font-medium">{group.name}</h4>
     </div>
     <p className="text-xs text-ink-soft">{markName(group.color, lang)} · {ru ? "Узлов" : "Nodes"} {group.members.length}
       {group.collapsed && (ru ? " · свёрнута в один узел" : " · closed into one node")}</p>
@@ -305,9 +306,9 @@ function NodeMarksLine({ lang, marks, node }: { lang: Lang; marks: NodeMarks; no
   const color = marks.nodeColors[node.id];
   if (!group && !color) return null;
   return <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-soft">
-    {group && <span className="inline-flex items-center gap-1.5"><span aria-hidden className="size-2.5 rounded-full border-2" style={{ borderColor: NODE_MARKS[group.color] }} />
+    {group && <span className="inline-flex items-center gap-1.5"><span aria-hidden className="size-2.5 rounded-full border-2" style={{ borderColor: NODE_MARKS.console[group.color] }} />
       {ru ? "Группа" : "Group"} · {group.name}</span>}
-    {color && <span className="inline-flex items-center gap-1.5"><span aria-hidden className="size-2.5 rounded-full" style={{ backgroundColor: NODE_MARKS[color] }} />
+    {color && <span className="inline-flex items-center gap-1.5"><span aria-hidden className="size-2.5 rounded-full" style={{ backgroundColor: NODE_MARKS.console[color] }} />
       {ru ? "Цвет" : "Colour"} · {markName(color, lang)}</span>}
   </p>;
 }
@@ -397,7 +398,7 @@ function ExpandPeers({ lang, node, edges, nodes, label, expansion, edit }: {
   // The main button of the node inspector (05-app.md, г): it opens the choice of counterparties that are not on the graph yet.
   return <div className="space-y-2">
     <Button fullWidth aria-expanded={open} aria-controls={listId} icon={<Share2 aria-hidden className="size-4" />} onClick={() => setOpen(value => !value)}>
-      {ru ? "Раскрыть контрагентов" : "Expand counterparties"} <span className="font-semibold text-ink-soft tabular-nums">{peers.length}</span>
+      {ru ? "Раскрыть контрагентов" : "Expand counterparties"} <span className="font-medium text-ink-soft tabular-nums">{peers.length}</span>
     </Button>
     {open && <div id={listId} className="space-y-2 rounded-md border border-rule p-3">
     <p className="text-xs text-ink-soft">{ru ? `Отметьте до ${EXPAND_LIMIT} адресов. Каждый добавится в граф со своей проверкой; проверки загружаются по одной.`
@@ -410,7 +411,7 @@ function ExpandPeers({ lang, node, edges, nodes, label, expansion, edit }: {
         const facts = peer.flows.map(amount);
         if (peer.count) facts.push((ru ? "Переводов: " : "Transfers: ") + (peer.exact ? "" : "≥ ") + peer.count);
         return <li key={peer.id}>
-          <label className="flex min-h-11 cursor-pointer items-start gap-2 py-2">
+          <label className="flex tap cursor-pointer items-start gap-2 py-2">
             <input type="checkbox" className="mt-1 size-4 shrink-0 accent-brand" checked={picked.includes(peer.address)} disabled={!edit || expansion.pending}
               onChange={event => {
                 const result = pickPeer(picked, peer.address, event.target.checked);

@@ -50,7 +50,7 @@ export function CaseVersionChanges({ current, opened, lang, base, load }: {
   }
 
   return <details id="case-version-changes" className="scroll-mt-24 rounded-md border border-rule bg-surface px-4 open:pb-4">
-    <summary className="min-h-11 cursor-pointer py-3 font-semibold">{ru ? "Сравнение сохранённых версий" : "Compare saved versions"}</summary>
+    <summary className="tap cursor-pointer py-3 font-medium">{ru ? "Сравнение сохранённых версий" : "Compare saved versions"}</summary>
     <form className="mt-1 flex flex-wrap items-end gap-3 text-sm" onSubmit={e => { e.preventDefault(); void run(); }}>
       {([["from", from, setFrom], ["to", to, setTo]] as const).map(([key, value, setter]) => <Field key={key} required
         label={key === "from" ? (ru ? "Было · версия" : "Before · version") : (ru ? "Стало · версия" : "After · version")}>
@@ -76,7 +76,7 @@ export function CaseVersionChanges({ current, opened, lang, base, load }: {
             : row.after ? (ru ? "Добавлено в версию" : "Added to version") : (ru ? "Убрано из версии" : "Removed from version")}</p>
           <p className="break-all font-mono">{(row.after ?? row.before)?.title}</p>
           <div className="flex flex-wrap gap-3">{([row.before, row.after] as const).map((side, i) => side && <div key={i} className="min-w-0 grow basis-64 rounded-md border border-rule p-2">
-            <a href={base + "?version=" + (i ? to : from) + side.link} target="_blank" rel="noopener noreferrer" className="link inline-flex min-h-11 items-center">
+            <a href={base + "?version=" + (i ? to : from) + side.link} target="_blank" rel="noopener noreferrer" className="link inline-flex tap items-center">
               {ru ? "Открыть версию" : "Open version"} {i ? to : from} ↗
             </a>
             <p className="mt-1 whitespace-pre-line break-all text-xs">{side.detail}</p>

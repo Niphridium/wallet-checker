@@ -1,4 +1,5 @@
 import type { Chain } from "@/lib/risk/types";
+import { shortAddr } from "@/shared/short-addr";
 
 /**
  * The open task of a radar address in «Входящие»: its signals wait there (C2). Written out here, not taken from
@@ -28,7 +29,7 @@ export type RadarFilter = (typeof RADAR_FILTERS)[number];
 
 /** The name of a radar address on screen: the owner's label, or the address shortened to its first 6 and last 4 characters. */
 export function walletName(wallet: Pick<MonitoredWallet, "label" | "address">) {
-  return wallet.label || `${wallet.address.slice(0, 6)}…${wallet.address.slice(-4)}`;
+  return wallet.label || shortAddr(wallet.address);
 }
 
 export function monitorAddressPath(address: string) {

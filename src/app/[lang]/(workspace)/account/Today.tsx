@@ -18,7 +18,7 @@ import { SpaceLine } from "@/core/space/SpaceLine";
 import { spaceWarnings, type Space } from "@/core/space/model";
 import { inboxPath } from "@/core/tasks/inbox";
 import { taskWallet, type Task, type TaskPage } from "@/core/tasks/model";
-import { PriorityBadge, ROW_RULE, shortAddress, TaskHead, taskOrigin, TaskRow, utcDate, utcWhen, type TaskLine } from "@/core/tasks/TaskList";
+import { PriorityBadge, ROW_RULE, TaskHead, taskOrigin, TaskRow, utcDate, utcWhen, type TaskLine } from "@/core/tasks/TaskList";
 import { ownerJson } from "@/lib/api/client";
 import { chainLabel } from "@/lib/chains/chain";
 import type { CaseListItem } from "@/lib/cases/model";
@@ -28,6 +28,7 @@ import type { Tone } from "@/lib/ui/palette";
 import { radarComparison, type RadarWallet } from "@/programs/graph/radar/history";
 import { walletName } from "@/programs/graph/radar/model";
 import type { BatchPage } from "@/programs/market/view";
+import { shortAddr } from "@/shared/short-addr";
 
 /**
  * «Сегодня» (layout 17.12, screen «в»): the check field, four tiles that filter «Что требует внимания», the radar, the cases in
@@ -166,7 +167,7 @@ function Attention({ filter, lang, tasks, open, partial, working, cases, wallets
           <Link className="link" href={href("/radar", lang)}>{ru ? "откройте радар" : "open the radar"}</Link>.</>;
   const count = filter === "cases" ? working?.length : rows.length;
   return <section aria-labelledby="attention" className="@container min-w-0">
-    <div className="@2xl:rounded-card @2xl:border @2xl:border-rule @2xl:bg-surface @2xl:px-6 @2xl:pt-4.5 @2xl:pb-2 @2xl:shadow-card">
+    <div className="@2xl:rounded-card @2xl:border @2xl:border-rule @2xl:bg-surface @2xl:px-6 @2xl:pt-4.5 @2xl:pb-2">
       <h2 id="attention" className="type-h2 mb-3">{ru ? "Что требует внимания" : "Needs attention"}</h2>
       <Handoff loading={loading} skeleton={<Skeleton label={ru ? "Загружаем…" : "Loading…"} rows={4} />}>
         {tasks === "error" && filter !== "cases" ? <p className="py-4 text-ink-soft">{ru ? "Задачи не загрузились." : "The tasks did not load."}</p>
@@ -181,7 +182,7 @@ function Attention({ filter, lang, tasks, open, partial, working, cases, wallets
             </>}
       </Handoff>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 @2xl:border-t @2xl:border-rule">
-        <AllLink href={href(footer.href, lang)}>{footer.label}{(hidden > 0 || (partial && filter !== "cases")) && <span className="font-semibold text-ink-soft">
+        <AllLink href={href(footer.href, lang)}>{footer.label}{(hidden > 0 || (partial && filter !== "cases")) && <span className="font-medium text-ink-soft">
           {" · "}{ru ? "ещё" : "more"} {Math.max(hidden, 0)}{partial && filter !== "cases" ? "+" : ""}</span>}</AllLink>
       </div>
     </div>
@@ -199,7 +200,7 @@ function lineOf(task: Task, lang: Lang, wallets?: RadarWallet[], cases?: CaseLis
     const { baseline, latest } = radarComparison(watched, RADAR_DAYS);
     const rise = kind === "wallet.risk_changed" && baseline && latest && latest.score > baseline.score ? `: ${baseline.score} → ${latest.score}` : "";
     return { title: SIGNAL_KIND_LABELS[kind][lang] + rise, subject: <>{watched.label || chainLabel(wallet.chain)} · <span className="font-mono" translate="no">
-      {shortAddress(wallet.address)}</span></> };
+      {shortAddr(wallet.address)}</span></> };
   }
   const item = task.kind === "todo" && task.case_id ? cases?.find(entry => entry.id === task.case_id) : undefined;
   return item ? { title: task.title, subject: <>{ru ? "кейс «" : "case “"}{item.title}{ru ? "»" : "”"}</> } : undefined;
@@ -210,7 +211,7 @@ function caseLine(item: CaseListItem, lang: Lang) {
   const ru = lang === "ru";
   const due = caseHeader(item).due_at;
   const late = caseOverdue(caseHeader(item));
-  return <>{ru ? "версия" : "version"} {item.current_version} · {due ? <span className={late ? "font-bold text-danger-text" : undefined}>
+  return <>{ru ? "версия" : "version"} {item.current_version} · {due ? <span className={late ? "font-medium text-danger-text" : undefined}>
     {late ? (ru ? "срок прошёл" : "overdue since") : (ru ? "срок" : "due")} <span className="font-mono">{utcDate(due, lang)}</span></span>
     : (ru ? "без срока" : "no deadline")}</>;
 }
@@ -219,12 +220,12 @@ const CASE_COLUMNS = "@2xl:grid-cols-[minmax(0,1fr)_7.25rem_6.75rem_5.5rem]";
 function CaseHead({ lang }: { lang: Lang }) {
   const ru = lang === "ru";
   return <div aria-hidden className={`hidden gap-x-4 border-b border-rule pb-2.5 @2xl:grid ${CASE_COLUMNS}`}>
-    {[ru ? "Кейс" : "Case", ru ? "Изменён (UTC)" : "Changed (UTC)", ru ? "Важность" : "Priority"].map(label => <span key={label} className="type-kicker">{label}</span>)}
+    {[ru ? "Кейс" : "Case", ru ? "Изменён (UTC)" : "Changed (UTC)", ru ? "Важность" : "Priority"].map(label => <span key={label} className="type-caption text-ink-mute">{label}</span>)}
   </div>;
 }
 function CaseRow({ item, lang }: { item: CaseListItem; lang: Lang }) {
   const ru = lang === "ru";
-  return <li className={`group relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-card border border-rule bg-surface p-4 shadow-card
+  return <li className={`group relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-card border border-rule bg-surface p-4
     @2xl:-mx-3 @2xl:gap-x-4 @2xl:rounded-md @2xl:border-0 @2xl:px-3 @2xl:py-3.5 @2xl:shadow-none ${ROW_RULE} ${CASE_COLUMNS}`}>
     <div className="col-span-2 row-start-2 min-w-0 @2xl:col-span-1 @2xl:row-start-1">
       <Link href={href(`/cases/${item.id}`, lang)} className="type-h3 wrap-anywhere after:absolute after:inset-0 after:rounded-card group-hover:underline @2xl:after:rounded-md">{item.title}</Link>
@@ -232,17 +233,17 @@ function CaseRow({ item, lang }: { item: CaseListItem; lang: Lang }) {
     </div>
     <span className="type-meta col-start-1 row-start-1 text-ink-soft @2xl:col-start-2 @2xl:text-ink">{utcWhen(item.updated_at, lang)}</span>
     <span className="col-start-2 row-start-1 flex justify-self-end @2xl:col-start-3 @2xl:justify-self-start"><PriorityBadge priority={caseHeader(item).priority} lang={lang} /></span>
-    <span aria-hidden className="hidden items-center justify-self-end gap-0.5 text-sm font-bold @2xl:col-start-4 @2xl:inline-flex">{ru ? "Открыть" : "Open"}<ChevronRight className="size-4" /></span>
+    <span aria-hidden className="hidden items-center justify-self-end gap-0.5 text-sm font-medium @2xl:col-start-4 @2xl:inline-flex">{ru ? "Открыть" : "Open"}<ChevronRight className="size-4" /></span>
   </li>;
 }
 
 function AllLink({ href: target, children }: { href: string; children: ReactNode }) {
-  return <Link href={target} className="inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-ink hover:underline">{children}<ArrowRight aria-hidden className="size-4 shrink-0" /></Link>;
+  return <Link href={target} className="inline-flex tap items-center gap-1.5 text-sm font-medium text-ink hover:underline">{children}<ArrowRight aria-hidden className="size-4 shrink-0" /></Link>;
 }
 
 /** A card of the right column: title, rows, and the way to the whole list. */
 function Side({ id, title, aside, footer, children }: { id: string; title: string; aside?: ReactNode; footer: ReactNode; children: ReactNode }) {
-  return <section aria-labelledby={id} className="min-w-0 rounded-card border border-rule bg-surface px-5 pt-4 pb-1 shadow-card">
+  return <section aria-labelledby={id} className="min-w-0 rounded-card border border-rule bg-surface px-5 pt-4 pb-1">
     <div className="flex items-baseline justify-between gap-3"><h2 id={id} className="type-h2">{title}</h2>{aside}</div>
     <div className="mt-1">{children}</div>
     <div className="flex flex-wrap items-center justify-between gap-x-3 border-t border-rule">{footer}</div>
@@ -262,9 +263,9 @@ function RadarSide({ wallets, failed, lang }: { wallets?: RadarWallet[]; failed:
       : !rows ? <p className="py-3 text-sm text-ink-soft">{ru ? "Загружаем…" : "Loading…"}</p>
         : !rows.length ? <p className="py-3 text-sm text-ink-soft">{ru ? "На радаре пока нет адресов." : "No addresses on the radar yet."}</p>
           : <ul>{rows.slice(0, 4).map(({ wallet, latest, delta }, index) => <li key={wallet.id} className={`${sideRow} ${index === 3 ? "max-sm:hidden" : ""}`}>
-            <Link href={href(`/radar?wallet=${wallet.id}`, lang)} className="min-w-0 truncate text-sm font-bold after:absolute after:inset-0 hover:underline">{walletName(wallet)}</Link>
+            <Link href={href(`/radar?wallet=${wallet.id}`, lang)} className="min-w-0 truncate text-sm font-medium after:absolute after:inset-0 hover:underline">{walletName(wallet)}</Link>
             <span className="flex shrink-0 items-center gap-3">
-              <ScorePill score={latest?.score ?? wallet.score} level={wallet.level} lang={lang} />
+              <ScoreLabel score={latest?.score ?? wallet.score} level={wallet.level} lang={lang} />
               <Change delta={delta} lang={lang} />
             </span>
           </li>)}</ul>}
@@ -275,8 +276,8 @@ function RadarSide({ wallets, failed, lang }: { wallets?: RadarWallet[]; failed:
 function Change({ delta, lang }: { delta?: number; lang: Lang }) {
   const ru = lang === "ru";
   if (delta === undefined) return null;
-  if (delta === 0) return <span className="type-small min-w-16 text-right text-ink-soft">{ru ? "без изменений" : "no change"}</span>;
-  return <span className={`inline-flex min-w-16 items-center justify-end gap-0.5 text-sm font-extrabold tabular-nums ${delta > 0 ? "text-warn-text" : "text-ink-soft"}`}>
+  if (delta === 0) return <span className="type-small min-w-25 text-right text-ink-soft">{ru ? "без изменений" : "no change"}</span>;
+  return <span className={`inline-flex min-w-25 items-center justify-end gap-0.5 text-sm font-semibold tabular-nums ${delta > 0 ? "text-warn-text" : "text-ink-soft"}`}>
     {delta > 0 ? <ArrowUpRight aria-hidden className="size-4" /> : <ArrowDownRight aria-hidden className="size-4" />}
     {delta > 0 ? `+${delta}` : `−${-delta}`}<span className="sr-only">{ru ? ` балла за ${RADAR_DAYS} дней` : ` points in ${RADAR_DAYS} days`}</span>
   </span>;
@@ -291,13 +292,13 @@ function checkedText(at: string, lang: Lang) {
 }
 
 const BARS: Record<RiskLevel | "unknown", number> = { low: 1, medium: 2, high: 3, unknown: 0 };
-/** The score as a pill: the three bars of its level and the number; a reader hears the level too. */
-function ScorePill({ score, level, lang }: { score: number | null | undefined; level: RiskLevel | null | undefined; lang: Lang }) {
+/** The score as a label: the three bars of its level and the number; a reader hears the level too. */
+function ScoreLabel({ score, level, lang }: { score: number | null | undefined; level: RiskLevel | null | undefined; lang: Lang }) {
   const d = getDict(lang);
   const known = typeof score === "number" && level ? level : "unknown";
   const bars = BARS[known];
   const tone = levelTone(known);
-  return <span className={`type-pill inline-flex h-6.5 shrink-0 items-center gap-1.5 rounded-full pr-2.5 pl-2 tabular-nums ${tone}`}>
+  return <span className={`type-pill inline-flex h-6 shrink-0 items-center gap-1.5 rounded-sm px-2 tabular-nums ${tone}`}>
     <span aria-hidden className="flex h-2.75 items-end gap-0.5">{["h-1.25", "h-2", "h-2.75"].map((height, index) =>
       <span key={height} className={`w-0.75 rounded-[1px] bg-current ${height}${index < bars ? "" : " opacity-30"}`} />)}</span>
     {known === "unknown" ? "—" : score}
@@ -313,7 +314,7 @@ function CasesSide({ working, failed, lang }: { working?: CaseListItem[]; failed
         : !working.length ? <p className="py-3 text-sm text-ink-soft">{ru ? "Кейсов в работе нет." : "No cases in work."}</p>
           : <ul>{working.slice(0, 3).map(item => <li key={item.id} className={sideRow}>
             <span className="grid min-w-0 gap-0.5">
-              <Link href={href(`/cases/${item.id}`, lang)} className="text-sm font-bold wrap-anywhere after:absolute after:inset-0 hover:underline">{item.title}</Link>
+              <Link href={href(`/cases/${item.id}`, lang)} className="text-sm font-medium wrap-anywhere after:absolute after:inset-0 hover:underline">{item.title}</Link>
               <span className="type-small text-ink-soft">{caseLine(item, lang)}</span>
             </span>
           </li>)}</ul>}
@@ -328,9 +329,9 @@ function ReportsSide({ reports, failed, lang }: { reports?: SavedSummary[]; fail
         : !reports.length ? <p className="py-3 text-sm text-ink-soft">{ru ? "Отчётов пока нет. Проверьте адрес и сохраните отчёт." : "No reports yet. Check an address and save the report."}</p>
           : <ul>{reports.slice(0, 3).map(saved => <li key={saved.id} className={sideRow}>
             <Link href={`${href("/account", lang)}?report=${encodeURIComponent(saved.id)}#saved-report`} translate="no"
-              className="font-mono text-sm underline decoration-line-strong underline-offset-4 after:absolute after:inset-0 hover:decoration-ink">{shortAddress(saved.address)}</Link>
+              className="font-mono text-sm underline decoration-line-strong underline-offset-4 after:absolute after:inset-0 hover:decoration-ink">{shortAddr(saved.address)}</Link>
             <span className="flex shrink-0 items-center gap-3">
-              <ScorePill score={saved.report.verdict === "insufficient" ? null : saved.report.score} level={saved.report.level} lang={lang} />
+              <ScoreLabel score={saved.report.verdict === "insufficient" ? null : saved.report.score} level={saved.report.level} lang={lang} />
               <span className="type-meta text-ink-soft">{utcDate(saved.generated_at, lang, false)}</span>
             </span>
           </li>)}</ul>}
@@ -397,7 +398,7 @@ function Settings({ overview, settled, lang, url, publicKey }: { overview?: Over
 }
 
 function Summary({ icon, children }: { icon: ReactNode; children: ReactNode }) {
-  return <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-card border border-rule bg-surface/60 px-5 py-2.5 text-sm font-bold transition-colors duration-150 hover:bg-surface sm:min-h-13 [&::-webkit-details-marker]:hidden">
+  return <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-card border border-rule bg-surface/60 px-5 py-2.5 text-sm font-medium transition-colors duration-150 hover:bg-surface sm:min-h-13 [&::-webkit-details-marker]:hidden">
     <span className="flex shrink-0">{icon}</span>
     <span className="min-w-0 flex-1">{children}</span>
     <ChevronRight aria-hidden className="size-4 shrink-0 text-ink-soft transition-transform duration-150 group-open:rotate-90" />

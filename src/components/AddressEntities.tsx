@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronRight } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { EntityLabelReview } from "@/components/EntityLabelReview";
 import { ofacRecordUrl, personalSourceUrl, type EntityAddress, type EntityCatalog } from "@/lib/entities/model";
@@ -18,10 +19,10 @@ import { SignInPrompt } from "@/components/ui/EmptyState";
 import { Notice } from "@/components/ui/Notice";
 import { Choice, NETWORK_CHOICES } from "@/programs/graph/Choice";
 
-/** A card of «Стеклянный пульт»: white, radius 18, a rule border and a soft shadow. */
-const CARD = "rounded-card border border-rule bg-surface p-5 shadow-card sm:p-6";
+/** A card: the surface, radius 12 and a rule border. */
+const CARD = "rounded-card border border-rule bg-surface p-4 sm:p-5";
 /** A table is a card from 640 px up; on a phone its rows are the cards (no card inside a card). */
-const LIST_CARD = "sm:rounded-card sm:border sm:border-rule sm:bg-surface sm:p-6 sm:shadow-card";
+const LIST_CARD = "sm:rounded-card sm:border sm:border-rule sm:bg-surface sm:p-5";
 
 type Query = { chain: Chain; source: "ofac" | "personal" | "services"; address: string; name: string; page: number };
 type Picker = { select: (address: string) => void; disabled: boolean; placed: Set<string> };
@@ -37,7 +38,7 @@ export function AddressEntities({ url, publicKey, lang, address, exactOnly = fal
 export function GraphEntityPicker({ token, lang, chain, pick }: { token: string; lang: Lang; chain?: Chain; pick: Picker }) {
   const [open, setOpen] = useState(false);
   return <details onToggle={event => setOpen(event.currentTarget.open)} className="rounded-md border border-rule px-2 text-sm open:pb-2">
-    <summary className="min-h-11 cursor-pointer py-3 font-semibold text-ink">{lang === "ru" ? "Найти адрес по названию" : "Find an address by name"}</summary>
+    <summary className="tap cursor-pointer py-3 font-medium text-ink">{lang === "ru" ? "Найти адрес по названию" : "Find an address by name"}</summary>
     {open && <Catalog token={token} lang={lang} address="" exactOnly={false} chain={chain} pick={pick} />}
   </details>;
 }
@@ -132,7 +133,7 @@ function Catalog({ token, lang, address, exactOnly, chain = "tron", pick }: {
       : (ru ? "В этом списке меток нет." : "No labels in this list.")}</p>}
     {pick && response?.rows.length ? <ul className="max-h-64 divide-y divide-rule overflow-auto">
       {response.rows.map(item => <li key={item.address} className="flex flex-wrap items-center justify-between gap-2 py-2">
-        <div className="min-w-0"><p className="font-semibold wrap-anywhere">{labelName(item)}</p>
+        <div className="min-w-0"><p className="font-medium wrap-anywhere">{labelName(item)}</p>
           <p className="break-all font-mono text-xs" translate="no">{chainLabel(item.chain)} · {item.address}</p></div>
         {item.disclosure && <span className="type-small text-ink-soft">{disclosureRole(item.disclosure.role, ru)} · {item.disclosure.sourceDate}</span>}
         <Button size="sm" disabled={pick.disabled || pick.placed.has(item.address)} onClick={() => pick.select(item.address)}>
@@ -142,14 +143,14 @@ function Catalog({ token, lang, address, exactOnly, chain = "tron", pick }: {
       <DataTable caption={ru ? "Метки каталога" : "Catalog labels"} rows={response?.rows ?? []} rowKey={item => item.address} empty={null}
         columns={[
           { key: "name", header: ru ? "Название и адрес" : "Name and address", primary: true, render: item => <div className="min-w-0 space-y-1">
-            <p className="font-semibold wrap-anywhere">{labelName(item)}</p>
+            <p className="font-medium wrap-anywhere">{labelName(item)}</p>
             <p className="font-mono text-xs break-all text-ink-soft" translate="no">{chainLabel(item.chain)} · {item.address}</p>
           </div> },
           { key: "source", header: ru ? "Источник" : "Source", render: item => <SourcePills item={item} lang={lang} /> },
-          { key: "open", header: ru ? "Открыть" : "Open", align: "right", render: item => <Button variant="quiet" size="sm" onClick={() => {
+          { key: "open", header: ru ? "Открыть" : "Open", action: true, render: item => <Button variant="quiet" size="sm" onClick={() => {
             setInput(item.address);
             load({ ...query, address: item.address, page: 0 });
-          }}>{ru ? "Все метки ›" : "All labels ›"}</Button> },
+          }}>{ru ? "Все метки" : "All labels"}<ChevronRight aria-hidden className="-ml-1.5 size-4" /></Button> },
         ]} />
     </section> : !pick && <div className="space-y-4">
       {response?.rows.map(item => <AddressCard key={item.address} item={item} lang={lang}
@@ -199,7 +200,7 @@ function AddressCard({ item, lang, reviewToken }: { item: EntityAddress; lang: L
       <p>OFAC SDN{Number.isSafeInteger(ofac.uid) && ofac.uid > 0 ? ` · UID ${ofac.uid}` : ""}</p>
       <p className="text-ink-soft">{ru ? "Публикация списка" : "List publication"} · {ofac.publishDate ? fmtDate(Date.parse(ofac.publishDate), lang) : "—"}</p>
       {ofac.programs.length > 0 && <p className="break-words text-ink-soft">{ofac.programs.join(", ")}</p>}
-      {publicEvidence && <a className="link inline-flex min-h-11 items-center font-semibold" href={publicEvidence} target="_blank" rel="noreferrer">{ru ? "Запись OFAC ↗" : "OFAC record ↗"}</a>}
+      {publicEvidence && <a className="link inline-flex tap items-center font-medium" href={publicEvidence} target="_blank" rel="noreferrer">{ru ? "Запись OFAC ↗" : "OFAC record ↗"}</a>}
     </Part>}
     {personal && <Part title={personal.label}>
       <p>{ru ? "Личный список" : "Personal list"} · {personal.category === "trusted"
@@ -209,21 +210,21 @@ function AddressCard({ item, lang, reviewToken }: { item: EntityAddress; lang: L
       {personal.reason && <p className="break-words">{personal.reason}</p>}
       {personal.source && <p className="break-words text-ink-soft">{ru ? "Указанный источник" : "Recorded source"} · {personal.source}</p>}
       <div className="flex flex-wrap gap-x-4">
-        <a className="link inline-flex min-h-11 items-center font-semibold" href={`${href("/lists", lang)}?entry=${encodeURIComponent(personal.id)}`}>{ru ? "Запись личного списка" : "Personal list entry"}</a>
-        {privateEvidence && <a className="link inline-flex min-h-11 items-center font-semibold" href={privateEvidence} target="_blank" rel="noreferrer">{ru ? "Открыть указанный источник ↗" : "Open recorded source ↗"}</a>}
+        <a className="link inline-flex tap items-center font-medium" href={`${href("/lists", lang)}?entry=${encodeURIComponent(personal.id)}`}>{ru ? "Запись личного списка" : "Personal list entry"}</a>
+        {privateEvidence && <a className="link inline-flex tap items-center font-medium" href={privateEvidence} target="_blank" rel="noreferrer">{ru ? "Открыть указанный источник ↗" : "Open recorded source ↗"}</a>}
       </div>
     </Part>}
     {disclosure && <Part title={disclosure.name}>
       <p>{disclosureRole(disclosure.role, ru)} · {ru ? "по данным самой площадки на" : "reported by the service as of"} {fmtDate(Date.parse(disclosure.sourceDate), lang)}</p>
-      <a className="link inline-flex min-h-11 items-center font-semibold" href={disclosure.sourceUrl} target="_blank" rel="noreferrer">{ru ? "Адрес в публикации сервиса ↗" : "Address in the service disclosure ↗"}</a>
+      <a className="link inline-flex tap items-center font-medium" href={disclosure.sourceUrl} target="_blank" rel="noreferrer">{ru ? "Адрес в публикации сервиса ↗" : "Address in the service disclosure ↗"}</a>
     </Part>}
     {!disclosure && !ofac && !personal && <p className="text-sm text-ink-soft">{ru ? "Для этого адреса нет меток в OFAC SDN, публикациях сервисов или ваших списках." : "No labels in OFAC SDN, service disclosures or your lists."}</p>}
     {reviewToken && <EntityLabelReview address={item.address} token={reviewToken} lang={lang} hasPersonal={Boolean(personal)} />}
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-rule pt-5">
       <ButtonLink size="sm" href={href("/graphs/new?address=" + encodeURIComponent(item.address), lang)}>{ru ? "Открыть в графе" : "Open in graph"}</ButtonLink>
-      {!personal && <a className="link inline-flex min-h-11 items-center text-sm font-semibold" href={href(`/lists?${new URLSearchParams({ address: item.address })}`, lang)}>
+      {!personal && <a className="link inline-flex tap items-center text-sm font-medium" href={href(`/lists?${new URLSearchParams({ address: item.address })}`, lang)}>
         {ru ? "Добавить личную метку" : "Add a personal label"}</a>}
-      <a className="link inline-flex min-h-11 items-center text-sm font-semibold" href={href("/address-history?address=" + encodeURIComponent(item.address), lang)}>{ru ? "Где встречался адрес" : "Address mentions"}</a>
+      <a className="link inline-flex tap items-center text-sm font-medium" href={href("/address-history?address=" + encodeURIComponent(item.address), lang)}>{ru ? "Где встречался адрес" : "Address mentions"}</a>
     </div>
   </article>;
 }

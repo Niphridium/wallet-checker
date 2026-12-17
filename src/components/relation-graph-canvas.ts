@@ -20,6 +20,8 @@ export function transferArrowLabel(edge: GraphEdge, amount: string, individual: 
 /** `marked`: the nodes of the open report assembly, written with ✓ before the name (05-app.md, г); exports draw no marks. */
 export function applyGraphLabels(cy: Core, views: CaseNodeViews | undefined, options: GraphLabelOptions, usdLabels: ReadonlyMap<string, string>,
   marked?: ReadonlySet<string>) {
+  // The network is written on the nodes only when the graph mixes networks; with one network it would repeat itself on every node.
+  const networks = options.networks !== false && new Set(cy.nodes().map(node => node.data("network")).filter(Boolean)).size > 1;
   cy.batch(() => {
     // Desk boxes, closed groups and date headers keep the label they were drawn with.
     cy.nodes().filter(node => !node.hasClass("case-annotation") && !node.data("desk")).forEach(node => {
@@ -29,11 +31,11 @@ export function applyGraphLabels(cy: Core, views: CaseNodeViews | undefined, opt
       const address: string | undefined = node.data("address");
       // The desk: two lines at most, the name (or the full address), then the score. The report keeps its role line between them.
       const name = options.names === "hidden" ? "" : options.names === "full" && address ? address : label;
-      const icon = options.categoryIcons !== false && node.data(options.networks === false ? "categoryIcon" : "categoryNetworkIcon");
+      const icon = options.categoryIcons !== false && node.data(networks ? "categoryNetworkIcon" : "categoryIcon");
       const canvasLabel = [marked?.has(node.id()) ? "✓ " + name : name, node.data("flowRole"), options.scores && scoreLabel].filter(Boolean).join("\n");
       node.data({ label, canvasLabel, icon: icon || "", labelWidth: Math.max(40, name.length * 7) });
       node.toggleClass("graph-category-icon", Boolean(icon));
-      node.toggleClass("graph-network-badge", Boolean(node.data("network")) && options.networks !== false);
+      node.toggleClass("graph-network-badge", networks && Boolean(node.data("network")));
       if (!views) return;
       if (view?.pinned) node.lock();
       else if (node.locked()) node.unlock();
@@ -48,7 +50,7 @@ export function applyGraphLabels(cy: Core, views: CaseNodeViews | undefined, opt
     });
   });
 }
-/** Семейство шрифта интерфейса для холста и выгрузок: next/font прячет имя Manrope за переменной --font-sans; FONT.sans — запасное имя. */
+/** Семейство шрифта интерфейса для холста и выгрузок: next/font прячет имя Inter за переменной --font-sans; FONT.sans — запасное имя. */
 export function canvasFontFamily(element: Element | null | undefined) {
   const family = element ? getComputedStyle(element).getPropertyValue("--font-sans").trim() : "";
   return [family, FONT.sans, "sans-serif"].filter(Boolean).join(", ");

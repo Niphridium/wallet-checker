@@ -50,11 +50,11 @@ export function BitcoinWalletPatterns({ report, lang }: { report: RiskReport; la
     {examined.length ? <>
       <p>{ru ? "Проверено транзакций в отчёте" : "Transactions reviewed in report"} · {examined.length} / {transactions.length}
         {partial > 0 && <> · {ru ? "с неполными данными" : "with partial data"} · {partial}</>}</p>
-      <p className="font-bold">{ru ? "Совпадений по структуре" : "Structural matches"} · {matches.length}</p>
+      <p className="font-medium">{ru ? "Совпадений по структуре" : "Structural matches"} · {matches.length}</p>
       {matches.map(tx => <article key={tx.txId} className="space-y-2 border-t border-rule pt-3">
-        <a className="link inline-flex min-h-11 items-center break-all font-mono" href={transactionUrl(tx)} target="_blank" rel="noreferrer">{tx.txId}</a>
+        <a className="link inline-flex tap items-center break-all font-mono" href={transactionUrl(tx)} target="_blank" rel="noreferrer">{tx.txId}</a>
         <Groups pattern={tx.bitcoinOutputPattern!} lang={lang} />
-        <Link className="link inline-flex min-h-11 items-center" href={href(transactionHistoryPath({ chain: "bitcoin", hash: tx.txId }), lang)}>
+        <Link className="link inline-flex tap items-center" href={href(transactionHistoryPath({ chain: "bitcoin", hash: tx.txId }), lang)}>
           {ru ? "Найти сохранённый разбор транзакции" : "Find saved transaction analysis"}
         </Link>
       </article>)}

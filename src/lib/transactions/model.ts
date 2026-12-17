@@ -1,3 +1,4 @@
+import { formatGraphUnits } from "@/lib/risk/graph-transfer-filter";
 import type { Chain } from "@/lib/risk/types";
 import type { Tone } from "@/lib/ui/palette";
 
@@ -64,8 +65,5 @@ export function transactionHistoryPath(lookup?: TransactionLookup) {
 }
 
 export function formatTransactionAmount(units: string, asset: "BTC" | "TRX" | "USDT", lang: "ru" | "en") {
-  const decimals = asset === "BTC" ? 8 : 6;
-  const digits = units.padStart(decimals + 1, "0");
-  const fraction = digits.slice(-decimals).replace(/0+$/, "");
-  return `${digits.slice(0, -decimals)}${fraction ? (lang === "ru" ? "," : ".") + fraction : ""} ${asset}`;
+  return `${formatGraphUnits(units, asset, lang === "ru" ? "ru-RU" : "en-US")}\u00a0${asset}`;
 }

@@ -35,7 +35,7 @@ export function ConfirmDialog({ open, title, children, confirmLabel, cancelLabel
   }, [open]);
   return (
     <dialog ref={dialog} aria-labelledby={id + "title"} onCancel={event => { event.preventDefault(); if (!busy) onCancel(); }}
-      className="m-auto w-[min(28rem,calc(100%-2rem))] overscroll-contain rounded-card border border-rule bg-surface p-6 text-ink shadow-pop backdrop:bg-ink/40">
+      className="m-auto w-[min(28rem,calc(100%-2rem))] overscroll-contain rounded-card border border-rule bg-surface p-5 text-ink shadow-pop backdrop:bg-scrim/60 sm:p-6">
       <h2 id={id + "title"} className="type-h2 break-words">{title}</h2>
       {children && <div className="mt-2 text-ink-soft">{children}</div>}
       <div className="mt-6 flex flex-wrap justify-end gap-3">
@@ -45,7 +45,7 @@ export function ConfirmDialog({ open, title, children, confirmLabel, cancelLabel
           : <Button variant={tone} loading={busy} onClick={onConfirm}>{confirmLabel}</Button>}
       </div>
       {hold && !calm && <p key={nudged} id={id + "hold"} data-nudged={nudged ? "" : undefined}
-        className={`wc-hold-hint mt-3 text-right type-small ${nudged ? "font-semibold text-ink" : "text-ink-soft"}`}>
+        className={`wc-hold-hint mt-3 text-right type-small ${nudged ? "font-medium text-ink" : "text-ink-soft"}`}>
         {lang === "ru" ? "Нажмите и удерживайте кнопку около секунды. С клавиатуры — пробел." : "Press and hold the button for about a second. On a keyboard, hold Space."}
       </p>}
     </dialog>

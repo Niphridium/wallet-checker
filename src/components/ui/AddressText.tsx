@@ -5,17 +5,18 @@ import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import type { Lang } from "@/lib/i18n";
+import { shortAddr } from "@/shared/short-addr";
 
 const KIND = { address: { ru: "адрес", en: "address" }, hash: { ru: "хеш", en: "hash" }, id: { ru: "номер", en: "ID" } } as const;
 
 type AddressTextProps = {
   value: string;
   kind?: keyof typeof KIND;
-  /** short: первые 6 … последние 4 знака, полный текст — в title и для экранного диктора. */
+  /** short: первые 5 … последние 5 знаков, полный текст — в title и для экранного диктора. */
   display?: "full" | "short";
   /** Для full: группы по 4 знака, чтобы сверять целиком. */
   groups?: boolean;
-  /** true: «Копировать» beside the text; "icon": a round 44 px button with the copy icon, the text keeps its line and wraps. */
+  /** true: «Копировать» beside the text; "icon": a square button with the copy icon, the text keeps its line and wraps. */
   copy?: boolean | "icon";
   href?: string;
   lang: Lang;
@@ -36,7 +37,7 @@ export function AddressText({ value, kind = "address", display = "full", groups,
     }
   }
 
-  const text = short ? `${value.slice(0, 6)}…${value.slice(-4)}`
+  const text = short ? shortAddr(value)
     : groups ? (
       <span className="inline-flex flex-wrap gap-x-2">
         {(value.match(/.{1,4}/g) ?? [value]).map((group, i) => (

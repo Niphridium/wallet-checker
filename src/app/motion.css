@@ -1,5 +1,5 @@
 /*
- * Движение «Стеклянного пульта» (redesign-spec, 3.8 «Движение», 17.12): десять переходов, которые отвечают на действие человека.
+ * Движение интерфейса (redesign-spec, 3.8 «Движение», 17.12): десять переходов, которые отвечают на действие человека.
  * Правила: меняются только transform (и его части translate, scale) и opacity; каждое правило движения стоит внутри
  * prefers-reduced-motion: no-preference; ничего не прячет содержимое до своего запуска — без анимации страница выглядит готовой.
  * Расчёты — src/lib/ui/motion.ts, указатель слушает src/components/ui/Motion.tsx.
@@ -109,7 +109,7 @@
     content: "";
     position: absolute;
     inset: 0;
-    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 70%, transparent), transparent);
+    background: linear-gradient(90deg, transparent, var(--plate), transparent);
     transform: translateX(-100%);
     animation: wc-sweep 1400ms var(--ease-in-out) infinite;
   }
@@ -176,18 +176,18 @@
 }
 
 /* ---------- 8. Поиск раскрывается в поле (WorkspaceSearch) ---------- */
-/* Плашка поля из трёх частей — два круга и середина: при растяжении края остаются круглыми, меняется только transform. */
+/* Плашка поля из трёх частей — два края и середина: при растяжении скругление краёв не искажается, меняется только transform. */
 .wc-search-cap,
 .wc-search-mid {
   position: absolute;
   top: 0;
   bottom: 0;
-  background: var(--nav-chip);
+  background: var(--surface-2);
   pointer-events: none;
 }
 .wc-search-cap {
   width: 2.75rem;
-  border-radius: 9999px;
+  border-radius: var(--radius-field);
 }
 .wc-search-mid {
   left: 1.375rem;

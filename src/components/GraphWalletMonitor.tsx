@@ -22,7 +22,7 @@ export function GraphWalletMonitor({ address, lang, token, url, publicKey }: {
   const ru = lang === "ru";
   if (access) return <Watch key={access + address} token={access} address={address} lang={lang} />;
   if (session === undefined && url && publicKey) return null;
-  return <a className="link inline-flex min-h-11 items-center text-sm" target="_blank" rel="noopener noreferrer"
+  return <a className="link inline-flex tap items-center text-sm" target="_blank" rel="noopener noreferrer"
     href={href("/account", lang) + "?" + new URLSearchParams({ next: href(monitorAddressPath(address), lang) })}>
     {ru ? "Войти, чтобы взять на радар ↗" : "Sign in to monitor ↗"}</a>;
 }
@@ -68,7 +68,7 @@ function Watch({ address, lang, token }: { address: string; lang: Lang; token: s
       {ru ? "На радаре" : "On radar"}
     </Switch>
     {monitor && <p className={`${line} text-ink-soft`}>{monitor.active ? "" : (ru ? "На паузе · " : "Paused · ")}
-      <a className="link inline-flex min-h-11 items-center" target="_blank" rel="noopener noreferrer" href={href("/radar?wallet=" + monitor.id, lang)}>
+      <a className="link inline-flex tap items-center" target="_blank" rel="noopener noreferrer" href={href("/radar?wallet=" + monitor.id, lang)}>
         {ru ? "Карточка на радаре ↗" : "Radar card ↗"}</a></p>}
     {monitor === null && <p className={`${line} text-ink-soft`}>{ru ? "Включение запустит первую проверку по OFAC и ончейн-данным." : "Turning it on runs a first OFAC and on-chain check."}</p>}
     {readFailed && <p role="status" className={`${line} flex flex-wrap items-center gap-x-2 text-ink-soft`}>

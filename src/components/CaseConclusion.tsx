@@ -82,7 +82,7 @@ export function CaseConclusion({ view, lang, readOnly, busy, dirty, save, refres
 
   return <section id="case-conclusion" aria-labelledby="case-conclusion-title" className="rounded-md border border-rule bg-surface min-w-0 scroll-mt-24 space-y-4 p-4 sm:p-5">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h3 id="case-conclusion-title" className="text-lg font-semibold">{ru ? "Вывод аналитика" : "Analyst conclusion"}</h3>
+      <h3 id="case-conclusion-title" className="type-h2">{ru ? "Вывод аналитика" : "Analyst conclusion"}</h3>
       {!readOnly && !editing && items.length > 0 && <Button size="sm" onClick={edit} disabled={busy}>
         {conclusion ? (ru ? "Редактировать вывод" : "Edit conclusion") : (ru ? "Добавить вывод" : "Add conclusion")}
       </Button>}
@@ -94,7 +94,7 @@ export function CaseConclusion({ view, lang, readOnly, busy, dirty, save, refres
       <p className="whitespace-pre-wrap break-words">{conclusion.text}</p>
       <ul aria-label={ru ? "Доказательства вывода" : "Supporting evidence"} className="flex flex-wrap gap-x-4 gap-y-2">
         {conclusion.citations.map(item => <li key={item.reference}>
-          <a className="link inline-flex min-h-11 items-center" href={href(caseEvidencePath(view.item.id, conclusion.evidenceVersion, item.reference), lang)}>
+          <a className="link inline-flex tap items-center" href={href(caseEvidencePath(view.item.id, conclusion.evidenceVersion, item.reference), lang)}>
             {item.reference} · {ru ? `версия ${conclusion.evidenceVersion}` : `version ${conclusion.evidenceVersion}`} · {chainLabel(item.chain)}
           </a>
         </li>)}
@@ -112,7 +112,7 @@ export function CaseConclusion({ view, lang, readOnly, busy, dirty, save, refres
         {items.map(item => {
           const key = identity(item);
           const checked = selected.includes(key);
-          return <label key={key} className="flex min-h-11 min-w-0 items-start gap-3 py-2 text-sm">
+          return <label key={key} className="flex tap min-w-0 items-start gap-3 py-2 text-sm">
             <input type="checkbox" className="mt-1 accent-brand" checked={checked} disabled={!checked && references.length >= CONCLUSION_CITATION_LIMIT}
               onChange={event => setSelected(previous => event.target.checked ? [...previous, key] : previous.filter(value => value !== key))} />
             <span className="min-w-0">

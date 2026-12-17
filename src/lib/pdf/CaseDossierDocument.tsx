@@ -1,37 +1,36 @@
 import { qualityLines } from "@/lib/risk/check-quality";
 import { receiptStatusText } from "@/lib/cases/receipt-review";
 import { Document, Link, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
-import { collectionAmount } from "@/lib/cases/deep-check-jobs";
 import type { CaseDossier } from "@/lib/cases/dossier";
 import { conclusionEvidenceUrl } from "@/lib/cases/conclusion";
 import { pathCriteriaText } from "@/lib/cases/paths";
 import { transactionUrl } from "@/lib/risk/evidence";
-import type { Lang } from "@/lib/i18n";
+import { getDict, type Lang } from "@/lib/i18n";
 import { graphNodeTransfers } from "@/lib/risk/graph";
 import { caseEvidenceTransfers, evidenceKindLabels, formatEvidenceAmount } from "@/lib/cases/evidence";
 import { graphTxTime } from "@/lib/risk/graph-timeline";
 import { graphNodeActivity } from "@/lib/risk/graph-counterparties";
-import { graphDecimalAmount } from "@/lib/risk/graph-transfer-filter";
-import { GraphSvg } from "./ReportDocument";
+import { formatGraphUnits, type GraphAsset } from "@/lib/risk/graph-transfer-filter";
+import { BrandLine, GraphSvg } from "./ReportDocument";
 import { chainLabel } from "@/lib/chains/chain";
-import { BRAND } from "@/lib/site/config";
-import { FONT, PALETTE } from "@/lib/ui/palette";
+import { FONT, REPORT } from "@/lib/ui/palette";
 import { decisionRows } from "@/core/cases/decision";
 import { taskSignalLines } from "@/core/tasks/dossier";
 import { APPROVAL_LABEL } from "@/core/codes";
 import { POLICY_LABEL, QUALITY_LABELS, RUN_EVIDENCE_LABEL, RUN_STATE_LABELS } from "@/core/evidence/run";
 
 const s = StyleSheet.create({
-  page: { paddingHorizontal: 42, paddingTop: 52, paddingBottom: 52, fontFamily: FONT.sans, fontSize: 9, color: PALETTE.ink, lineHeight: 1.4 },
-  head: { position: "absolute", top: 24, left: 42, right: 42, fontSize: 8, color: PALETTE.inkSoft },
-  footer: { position: "absolute", top: 807, left: 42, right: 42, fontSize: 8, color: PALETTE.inkSoft },
-  title: { fontFamily: FONT.display, fontSize: 26, fontWeight: 600, lineHeight: 1.15, marginBottom: 10 },
-  section: { fontSize: 15, fontWeight: 600, lineHeight: 1.2, marginTop: 14, marginBottom: 8 },
-  muted: { color: PALETTE.inkSoft, marginBottom: 5 },
-  row: { paddingVertical: 6, borderBottomWidth: 0.5, borderColor: PALETTE.rule },
+  page: { paddingHorizontal: 42, paddingTop: 52, paddingBottom: 52, fontFamily: FONT.sans, fontSize: 9, color: REPORT.ink, lineHeight: 1.4 },
+  head: { position: "absolute", top: 24, left: 42, right: 42, flexDirection: "row", justifyContent: "space-between", alignItems: "center", fontSize: 8, color: REPORT.inkSoft },
+  footer: { position: "absolute", top: 807, left: 42, right: 42, fontSize: 8, color: REPORT.inkSoft },
+  title: { fontFamily: [FONT.serif, FONT.sans], fontSize: 24, fontWeight: 500, lineHeight: 1.2, marginBottom: 10 },
+  section: { fontSize: 13, fontWeight: 600, lineHeight: 1.2, marginTop: 14, marginBottom: 8 },
+  muted: { color: REPORT.inkSoft, marginBottom: 5 },
+  row: { paddingVertical: 6, borderBottomWidth: 0.5, borderColor: REPORT.rule },
   hash: { fontFamily: [FONT.mono, FONT.sans], fontSize: 8 },
-  link: { fontFamily: [FONT.mono, FONT.sans], fontSize: 8, color: PALETTE.ink, textDecoration: "underline", marginTop: 2 },
+  link: { fontFamily: [FONT.mono, FONT.sans], fontSize: 8, color: REPORT.link, textDecoration: "underline", marginTop: 2 },
   notes: { marginTop: 3 },
+  finding: { marginTop: 3, fontFamily: [FONT.serif, FONT.sans], fontSize: 11, lineHeight: 1.45 },
 });
 
 export function CaseDossierDocument({ dossier, lang }: { dossier: CaseDossier; lang: Lang }) {
@@ -39,6 +38,8 @@ export function CaseDossierDocument({ dossier, lang }: { dossier: CaseDossier; l
   const version = `${ru ? "Версия" : "Version"} ${dossier.version}`;
   const title = ru ? "Досье кейса" : "Case dossier";
   const { conclusion, annotations = [] } = dossier;
+  const { locale } = getDict(lang);
+  const sum = (units: string | bigint, asset: GraphAsset) => `${formatGraphUnits(String(units), asset, locale)} ${asset}`;
   const eventNames = {
     collection_stopped: ru ? "Сбор остановлен" : "Collection stopped",
     attached_check: evidenceKindLabels.attached_check[lang],
@@ -50,7 +51,8 @@ export function CaseDossierDocument({ dossier, lang }: { dossier: CaseDossier; l
   const runReferences = new Map(dossier.evidence.filter(item => item.type === "run").map(item => [item.id, item.reference]));
   const pathReferences = new Map(dossier.evidence.filter(item => item.type === "path_saved").map(item => [item.id, item.reference]));
   const utc = (at?: string) => at ? `${new Date(at).toISOString().slice(0, 19).replace("T", " ")} UTC` : "—";
-  const head = <Text fixed style={s.head}>{BRAND.name[lang]} · {title} · {version}{dossier.travelRuleDemo && (ru ? " · ДЕМО TRAVEL RULE" : " · TRAVEL RULE DEMO")}</Text>;
+  const head = <View fixed style={s.head}><BrandLine />
+    <Text>{title} · {version}{dossier.travelRuleDemo && (ru ? " · ДЕМО TRAVEL RULE" : " · TRAVEL RULE DEMO")}</Text></View>;
   const footer = <Text fixed style={s.footer} render={({ pageNumber, totalPages }) => `${dossier.caseId} · ${pageNumber} / ${totalPages}`} />;
   const nodeViews = dossier.graph.nodes.flatMap(node => {
     const view = dossier.nodeViews?.[node.id];
@@ -136,7 +138,7 @@ export function CaseDossierDocument({ dossier, lang }: { dossier: CaseDossier; l
           <Text style={s.section} minPresenceAhead={30}>{ru ? "Оборот по сохранённым связям" : "Flow on saved links"} · {chainLabel(chain)}</Text>
           <Text style={s.hash}>{address}</Text>
           <Text>{ru ? "Каждая связь учтена один раз по направлению и активу." : "Each link counts once by direction and asset."}</Text>
-          {totals.map(({ direction, asset, units }) => <Text key={direction + asset}>{direction === "in" ? (ru ? "Получено" : "Received") : direction === "out" ? (ru ? "Отправлено" : "Sent") : (ru ? "Самоперевод" : "Self-transfer")} · {asset && units !== undefined ? graphDecimalAmount(String(units), asset) : "—"} {asset}</Text>)}
+          {totals.map(({ direction, asset, units }) => <Text key={direction + asset}>{direction === "in" ? (ru ? "Получено" : "Received") : direction === "out" ? (ru ? "Отправлено" : "Sent") : (ru ? "Самоперевод" : "Self-transfer")} · {asset && units !== undefined ? sum(units, asset) : `— ${asset ?? ""}`}</Text>)}
           <Text>{ru ? "Уникальные хеши" : "Distinct transaction hashes"} · {summary.hashes}</Text>
           {chain === "tron" && <Text>{ru ? "События USDT с индексом" : "Indexed USDT events"} · {summary.indexedEvents} · {ru ? "Хеши с неполным перечнем индексов" : "Hashes with incomplete event indexes"} · {summary.unindexedHashes}</Text>}
         </View>;
@@ -148,7 +150,7 @@ export function CaseDossierDocument({ dossier, lang }: { dossier: CaseDossier; l
         <Text style={s.muted}>
           {ru ? "Записан в версии" : "Recorded in version"} {conclusion.savedInVersion} · {utc(conclusion.savedAt)}
         </Text>
-        <Text style={s.notes} hyphenationCallback={word => word.match(/.{1,48}/gu) ?? [word]}>{conclusion.text}</Text>
+        <Text style={s.finding} hyphenationCallback={word => word.match(/.{1,48}/gu) ?? [word]}>{conclusion.text}</Text>
         {conclusion.citations.map(item => {
           const sourceVersion = conclusion.evidenceVersion;
           return <View key={item.reference} wrap={false} style={s.row}>
@@ -171,6 +173,7 @@ export function CaseDossierDocument({ dossier, lang }: { dossier: CaseDossier; l
       {dossier.graph.nodes.length || annotations.length ? <GraphSvg graph={{ ...dossier.graph, nodes: dossier.graph.nodes.map(node => ({
         ...node, label: dossier.nodeViews?.[node.id]?.label ?? node.label,
       })) }} maxHeight={620} annotations={annotations} connectionColors={dossier.connectionColors} /> : <Text>—</Text>}
+      <Text style={[s.muted, { marginTop: 5 }]}>{getDict(lang).pdf.graphLegend}</Text>
       {annotations.length > 0 && <Text style={s.section} minPresenceAhead={32}>{ru ? "Аннотации графа" : "Graph annotations"}</Text>}
       {annotations.map(({ id, text, transfer, hypothesis }, index) => <View key={id} wrap={false} style={s.row}>
         <Text style={s.notes} hyphenationCallback={word => word.match(/.{1,48}/gu) ?? [word]}>{`A${index + 1} · ${text}`}</Text>
@@ -205,7 +208,7 @@ export function CaseDossierDocument({ dossier, lang }: { dossier: CaseDossier; l
           <Text>{pathReferences.get(path.id)} · {chainLabel(path.chain)} · {path.id} · {utc(path.savedAt)}</Text>
           {path.criteria && <Text style={s.muted}>{pathCriteriaText(path.criteria, lang)}</Text>}
           {path.hops.map((hop, index) => <View key={index} style={{ marginTop: 5 }}>
-            <Text>{index + 1}. {hop.amount} {asset} · {utc(hop.timestamp ? new Date(hop.timestamp).toISOString() : undefined)}</Text>
+            <Text>{index + 1}. {hop.amount.toLocaleString(locale, { maximumFractionDigits: asset === "BTC" ? 8 : 6 })} {asset} · {utc(hop.timestamp ? new Date(hop.timestamp).toISOString() : undefined)}</Text>
             <Text style={s.hash}>{hop.from} →</Text>
             <Text style={s.hash}>{hop.to}</Text>
             <Link style={s.link} src={transactionUrl({ asset, txId: hop.txId })}>{hop.txId}</Link>
@@ -247,7 +250,7 @@ export function CaseDossierDocument({ dossier, lang }: { dossier: CaseDossier; l
             <Link style={s.link} src={transactionUrl({ txId, asset: "USDT" })}>{txId}</Link>
           </View>
           {event?.observations.map((row, index) => <View key={index} wrap={false} style={s.row}>
-            <Text>{sourceLabels[row.source]} · {collectionAmount(row.amountUnits, "tron")} USDT</Text>
+            <Text>{sourceLabels[row.source]} · {sum(row.amountUnits, "USDT")}</Text>
             <Text style={s.hash}>{row.from} → {row.to}</Text>
             {row.checkedAt && <Text style={s.muted}>{ru ? "Дата снимка" : "Snapshot date"} · {utc(row.checkedAt)}</Text>}
             {row.timestamp !== undefined && <Text>{ru ? "Время перевода" : "Transfer time"} · {utc(new Date(row.timestamp).toISOString())}</Text>}
@@ -256,7 +259,7 @@ export function CaseDossierDocument({ dossier, lang }: { dossier: CaseDossier; l
             <View wrap={false} minPresenceAhead={18} style={s.notes}>
               <Text>{match ? (ru ? "Подтверждено квитанцией" : "Receipt matched") : (ru ? "Требует проверки" : "Follow-up needed")}</Text>
               {match && <>
-                <Text>{collectionAmount(match.observation.amountUnits, "tron")} USDT · {ru ? "Блок" : "Block"} {match.block} · {utc(new Date(match.blockTime).toISOString())}</Text>
+                <Text>{sum(match.observation.amountUnits, "USDT")} · {ru ? "Блок" : "Block"} {match.block} · {utc(new Date(match.blockTime).toISOString())}</Text>
                 <Text style={s.hash}>{match.observation.from} → {match.observation.to}</Text>
               </>}
               <Text style={s.muted}>{ru ? "Решение записано в версии" : "Decision recorded in version"} {decision.version}{decision.copied && (ru ? " исходного кейса" : " of the source case")} · {utc(decision.savedAt)}</Text>
@@ -290,7 +293,7 @@ export function CaseDossierDocument({ dossier, lang }: { dossier: CaseDossier; l
           <Text>{index + 1}. {utc(row.timestamp === undefined ? undefined : new Date(row.timestamp).toISOString())} · {
             row.direction === "incoming" ? (ru ? "Входящий" : "Incoming") : row.direction === "outgoing" ? (ru ? "Исходящий" : "Outgoing")
               : run.chain === "bitcoin" ? (ru ? "Нулевое изменение" : "Zero net change") : (ru ? "Себе" : "Self")
-          } · {collectionAmount(row.amountUnits, run.chain)} {asset}</Text>
+          } · {sum(row.amountUnits, asset)}</Text>
           {row.from && row.to && <Text style={s.hash}>{row.from} → {row.to}</Text>}
           <Link style={s.link} src={transactionUrl({ asset, txId: row.txId })}>{row.txId}</Link>
           {row.eventIndex !== undefined && <Text>{ru ? "Индекс события" : "Event index"} · {row.eventIndex}</Text>}

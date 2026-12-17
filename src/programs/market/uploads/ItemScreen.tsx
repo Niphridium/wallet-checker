@@ -58,7 +58,7 @@ export function ItemScreen({ batch, item, token, lang }: { batch: string; item: 
           </ul>
         </div>
       </Notice>}
-      {signal && <section aria-labelledby="market-facts" className="space-y-3 rounded-card border border-rule bg-surface p-5 shadow-card sm:p-6">
+      {signal && <section aria-labelledby="market-facts" className="space-y-3 rounded-card border border-rule bg-surface p-4 sm:p-5">
         <h2 id="market-facts" className="type-h2 flex flex-wrap items-center gap-2">{ru ? "Ситуация" : "Situation"}
           <Badge tone={SEVERITY_TONE[signal.severity]}>{SEVERITY_LABELS[signal.severity][lang]}</Badge>
           {signal.dataKind === "synthetic" && <Badge>{ru ? "Выдуманные данные" : "Invented data"}</Badge>}</h2>

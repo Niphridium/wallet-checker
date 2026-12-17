@@ -14,12 +14,12 @@ type PageHeaderProps = {
   tabs?: ReactNode;
 };
 
-/** Заголовок страницы с единственным h1 (32/800, на телефоне 24). На телефоне: назад → заголовок → назначение → главная кнопка → вторые → вкладки. */
+/** Заголовок страницы с единственным h1 (24, на телефоне 21). На телефоне: назад → заголовок → назначение → главная кнопка → вторые → вкладки. */
 export function PageHeader({ title, purpose, kicker, back, action, secondary, tabs }: PageHeaderProps) {
   return (
-    <header className="mb-6 sm:mb-8">
+    <header className="mb-5 sm:mb-7">
       {back && (
-        <Link href={back.href} className="-ml-3 mb-2 inline-flex min-h-11 items-center gap-2 rounded-full pr-4 pl-3 text-sm font-bold text-ink transition-colors duration-150 hover:bg-surface-2">
+        <Link href={back.href} className="-ml-2 mb-1.5 inline-flex tap items-center gap-2 rounded-field pr-3 pl-2 text-sm font-medium text-ink-soft transition-colors duration-150 hover:bg-surface-2 hover:text-ink">
           <span aria-hidden>←</span>{back.label}
         </Link>
       )}
@@ -27,7 +27,7 @@ export function PageHeader({ title, purpose, kicker, back, action, secondary, ta
         <div className="min-w-0">
           {kicker && <p className="type-kicker mb-2">{kicker}</p>}
           <h1 className="type-h1 text-balance break-words">{title}</h1>
-          {purpose && <p className="type-body mt-2 text-ink-soft">{purpose}</p>}
+          {purpose && <p className="type-body mt-1.5 max-w-prose text-ink-soft">{purpose}</p>}
         </div>
         {/* Телефон: главная кнопка первой и во всю ширину, вторые — строкой под ней. С 640 px главная справа. */}
         {(secondary || action) && <div className="flex flex-col gap-2 sm:shrink-0 sm:flex-row-reverse sm:items-center">
@@ -35,7 +35,7 @@ export function PageHeader({ title, purpose, kicker, back, action, secondary, ta
           {secondary && <div className="flex flex-wrap items-center gap-2">{secondary}</div>}
         </div>}
       </div>
-      {tabs && <div className="mt-6">{tabs}</div>}
+      {tabs && <div className="mt-5">{tabs}</div>}
     </header>
   );
 }

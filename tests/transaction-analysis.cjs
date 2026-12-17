@@ -88,7 +88,7 @@ test("BTC query keeps the transaction inputs and outputs separate and screens ea
   ]);
   assert.deepEqual(transaction.outputs, [{ address: source, units: "1234390" }, { address: null, units: "0" }]);
   assert.deepEqual(screening.matches, [{ address: source, uid: 16, name: "Fixture match" }]);
-  assert.equal(fixture.resolve("lib/transactions/model").formatTransactionAmount("120", "BTC", "en"), "0.0000012 BTC");
+  assert.equal(fixture.resolve("lib/transactions/model").formatTransactionAmount("120", "BTC", "en"), "0.0000012\u00a0BTC");
   assert.deepEqual(urls, [`/api/tx/${hash}`]);
 });
 
@@ -147,7 +147,7 @@ test("TRON query includes native TRX and exact USDT units from the approved cont
   assert.equal(usdt.transaction.feeUnits, "1700000");
   assert.deepEqual(usdt.transaction.transfers, [2, 3].map(eventIndex => ({ asset: "USDT", from, to, units: large.toString(), eventIndex })));
   assert.equal(usdt.screening.available, false);
-  assert.equal(modules().resolve("lib/transactions/model").formatTransactionAmount(large.toString(), "USDT", "ru"), "90071992547409,930001 USDT");
+  assert.equal(modules().resolve("lib/transactions/model").formatTransactionAmount(large.toString(), "USDT", "ru"), "90\u00a0071\u00a0992\u00a0547\u00a0409,930001\u00a0USDT");
 });
 
 test("TRON query does not turn missing or failed receipts into successful transfers", async () => {

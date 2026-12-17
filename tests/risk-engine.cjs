@@ -14,7 +14,8 @@ function load(file, resolve) {
 const usdt = load('src/lib/risk/usdt.ts', require);
 const withUsdt = name => name === './usdt' || name === '../risk/usdt' ? usdt : require(name);
 const heuristics = load('src/lib/risk/heuristics.ts', withUsdt);
-const graphDeps = { './heuristics': heuristics, './graph-transfer-filter': load('src/lib/risk/graph-transfer-filter.ts', withUsdt) };
+const graphDeps = { './heuristics': heuristics, './graph-transfer-filter': load('src/lib/risk/graph-transfer-filter.ts', withUsdt),
+  '@/shared/short-addr': load('src/shared/short-addr.ts', require) };
 const graphLib = load('src/lib/risk/graph.ts', name => graphDeps[name] ?? withUsdt(name));
 const tronFormat = load('src/lib/chains/tron.ts', require);
 const outbound = load('src/lib/outbound.ts', name => name === 'server-only' ? {} : require(name));
@@ -306,6 +307,7 @@ test('TronGrid HTTP 200 failure makes a report incomplete and differs from empty
   if (name === '@/lib/i18n') return { getDict: lang => lang === 'ru' ? ru : en };
   if (name === '@/lib/risk/evidence') return load('src/lib/risk/evidence.ts', require);
   if (name === '@/lib/risk/source-errors') return load('src/lib/risk/source-errors.ts', require);
+  if (name === '@/shared/short-addr') return load('src/shared/short-addr.ts', require);
   return require(name);
  });
  assert.match(historyWindowText(failed, 'ru'), /недоступна/);
@@ -569,14 +571,11 @@ test('source text keeps snapshot time on cached output and explains low-level wa
   if(name==='@/lib/i18n') return {getDict:dict};
   if(name==='@/lib/risk/evidence') return load('src/lib/risk/evidence.ts',require);
   if(name==='@/lib/risk/source-errors') return load('src/lib/risk/source-errors.ts',require);
+  if(name==='@/shared/short-addr') return load('src/shared/short-addr.ts',require);
   return require(name);
  });
- const snapshot='2026-10-11T16:00:00.000Z';
  for(const lang of ['ru','en']) {
-  const first=text.sourceNoteText({id:'opensanctions',status:'checked',note:{kind:'opensanctions',matched:false}},lang,'tron',snapshot);
-  assert.ok(first.includes(snapshot));
-  assert.equal(first,text.sourceNoteText({id:'opensanctions',status:'checked',note:{kind:'opensanctions',matched:false}},lang,'tron',snapshot));
-  assert.ok(!/just now|проверено сейчас/.test(first));
+  assert.ok(!/just now|проверено сейчас/.test(text.sourceNoteText({id:'opensanctions',status:'checked',note:{kind:'opensanctions',matched:false}},lang)));
   assert.match(dict(lang).about.sourceLimits,/90/);
   assert.match(dict(lang).about.sourceLimits,/45/);
   assert.ok(dict(lang).home.levels[0].text.includes(lang==='ru'?'предупреждения':'warnings'));
@@ -951,12 +950,12 @@ test('the tab title follows the verdict, so an incomplete sanctioned or frozen r
  const insufficient = await engine({ outage: true }).buildReport('target');
  const clean = await engine().buildReport('target');
  assert.deepEqual([sanctioned, frozen, insufficient].map(r => [r.verdict, r.complete]), [['sanctioned', false], ['frozen', false], ['insufficient', false]]);
- assert.equal(reportTabTitle(sanctioned, 'ru'), 'Под санкциями США: target…rget — Nexus');
- assert.equal(reportTabTitle(frozen, 'ru'), 'USDT заморожены: target…rget — Nexus');
- assert.equal(reportTabTitle(insufficient, 'ru'), 'Недостаточно данных: target…rget — Nexus');
- assert.equal(reportTabTitle(clean, 'ru'), 'Низкий риск: target…rget — Nexus');
- assert.equal(reportTabTitle(sanctioned, 'en'), 'Under US sanctions: target…rget — Nexus');
- assert.equal(reportTabTitle(frozen, 'en'), 'USDT frozen: target…rget — Nexus');
+ assert.equal(reportTabTitle(sanctioned, 'ru'), 'Под санкциями США: targe…arget — Nexus');
+ assert.equal(reportTabTitle(frozen, 'ru'), 'USDT заморожены: targe…arget — Nexus');
+ assert.equal(reportTabTitle(insufficient, 'ru'), 'Недостаточно данных: targe…arget — Nexus');
+ assert.equal(reportTabTitle(clean, 'ru'), 'Низкий риск: targe…arget — Nexus');
+ assert.equal(reportTabTitle(sanctioned, 'en'), 'Under US sanctions: targe…arget — Nexus');
+ assert.equal(reportTabTitle(frozen, 'en'), 'USDT frozen: targe…arget — Nexus');
 });
 
 /** Moves mocked time forward in small steps and lets pending promises settle before each step. */

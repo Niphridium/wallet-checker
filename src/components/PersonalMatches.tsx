@@ -83,7 +83,7 @@ export function PersonalMatches({ checkId, url, publicKey, lang, children }: Pro
   const { matches, error, anonymous } = usePersonalMatches(checkId, url, publicKey);
   const ru = lang === "ru";
   if (matches?.some(m => m.category === "blacklist" && m.scope === "address")) return (
-    <p role="alert" className="rounded-md bg-warn-tint p-4 font-semibold">
+    <p role="alert" className="rounded-md bg-warn-tint p-4 font-medium">
       {ru
         ? "Адрес в вашем личном чёрном списке. Проверьте причину, прежде чем продолжать. Общий балл учитывает только публичные проверки."
         : "This address is in your personal blacklist. Review the reason before proceeding. The public score reflects public checks only."}

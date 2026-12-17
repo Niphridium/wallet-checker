@@ -1,8 +1,8 @@
 import type { CounterpartyCategory, GraphCategoryObservation, GraphEdge, GraphNode } from "../risk/graph";
-import { shortAddr } from "../risk/graph";
 import { observationsByPeer } from "../risk/graph-counterparties";
 import type { CaseNodeViews } from "./model";
 import { connectionColorKey } from "./connection-colors";
+import { shortAddr } from "@/shared/short-addr";
 
 export type ConnectionGroup = "all" | "named" | "unknown" | CounterpartyCategory;
 

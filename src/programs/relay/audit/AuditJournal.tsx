@@ -17,6 +17,7 @@ import { ownerJson } from "@/lib/api/client";
 import { statusText } from "@/lib/cases/workspace-text";
 import { fmtDateTime, href, type Lang } from "@/lib/i18n";
 import { useBrowserSession } from "@/lib/storage/use-session";
+import { shortAddr } from "@/shared/short-addr";
 
 type Pages = { rows: AuditRow[]; next: number | null; state: "loading" | "ready" | "more" | "error"; error: string };
 const failed = (reason: unknown) => reason instanceof Error ? reason.message : "unavailable";
@@ -153,7 +154,7 @@ function objectLink(row: AuditRow, lang: Lang) {
 const JOURNAL_COLUMNS = "@2xl:grid-cols-[10rem_minmax(0,1fr)_4.5rem_9.5rem]";
 
 /**
- * Rows of the journal as a table of design A; on a narrow screen the action comes first and the time, the author and the row
+ * Rows of the journal as a table; on a narrow screen the action comes first and the time, the author and the row
  * follow on one line. The hash is shortened; the head of the journal prints it in full.
  */
 function AuditList({ rows, lang, withObject }: { rows: AuditRow[]; lang: Lang; withObject?: boolean }) {
@@ -162,21 +163,21 @@ function AuditList({ rows, lang, withObject }: { rows: AuditRow[]; lang: Lang; w
   return <div className="@container">
     <div aria-hidden className={`hidden gap-x-4 border-b border-rule pb-2.5 @2xl:grid ${JOURNAL_COLUMNS}`}>
       {[ru ? "Когда (UTC)" : "When (UTC)", ru ? "Что сделано" : "What was done", ru ? "Кто" : "Who", ru ? "Строка" : "Row"]
-        .map(label => <span key={label} className="type-kicker">{label}</span>)}
+        .map(label => <span key={label} className="type-caption text-ink-mute">{label}</span>)}
     </div>
     <ol className="divide-y divide-rule">
       {rows.map(row => {
         const object = withObject ? objectLink(row, lang) : null;
         return <li key={row.seq} className={`grid gap-x-4 gap-y-1 py-3 @2xl:py-3.5 ${JOURNAL_COLUMNS}`}>
           <div className="min-w-0 @2xl:col-start-2 @2xl:row-start-1">
-            <p><span className="font-semibold">{ACTION_LABELS[row.action]?.[lang] ?? row.action}</span>{object && <> · {object}</>}</p>
+            <p><span className="font-medium">{ACTION_LABELS[row.action]?.[lang] ?? row.action}</span>{object && <> · {object}</>}</p>
             {detailLines(row, lang).map(line => <p key={line} className="break-words text-sm">{line}</p>)}
           </div>
           <p className="type-meta flex flex-wrap gap-x-2 text-ink-soft @2xl:contents">
             <span className="@2xl:col-start-1 @2xl:row-start-1 @2xl:pt-1">{utcMinute(row.at, lang, true)}</span>{dot}
             <span className="@2xl:col-start-3 @2xl:row-start-1 @2xl:pt-1">{ACTOR_LABELS[row.actor_kind][lang]}</span>{dot}
             <span className="@2xl:col-start-4 @2xl:row-start-1 @2xl:pt-1" title={row.hash} translate="no">
-              <span className="@2xl:hidden">{ru ? "строка " : "row "}</span>{row.seq} · {row.hash.slice(0, 6)}…{row.hash.slice(-4)}</span>
+              <span className="@2xl:hidden">{ru ? "строка " : "row "}</span>{row.seq} · {shortAddr(row.hash)}</span>
           </p>
         </li>;
       })}
@@ -204,7 +205,7 @@ export function CaseHistory({ caseId, token, lang, version, versionSha256 }: { c
   const { rows, next, state, error, more } = useAuditPages(token, `case:${caseId}`);
   return (
     <section className="space-y-3 rounded-md border border-rule bg-surface p-5" aria-busy={state === "loading" || undefined}>
-      <h3 className="font-semibold">{ru ? "Журнал кейса" : "Case journal"}</h3>
+      <h3 className="type-h2">{ru ? "Журнал кейса" : "Case journal"}</h3>
       <p className="text-sm text-ink-soft">{ru ? "Кто и когда сохранял, закрывал, возвращал и выгружал кейс. Строки только добавляются."
         : "Who saved, closed, returned and exported the case, and when. Rows are only ever added."}</p>
       <div aria-live="polite">
@@ -328,7 +329,7 @@ function Journal({ token, lang }: { token: string; lang: Lang }) {
           </form>
         </div>
       </Disclosure>
-      <section className="rounded-card border border-rule bg-surface p-5 shadow-card sm:p-6" aria-labelledby="journal-rows" aria-busy={state === "loading" || undefined}>
+      <section className="rounded-card border border-rule bg-surface p-4 sm:p-5" aria-labelledby="journal-rows" aria-busy={state === "loading" || undefined}>
         <h2 id="journal-rows" className="type-h2 mb-3">{ru ? "Строки журнала" : "Journal rows"}</h2>
         <div aria-live="polite">
           {state === "loading" && <p className="mt-2 text-sm text-ink-soft">{ru ? "Загружаем журнал…" : "Loading the journal…"}</p>}

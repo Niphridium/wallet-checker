@@ -10,14 +10,15 @@ type PanelProps = {
   children: ReactNode;
 };
 
-/** Карточка: белая, радиус 18, рамка rule и мягкая тень. Панель в панель не вкладывается — внутри разделяет линия border-t border-rule. */
+/** Панель: поверхность, радиус 12, линия rule, без тени. Панель в панель не вкладывается — внутри разделяет линия border-t border-rule. */
 export function Panel({ as: Tag = "div", title, titleId, aside, padding = "md", children }: PanelProps) {
   return (
-    <Tag aria-labelledby={title ? titleId : undefined} className={`rounded-card border border-rule bg-surface shadow-card${padding === "md" ? " p-5 sm:p-6" : ""}`}>
+    <Tag aria-labelledby={title ? titleId : undefined} className={`rounded-card border border-rule bg-surface${padding === "md" ? " p-4 sm:p-5" : ""}`}>
       {(title || aside) && (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           {title && <h2 id={titleId} className="type-h2">{title}</h2>}
-          {aside}
+          {/* Цель нажатия выше строки заголовка: отступы убирают лишнюю высоту, заголовки соседних панелей стоят на одной линии. */}
+          {aside && <div className="-my-2">{aside}</div>}
         </div>
       )}
       {children}

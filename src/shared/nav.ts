@@ -7,7 +7,7 @@ export type NavLabel = Readonly<Record<Lang, string>>;
 export type NavTab = { readonly id: string; readonly label: NavLabel; readonly href: string };
 
 /**
- * Пункт меню программы — сегмент второго слоя под капсулой. Его подсвечивают свой путь, пути вкладок, пути из `match` и всё под ними;
+ * Пункт меню программы — вкладка второго ряда под шапкой. Его подсвечивают свой путь, пути вкладок, пути из `match` и всё под ними;
  * выигрывает самое длинное совпадение.
  */
 export type NavItem = {

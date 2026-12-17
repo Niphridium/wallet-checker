@@ -2,7 +2,8 @@ import { uniqueAddressLabels } from "./graph-label-spacing";
 import type { CaseAnnotation } from "./annotations";
 import type { CaseNodeViews } from "./model";
 import { categoryNames, observationsByPeer } from "@/lib/risk/graph-counterparties";
-import { shortAddr, type CounterpartyCategory, type GraphEdge, type ReportGraph } from "@/lib/risk/graph";
+import type { CounterpartyCategory, GraphEdge, ReportGraph } from "@/lib/risk/graph";
+import { shortAddr } from "@/shared/short-addr";
 
 export type CanvasMatch = {
   kind: "address" | "entity" | "transaction" | "annotation";

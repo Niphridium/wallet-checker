@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import Form from "next/form";
 import Link from "next/link";
@@ -61,7 +62,7 @@ function AnalysisChoice({ mode, items, label }: { mode: SnapshotMode; items: { i
     box.current?.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [mode]);
   return <div ref={box} className="space-y-2">
-    <p className="text-sm font-bold">{label}</p>
+    <p className="text-sm font-medium">{label}</p>
     <Tabs label={label} current={mode} items={items} />
   </div>;
 }
@@ -107,15 +108,15 @@ function SourceMatches({ location, token, lang }: { location: SourceLocation & {
     {error === "address" ? (ru ? "Проверьте адрес и выбранную сеть." : "Check the address and selected network.")
       : (ru ? "Не удалось загрузить сохранённые отчёты." : "Could not load saved reports.")}</Notice>;
   if (!data) return <p role="status" className="text-ink-soft">{ru ? "Ищем сохранённые отчёты…" : "Finding saved reports…"}</p>;
-  const open = location.mode === "coinjoin" ? (ru ? "Признаки ›" : "Patterns ›") : location.mode === "fund-destinations" ? (ru ? "Списания ›" : "Outflows ›") : (ru ? "Поступления ›" : "Inflows ›");
+  const open = location.mode === "coinjoin" ? (ru ? "Признаки" : "Patterns") : location.mode === "fund-destinations" ? (ru ? "Списания" : "Outflows") : (ru ? "Поступления" : "Inflows");
   return <Panel as="section" title={ru ? "Сохранённые отчёты адреса" : "Saved reports of the address"} titleId="analysis-reports">
     <p className="font-mono text-sm break-all text-ink-soft" translate="no">{address}</p>
     {data.reports.length ? <ul className="divide-y divide-rule">{data.reports.map(row => <SavedReportRow key={row.id} report={row} lang={lang} showAddress={false}
-      action={<ButtonLink variant="quiet" size="sm" href={href(fundSourcePath({ ...location, report: row.id }), lang)}>{open}</ButtonLink>} />)}</ul>
+      action={<ButtonLink variant="quiet" size="sm" href={href(fundSourcePath({ ...location, report: row.id }), lang)}>{open}<ChevronRight aria-hidden className="-ml-1.5 size-4" /></ButtonLink>} />)}</ul>
       : <div className="space-y-1 pt-3">
         <p>{page > 0 ? (ru ? "На этой странице отчётов нет." : "No reports on this page.")
           : (ru ? "Сохранённых отчётов по этому адресу нет. Сначала проверьте адрес и сохраните отчёт." : "There are no saved reports for this address. Check the address and save a report first.")}</p>
-        {page === 0 && <Link className="link inline-flex min-h-11 items-center text-sm font-semibold" href={href("/analysis/wallet?" + new URLSearchParams({ address }), lang)}>
+        {page === 0 && <Link className="link inline-flex tap items-center text-sm font-medium" href={href("/analysis/wallet?" + new URLSearchParams({ address }), lang)}>
           {ru ? "Проверить адрес" : "Check the address"}</Link>}
       </div>}
     {(page > 0 || data.more) && <nav aria-label={ru ? "Страницы" : "Pages"} className="mt-3 flex gap-2">

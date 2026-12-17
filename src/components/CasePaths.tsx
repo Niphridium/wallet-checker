@@ -70,7 +70,7 @@ export function CasePaths({ document, lang, disabled, dirty, showInitialPath, sa
     setCriteriaError(undefined);
   }
   return <section id="case-paths" className="rounded-md border border-rule bg-surface min-w-0 scroll-mt-6 space-y-4 p-5">
-    <h3 className="text-lg font-semibold">{ru ? "Трассировка переводов" : "Transfer tracing"}</h3>
+    <h3 className="type-h2">{ru ? "Трассировка переводов" : "Transfer tracing"}</h3>
     {save && <form className="space-y-3" onSubmit={event => {
       event.preventDefault();
       if (!from || !to || !asset) return;
@@ -141,9 +141,9 @@ export function CasePaths({ document, lang, disabled, dirty, showInitialPath, sa
       </div>
     )}
     {saved.length > 0 && <div className="space-y-2">
-      <h4 className="font-semibold">{ru ? "Сохранённые пути" : "Saved paths"}</h4>
+      <h4 className="type-h3">{ru ? "Сохранённые пути" : "Saved paths"}</h4>
       {saved.slice().reverse().map(path => <details id={casePathAnchor(path.id)} key={path.id} className="scroll-mt-24 rounded-md border border-rule px-3">
-        <summary className="min-h-11 cursor-pointer py-3 text-sm">{chainLabel(path.chain)} · {path.hops.length} {ru ? (path.hops.length === 1 ? "переход" : "перехода") : (path.hops.length === 1 ? "hop" : "hops")} · {fmtDateTime(path.savedAt, lang)} UTC</summary>
+        <summary className="tap cursor-pointer py-3 text-sm">{chainLabel(path.chain)} · {path.hops.length} {ru ? (path.hops.length === 1 ? "переход" : "перехода") : (path.hops.length === 1 ? "hop" : "hops")} · {fmtDateTime(path.savedAt, lang)} UTC</summary>
         <div className="space-y-2 pb-3">
           <PathDetails path={path} lang={lang} />
           {onHighlight && <Button size="sm" onClick={() => onHighlight(path)}>{ru ? "Показать путь на графе" : "Show path on graph"}</Button>}
@@ -163,7 +163,7 @@ function PathDetails({ path, lang }: { path: CasePath; lang: Lang }) {
       <p className="text-ink-soft">{hop.amount.toLocaleString(lang, { maximumFractionDigits: asset === "BTC" ? 8 : 6 })} {asset}
         {hop.timestamp ? ` · ${fmtDateTime(new Date(hop.timestamp).toISOString(), lang, true)} UTC` : ""}</p>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <a className="link inline-flex min-h-11 min-w-0 items-center break-all" href={transactionUrl({ asset, txId: hop.txId })} rel="noreferrer" target="_blank">{hop.txId}</a>
+        <a className="link inline-flex tap min-w-0 items-center break-all" href={transactionUrl({ asset, txId: hop.txId })} rel="noreferrer" target="_blank">{hop.txId}</a>
         <AnalyzeTransactionLink lang={lang} chain={path.chain} txId={hop.txId} />
       </div>
     </li>)}

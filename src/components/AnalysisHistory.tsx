@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -9,7 +10,7 @@ import { useBrowserSession } from "@/lib/storage/use-session";
 import { chainLabel } from "@/lib/chains/chain";
 import { ownerFetch } from "@/lib/api/client";
 import { TX_STATUS_TONE } from "@/lib/transactions/model";
-import { Badge, RiskBadge } from "@/components/ui/Badge";
+import { Badge, RiskBadge, RiskScore } from "@/components/ui/Badge";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Field, Input, Select } from "@/components/ui/Field";
 import { EmptyState, SignInPrompt } from "@/components/ui/EmptyState";
@@ -102,7 +103,7 @@ function HistoryList({ kind, lang, token, initial }: { kind: HistoryKind; lang: 
         </Field>
         <Button type="submit" variant="primary" className="sm:col-span-3 xl:col-span-1" disabled={loading && !filtersChanged}>{ru ? "Найти" : "Search"}</Button>
       </form>
-      {filtered && <Link className="link mt-2 inline-flex min-h-11 items-center text-sm font-semibold" href={href(`/analysis/history?kind=${kind}`, lang)}>
+      {filtered && <Link className="link mt-2 inline-flex tap items-center text-sm font-medium" href={href(`/analysis/history?kind=${kind}`, lang)}>
         {ru ? "Сбросить фильтры" : "Clear filters"}
       </Link>}
     </Panel>
@@ -136,7 +137,7 @@ function HistoryList({ kind, lang, token, initial }: { kind: HistoryKind; lang: 
             </div>
             <div className="flex items-center gap-3">
               <Rating entry={entry} lang={lang} label={filterLabel} />
-              <ButtonLink variant="quiet" size="sm" href={href(destination, lang)}>{ru ? "Открыть ›" : "Open ›"}</ButtonLink>
+              <ButtonLink variant="quiet" size="sm" href={href(destination, lang)}>{ru ? "Открыть" : "Open"}<ChevronRight aria-hidden className="-ml-1.5 size-4" /></ButtonLink>
             </div>
           </li>;
         })}
@@ -154,5 +155,5 @@ function HistoryList({ kind, lang, token, initial }: { kind: HistoryKind; lang: 
 function Rating({ entry, lang, label }: { entry: HistoryEntry; lang: Lang; label: (value: string) => string }) {
   if (entry.status) return <Badge tone={entry.status === "stopped" ? "negative" : TX_STATUS_TONE[entry.status]}>{label(entry.status)}</Badge>;
   if (!entry.level || entry.score === null) return <RiskBadge level="unknown" lang={lang} size="sm" />;
-  return <span className="inline-flex items-center gap-2"><RiskBadge level={entry.level} lang={lang} size="sm" /><span className="font-bold tabular-nums">{entry.score}</span></span>;
+  return <RiskScore level={entry.level} score={entry.score} lang={lang} />;
 }

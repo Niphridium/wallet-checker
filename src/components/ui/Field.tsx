@@ -1,9 +1,9 @@
 import { cloneElement, useId, type ComponentProps, type ReactElement } from "react";
 import { CircleAlert } from "lucide-react";
 
-/** Поле «Стеклянного пульта»: высота 48, радиус 12, рамка control (3:1), кольцо фокуса — accent из globals.css. */
-const controlClass = "min-h-12 rounded-field border border-control bg-surface px-4 py-2.5 text-md text-ink transition-colors duration-150 placeholder:text-ink-mute "
-  + "hover:border-ink-soft disabled:cursor-not-allowed disabled:border-rule disabled:bg-surface-2 disabled:text-ink-mute aria-invalid:border-danger";
+/** Поле: высота 40, радиус 8, рамка control (3:1), кольцо фокуса — focus из globals.css. Под палец — 48 px и текст 16 px: мельче iOS увеличивает страницу. */
+const controlClass = "min-h-10 rounded-field border border-control bg-paper px-3 py-2 text-md text-ink transition-colors duration-150 placeholder:text-ink-mute pointer-coarse:min-h-12 pointer-coarse:text-base "
+  + "hover:border-ink-soft disabled:cursor-not-allowed disabled:border-rule disabled:bg-surface-2 disabled:text-ink-mute aria-invalid:border-danger-text";
 
 type ControlProps = { id?: string; required?: boolean; "aria-describedby"?: string; "aria-invalid"?: boolean };
 
@@ -25,7 +25,7 @@ export function Field({ label, hint, error, required, optionalLabel, children }:
   const errorId = error ? `${id}-error` : undefined;
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-sm font-bold text-ink">
+      <label htmlFor={id} className="text-sm font-medium text-ink">
         {label}
         {!required && optionalLabel && <span className="font-normal text-ink-soft"> · {optionalLabel}</span>}
       </label>
@@ -52,7 +52,7 @@ export function Input({ mono, className, ...rest }: ComponentProps<"input"> & { 
 
 /** Список со стрелкой справа (select-chevron в globals.css). */
 export function Select({ className, ...rest }: ComponentProps<"select">) {
-  return <select {...rest} className={`${controlClass} select-chevron cursor-pointer appearance-none pr-10 font-semibold${className ? ` ${className}` : ""}`} />;
+  return <select {...rest} className={`${controlClass} select-chevron cursor-pointer appearance-none pr-9 ${className ?? ""}`} />;
 }
 
 export function Textarea({ className, ...rest }: ComponentProps<"textarea">) {

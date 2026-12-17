@@ -85,7 +85,7 @@ function Schemes({ token, lang, tabs }: { token: string; lang: Lang; tabs: React
           text={ru ? "Создайте схему из файла JSON, например из демо-схемы А1." : "Create a scheme from a JSON file, such as demo scheme A1."} />}
         columns={[
           { key: "name", header: ru ? "Схема" : "Scheme", primary: true, render: flow =>
-            <Link className="link inline-flex min-h-11 items-center font-semibold wrap-anywhere sm:-my-3" href={href(`/flows/${flow.id}`, lang)}>{flow.name}</Link> },
+            <Link className="link inline-flex tap items-center font-medium wrap-anywhere sm:-my-3" href={href(`/flows/${flow.id}`, lang)}>{flow.name}</Link> },
           { key: "live", header: ru ? "Работает" : "Live", render: flow => flow.live
             ? <PillCell><Badge tone={VERSION_STATE_TONE.live}>{`${ru ? "версия" : "version"} ${flow.live.n} · ${APPROVAL_LABEL[lang]}`}</Badge></PillCell>
             : flow.archived ? <PillCell><Badge tone={VERSION_STATE_TONE.archived}>{ru ? "В архиве" : "Archived"}</Badge></PillCell> : "—" },

@@ -11,16 +11,17 @@ import { reportSourceQuery } from "@/lib/cases/report-source";
 import { getDict, href, type Lang } from "@/lib/i18n";
 import type { Chain } from "@/lib/risk/types";
 import { useBrowserSession } from "@/lib/storage/use-session";
+import { shortAddr } from "@/shared/short-addr";
 
 type Props = { checkId: string; address: string; chain: Chain; recheck: string; explorer: string; url: string; publicKey: string; lang: Lang };
 type Match = NonNullable<ReturnType<typeof usePersonalMatches>["matches"]>[number];
 
 /** Rows of the menu and of the sheet: quiet, full width, text from the left; the WalletBlockAction link and button look the same. */
-const ROW = "[&>a]:w-full [&>a]:justify-start [&>a]:rounded-full [&>a]:text-left [&>a]:font-bold [&>a]:text-ink [&>a]:no-underline [&>a]:hover:bg-surface-2 "
-  + "[&>button]:w-full [&>button]:justify-start [&>button]:border-transparent [&>button]:bg-transparent [&>button]:text-left [&>button]:font-bold "
+const ROW = "[&>a]:w-full [&>a]:justify-start [&>a]:text-left [&>a]:font-medium [&>a]:text-ink [&>a]:no-underline [&>a]:hover:bg-surface-2 "
+  + "[&>button]:w-full [&>button]:justify-start [&>button]:border-transparent [&>button]:bg-transparent [&>button]:text-left [&>button]:font-medium "
   + "[&>button]:text-ink [&>button]:hover:bg-surface-2 [&>button_span]:justify-start";
-/** The menu: 44 px rows, 14 px text. */
-const MENU_ROW = `${ROW} [&>a]:min-h-11 [&>a]:px-4 [&>a]:text-sm [&>button]:min-h-11 [&>button]:px-4 [&>button]:text-sm`;
+/** The menu: rows of the usual target size, 14 px text. */
+const MENU_ROW = `${ROW} [&>a]:tap [&>a]:px-3 [&>a]:text-sm [&>button]:tap [&>button]:px-3 [&>button]:text-sm`;
 /** The phone sheet: 48 px rows, 15 px text, as the sheet's other rows. */
 const SHEET_ROW = `${ROW} [&>a]:min-h-12 [&>a]:px-5 [&>a]:text-md [&>button]:min-h-12 [&>button]:px-5 [&>button]:text-md`;
 
@@ -41,9 +42,9 @@ export function ReportOwnerActions(props: Props) {
   if (!session) return null;
   return (
     <aside aria-label={o.strip} className="mt-1 mb-2 grid gap-1.5 max-lg:hidden">
-      <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-window border border-rule bg-surface p-1.5 shadow-card">
+      <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-card border border-rule bg-surface p-2 pl-3">
         <div className="flex min-w-0 flex-1 basis-105 items-center gap-3">
-          <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-full bg-nav text-on-nav"><Eye className="size-5" /></span>
+          <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-field bg-surface-2 text-ink-soft"><Eye className="size-4.5" /></span>
           <div className="grid min-w-0 gap-0.5">
             <p className="type-kicker">{o.strip}</p>
             <MatchNote checkId={checkId} url={url} publicKey={publicKey} lang={lang} />
@@ -160,7 +161,7 @@ function OwnerMenu({ recheck, explorer, ...props }: Props & { onMonitor: () => v
     <div ref={root} className="relative" onKeyDown={onKeyDown}>
       <Button ref={trigger} size="sm" aria-expanded={open} aria-controls={menuId} onClick={() => setOpen((value) => !value)}>
         <Ellipsis aria-hidden className="size-5" />{a.more}
-        <ChevronDown aria-hidden className={`size-4 shrink-0 motion-safe:transition-transform motion-safe:duration-150${open ? " rotate-180" : ""}`} />
+        <ChevronDown aria-hidden className={`size-4 shrink-0 motion-safe:transition-transform motion-safe:duration-150 ${open ? "rotate-180" : ""}`} />
       </Button>
       {/* wc-pop: the list grows from its button (motion.css, 7); the origin is about the middle of «⋯ Ещё». */}
       <div id={menuId} data-menu hidden={!open}
@@ -189,8 +190,8 @@ function MatchNote({ checkId, url, publicKey, lang }: { checkId: string; url: st
       </p>
       {(matches.length > 1 || !own) && (
         <details className="group">
-          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 font-bold [&::-webkit-details-marker]:hidden">
-            {o.allMatches} <span className="font-semibold text-ink-soft tabular-nums">({matches.length})</span>
+          <summary className="inline-flex tap cursor-pointer list-none items-center gap-1 font-medium [&::-webkit-details-marker]:hidden">
+            {o.allMatches} <span className="font-medium text-ink-soft tabular-nums">({matches.length})</span>
             <ChevronDown aria-hidden className="size-4 group-open:rotate-180 motion-safe:transition-transform" />
           </summary>
           <ul className="grid gap-2 pb-2">
@@ -212,8 +213,8 @@ function MatchNote({ checkId, url, publicKey, lang }: { checkId: string; url: st
 function MatchName({ match: m, lang }: { match: Match; lang: Lang }) {
   const o = getDict(lang).report.owner;
   const ru = lang === "ru";
-  if (m.listId) return <><strong className="font-extrabold">{m.reason || `${m.address.slice(0, 6)}…${m.address.slice(-4)}`}</strong> · {o.matchList(m.label)}</>;
+  if (m.listId) return <><strong className="font-semibold">{m.reason || shortAddr(m.address)}</strong> · {o.matchList(m.label)}</>;
   const kind = m.category === "blacklist" ? (ru ? "личный чёрный список" : "personal blacklist")
     : m.category === "custom" ? (ru ? "пользовательский список" : "custom list") : (ru ? "доверенный адрес" : "trusted address");
-  return <><strong className="font-extrabold">{m.label}</strong> · {kind}{m.reason ? ` · ${m.reason}` : ""}</>;
+  return <><strong className="font-semibold">{m.label}</strong> · {kind}{m.reason ? ` · ${m.reason}` : ""}</>;
 }

@@ -120,7 +120,7 @@ export function GraphEdgeTransactions({ edge, lang, hit, annotate, annotations =
   const undatedMatches = days.find(group => group.day === null)?.transactions.filter(tx => tx.txId.toLowerCase().includes(needle)).length ?? 0;
   const content = <>
     <p className="mt-2 text-sm">{ru ? "Даты сохранённых переводов (UTC)" : "Saved transfer dates (UTC)"} · <ConnectionPeriod edge={edge} lang={lang} /></p>
-    <p className="text-xs font-semibold">{connectionCountText(edge, ru)}</p>
+    <p className="text-xs font-medium">{connectionCountText(edge, ru)}</p>
     <p className="text-xs text-ink-soft">{ru ? "Уникальные хеши" : "Distinct transaction hashes"} · {counts.hashes}
       {edge.asset === "USDT" && <> · {ru ? "События USDT с индексом" : "Indexed USDT events"} · {counts.indexedEvents}
         {counts.unindexedHashes > 0 && <> · {ru ? "Хеши с неполным перечнем индексов" : "Hashes with incomplete event indexes"} · {counts.unindexedHashes}</>}</>}
@@ -129,7 +129,7 @@ export function GraphEdgeTransactions({ edge, lang, hit, annotate, annotations =
       {ru ? "Сумма переводов с сохранённым хешем" : "Amount covered by saved hashes"} · {sum(coverage.observed)} {ru ? "из" : "of"} {sum(coverage.total)}
     </p>}
     <details open={timelineOpen} className="mt-3 rounded-md border border-rule text-sm">
-      <summary className="min-h-11 cursor-pointer px-3 py-3 font-medium" onClick={event => { event.preventDefault(); setTimelineOpen(!timelineOpen); }}>{ru ? "Хронология переводов" : "Transfer timeline"}</summary>
+      <summary className="tap cursor-pointer px-3 py-3 font-medium" onClick={event => { event.preventDefault(); setTimelineOpen(!timelineOpen); }}>{ru ? "Хронология переводов" : "Transfer timeline"}</summary>
       <p className="px-3 text-xs text-ink-soft">{ru ? "Сумма и число транзакций по дням UTC. Выберите день, чтобы открыть его транзакции." : "Amount and transaction count by UTC day. Select a day to see its transactions."}</p>
       <div className="my-2 grid max-h-56 overflow-auto px-1">
         {days.map(group => <Button key={group.day ?? "undated"} variant="quiet" size="sm" aria-pressed={selected === group}
@@ -182,7 +182,7 @@ export function GraphEdgeTransactions({ edge, lang, hit, annotate, annotations =
         </Field>
       </div>
       <details className="mt-2 rounded-md border border-rule px-2 text-xs open:pb-3">
-        <summary className="min-h-11 cursor-pointer py-3">{ru ? "Период переводов (UTC)" : "Transfer date range (UTC)"}
+        <summary className="tap cursor-pointer py-3">{ru ? "Период переводов (UTC)" : "Transfer date range (UTC)"}
           {rangeActive && <span className="ml-2 text-ink-soft">{range.from || "…"} – {range.through || "…"}</span>}
         </summary>
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-2">
@@ -201,7 +201,7 @@ export function GraphEdgeTransactions({ edge, lang, hit, annotate, annotations =
     </div>
     {"error" in parsed && <p role="alert" className="mt-2 text-xs text-warn-text">{ru ? "Проверьте порядок дат." : "Check the date order."}</p>}
     <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs">
-      <label className="flex min-h-11 items-center gap-2">
+      <label className="flex tap items-center gap-2">
         <input type="checkbox" checked={allChecked} disabled={!matches.length}
           onChange={() => setChecked(allChecked ? new Set() : new Set(matches.map(tx => tx.txId)))} />
         {ru ? "Выбрать все найденные" : "Select all matches"}
@@ -223,15 +223,15 @@ export function GraphEdgeTransactions({ edge, lang, hit, annotate, annotations =
       ? (ru ? "За выбранный период совпадений нет." : "No matching transfers in this period.")
       : (ru ? "Совпадений по хешу нет." : "No matching transaction hashes.")}</p>}
     {expanded && <details className="mt-3 rounded-md border border-rule px-3 text-sm open:pb-3">
-      <summary className="min-h-11 cursor-pointer py-3 font-medium">{ru ? "Вид таблицы" : "Table display"}</summary>
+      <summary className="tap cursor-pointer py-3 font-medium">{ru ? "Вид таблицы" : "Table display"}</summary>
       <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
         <fieldset className="flex flex-wrap gap-x-3">
           <legend className="mb-1 text-xs text-ink-soft">{ru ? "Столбцы" : "Columns"}</legend>
-          {properties.map(key => <label key={key} className="inline-flex min-h-11 items-center gap-2">
+          {properties.map(key => <label key={key} className="inline-flex tap items-center gap-2">
             <input type="checkbox" checked={tableView[key]} onChange={event => changeTableView({ ...tableView, [key]: event.target.checked })} />
             {propertyLabels[key]}</label>)}
         </fieldset>
-        <label className="inline-flex min-h-11 items-center gap-2"><input type="checkbox" checked={tableView.compact}
+        <label className="inline-flex tap items-center gap-2"><input type="checkbox" checked={tableView.compact}
           onChange={event => changeTableView({ ...tableView, compact: event.target.checked })} />
           {ru ? "Компактные строки" : "Compact rows"}</label>
         <Button variant="quiet" size="sm" onClick={() => changeTableView(defaultTableView)}>
@@ -250,7 +250,7 @@ export function GraphEdgeTransactions({ edge, lang, hit, annotate, annotations =
         const estimate = savedTransferEstimate(annotations, edge, tx)?.annotation;
         return <li key={tx.txId} style={expanded ? gridStyle : undefined} aria-current={tx.txId === hit?.txId || undefined} className={`flex flex-wrap items-baseline gap-x-3 gap-y-1 aria-[current=true]:border-l-2 aria-[current=true]:border-ink aria-[current=true]:pl-2 ${expanded ? columns + (tableView.compact ? " py-1" : " py-3") : ""}`}>
           <div className={expanded ? "flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1" : "contents"}>
-            <label className="grid min-h-11 min-w-11 cursor-pointer place-items-center">
+            <label className="grid tap min-w-11 cursor-pointer place-items-center">
               <input type="checkbox" checked={checked.has(tx.txId)} aria-label={(ru ? "Выбрать " : "Select ") + tx.txId}
                 onChange={event => {
                   const next = new Set(checked);
@@ -259,7 +259,7 @@ export function GraphEdgeTransactions({ edge, lang, hit, annotate, annotations =
                   setChecked(next);
                 }} />
             </label>
-            {edge.asset ? <a translate="no" className="inline-flex min-h-11 min-w-0 items-center break-all font-mono link" target="_blank" rel="noreferrer"
+            {edge.asset ? <a translate="no" className="inline-flex tap min-w-0 items-center break-all font-mono link" target="_blank" rel="noreferrer"
               href={transactionUrl({ txId: tx.txId, asset: edge.asset })}>{tx.txId}</a> : <span translate="no" className="break-all font-mono">{tx.txId}</span>}
             <CopyHash txId={tx.txId} ru={ru} />
           </div>
@@ -289,7 +289,7 @@ export function GraphEdgeTransactions({ edge, lang, hit, annotate, annotations =
           {edge.asset === "USDT" && Boolean(tx.eventCount) && !tx.indexedEvents?.length &&
             <span className="col-span-full basis-full text-ink-soft">{ru ? "Событий перевода" : "Transfer events"}: {tx.eventCount}</span>}
           {edge.asset === "USDT" && tx.indexedEvents && tx.indexedEvents.length > 0 && <details className="col-span-full basis-full rounded-md border border-rule px-2">
-            <summary className="min-h-11 cursor-pointer py-3">{ru ? "События USDT" : "USDT events"} · {tx.indexedEvents.length}</summary>
+            <summary className="tap cursor-pointer py-3">{ru ? "События USDT" : "USDT events"} · {tx.indexedEvents.length}</summary>
             <dl className="divide-y divide-rule pb-2 text-xs">{tx.indexedEvents.map(event =>
               <div key={event.index} className="flex flex-wrap justify-between gap-x-3 py-1">
                 <dt>{ru ? "Индекс события" : "Event index"} {event.index}</dt>
@@ -313,9 +313,9 @@ export function GraphEdgeTransactions({ edge, lang, hit, annotate, annotations =
         event.stopPropagation();
         event.currentTarget.close();
       }}
-      className="fixed inset-0 m-auto max-h-[92dvh] w-[min(64rem,95vw)] max-w-none overflow-y-auto overscroll-contain rounded-md border border-rule bg-paper text-left text-ink shadow-pop backdrop:bg-ink/65">
+      className="fixed inset-0 m-auto max-h-[92dvh] w-[min(64rem,95vw)] max-w-none overflow-y-auto overscroll-contain rounded-md border border-rule bg-paper text-left text-ink shadow-pop backdrop:bg-scrim/60">
       <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-rule bg-paper px-4 py-3 sm:px-6">
-        <h3 id={headingId} className="text-lg font-semibold">{ru ? "Переводы по связи" : "Connection transfers"}</h3>
+        <h3 id={headingId} className="type-h2">{ru ? "Переводы по связи" : "Connection transfers"}</h3>
         <Button size="sm" onClick={() => dialog.current?.close()}>
           {ru ? "Закрыть" : "Close"}
         </Button>

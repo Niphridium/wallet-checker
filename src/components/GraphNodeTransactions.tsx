@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { fmtDateTime, getDict, type Lang } from "@/lib/i18n";
-import { shortAddr, type GraphEdge, type graphNodeTransfers } from "@/lib/risk/graph";
+import type { GraphEdge, graphNodeTransfers } from "@/lib/risk/graph";
 import { graphTransferRowsCsv } from "@/lib/risk/graph-transactions-csv";
 import { graphActivityBins, graphTxTime, graphTxUnits } from "@/lib/risk/graph-timeline";
 import { emptyTransferFilter, formatGraphUnits, parseTransferFilter, transferTimeMatches } from "@/lib/risk/graph-transfer-filter";
@@ -11,6 +11,7 @@ import { TransferUsdEstimate } from "./TransferUsdEstimate";
 import { downloadBlob } from "@/lib/browser/download";
 import { Button } from "@/components/ui/Button";
 import { Field, Input, Select } from "@/components/ui/Field";
+import { shortAddr } from "@/shared/short-addr";
 
 type Props = {
   links: ReturnType<typeof graphNodeTransfers>["links"];

@@ -54,7 +54,7 @@ export function Account({ url, publicKey, lang, reportId, next, children }: {
   if (session === undefined) return <><PageHeader title={today} /><p role="status" className="text-ink-soft">{ru ? "Проверяем вход…" : "Checking your session…"}</p></>;
   if (session && next) return <><PageHeader title={today} /><p role="status" className="text-ink-soft">{ru ? "Открываем выбранную страницу…" : "Opening the requested page…"}</p></>;
   if (!session) return <div className="mx-auto w-full max-w-md">
-    <form className="rounded-card border border-rule bg-surface p-6 shadow-card sm:p-8" onSubmit={e => { e.preventDefault(); void login(); }}>
+    <form className="rounded-card border border-rule bg-surface p-6 sm:p-8" onSubmit={e => { e.preventDefault(); void login(); }}>
       <PageHeader title={ru ? "Вход для владельца" : "Owner sign-in"} purpose={ru ? "Регистрации нет: рабочее место только для владельца." : "There is no registration: the workspace is for the owner only."} />
       <div className="space-y-5">
         {message && <Notice kind="error" live>{message}</Notice>}
@@ -125,7 +125,7 @@ function SavedReport({ id, session, lang }: { id: string; session: Session; lang
             <WalletBlockAction token={token} address={report.address} lang={lang} /></div>
           {report.coverage === "monitoring_ofac_onchain" && <div className="mt-4"><MonitoringCoverage lang={lang} /></div>}
           {report.flags.length > 0 && <ul className="mt-4 divide-y divide-rule border-t border-rule">{report.flags.map(f => <li key={f.code} className="py-3">
-            <p className="font-bold">{flagText(f, lang, report.chain).title}</p><p className="type-small text-ink-soft">{flagText(f, lang, report.chain).detail}</p></li>)}</ul>}
+            <p className="font-medium">{flagText(f, lang, report.chain).title}</p><p className="type-small text-ink-soft">{flagText(f, lang, report.chain).detail}</p></li>)}</ul>}
           {report.personalMatches?.map(m => <div key={m.listId ? m.listId + m.address : m.address} className="mt-3"><p>{m.label} · {m.category}</p>
             <p className="break-all font-mono text-sm" translate="no">{m.address}</p><p className="type-small text-ink-soft">{m.reason}</p></div>)}
           <p className="type-meta mt-5 break-all text-ink-soft">{ru ? "Номер отчёта" : "Report ID"} {saved.id} · <span className="whitespace-nowrap">SHA&#8209;256</span> {saved.digest}</p>

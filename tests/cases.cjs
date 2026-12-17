@@ -1394,7 +1394,7 @@ test('print and CSV preserve the event, exact units and analyst decision for the
     assert.equal((await get(v,'pdf')).status,200);
     const text=pdfText(documents.at(-1));
     assert.ok(text.includes(label));
-    assert.match(text,/9007199254\.740993/);
+    assert.match(text,/9,007,199,254\.740993/);
     const rows=app.csvCells(await (await get(v,'csv')).text());
     const variants=rows.filter(row=>row[2]==='disputed_observation');
     assert.deepEqual(variants.map(row=>row[10]).sort(),['6','9007199254.740993']);
@@ -1936,7 +1936,7 @@ test('core 11 (C2): hostile strings as signal facts, an own task title and a rea
     { method: format === 'zip' ? 'POST' : 'GET', headers: { authorization: 'alice' } }), { params: Promise.resolve({ id }) });
   for (const lang of ['ru', 'en']) {
     const ru = lang === 'ru';
-    const facts = HOSTILE.map(name => `${ru ? 'Новое совпадение со списком' : 'New list match'} · OFAC_SDN_MATCH · ${name}`);
+    const facts = HOSTILE.map(name => `${ru ? 'Новое совпадение со списком · адрес в списке OFAC' : 'New list match · the address is on the OFAC list'} · ${name}`);
     const reasons = HOSTILE.map(reasonOf);
     // The page: the facts of the signal, the title in the list and the reason in the task journal are text, never markup.
     const screen = app.load('programs/relay/inbox/TaskScreen');
@@ -2171,7 +2171,7 @@ test('PDF, CSV and JSON export the same historical TRON/BTC case version and pre
   const bytes = Buffer.from(await pdf.arrayBuffer());
   assert.equal(bytes.subarray(0, 5).toString(), '%PDF-');
   const printed = pdfText(pdfDocuments[0]).replace(/\s+/g, " ");
-  for (const value of ['Версия 3', started.title, 'Старая заметка', 'Граф кейса', 'Хронология', 'Сохранённые пути', tron, btc, firstTx, secondTx, '17.25 USDT', '0.0003 BTC',
+  for (const value of ['Версия 3', started.title, 'Старая заметка', 'Граф кейса', 'Хронология', 'Сохранённые пути', tron, btc, firstTx, secondTx, '17,25 USDT', '0,0003 BTC',
     'с 2026-11-28 UTC', 'на каждом переходе ≥ 17,25 USDT']) {
     assert.ok(printed.includes(value), value);
   }
@@ -3030,7 +3030,7 @@ test('printed case graph fits distant coordinates and distinguishes forward, rev
     visit(graphSvg({ graph: { nodes, edges: [], width: 10000, height: 10000 }, maxHeight: 620,
       annotations: annotations.map(note => ({ ...note, x: note.x + offset, y: note.y - offset })) }));
     return { curves: elements.filter(el => el.type === renderer.Path && el.props.strokeDasharray).map(el => el.props.d),
-      centers: elements.filter(el => el.type === renderer.Circle && el.props.r === 11).map(el => el.props.cx) };
+      centers: elements.filter(el => el.type === renderer.Circle && el.props.r === 10).map(el => el.props.cx) };
   }
   const drawing = draw(0, notes);
   assert.equal(drawing.curves.length, 1);

@@ -168,7 +168,7 @@ export function CaseDeepChecks({ lang, document, endpoint, caseHref, historyEndp
   if (!document.addresses.length && !checks.length && !jobs.length && !document.stoppedChecks?.length) return null;
   return (
     <section id="deep-check" className="rounded-md border border-rule bg-surface scroll-mt-6 space-y-4 p-5">
-      <h3 className="text-lg font-semibold">{ru ? "Глубокая проверка" : "Deep check"}</h3>
+      <h3 className="type-h2">{ru ? "Глубокая проверка" : "Deep check"}</h3>
       {endpoint && !!document.addresses.length && (
         <form className="space-y-3" onSubmit={event => { event.preventDefault(); void run(); }}>
           <Field label={ru ? "Адрес из кейса" : "Case address"}>
@@ -222,7 +222,7 @@ export function CaseDeepChecks({ lang, document, endpoint, caseHref, historyEndp
             {job.error_code && <p className="text-warn-text">{errorText(new Error(job.error_code), ru)}</p>}
             {job.state === "failed" && !job.resume_of && document.addresses.some(entry => entry.address === job.address) &&
               <RetryCheck job={job} ru={ru} disabled={disabled || dirty || full || jobs.some(other => other.address === job.address && activeDeepCheck(other))} run={() => void run(job)} />}
-            {job.version && caseHref && <a className="link inline-flex min-h-11 items-center" target={dirty ? "_blank" : undefined} rel={dirty ? "noreferrer" : undefined}
+            {job.version && caseHref && <a className="link inline-flex tap items-center" target={dirty ? "_blank" : undefined} rel={dirty ? "noreferrer" : undefined}
               href={`${caseHref}?version=${job.version}#deep-check-${job.id}`}>
               {ru ? `Открыть версию ${job.version}` : `Open version ${job.version}`}
             </a>}
@@ -292,7 +292,7 @@ function StoppedResult({ check, endpoint, token, lang, onResume, disabled, recei
     {rows && <><ul className="divide-y divide-rule">{rows.slice(0, limit).map((row, index) => {
       const amount = collectionAmount(row.amountUnits, check.chain);
       return <li key={index} className="break-all py-2">
-        <a className="link inline-flex min-h-11 items-center" href={transactionUrl({ asset, txId: row.txId })} target="_blank" rel="noreferrer">{row.txId}</a>
+        <a className="link inline-flex tap items-center" href={transactionUrl({ asset, txId: row.txId })} target="_blank" rel="noreferrer">{row.txId}</a>
         <div>{row.direction === "incoming" ? (ru ? "Входящий" : "Incoming") : row.direction === "outgoing" ? (ru ? "Исходящий" : "Outgoing") : (ru ? "Себе" : "Self")} · {amount} {asset}{asset === "BTC" && (ru ? " (изменение по адресу)" : " (net address flow)")}{row.timestamp && " · " + fmtDateTime(new Date(row.timestamp).toISOString(), lang) + " UTC"}</div>
         {row.from && row.to && <div>{row.from} → {row.to}</div>}
       </li>;
@@ -316,7 +316,7 @@ function DeepCheckResult({ report, lang, receipt }: { report: RiskReport; lang: 
     return () => window.removeEventListener("hashchange", openLinked);
   }, [id]);
   return <details id={id} ref={details} className="scroll-mt-24">
-    <summary className="min-h-11 cursor-pointer py-3 text-sm">
+    <summary className="tap cursor-pointer py-3 text-sm">
       <span className="whitespace-nowrap">{view.network}</span>{" · "}
       <span className="break-all">{report.address}</span>{" · "}
       <span>{fmtDateTime(report.generatedAt, lang)} UTC</span>{" · "}
@@ -345,7 +345,7 @@ function DeepCheckResult({ report, lang, receipt }: { report: RiskReport; lang: 
       </ul>}
       {report.chain === "tron" && <ReceiptControl actions={receipt} ids={(report.evidence ?? []).filter(tx => tx.asset === "USDT").map(tx => tx.txId)} lang={lang} />}
       {view.keyTransactions.length > 0 && <ul className="space-y-1">
-        {view.keyTransactions.map(tx => <li key={tx.href}><a className="link inline-flex min-h-11 items-center break-all" href={tx.href} rel="noreferrer" target="_blank">{tx.txId}</a></li>)}
+        {view.keyTransactions.map(tx => <li key={tx.href}><a className="link inline-flex tap items-center break-all" href={tx.href} rel="noreferrer" target="_blank">{tx.txId}</a></li>)}
       </ul>}
     </div>
   </details>;

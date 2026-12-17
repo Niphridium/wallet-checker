@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronRight } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -10,7 +11,7 @@ import { useBrowserSession } from "@/lib/storage/use-session";
 import { downloadBlob } from "@/lib/browser/download";
 import { ownerFetch } from "@/lib/api/client";
 import { Button, ButtonLink } from "@/components/ui/Button";
-import { Badge, RiskBadge } from "@/components/ui/Badge";
+import { Badge, RiskScore } from "@/components/ui/Badge";
 import { DataTable } from "@/components/ui/DataTable";
 import { EmptyState, SignInPrompt } from "@/components/ui/EmptyState";
 import { Field, Input } from "@/components/ui/Field";
@@ -134,7 +135,7 @@ function BatchList({ lang, token }: { lang: Lang; token: string }) {
           <Field label={ru ? "Файл" : "File"} hint={ru
             ? `До ${BATCH_ROW_LIMIT} строк. Обязательный столбец address, необязательный chain (TRON или BTC). Кодировка UTF-8. Несколько адресов можно и просто вставить в поле «Проверки».`
             : `Up to ${BATCH_ROW_LIMIT} rows. Required column: address. Optional column: chain (TRON or BTC). Use UTF-8. You can also paste several addresses into the Check field.`}>
-            <Input className="w-full min-w-0 text-sm file:mr-3 file:rounded-full file:border-0 file:bg-surface-2 file:px-3 file:py-1 file:font-bold file:text-ink"
+            <Input className="w-full min-w-0 text-sm file:mr-3 file:rounded-sm file:border-0 file:bg-surface-2 file:px-3 file:py-1 file:font-medium file:text-ink"
               type="file" accept=".csv,text/csv" disabled={busy} onChange={event => {
                 setFile(event.target.files?.[0]); setError(""); id.current = undefined;
               }} />
@@ -153,9 +154,9 @@ function BatchList({ lang, token }: { lang: Lang; token: string }) {
         : batches === undefined ? <p role="status" className="type-small text-ink-soft">{ru ? "Загрузка…" : "Loading…"}</p>
           : batches.length ? <ul className="-my-1 max-h-96 divide-y divide-rule overflow-auto">
             {batches.map(batch => <li key={batch.id}>
-              <Link className="flex min-h-12 items-center justify-between gap-3 py-2 hover:text-accent" href={href(batchPath(batch.id), lang)}>
+              <Link className="flex min-h-12 items-center justify-between gap-3 py-2 hover:underline" href={href(batchPath(batch.id), lang)}>
                 <span className="type-meta">{fmtDateTime(batch.created_at, lang, true)} UTC</span>
-                <span className="type-small text-ink-soft">{ru ? "Строк" : "Rows"} · {batch.row_count} ›</span>
+                <span className="type-small inline-flex items-center gap-1 text-ink-soft">{ru ? "Строк" : "Rows"} · {batch.row_count}<ChevronRight aria-hidden className="size-4" /></span>
               </Link>
             </li>)}
           </ul> : <p className="type-small text-ink-soft">{ru ? "Пакетов пока нет." : "No batches yet."}</p>}
@@ -247,11 +248,11 @@ function BatchDetail({ id, lang, token }: { id: string; lang: Lang; token: strin
                 ? (ru ? "Продолжить проверку" : "Resume checks") : (ru ? "Начать проверку" : "Start checks")}</Button>)}
           </div>
         </div>
-        <div aria-hidden className="mt-4 h-2 overflow-hidden rounded-full bg-surface-2"><div className="h-full rounded-full bg-brand" style={{ width: `${done}%` }} /></div>
+        <div aria-hidden className="mt-4 h-1.5 overflow-hidden rounded-sm bg-surface-2"><div className="h-full rounded-sm bg-brand" style={{ width: `${done}%` }} /></div>
         {working && <p role="status" className="type-small mt-3 text-ink-soft">{notice || (ru ? "Проверяем по одному адресу. Оставьте вкладку открытой." : "Checking one address at a time. Keep this tab open.")}</p>}
       </Panel>
       {/* A white card on wider screens; on a phone the rows are cards themselves. */}
-      <div className="sm:rounded-card sm:border sm:border-rule sm:bg-surface sm:p-6 sm:shadow-card">
+      <div className="sm:rounded-card sm:border sm:border-rule sm:bg-surface sm:p-5">
         <DataTable caption={ru ? "Адреса пакета" : "Batch addresses"} rowKey={({ row }) => String(row.position)} rows={rows}
           empty={<EmptyState title={ru ? "В пакете нет строк" : "The batch has no rows"} text={ru ? "Подготовьте новый пакет из файла или поля «Проверки»." : "Prepare a new batch from a file or the Check field."} />} columns={[
             { key: "position", header: "№", mono: true, hideOnPhone: true, render: ({ row }) => row.position },
@@ -265,9 +266,9 @@ function BatchDetail({ id, lang, token }: { id: string; lang: Lang; token: strin
               {result.error_code && <span className="type-small text-ink-soft">{rowErrors[result.error_code][lang]}</span>}
             </span> },
             { key: "risk", header: ru ? "Риск" : "Risk", render: ({ result }) => result.score !== null && result.level
-              ? <span className="inline-flex items-center gap-2"><RiskBadge level={result.level} lang={lang} size="sm" /><span className="font-bold tabular-nums">{result.score}</span></span> : "—" },
-            { key: "report", header: ru ? "Отчёт" : "Report", align: "right", render: ({ result }) => result.report_id
-              ? <ButtonLink size="sm" variant="quiet" href={openBatchReport(result.report_id, lang)}>{ru ? "Открыть ›" : "Open ›"}</ButtonLink> : "—" },
+              ? <RiskScore level={result.level} score={result.score} lang={lang} /> : "—" },
+            { key: "report", header: ru ? "Отчёт" : "Report", action: true, render: ({ result }) => result.report_id
+              ? <ButtonLink size="sm" variant="quiet" href={openBatchReport(result.report_id, lang)}>{ru ? "Открыть" : "Open"}<ChevronRight aria-hidden className="-ml-1.5 size-4" /></ButtonLink> : "—" },
           ]} />
       </div>
     </>}

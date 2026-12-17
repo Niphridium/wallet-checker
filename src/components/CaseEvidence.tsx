@@ -73,8 +73,8 @@ export function CaseEvidence({ view, lang, initialSearch = "", threadId }: { thr
 
   return <section id="case-evidence" className="rounded-md border border-rule bg-surface min-w-0 scroll-mt-24 space-y-5 p-4 sm:p-5" aria-labelledby="case-evidence-title">
     <div>
-      {conversation && <Link className="link float-right inline-flex min-h-11 items-center text-sm" href={conversation}>{backToConversation}</Link>}
-      <h3 id="case-evidence-title" className="text-lg font-semibold">{ru ? "Доказательства" : "Evidence"}</h3>
+      {conversation && <Link className="link float-right inline-flex tap items-center text-sm" href={conversation}>{backToConversation}</Link>}
+      <h3 id="case-evidence-title" className="type-h2">{ru ? "Доказательства" : "Evidence"}</h3>
       <p className="mt-1 text-sm text-ink-soft">
         {ru ? `Сохранённая версия ${version} · ${fmtDateTime(view.versionCreatedAt, lang)} UTC`
           : `Saved version ${version} · ${fmtDateTime(view.versionCreatedAt, lang)} UTC`}
@@ -84,8 +84,8 @@ export function CaseEvidence({ view, lang, initialSearch = "", threadId }: { thr
       <ul>{bookmarks.map(entry => <li className="break-all" key={entry.chain + entry.address}>{chainLabel(entry.chain)} · {entry.address}</li>)}</ul>
     </Disclosure></div>}
     {(document.notes.trim() || document.monitorAlert) && <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
-      {document.notes.trim() && <li><a className="link inline-flex min-h-11 items-center" href={`${base}#case-saved-notes`}>{ru ? "Заметки аналитика" : "Analyst notes"}</a></li>}
-      {document.monitorAlert && <li><a className="link inline-flex min-h-11 items-center" href={href(`/inbox?signal=${document.monitorAlert.id}`, lang)}>{ru ? "Связанный сигнал радара" : "Linked radar signal"}</a></li>}
+      {document.notes.trim() && <li><a className="link inline-flex tap items-center" href={`${base}#case-saved-notes`}>{ru ? "Заметки аналитика" : "Analyst notes"}</a></li>}
+      {document.monitorAlert && <li><a className="link inline-flex tap items-center" href={href(`/inbox?signal=${document.monitorAlert.id}`, lang)}>{ru ? "Связанный сигнал радара" : "Linked radar signal"}</a></li>}
     </ul>}
     {items.length > 0 || transfers.length > 0 ? <>
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
@@ -129,14 +129,14 @@ export function CaseEvidence({ view, lang, initialSearch = "", threadId }: { thr
             {entry.type === "run" ? <RunEvidenceLine run={runs.get(entry.id)} lang={lang} />
               : snapshot ? <AttachedEvidence snapshot={snapshot} lang={lang} />
               : signal ? <SignalEvidence signal={signal} lang={lang} />
-              : <a className="link inline-flex min-h-11 items-center text-sm" href={`${base}#${entry.type === "deep_check" ? `deep-check-${entry.id}` : casePathAnchor(entry.id)}`}>
+              : <a className="link inline-flex tap items-center text-sm" href={`${base}#${entry.type === "deep_check" ? `deep-check-${entry.id}` : casePathAnchor(entry.id)}`}>
                 {entry.type === "deep_check" ? (ru ? "Открыть проверку" : "Open check") : (ru ? "Открыть путь" : "Open path")}
               </a>}
           </li>;
         })}
       </ul>}
       {visibleTransfers.length > 0 && <section aria-labelledby="case-evidence-transfers">
-        <h4 id="case-evidence-transfers" className="font-semibold">{ru ? "Переводы на связях" : "Transfers on graph connections"}</h4>
+        <h4 id="case-evidence-transfers" className="type-h3">{ru ? "Переводы на связях" : "Transfers on graph connections"}</h4>
         <ul className="mt-1 divide-y divide-rule"><TransferRows transfers={visibleTransfers.slice(0, limit)} lang={lang} /></ul>
         {visibleTransfers.length > limit && <Button variant="quiet" size="sm" className="mt-2" onClick={() => setLimit(limit + pageSize)}>
           {ru ? "Показать ещё переводы" : "Show more transfers"}
@@ -155,7 +155,7 @@ function SignalEvidence({ signal, lang }: { signal: CaseSignal; lang: Lang }) {
     <p>{signalHeading(envelope, lang)}</p>
     {envelope && <ul>{signalLines(envelope, lang).map((line, index) => <li key={index} className="break-words">{line}</li>)}</ul>}
     <p className="break-all font-mono text-xs text-ink-soft" translate="no">SHA-256 {signal.sha256}</p>
-    <a className="link inline-flex min-h-11 items-center" href={href(`/inbox?signal=${signal.id}`, lang)}>{ru ? "Задача сигнала" : "The signal's task"}</a>
+    <a className="link inline-flex tap items-center" href={href(`/inbox?signal=${signal.id}`, lang)}>{ru ? "Задача сигнала" : "The signal's task"}</a>
   </div>;
 }
 
@@ -167,7 +167,7 @@ function RunEvidenceLine({ run, lang }: { run?: RunEvidence; lang: Lang }) {
     <p>{run.scheme.name} · {ru ? "версия" : "version"} {run.scheme.n}{run.scheme.approval === "self" && ` · ${APPROVAL_LABEL[lang]}`}</p>
     <p className="text-ink-soft">{run.outcome === null ? RUN_STATE_LABELS[run.state][lang] : `${ru ? "Итог" : "Outcome"}: ${run.outcome} (${POLICY_LABEL[lang]})`}
       {" · "}{QUALITY_LABELS[run.quality][lang]}</p>
-    <Link className="link inline-flex min-h-11 items-center" href={href(`/runs/${run.id}`, lang)}>{ru ? "Открыть запуск" : "Open run"}</Link>
+    <Link className="link inline-flex tap items-center" href={href(`/runs/${run.id}`, lang)}>{ru ? "Открыть запуск" : "Open run"}</Link>
   </div>;
 }
 
@@ -177,7 +177,7 @@ function AttachedEvidence({ snapshot, lang }: { snapshot: CaseSnapshot; lang: La
   const transfers = useMemo(() => opened ? caseEvidenceTransfers(snapshot.graph) : [], [opened, snapshot.graph]);
   const [limit, setLimit] = useState(pageSize);
   return <details className="text-sm" onToggle={event => setOpened(event.currentTarget.open)}>
-    <summary className="link flex min-h-11 cursor-pointer items-center">{ru ? "Переводы из этого отчёта" : "Transfers from this report"}</summary>
+    <summary className="flex tap cursor-pointer items-center font-medium">{ru ? "Переводы из этого отчёта" : "Transfers from this report"}</summary>
     {opened && <div className="mt-2 border-l border-rule pl-3">
       <p className="break-all font-mono text-xs text-ink-soft">{snapshot.id}</p>
       {transfers.length ? <ul className="divide-y divide-rule"><TransferRows transfers={transfers.slice(0, limit)} lang={lang} /></ul>
@@ -195,7 +195,7 @@ function TransferRows({ transfers, lang }: { transfers: CaseTransfer[]; lang: La
     <p className="text-xs text-ink-soft">{tx.amount.toLocaleString(lang, { maximumFractionDigits: tx.asset === "BTC" ? 8 : 6 })} {tx.asset}
       {tx.timestamp ? ` · ${fmtDateTime(new Date(tx.timestamp).toISOString(), lang, true)} UTC` : ""}</p>
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <a className="link inline-flex min-h-11 min-w-0 items-center break-all font-mono text-xs" href={transactionUrl(tx)} target="_blank" rel="noreferrer">{tx.txId}</a>
+      <a className="link inline-flex tap min-w-0 items-center break-all font-mono text-xs" href={transactionUrl(tx)} target="_blank" rel="noreferrer">{tx.txId}</a>
       <AnalyzeTransactionLink lang={lang} chain={tx.asset === "BTC" ? "bitcoin" : "tron"} txId={tx.txId} />
     </div>
   </li>);

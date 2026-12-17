@@ -25,12 +25,12 @@ export default async function AboutPage({ params }: PageProps<"/[lang]/about">) 
   ];
 
   const contents = (
-    <nav aria-labelledby="toc-title" className="rounded-card border border-rule bg-surface px-5 pt-4 pb-2 shadow-card">
+    <nav aria-labelledby="toc-title" className="rounded-card border border-rule bg-surface px-5 pt-4 pb-2">
       <p id="toc-title" className="type-kicker">{t.tocTitle}</p>
       <ol className="mt-1 grid">
         {toc.map((item) => (
           <li key={item.id}>
-            <a href={`#${item.id}`} className="link inline-flex min-h-11 items-center text-md font-semibold">{item.title}</a>
+            <a href={`#${item.id}`} className="link inline-flex tap items-center text-md font-medium">{item.title}</a>
           </li>
         ))}
       </ol>
@@ -95,7 +95,7 @@ async function SourcesTable({ lang }: { lang: Lang }) {
       rowKey={(row) => row.src}
       empty={null}
       columns={[
-        { key: "src", header: t.th[0], primary: true, render: (row) => <><span className="font-semibold">{row.src}</span><span className="text-ink-soft">{row.srcNote}</span></> },
+        { key: "src", header: t.th[0], primary: true, render: (row) => <><span className="font-medium">{row.src}</span><span className="text-ink-soft">{row.srcNote}</span></> },
         { key: "gives", header: t.th[1], render: (row) => row.gives },
         { key: "update", header: t.th[2], render: (row) => row.update(ofac.count, published) },
       ]}

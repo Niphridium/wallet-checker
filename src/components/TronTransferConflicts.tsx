@@ -14,7 +14,7 @@ export function TronTransferConflicts({ disputes, lang, renderDecision }: { disp
       <p className="mb-2 text-sm">{ru ? "У одного события разные данные. Спорные значения исключены из сумм переводов и связей." : "Records disagree about the same event. Disputed values are excluded from transfer totals and connections."}</p>
       <ul className="divide-y divide-rule text-sm">{disputes.map(event => <li key={event.txId + ":" + event.eventIndex} className="py-2">
         <p><span translate="no" className="type-mono break-all">{event.txId}</span> · {ru ? "событие" : "event"} {event.eventIndex}</p>
-        <a className="link inline-flex min-h-11 items-center" href={transactionUrl({ txId: event.txId, asset: "USDT" })} target="_blank" rel="noreferrer">{ru ? "Открыть квитанцию в TRONSCAN" : "View receipt on TRONSCAN"}</a>
+        <a className="link inline-flex tap items-center" href={transactionUrl({ txId: event.txId, asset: "USDT" })} target="_blank" rel="noreferrer">{ru ? "Открыть квитанцию в TRONSCAN" : "View receipt on TRONSCAN"}</a>
         <ul>{event.observations.map((row, index) => <li key={index} className="mt-2 break-words border-l border-rule pl-3">
           <strong className="tabular-nums">{formatGraphUnits(row.amountUnits, "USDT", locale)}{"\u00a0"}USDT</strong>
           {" · "}{row.source === "snapshot" ? (ru ? "Снимок" : "Snapshot") : row.source === "account_history" ? (ru ? "История адреса" : "Address history") : (ru ? "Журнал транзакции" : "Transaction events")}

@@ -28,7 +28,7 @@ export function Evidence({ report, lang, keyTransactions }: {
     return caption ? [[c.address, caption]] : [];
   }));
   return (
-    <div className="grid gap-4 rounded-card border border-rule bg-surface px-4 py-3 shadow-card sm:px-6 sm:py-4">
+    <div className="grid gap-4 rounded-card border border-rule bg-surface px-4 py-3 sm:px-6 sm:py-4">
       {!btc ? (
         <TronReportTransfers lang={lang} address={report.address} evidence={evidence} native={report.nativeTrxHistory}
           conflicts={report.tronTransferConflicts} usdtUnavailable={report.facts.historyStatus === "error"}
@@ -67,9 +67,9 @@ function BitcoinRows({ evidence, lang }: { evidence: TransactionEvidence[]; lang
   const row = (e: TransactionEvidence, i: number) => (
     <li key={`${e.txId}:${i}`} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-1.5">
       <span className="type-meta w-34 shrink-0 text-ink-soft">{e.timestamp ? compactDateTime(e.timestamp, lang) : "—"}</span>
-      <span aria-hidden className="w-4 shrink-0 text-center font-bold">{e.direction === "incoming" ? "←" : e.direction === "outgoing" ? "→" : "↔"}</span>
+      <span aria-hidden className="w-4 shrink-0 text-center font-medium">{e.direction === "incoming" ? "←" : e.direction === "outgoing" ? "→" : "↔"}</span>
       <span className="sr-only">{e.direction === "incoming" ? (ru ? "Входящий" : "Incoming") : e.direction === "outgoing" ? (ru ? "Исходящий" : "Outgoing") : (ru ? "Внутренний" : "Self")}</span>
-      <span className="min-w-0 flex-1 basis-24 font-bold whitespace-nowrap tabular-nums">{e.amount.toLocaleString(locale, { maximumFractionDigits: 8 })}{" "}{e.asset}</span>
+      <span className="min-w-0 flex-1 basis-24 font-medium whitespace-nowrap tabular-nums">{e.amount.toLocaleString(locale, { maximumFractionDigits: 8 })}{" "}{e.asset}</span>
       <TxLink txId={e.txId} url={transactionUrl(e)} lang={lang} />
     </li>
   );

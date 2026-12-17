@@ -170,7 +170,7 @@ export function CaseList({ token, lang, source, graphLibrary, initialSearch }: S
   const titleField = <Field label={ru ? "Название" : "Name"}>
     <Input value={title} maxLength={CASE_LIMITS.title} onChange={event => setTitle(event.target.value)} required />
   </Field>;
-  const createdLink = createdCase && <a className="link flex min-h-11 items-center text-sm" href={savedGraphPath(lang, createdCase, 1)}>
+  const createdLink = createdCase && <a className="link flex tap items-center text-sm" href={savedGraphPath(lang, createdCase, 1)}>
     {ru ? "Открыть созданный кейс" : "Open the created case"}
   </a>;
 
@@ -208,7 +208,7 @@ export function CaseList({ token, lang, source, graphLibrary, initialSearch }: S
               {(query.q || query.page > 0 || query.mode !== "auto") && <Button variant="quiet"
                 onClick={() => search("", "auto", 0)}>{ru ? "Сбросить поиск" : "Clear search"}</Button>}
             </form>
-            <a className="link inline-flex min-h-11 items-center text-sm" href={href("/address-history", lang)}>{ru ? "Найти графы и другие упоминания по адресу" : "Find graphs and other mentions by address"}</a>
+            <a className="link inline-flex tap items-center text-sm" href={href("/address-history", lang)}>{ru ? "Найти графы и другие упоминания по адресу" : "Find graphs and other mentions by address"}</a>
           </div>
         ) : !source && <Tabs label={ru ? "Состояние кейсов" : "Case state"} current={archived ? "archive" : "open"}
           items={[{ id: "open", label: ru ? "Открытые" : "Open" }, { id: "archive", label: ru ? "Архив" : "Archive" }]}
@@ -232,7 +232,7 @@ export function CaseList({ token, lang, source, graphLibrary, initialSearch }: S
           {!loading && visibleItems?.map(item => <li key={item.id}
             className="relative min-w-0 rounded-card border border-rule bg-surface p-3 hover:border-line-strong focus-within:border-line-strong">
             <GraphLibraryThumbnail preview={item.preview} ru={ru} />
-            <a className="link mt-2 inline-flex min-h-11 items-center font-semibold wrap-anywhere after:absolute after:inset-0 after:rounded-card" href={caseHref(item)}>{item.title}</a>
+            <a className="link mt-2 inline-flex tap items-center font-medium wrap-anywhere after:absolute after:inset-0 after:rounded-card" href={caseHref(item)}>{item.title}</a>
             {versionLine(item)}
             {matchLine(item)}
             <p className="text-sm text-ink-soft">{item.nodes} {ru ? "узл." : item.nodes === 1 ? "node" : "nodes"} · {item.edges} {ru ? "связ." : item.edges === 1 ? "edge" : "edges"}</p>
@@ -240,8 +240,8 @@ export function CaseList({ token, lang, source, graphLibrary, initialSearch }: S
         </ul> : <ul className="mt-2 divide-y divide-rule">
           {!loading && visibleItems?.map(item => <li key={item.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
             <div className="min-w-0 flex-1 basis-64">
-              {source ? <span className="block min-w-0 break-words font-semibold">{item.title}</span>
-                : <a className="link inline-flex min-h-11 items-center font-semibold wrap-anywhere" href={caseHref(item)}>{item.title}</a>}
+              {source ? <span className="block min-w-0 break-words font-medium">{item.title}</span>
+                : <a className="link inline-flex tap items-center font-medium wrap-anywhere" href={caseHref(item)}>{item.title}</a>}
               {versionLine(item)}
             </div>
             {source ? <Button size="sm" disabled={!report || busy || Boolean(attaching) || item.closed} onClick={() => void attach(item.id)}
@@ -264,7 +264,7 @@ export function CaseList({ token, lang, source, graphLibrary, initialSearch }: S
         {createdLink}
       </form>}
       {!source && !graphLibrary && <dialog ref={newCase} aria-labelledby={newCaseTitle} onCancel={event => { event.preventDefault(); closeNewCase(); }}
-        className="m-auto w-[min(28rem,calc(100%-2rem))] overscroll-contain rounded-card border border-rule bg-surface p-6 text-ink shadow-pop backdrop:bg-ink/40">
+        className="m-auto w-[min(28rem,calc(100%-2rem))] overscroll-contain rounded-card border border-rule bg-surface p-6 text-ink shadow-pop backdrop:bg-scrim/60">
         <form className="space-y-4" onSubmit={event => { event.preventDefault(); void create(); }}>
           <h2 id={newCaseTitle} className="type-h2">{ru ? "Новый кейс" : "New case"}</h2>
           {titleField}

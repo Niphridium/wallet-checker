@@ -22,10 +22,10 @@ import { Notice } from "@/components/ui/Notice";
 import { Tabs } from "@/components/ui/Tabs";
 import { Choice } from "@/programs/graph/Choice";
 
-/** A card of «Стеклянный пульт»: white, radius 18, a rule border and a soft shadow. */
-const CARD = "rounded-card border border-rule bg-surface p-5 shadow-card sm:p-6";
+/** A card: the surface, radius 12 and a rule border. */
+const CARD = "rounded-card border border-rule bg-surface p-4 sm:p-5";
 /** A list is a card from 640 px up; on a phone its rows are the cards (no card inside a card). */
-const LIST_CARD = "sm:rounded-card sm:border sm:border-rule sm:bg-surface sm:p-6 sm:shadow-card";
+const LIST_CARD = "sm:rounded-card sm:border sm:border-rule sm:bg-surface sm:p-5";
 const initialQuery = { q: "", chain: "all", category: "all", page: 0 };
 type Editor = { action: "add"; address?: string; category?: PersonalCategory } | { action: "edit"; entry: PersonalEntry };
 
@@ -98,7 +98,7 @@ export function PersonalLists({ token, lang, entryId, initialAddress }: { token:
         count: category === "all" ? counts && counts.blacklist + counts.trusted : counts?.[category] }))} />}
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,0.42fr)]">
       <aside aria-label={ru ? "Управление списком" : "List actions"} className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-1">
-        {entryId ? <Link className="-ml-3 inline-flex min-h-11 items-center gap-2 rounded-full pr-4 pl-3 text-sm font-bold hover:bg-surface-2" href={href("/lists", lang)}>
+        {entryId ? <Link className="-ml-2 inline-flex tap items-center gap-2 rounded-field pr-3 pl-2 text-sm font-medium text-ink-soft hover:bg-surface-2 hover:text-ink" href={href("/lists", lang)}>
           <span aria-hidden>←</span>{ru ? "К полному списку" : "Back to all entries"}</Link>
           // While the label form is open, its «Сохранить метку» is the one main button.
           : !editor && <Button variant="primary" className="max-sm:w-full" onClick={() => {
@@ -147,13 +147,13 @@ export function PersonalLists({ token, lang, entryId, initialAddress }: { token:
               { key: "label", header: ru ? "Метка и адрес" : "Label and address", primary: true, render: entry => {
                 const evidence = personalSourceUrl(entry.source);
                 return <div className="min-w-0 space-y-1">
-                  <p className="font-semibold wrap-anywhere">{entry.label}</p>
+                  <p className="font-medium wrap-anywhere">{entry.label}</p>
                   <p className="font-mono text-xs break-all text-ink-soft" translate="no">{entry.address}</p>
                   <p className="type-meta text-ink-soft">{chainLabel(entry.chain)} · {ru ? "обновлено" : "updated"} {fmtDate(Date.parse(entry.updated_at), lang)}</p>
                   {entry.reason && <p className="type-small whitespace-pre-wrap break-words">{entry.reason}</p>}
                   {entry.source && <p className="type-small break-words text-ink-soft">{ru ? "Источник" : "Source"} · {evidence
                     ? <a className="link" href={evidence} target="_blank" rel="noreferrer">{entry.source}</a> : entry.source}</p>}
-                  {entryId && <Link className="link inline-flex min-h-11 items-center text-sm" href={href(`/entities?${new URLSearchParams({ address: entry.address })}`, lang)}>
+                  {entryId && <Link className="link inline-flex tap items-center text-sm" href={href(`/entities?${new URLSearchParams({ address: entry.address })}`, lang)}>
                     {ru ? "Проверка метки и история" : "Label review and history"}
                   </Link>}
                 </div>;
@@ -162,13 +162,13 @@ export function PersonalLists({ token, lang, entryId, initialAddress }: { token:
               { key: "valid", header: ru ? "Срок" : "Expiry", render: entry => !entry.valid_until
                 ? <span className="type-small text-ink-soft">{ru ? "без срока" : "no expiry"}</span>
                 : entry.valid_until < today ? <Badge>{ru ? "Срок истёк" : "Expired"}</Badge>
-                  : <span className="type-small whitespace-nowrap">{ru ? "по" : "through"} {entry.valid_until}</span> },
-              { key: "actions", header: ru ? "Действия" : "Actions", align: "right", render: entry => <div className="flex justify-end gap-1 whitespace-nowrap">
+                  : <span className="type-small whitespace-nowrap">{ru ? "по" : "through"} {fmtDate(Date.parse(entry.valid_until), lang)}</span> },
+              { key: "actions", header: ru ? "Действия" : "Actions", action: true, render: entry => <>
                 <Button variant="quiet" size="sm" disabled={removingBusy} aria-label={`${ru ? "Изменить" : "Edit"} · ${entry.label}`}
                   onClick={() => { setEditor({ action: "edit", entry }); setNotice(""); setRemoving(undefined); }}>{ru ? "Изменить" : "Edit"}</Button>
                 <Button variant="quietDanger" size="sm" disabled={removingBusy} aria-label={`${ru ? "Убрать" : "Remove"} · ${entry.label}`}
                   onClick={() => { setRemoving(entry); setRemoveError(""); setEditor(undefined); }}>{ru ? "Убрать…" : "Remove…"}</Button>
-              </div> },
+              </> },
             ]} />
           {!entryId && result && (search.page > 0 || result.more) && <div className="mt-4 flex flex-wrap items-center gap-3">
             <Button size="sm" disabled={search.page === 0} onClick={() => setSearch({ ...search, page: search.page - 1 })}>{ru ? "Назад" : "Previous"}</Button>
@@ -230,7 +230,7 @@ function ListEntryEditor({ editor, token, lang, cancel, saved }: {
             value={address} onChange={event => setAddress(event.target.value)} />
         </Field>}
       <div className="space-y-2">
-        <p className="text-sm font-bold">{ru ? "Список" : "List"}</p>
+        <p className="text-sm font-medium">{ru ? "Список" : "List"}</p>
         <Choice name="category" label={ru ? "Тип списка" : "List type"} value={fields.category} onChange={category => setFields({ ...fields, category })}
           options={personalCategories.map(value => ({ value, label: personalCategoryLabel[value][lang] }))} />
       </div>
@@ -252,7 +252,7 @@ function ListEntryEditor({ editor, token, lang, cancel, saved }: {
       </div>
     </fieldset>
     {error && <Notice kind="error" live>{error}</Notice>}
-    {existing && <Link className="link inline-flex min-h-11 items-center text-sm" href={href(`/lists?entry=${existing}`, lang)}
+    {existing && <Link className="link inline-flex tap items-center text-sm" href={href(`/lists?entry=${existing}`, lang)}
       onClick={cancel}>{ru ? "Открыть запись" : "Open entry"}</Link>}
   </form>;
 }
@@ -291,8 +291,8 @@ function CsvListImport({ token, lang, imported }: { token: string; lang: Lang; i
     finally { setBusy(false); running.current = false; }
   }
 
-  return <details className="group rounded-card border border-rule bg-surface px-5 shadow-card open:pb-5 sm:px-6 sm:open:pb-6">
-    <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 py-3 font-bold [&::-webkit-details-marker]:hidden">
+  return <details className="group rounded-card border border-rule bg-surface px-5 open:pb-5 sm:px-6 sm:open:pb-6">
+    <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 py-3 font-medium [&::-webkit-details-marker]:hidden">
       {ru ? "Загрузка CSV" : "CSV upload"}<ChevronDown aria-hidden className="size-5 shrink-0 text-ink-soft group-open:rotate-180 motion-safe:transition-transform" /></summary>
     <fieldset disabled={busy} className="min-w-0 space-y-4">
       <p className="type-small text-ink-soft">{ru
@@ -327,7 +327,7 @@ function CsvListImport({ token, lang, imported }: { token: string; lang: Lang; i
     {error && <div className="mt-3"><Notice kind="error" live>{error}</Notice></div>}
     {status && <p role="status" className="mt-3 text-sm text-ink">{status}</p>}
     {preview && <div className="mt-4 space-y-1 border-t border-rule pt-4 text-sm">
-      <p className="font-semibold">{ru ? "Готово" : "Ready"} · {preview.rows.length} / {ru ? "дубли" : "duplicates"} · {preview.duplicates} / {ru ? "ошибки" : "errors"} · {preview.errors.length}</p>
+      <p className="font-medium">{ru ? "Готово" : "Ready"} · {preview.rows.length} / {ru ? "дубли" : "duplicates"} · {preview.duplicates} / {ru ? "ошибки" : "errors"} · {preview.errors.length}</p>
       {preview.errors.slice(0, 10).map(item => <p className="text-warn-text" key={item.row}>{ru ? "Строка" : "Row"} {item.row} · {item.message}</p>)}
       {preview.rows.slice(0, 10).map(item => <p className="break-all" key={item.address}>{personalCategoryLabel[item.category][lang]} · {item.label} · {item.address}</p>)}
     </div>}

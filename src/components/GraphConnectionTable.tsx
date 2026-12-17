@@ -1,8 +1,10 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { getDict, type Lang } from "@/lib/i18n";
-import { shortAddr, type GraphEdge, type GraphTransaction } from "@/lib/risk/graph";
+import type { GraphEdge, GraphTransaction } from "@/lib/risk/graph";
 import { formatGraphUnits, graphTxUnits, type TransferFilter } from "@/lib/risk/graph-transfer-filter";
 import { Button } from "@/components/ui/Button";
+import { Tabs } from "@/components/ui/Tabs";
+import { shortAddr } from "@/shared/short-addr";
 
 const PAGE_SIZE = 50;
 const DAY = 86_400_000;
@@ -73,18 +75,16 @@ export function GraphConnectionTable({ ref, lang, visible, matching, names, filt
       <div aria-hidden className="mt-0.5 flex justify-between font-mono text-xs text-ink-soft"><span>{day(bars[0].from)}</span><span>{day(bars.at(-1)!.from)}</span></div>
     </div>}
     <div className="min-h-0 min-w-0 flex-1 space-y-2 overflow-y-auto">
-    <div role="group" aria-label={ru ? "Какие переводы показать" : "Which transfers to show"} className="flex flex-wrap gap-1.5">
-      {([false, true] as const).map(option => <Button key={String(option)} size="sm" aria-pressed={all === option}
-        className="aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-paper" onClick={() => { setAll(option); setLimit(PAGE_SIZE); }}>
-        {option ? (ru ? "Все по фильтрам" : "All matching filters") : (ru ? "На графе" : "On canvas")} · {(option ? matching : visible).length}
-      </Button>)}
-    </div>
+    <Tabs label={ru ? "Какие переводы показать" : "Which transfers to show"} current={all ? "all" : "visible"}
+      onSelect={id => { setAll(id === "all"); setLimit(PAGE_SIZE); }}
+      items={[{ id: "visible", label: ru ? "На графе" : "On canvas", count: visible.length },
+        { id: "all", label: ru ? "Все по фильтрам" : "All matching filters", count: matching.length }]} />
     {rows.length ? <table aria-label={ru ? "Переводы" : "Transfers"} className="w-full text-left text-sm">
       <thead className="type-caption text-ink-soft"><tr>
-        <th scope="col" className="py-1 pr-2 font-semibold">{ru ? "Время, UTC" : "Time, UTC"}</th>
-        <th scope="col" className={`py-1 pr-2 font-semibold ${onLocate ? "pl-2" : ""}`}>{ru ? "Откуда → куда" : "From → to"}</th>
-        <th scope="col" className="py-1 pr-2 text-right font-semibold max-sm:sr-only">{ru ? "Сумма" : "Amount"}</th>
-        <th scope="col" className="py-1 font-semibold max-sm:sr-only">{ru ? "Хеш" : "Hash"}</th>
+        <th scope="col" className="py-1 pr-2 font-medium">{ru ? "Время, UTC" : "Time, UTC"}</th>
+        <th scope="col" className={`py-1 pr-2 font-medium ${onLocate ? "pl-2.25" : ""}`}>{ru ? "Откуда → куда" : "From → to"}</th>
+        <th scope="col" className="py-1 pr-2 text-right font-medium max-sm:sr-only">{ru ? "Сумма" : "Amount"}</th>
+        <th scope="col" className="py-1 font-medium max-sm:sr-only">{ru ? "Хеш" : "Hash"}</th>
       </tr></thead>
       <tbody>{rows.slice(0, limit).map(row => {
         const selected = current?.id === row.edge.id && (!current.txId || current.txId === row.tx.txId);
@@ -95,14 +95,14 @@ export function GraphConnectionTable({ ref, lang, visible, matching, names, filt
           <td className="w-full max-w-0 py-0.5 pr-2">
             {onLocate ? <Button ref={requested === row.key ? found : undefined} variant="quiet" size="sm" aria-current={selected || undefined}
               aria-label={`${ru ? "Показать на графе" : "Show on graph"}: ${route} · ${amount(row)}`} onClick={() => onLocate(row.edge, row.tx.txId)}
-              className="max-w-full justify-start px-2 font-semibold">
+              className="max-w-full justify-start px-2!">
               {/* A phone shows the amount under the route instead of its own column. */}
               <span className="flex min-w-0 flex-col items-start"><span className="max-w-full truncate">{route}</span>
                 <span className="text-xs font-normal text-ink-soft tabular-nums sm:hidden">{amount(row)}</span></span></Button>
-              : <span className="font-semibold">{route}<span className="block text-xs font-normal text-ink-soft tabular-nums sm:hidden">{amount(row)}</span></span>}
+              : <span className="font-medium">{route}<span className="block text-xs font-normal text-ink-soft tabular-nums sm:hidden">{amount(row)}</span></span>}
           </td>
           <td className="py-0.5 pr-2 text-right whitespace-nowrap tabular-nums max-sm:hidden">{amount(row)}</td>
-          <td translate="no" className="py-0.5 font-mono text-xs whitespace-nowrap text-ink-soft max-sm:sr-only">{row.tx.txId.slice(0, 6)}…{row.tx.txId.slice(-4)}</td>
+          <td translate="no" className="py-0.5 font-mono text-xs whitespace-nowrap text-ink-soft max-sm:sr-only">{shortAddr(row.tx.txId)}</td>
         </tr>;
       })}</tbody>
     </table> : <p className="text-sm text-ink-soft">{matching.length

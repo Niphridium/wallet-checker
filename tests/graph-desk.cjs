@@ -82,7 +82,7 @@ test('CA-4: a group name up to 60 characters passes through untrustedText; longe
 
 test('CA-4: a colour outside the six named keys is refused for groups and nodes', () => {
   assert.deepEqual([...NODE_MARK_KEYS].sort(), ['amber', 'blue', 'brown', 'olive', 'plum', 'teal']);
-  for (const key of NODE_MARK_KEYS) assert.match(NODE_MARKS[key], /^#[0-9A-F]{6}$/);
+  for (const key of NODE_MARK_KEYS) for (const theme of ['console', 'report']) assert.match(NODE_MARKS[theme][key], /^#[0-9A-F]{6}$/);
   for (const color of ['red', '#ff0000', 'blue; background:url(x)', 'BLUE', '', null, 'constructor', '__proto__']) {
     assert.equal(caseNodeGroups.safeParse([group(1, { color })]).success, false, String(color));
     assert.equal(caseNodeColors.safeParse({ [node(1)]: color }).success, false, String(color));
@@ -292,14 +292,14 @@ test('groups on the canvas: an open group is a box around its nodes, a closed on
   const ids = new Set(['a:x', 'a:y', 'a:p', 'a:q', 'a:r']);
   const points = { 'a:p': { x: 0, y: 0 }, 'a:q': { x: 100, y: 50 } };
   const canvas = marks.markCanvas(state, ids, id => points[id], 'ru');
-  assert.deepEqual(canvas.parents.map(item => [item.id, item.color]), [['group:' + uuid(1), NODE_MARKS.plum]]);
+  assert.deepEqual(canvas.parents.map(item => [item.id, item.mark]), [['group:' + uuid(1), 'plum']]);
   assert.ok(!canvas.parents[0].label.includes(RLO) && canvas.parents[0].label.startsWith('<script>'), 'the label is clean text');
   assert.equal(canvas.parentOf.get('a:x'), 'group:' + uuid(1));
   assert.deepEqual(canvas.collapsed.map(item => [item.id, item.position, item.members]), [['group:' + uuid(2), { x: 50, y: 25 }, ['a:p', 'a:q']]]);
   assert.match(canvas.collapsed[0].label, /Closed/);
   assert.match(canvas.collapsed[0].label, /2/);
   assert.deepEqual([...canvas.hidden].sort(), ['a:p', 'a:q']);
-  assert.deepEqual([...canvas.rings], [['a:x', NODE_MARKS.amber]]);
+  assert.deepEqual([...canvas.rings], [['a:x', 'amber']]);
   assert.deepEqual(marks.rewire({ source: 'a:r', target: 'a:p' }, canvas), { source: 'a:r', target: 'group:' + uuid(2) });
   assert.equal(marks.rewire({ source: 'a:p', target: 'a:q' }, canvas), undefined, 'an edge inside a closed group is not drawn');
   assert.deepEqual(marks.rewire({ source: 'a:x', target: 'a:y' }, canvas), { source: 'a:x', target: 'a:y' });
@@ -378,19 +378,20 @@ test('CA-4: a hostile group name stays text in the SVG export; group boxes and n
     const { renderGraphSvg } = sources({ 'server-only': {} })('src/lib/risk/graph-svg.ts');
     const [stored] = caseNodeGroups.parse([group(1, { name: HOSTILE, members: ['a:x'], color: 'plum' })]);
     const canvas = marks.markCanvas({ groups: [stored], nodeColors: { 'a:x': 'amber' } }, new Set(['a:x']), () => ({ x: 0, y: 0 }), 'ru');
+    const { report } = NODE_MARKS;
     const box = fakeElement({ id: canvas.parents[0].id, parent: true, size: [80, 60], data: { label: canvas.parents[0].label },
-      style: { label: canvas.parents[0].label, shape: 'round-rectangle', 'background-color': canvas.parents[0].color, 'background-opacity': '0.08',
-        'border-color': canvas.parents[0].color, 'border-width': '2', 'text-valign': 'top', 'font-size': '13', color: '#1F2421', 'font-family': 'Inter' } });
+      style: { label: canvas.parents[0].label, shape: 'round-rectangle', 'background-color': report[canvas.parents[0].mark], 'background-opacity': '0.08',
+        'border-color': report[canvas.parents[0].mark], 'border-width': '2', 'text-valign': 'top', 'font-size': '13', color: '#1F2421', 'font-family': 'Inter' } });
     const ring = fakeElement({ id: 'a:x', data: { address: 'x' }, style: { label: 'x', 'background-color': '#C9CEC6', 'border-color': '#6E776F',
-      'border-width': '3', 'underlay-color': canvas.rings.get('a:x'), 'underlay-opacity': '1', 'underlay-padding': '5', 'text-valign': 'bottom', 'font-size': '13' } });
+      'border-width': '3', 'underlay-color': report[canvas.rings.get('a:x')], 'underlay-opacity': '1', 'underlay-padding': '5', 'text-valign': 'bottom', 'font-size': '13' } });
     const plain = fakeElement({ id: 'a:y', position: { x: 100, y: 0 }, data: { address: 'y' }, style: { label: 'y', 'underlay-opacity': '0', 'text-valign': 'bottom', 'font-size': '13' } });
     const svg = await renderGraphSvg(fakeCore([box, ring, plain], []), 'Brand', 'Desk', []).text();
     assert.ok(!svg.includes('<script'), 'no markup from the name');
     assert.ok(svg.includes('&lt;script&gt;alert(1)&lt;/script&gt;gpj.exex'));
     assert.ok(![RLO, LRI, PDI].some(mark => svg.includes(mark)), 'no direction marks');
-    assert.ok(svg.includes(`stroke="${NODE_MARKS.plum}"`), 'the group box');
-    assert.ok(svg.includes(`fill="${NODE_MARKS.amber}"`), 'the node colour ring');
-    assert.equal(svg.split(`fill="${NODE_MARKS.amber}"`).length, 2, 'a node without a colour has no ring');
+    assert.ok(svg.includes(`stroke="${report.plum}"`), 'the group box');
+    assert.ok(svg.includes(`fill="${report.amber}"`), 'the node colour ring');
+    assert.equal(svg.split(`fill="${report.amber}"`).length, 2, 'a node without a colour has no ring');
   } finally {
     delete globalThis.document;
     delete globalThis.XMLSerializer;
@@ -455,20 +456,41 @@ const reportGraph = {
   ],
 };
 
+test('the SVG export draws the outer ring of a node: the checked address, sanctions, the money path', async () => {
+  Object.assign(globalThis, fakeDom());
+  try {
+    const { renderGraphSvg } = sources({ 'server-only': {} })('src/lib/risk/graph-svg.ts');
+    const ring = (id, x, style) => fakeElement({ id, position: { x, y: 0 }, size: [38, 38], data: { address: id.slice(2) },
+      style: { label: id, 'border-width': '2', 'text-valign': 'bottom', 'font-size': '12', ...style } });
+    const svg = await renderGraphSvg(fakeCore([
+      ring('a:root', 0, { 'outline-width': '2', 'outline-offset': '3', 'outline-color': '#123456', 'outline-style': 'solid' }),
+      ring('a:path', 100, { 'outline-width': '2', 'outline-offset': '3', 'outline-color': '#654321', 'outline-style': 'dashed' }),
+      ring('a:plain', 200, {}),
+    ], []), 'Brand', 'Report', []).text();
+    // 38 of the node, 2 of its border, 3 + 3 of the gap and 2 of the ring: radius 24.
+    assert.match(svg, /<ellipse cx="0" cy="0" rx="24" ry="24" fill="none" stroke="#123456" stroke-width="2"\/?>/);
+    assert.match(svg, /stroke="#654321" stroke-width="2" stroke-dasharray="4 2"/);
+    assert.equal(svg.split('fill="none" stroke="#').length, 3, 'a node without an outline has no ring');
+  } finally {
+    delete globalThis.document;
+    delete globalThis.XMLSerializer;
+  }
+});
+
 test('the public report graph: without desk marks the SVG and XLSX exports are byte for byte the recorded ones', async () => {
   const sha = text => require('node:crypto').createHash('sha256').update(text).digest('hex');
-  // Recorded from nexus 078a59b, before the desk; re-recorded for the «Стеклянный пульт» palette (only colours changed).
+  // Recorded from nexus 078a59b, before the desk; re-recorded for the light theme of «Chain Intelligence» (only colours changed).
   // A new value changes every public report export: record it on purpose only.
   Object.assign(globalThis, fakeDom());
   try {
     const { renderGraphSvg } = sources({ 'server-only': {} })('src/lib/risk/graph-svg.ts');
     const svg = await renderGraphSvg(reportCore(), 'Brand', 'Report', ['TRON · 90/100']).text();
-    assert.equal(sha(svg), '176cd29589a9c0424529e53d2a974d5283c81f0a6c2672c625097857eee6e0d7');
+    assert.equal(sha(svg), '9280c9cc63cc366dba333c7f33ba17d1c4fe91cc8fc60aeff500b3abc9eaeaf0');
   } finally {
     delete globalThis.document;
     delete globalThis.XMLSerializer;
   }
   const { graphXlsx } = load('src/lib/risk/graph-xlsx.ts');
   const files = workbookSheets(await graphXlsx(reportGraph, { id: 'report', createdAt: '2026-12-16T00:00:00Z' }, 'ru'));
-  assert.equal(sha(Object.keys(files).sort().map(name => name + '\n' + files[name]).join('\n')), '65ce4c60c76ab549fc9da8c3d80b51ad3333c15f6a8116401cc24606f2a4af2c');
+  assert.equal(sha(Object.keys(files).sort().map(name => name + '\n' + files[name]).join('\n')), '4bde522b191eced7033b1b67491288fa801f16fd89c3b8b0c19f26d571afeaf3');
 });

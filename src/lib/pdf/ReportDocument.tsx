@@ -26,6 +26,7 @@ import {
   type Lang,
 } from "@/lib/i18n";
 import {
+  adviceFor,
   countryName,
   flagText,
   reportNumber,
@@ -33,18 +34,20 @@ import {
   riskEvidenceItems,
   reportScoringNote,
   usdtTotalsAvailable,
-  verdictText,
+  verdictHeadline,
 } from "@/lib/i18n/report";
-import { buildGraph, rankTronCounterparties, TRON_VISIBLE_COUNTERPARTIES, visibleTronGraph, type ReportGraph } from "@/lib/risk/graph";
+import { buildGraph, rankTronCounterparties, TRON_VISIBLE_COUNTERPARTIES, visibleTronGraph, type CounterpartyCategory, type NodeRisk, type ReportGraph } from "@/lib/risk/graph";
+import { observationsByPeer } from "@/lib/risk/graph-counterparties";
+import { categoryPriority } from "@/lib/risk/graph-network-badge";
 import type {
   EntityProfile,
   RiskFlag,
-  RiskLevel,
   RiskReport,
   Severity,
 } from "@/lib/risk/types";
 import { BRAND } from "@/lib/site/config";
-import { FONT, GRAPH, PALETTE, RISK } from "@/lib/ui/palette";
+import { MARK_LINKS, MARK_NODES, WORDMARK, WORDMARK_BOX } from "@/lib/site/mark";
+import { CONSOLE, FONT, GRAPH, REPORT, RISK } from "@/lib/ui/palette";
 
 /* ---------- шрифты (полные TTF с кириллицей, OFL) ---------- */
 const FONT_DIR = path.join(process.cwd(), "assets", "fonts");
@@ -57,12 +60,13 @@ Font.register({
   ],
 });
 Font.register({
-  family: FONT.display,
+  family: FONT.serif,
   fonts: [
-    { src: path.join(FONT_DIR, "CormorantGaramond-500.ttf"), fontWeight: 500 },
-    { src: path.join(FONT_DIR, "CormorantGaramond-600.ttf"), fontWeight: 600 },
+    { src: path.join(FONT_DIR, "Spectral-400.ttf"), fontWeight: 400 },
+    { src: path.join(FONT_DIR, "Spectral-500.ttf"), fontWeight: 500 },
   ],
 });
+Font.register({ family: FONT.display, src: path.join(FONT_DIR, "Unbounded-500.ttf"), fontWeight: 500 });
 Font.register({
   family: FONT.mono,
   fonts: [
@@ -72,12 +76,12 @@ Font.register({
 });
 // не переносить слова по слогам — адреса и суммы должны оставаться целыми
 Font.registerHyphenationCallback((word) => [word]);
-// Inter и Cormorant собирают кириллицу из латинских глифов. Если подмножество шрифта встречает такой глиф
+// Часть шрифтов собирает кириллицу из латинских глифов. Если подмножество шрифта встречает такой глиф
 // раньше самой латинской буквы, fontkit запоминает его без кода символа, и в следующих PDF процесса буква
 // пропадает при копировании и поиске. Один проход по символам шрифта (латиница первой) это исключает.
 // Области частного использования пропускаем: через них шрифт отдаёт альтернативные глифы, их коды задаёт вёрстка.
 const privateUse = (code: number) => (code >= 0xe000 && code <= 0xf8ff) || code >= 0xf0000;
-for (const [fontFamily, weights] of [[FONT.sans, [400, 500, 600]], [FONT.display, [500, 600]], [FONT.mono, [400, 500]]] as const) {
+for (const [fontFamily, weights] of [[FONT.sans, [400, 500, 600]], [FONT.serif, [400, 500]], [FONT.display, [500]], [FONT.mono, [400, 500]]] as const) {
   for (const fontWeight of weights) {
     const source = Font.getFont({ fontFamily, fontWeight });
     source.load().then(() => {
@@ -88,26 +92,20 @@ for (const [fontFamily, weights] of [[FONT.sans, [400, 500, 600]], [FONT.display
   }
 }
 
-/* ---------- палитра сайта (src/lib/ui/palette.ts) ---------- */
+/* ---------- светлая тема REPORT (src/lib/ui/palette.ts) на белом листе ---------- */
 const C = {
-  paper: PALETTE.surface,
-  ink: PALETTE.ink,
-  soft: PALETTE.inkSoft,
-  rule: PALETTE.rule,
-  band: PALETTE.surface2,
-  link: PALETTE.ink,
-};
-// fill — точки, полосы и подложки; text — подписи на светлом фоне.
-const LEVEL: Record<RiskLevel, { fill: string; tint: string; text: string }> = {
-  low: RISK.low,
-  medium: RISK.medium,
-  high: RISK.high,
+  paper: REPORT.surface,
+  ink: REPORT.ink,
+  soft: REPORT.inkSoft,
+  rule: REPORT.rule,
+  band: REPORT.paper,
+  link: REPORT.link,
 };
 const SEV: Record<Severity, string> = {
   high: RISK.high.fill,
   medium: RISK.medium.fill,
-  low: C.soft,
-  info: C.soft,
+  low: RISK.low.fill,
+  info: RISK.unknown.fill,
 };
 
 const s = StyleSheet.create({
@@ -140,8 +138,10 @@ const s = StyleSheet.create({
     fontSize: 7.5,
     color: C.soft,
   },
-  h1: { fontFamily: FONT.display, fontSize: 24, fontWeight: 600, lineHeight: 1.1 },
+  h1: { fontFamily: FONT.serif, fontSize: 21, fontWeight: 500, lineHeight: 1.2 },
   h2: { fontSize: 11.5, fontWeight: 600, marginBottom: 8 },
+  kicker: { fontFamily: FONT.display, fontSize: 6, fontWeight: 500, letterSpacing: 0.5, textTransform: "uppercase" },
+  box: { borderRadius: 6, borderWidth: 0.75, borderColor: C.rule },
   section: { marginTop: 20 },
   rule: { borderTopWidth: 0.75, borderTopColor: C.rule },
   soft: { color: C.soft },
@@ -169,7 +169,11 @@ export function ReportDocument({
   const fmtDate = (ms?: number) => fmtDateI18n(ms, lang);
   const btc = report.chain === "bitcoin";
   const fmtUsdt = (n: number) => btc ? n.toLocaleString(d.locale, { maximumFractionDigits: 8 }) : fmtUsdtI18n(n, lang);
-  const lvl = LEVEL[report.verdict === "insufficient" ? "medium" : report.level];
+  const level = report.verdict === "insufficient" ? "unknown" : report.level;
+  // Карточка вывода — как на странице: низкий и без оценки белая с линией, средний жёлтая, высокий красная.
+  const tinted = level === "medium" || level === "high" ? { backgroundColor: RISK[level].tint, borderColor: RISK[level].tint } : {};
+  const headline = verdictHeadline(report, lang);
+  const advice = adviceFor(report, lang);
   const summary = reportPresentation(report, lang, meta.savedSnapshotId);
   const { risks, notes } = summary;
   const scoringNote = reportScoringNote(report, lang);
@@ -190,10 +194,7 @@ export function ReportDocument({
       <Page size="A4" style={s.page}>
         {/* колонтитулы на каждой странице */}
         <View style={s.header} fixed>
-          <View style={[s.row, { alignItems: "center", gap: 6 }]}>
-            <BrandMark />
-            <Text style={{ fontWeight: 600, color: C.ink }}>{BRAND.name[lang]}</Text>
-          </View>
+          <BrandLine />
           <Text>{t.header(shortId)}</Text>
         </View>
         <View style={s.footer} fixed>
@@ -210,38 +211,23 @@ export function ReportDocument({
           {t.kicker(summary.network, `${fmtDateTime(report.generatedAt, lang)} UTC`)}
         </Text>
 
-        {/* вердикт */}
-        <View
-          style={{
-            marginTop: 10,
-            backgroundColor: lvl.tint,
-            borderRadius: 6,
-            padding: 16,
-          }}
-        >
-          <View
-            style={[
-              s.row,
-              {
-                justifyContent: "space-between",
-                alignItems: "flex-start",
-                gap: 16,
-              },
-            ]}
-          >
-            <Text style={[s.h1, { flex: 1 }]}>{verdictText(report, lang)}</Text>
-            {summary.score !== null && <View style={{ alignItems: "flex-end", width: 110 }}>
-              <Text style={{ color: lvl.text, fontWeight: 600, fontSize: 10 }}>
-                {d.level[report.level]}
+        {/* вывод */}
+        <View style={[s.box, tinted, { marginTop: 10, padding: 16 }]}>
+          <View style={[s.row, { justifyContent: "space-between", alignItems: "flex-start", gap: 16 }]}>
+            <View style={{ flex: 1, alignItems: "flex-start" }}>
+              <Text style={[{ borderRadius: 3, paddingVertical: 2, paddingHorizontal: 6, marginBottom: 7, fontSize: 8, fontWeight: 500, lineHeight: 1.3 },
+                level === "high" ? { color: REPORT.onDanger, backgroundColor: RISK.high.fill } : { color: RISK[level].text, backgroundColor: level === "medium" ? C.paper : RISK[level].tint }]}>
+                {level === "unknown" ? d.report.tabVerdict.insufficient : d.level[level]}
               </Text>
-              <Text style={{ fontFamily: FONT.display, fontSize: 32, fontWeight: 600, lineHeight: 1.1, marginTop: 2 }}>
+              <Text style={s.h1}>{headline.title}</Text>
+              {headline.rest && <Text style={{ marginTop: 4 }}>{headline.rest}</Text>}
+            </View>
+            {summary.score !== null && (
+              <Text style={{ fontSize: 34, fontWeight: 600, lineHeight: 1, letterSpacing: -1 }}>
                 {summary.score}
-                <Text style={{ fontFamily: FONT.sans, fontSize: 9, fontWeight: 400, color: C.soft }}>
-                  {" "}
-                  {d.report.outOf}
-                </Text>
+                <Text style={{ fontSize: 9, fontWeight: 500, letterSpacing: 0 }}>{" "}{d.report.outOf}</Text>
               </Text>
-            </View>}
+            )}
           </View>
           {summary.score !== null && <Scale score={summary.score} />}
           {summary.partial && <Text style={s.soft}>{summary.partial}</Text>}
@@ -262,6 +248,15 @@ export function ReportDocument({
           </View>
         </View>
 
+        {/* что делать: синяя панель вывода, как на странице; совет «сохраните PDF» здесь не нужен — это третий шаг */}
+        <View style={{ marginTop: 10, borderRadius: 6, padding: 16, backgroundColor: REPORT.navy, color: REPORT.onNavy }} wrap={false}>
+          <Text style={[s.kicker, { color: CONSOLE.inkSoft, marginBottom: 6 }]}>{d.report.adviceTitle}</Text>
+          <Text style={{ fontSize: 11.5, fontWeight: 600 }}>{advice.title[0].toUpperCase() + advice.title.slice(1)}</Text>
+          {advice.steps.slice(0, 2).map((step, index) => (
+            <Text key={step} style={index ? { color: CONSOLE.inkSoft, marginTop: 4 } : { fontFamily: FONT.serif, fontSize: 12, lineHeight: 1.45, marginTop: 4 }}>{step}</Text>
+          ))}
+        </View>
+
         <View style={s.section}>
           <Text style={s.h2}>{d.report.coverageTitle}</Text>
           {summary.snapshotId && <Text>{d.report.snapshotId} · <Text style={s.mono}>{summary.snapshotId}</Text></Text>}
@@ -277,40 +272,32 @@ export function ReportDocument({
           ))}
         </View>
 
-        {/* факты */}
+        {/* факты: сначала деньги, затем даты — как плитки на странице */}
         <View style={[s.section, s.row, { flexWrap: "wrap", rowGap: 10 }]}>
-          {!btc && <Fact label={d.report.facts.activatedAt} value={fmtDate(f.activatedAt)} />}
-          <Fact label={d.report.facts.firstSeen} value={fmtDate(f.windowFrom)} />
-          <Fact label={d.report.facts.lastSeen} value={fmtDate(f.lastSeen)} />
           {btc ? <>
-            <Fact label={d.report.facts.btcBalance} value={fmtBalance(f.btcBalance, "BTC", lang)} />
-            <Fact label={d.report.facts.confirmedTransactions} value={String(f.confirmedTransactions ?? "—")} />
             <Fact label={d.report.facts.btcIn} value={f.btcIn === undefined ? "—" : fmtUsdt(f.btcIn)} />
             <Fact label={d.report.facts.btcOut} value={f.btcOut === undefined ? "—" : fmtUsdt(f.btcOut)} />
+            <Fact label={d.report.facts.btcBalance} value={fmtBalance(f.btcBalance, "BTC", lang)} />
+            <Fact label={d.report.facts.confirmedTransactions} value={String(f.confirmedTransactions ?? "—")} />
           </> : <>
-          <Fact
-            label={d.report.facts.usdtBalance}
-            value={fmtBalance(f.usdtBalance, "USDT", lang)}
-          />
-          <Fact
-            label={d.report.facts.trxBalance}
-            value={fmtBalance(f.trxBalance, "TRX", lang)}
-          />
-          <Fact label={d.report.facts.usdtIn} value={usdtTotals ? fmtUsdt(f.usdtIn) : "—"} />
-          <Fact
-            label={d.report.facts.usdtOut}
-            value={usdtTotals ? fmtUsdt(f.usdtOut) : "—"}
-          />
+            <Fact label={d.report.facts.usdtIn} value={usdtTotals ? fmtUsdt(f.usdtIn) : "—"} />
+            <Fact label={d.report.facts.usdtOut} value={usdtTotals ? fmtUsdt(f.usdtOut) : "—"} />
+            <Fact label={d.report.facts.usdtBalance} value={fmtBalance(f.usdtBalance, "USDT", lang)} />
+            <Fact label={d.report.facts.trxBalance} value={fmtBalance(f.trxBalance, "TRX", lang)} />
+            <Fact label={d.report.facts.activatedAt} value={fmtDate(f.activatedAt)} />
           </>}
+          <Fact label={d.report.facts.firstSeen} value={fmtDate(f.windowFrom)} />
+          <Fact label={d.report.facts.lastSeen} value={fmtDate(f.lastSeen)} />
         </View>
         {/* находки */}
         <View style={s.section}>
-          <Text style={s.h2}>{t.findings}</Text>
-          {risks.length === 0 ? (
-            <Text style={s.soft}>{report.complete ? d.report.noFindings : d.verdict.insufficient}</Text>
-          ) : (
-            risks.map((fl) => <FlagRow key={fl.code} flag={fl} lang={lang} report={report} />)
-          )}
+          {/* заголовок не отрывается от первой находки */}
+          <View wrap={false}>
+            <Text style={s.h2}>{t.findings}</Text>
+            {risks[0] ? <FlagRow flag={risks[0]} lang={lang} report={report} />
+              : <Text style={s.soft}>{report.complete ? d.report.noFindings : d.verdict.insufficient}</Text>}
+          </View>
+          {risks.slice(1).map((fl) => <FlagRow key={fl.code} flag={fl} lang={lang} report={report} />)}
           {notes.length > 0 && (
             <View style={{ marginTop: 10 }}>
               <Text style={[s.soft, { fontSize: 8.5, marginBottom: 4 }]}>
@@ -354,17 +341,20 @@ export function ReportDocument({
           <View style={s.section} wrap={false}>
             <Text style={s.h2}>{t.graph}</Text>
             <GraphSvg graph={buildGraph(report)} />
+            <Text style={[s.soft, { fontSize: 7.5, marginTop: 4 }]}>{t.graphLegend}</Text>
           </View>
         )}
 
         {/* контрагенты */}
-        <View style={s.section} break={report.counterparties.length > 6}>
-          <Text style={s.h2}>{t.counterparties}</Text>
+        <View style={s.section}>
+          <Text style={s.h2} minPresenceAhead={70}>{t.counterparties}</Text>
           {report.counterparties.length === 0 ? (
             <Text style={s.soft}>{summary.noCounterparties}</Text>
           ) : (
             <View>
+              {/* fixed: шапка повторяется на каждой странице таблицы */}
               <View
+                fixed
                 style={[
                   s.row,
                   {
@@ -453,7 +443,8 @@ export function ReportDocument({
         <View
           style={[
             s.section,
-            { backgroundColor: C.band, borderRadius: 6, padding: 12 },
+            s.box,
+            { backgroundColor: C.band, padding: 12 },
           ]}
           wrap={false}
         >
@@ -466,7 +457,7 @@ export function ReportDocument({
           </Text>
           <Text style={[s.soft, { marginTop: 6 }]}>
             {t.authLink}{" "}
-            <Link src={meta.onlineUrl} style={{ color: C.ink }}>
+            <Link src={meta.onlineUrl} style={{ color: C.link }}>
               {meta.onlineUrl}
             </Link>
           </Text>
@@ -480,60 +471,38 @@ export function ReportDocument({
   );
 }
 
-/** Знак Nexus для колонтитула: четыре узла графа, связанные в букву N, как `BrandMark` на сайте. */
-function BrandMark() {
-  const line = { fill: "none", stroke: PALETTE.ink, strokeWidth: 1.75, strokeLinecap: "round", strokeLinejoin: "round" } as const;
+/** Знак и имя для колонтитула всех документов, как `BrandMark` и `BrandName` на сайте. */
+export function BrandLine() {
+  const line = { stroke: C.ink, strokeWidth: 1.75, strokeLinecap: "round", strokeLinejoin: "round" } as const;
   return (
-    <Svg width={11} height={11} viewBox="0 0 24 24">
-      {[[6, 18], [6, 6], [18, 18], [18, 6]].map(([cx, cy]) => <Circle key={`${cx}:${cy}`} cx={cx} cy={cy} r={2.5} {...line} />)}
-      <Path d="M6 15.5 L6 8.5 M7.77 7.77 L16.23 16.23 M18 15.5 L18 8.5" {...line} />
-    </Svg>
+    <View style={[s.row, { alignItems: "center", gap: 6 }]}>
+      <Svg width={11} height={11} viewBox="0 0 24 24">
+        {MARK_NODES.map(([cx, cy], index) => <Circle key={index} cx={cx} cy={cy} r={2.5} fill={index === 3 ? REPORT.signal : "none"} {...line} />)}
+        <Path d={MARK_LINKS} fill="none" {...line} />
+      </Svg>
+      <Svg width={37.6} height={5.6} viewBox={`${WORDMARK_BOX.x} ${WORDMARK_BOX.y} ${WORDMARK_BOX.width} ${WORDMARK_BOX.height}`}><Path d={WORDMARK} fill={C.ink} /></Svg>
+    </View>
   );
 }
 
+/** Шкала 0–100, как `RiskScale` на странице: серая, жёлтая и красная зоны, отметка на балле. */
 function Scale({ score }: { score: number }) {
   return (
-    <View style={{ marginTop: 12, height: 14 }}>
-      <View
-        style={[
-          s.row,
-          {
-            position: "absolute",
-            top: 4,
-            left: 0,
-            right: 0,
-            height: 5,
-            borderRadius: 3,
-            overflow: "hidden",
-          },
-        ]}
-      >
-        {/* The page's scale (design A): light blue, light amber, red. */}
-        <View style={{ width: "35%", backgroundColor: RISK.low.tint }} />
-        <View style={{ width: "35%", backgroundColor: RISK.medium.tint }} />
-        <View style={{ width: "30%", backgroundColor: RISK.high.fill }} />
+    <View style={{ marginTop: 14, height: 12 }}>
+      <View style={[s.row, { position: "absolute", top: 4, left: 0, right: 0, height: 4, gap: 1.5, borderRadius: 2, overflow: "hidden" }]}>
+        <View style={{ flex: 35, backgroundColor: REPORT.lineStrong }} />
+        <View style={{ flex: 35, backgroundColor: RISK.medium.fill }} />
+        <View style={{ flex: 30, backgroundColor: RISK.high.fill }} />
       </View>
-      <View
-        style={{
-          position: "absolute",
-          top: 0,
-          left: `${Math.min(99, Math.max(1, score))}%`,
-          marginLeft: -6,
-          width: 12,
-          height: 13,
-          borderRadius: 6.5,
-          borderWidth: 2.5,
-          borderColor: C.ink,
-          backgroundColor: C.paper,
-        }}
-      />
+      <View style={{ position: "absolute", top: 0, left: `${Math.min(99, Math.max(1, score))}%`, marginLeft: -3.5, width: 7, height: 12,
+        borderRadius: 3, borderWidth: 1.5, borderColor: C.paper, backgroundColor: C.ink }} />
     </View>
   );
 }
 
 function Fact({ label, value }: { label: string; value: string }) {
   return (
-    <View style={{ width: "33.33%" }}>
+    <View style={{ width: "25%", paddingRight: 8, justifyContent: "space-between" }}>
       <Text style={[s.soft, { fontSize: 7.5 }]}>{label}</Text>
       <Text style={{ fontSize: 12, fontWeight: 500, marginTop: 1 }}>
         {value}
@@ -632,7 +601,7 @@ function EntityBlock({
       {/* заголовок не отрывается от карточки */}
       <View wrap={false}>
         <Text style={s.h2}>{d.pdf.entity}</Text>
-        <View style={{ backgroundColor: C.band, borderRadius: 6, padding: 12 }}>
+        <View style={[s.box, { backgroundColor: C.band, padding: 12 }]}>
           <Text style={[s.soft, { fontSize: 8 }]}>
             {t.type[entity.schema] ?? entity.schema}
           </Text>
@@ -743,12 +712,54 @@ function EntityBlock({
 
 /* ---------- карта связей: та же раскладка, что на сайте ---------- */
 
-const RISK_FILL: Record<string, string> = {
-  high: GRAPH.riskHigh,
-  medium: GRAPH.riskMedium,
-  low: GRAPH.riskLow,
-  none: GRAPH.nodeFill,
-};
+const G = GRAPH.report;
+
+/**
+ * Узел адреса в документе — как на холсте (graph-canvas-style.ts): кошелёк — серый круг, сервис — синий скруглённый
+ * квадрат, санкции и заморозка — красная заливка с кольцом, риск — обводка; у проверяемого адреса кольцо цвета текста.
+ */
+export function AddressNode({ x, y, r, gap = 2.4, checked, risk, category }: {
+  x: number; y: number; r: number; gap?: number; checked: boolean; risk: NodeRisk; category?: CounterpartyCategory;
+}) {
+  const critical = category === "ofac" || category === "frozen";
+  const look = {
+    fill: critical ? G.critical : category === "service" ? G.service : G.nodeFill,
+    stroke: critical ? G.critical : risk === "high" ? G.riskHigh : risk === "medium" ? G.riskMedium : category === "service" ? G.serviceBorder : G.nodeBorder,
+    strokeWidth: critical || risk === "high" || risk === "medium" ? 1.6 : 0.8,
+  };
+  return <>
+    {(checked || critical) && <Circle cx={x} cy={y} r={r + gap} fill="none" stroke={critical ? G.riskHigh : G.root} strokeWidth={1} />}
+    {category === "service" ? <Rect x={x - r} y={y - r} width={2 * r} height={2 * r} rx={r * 0.4} ry={r * 0.4} {...look} /> : <Circle cx={x} cy={y} r={r} {...look} />}
+  </>;
+}
+
+/**
+ * Подпись узла: под ним; если её пересечёт линия к соседу — над ним; если линии с обеих сторон — ниже стрелки.
+ * Белая подложка шириной в текст: линия не идёт по буквам. height — высота рисунка, r — радиус узла с кольцом.
+ */
+export function NodeCaption({ x, y, r, height, size, bold = false, peers, children: text }: {
+  x: number; y: number; r: number; height: number; size: number; bold?: boolean; peers: { x: number; y: number }[]; children: string;
+}) {
+  const half = captionWidth(text, size) / 2 + 2;
+  const crossed = (side: 1 | -1) => peers.some(peer => (peer.y - y) * side > r && Math.abs((peer.x - x) / (peer.y - y)) * r < half);
+  const place = !crossed(1) ? { top: y + r + 1 } : !crossed(-1) ? { bottom: height - y + r + 2 } : { top: y + r + 7 };
+  return <View style={{ position: "absolute", left: x - CAPTION / 2, width: CAPTION, alignItems: "center", ...place }}>
+    <Text style={{ textAlign: "center", paddingHorizontal: 1.5, backgroundColor: C.paper, fontSize: size, fontWeight: bold ? 500 : 400,
+      fontFamily: [FONT.mono, FONT.sans], color: C.ink }}>{text}</Text>
+  </View>;
+}
+const CAPTION = 90;
+/** Знак моноширинного шрифта занимает 0,6 кегля; длинная подпись переносится на вторую строку. */
+export const captionWidth = (text: string, size: number) => Math.min(CAPTION, text.length * size * 0.6);
+
+/** Главная метка каждого адреса графа: санкции, затем заморозка, затем сервис. */
+export function graphCategories(graph: ReportGraph): Map<string, CounterpartyCategory> {
+  const found = observationsByPeer(graph.categoryObservations ?? []);
+  return new Map([...found].flatMap(([id, items]) => {
+    const category = categoryPriority.find(key => items.some(item => item.category === key));
+    return category ? [[id, category] as const] : [];
+  }));
+}
 
 type PrintNode = { x: number; y: number; radius: number };
 
@@ -770,7 +781,7 @@ function HypothesisArrow({ from, to, width, height }: { from: PrintNode; to: Pri
   const tipY = to.y - dy * to.radius;
   const baseX = tipX - dx * 6;
   const baseY = tipY - dy * 6;
-  const ink = GRAPH.path;
+  const ink = G.path;
   return <>
     <Path d={`M ${startX} ${startY} Q ${cx} ${cy} ${tipX} ${tipY}`} fill="none" stroke={ink} strokeWidth={1.25} strokeDasharray="4,3" />
     <Path d={`M ${baseX - dy * 3} ${baseY + dx * 3} L ${tipX} ${tipY} L ${baseX + dy * 3} ${baseY - dx * 3}`}
@@ -813,16 +824,10 @@ export function GraphSvg({ graph: snapshot, maxHeight, annotations = [], connect
     y: Math.max(10, Math.min(H - 10, (y - minY) * k + offsetY)),
   }));
   const maxVol = Math.max(1, ...graph.edges.map((e) => e.volume ?? 0));
+  const categories = graphCategories(graph);
 
   return (
-    <View
-      style={{
-        borderWidth: 0.75,
-        borderColor: C.rule,
-        borderRadius: 6,
-        marginTop: 2,
-      }}
-    >
+    <View style={[s.box, { marginTop: 2 }]}>
       <Svg width={W} height={H} viewBox={`0 0 ${W} ${H}`}>
         {graph.edges.map((e) => {
           const a = pos.get(e.source)!;
@@ -839,8 +844,7 @@ export function GraphSvg({ graph: snapshot, maxHeight, annotations = [], connect
             const tipY = b.y - dy * buffer + dx * offset;
             const baseX = tipX - dx * 5;
             const baseY = tipY - dy * 5;
-            // Outgoing transfers in ink: the brand orange is a fill, never a thin line in the PDF.
-            const color = connectionColors?.[connectionColorKey(e) ?? ""] ?? (e.direction === "in" ? GRAPH.edge : GRAPH.outflow);
+            const color = connectionColors?.[connectionColorKey(e) ?? ""] ?? (e.direction === "in" ? G.edge : G.outflow);
             return (
               <Fragment key={e.id}>
                 <Line x1={a.x - dy * offset} y1={a.y + dx * offset} x2={baseX} y2={baseY}
@@ -856,7 +860,7 @@ export function GraphSvg({ graph: snapshot, maxHeight, annotations = [], connect
               y1={a.y}
               x2={b.x}
               y2={b.y}
-              stroke={owner ? GRAPH.riskHigh : GRAPH.nodeFill}
+              stroke={owner ? G.entity : G.nodeBorder}
               strokeWidth={
                 e.volume
                   ? 0.6 + 2.4 * Math.sqrt(e.volume / maxVol)
@@ -883,54 +887,26 @@ export function GraphSvg({ graph: snapshot, maxHeight, annotations = [], connect
                 rx={4}
                 ry={4}
                 fill={C.paper}
-                stroke={n.risk === "high" ? GRAPH.riskHigh : GRAPH.entity}
+                stroke={n.risk === "high" ? G.riskHigh : G.entity}
                 strokeWidth={1.2}
               />
             );
           }
-          const r = n.type === "address" ? 11 : 6;
-          return (
-            <Circle
-              key={n.id}
-              cx={p.x}
-              cy={p.y}
-              r={r}
-              fill={RISK_FILL[n.risk]}
-              stroke={
-                n.type === "address"
-                  ? C.ink
-                  : n.risk === "high"
-                    ? GRAPH.riskHigh
-                    : GRAPH.nodeBorder
-              }
-              strokeWidth={n.type === "address" ? 2 : 0.9}
-            />
-          );
+          const checked = n.type === "address";
+          return <AddressNode key={n.id} x={p.x} y={p.y} r={checked ? 10 : 6} checked={checked} risk={n.risk} category={categories.get(n.id)} />;
         })}
-        {markers.map(({ id, x, y }) => <Circle key={id} cx={x} cy={y} r={9} fill={RISK.medium.tint} stroke={RISK.medium.fill} strokeWidth={1} />)}
+        {markers.map(({ id, x, y }) => <Circle key={id} cx={x} cy={y} r={9} fill={G.note} stroke={G.noteBorder} strokeWidth={1} />)}
       </Svg>
       {markers.map(({ id, x, y }, index) => <Text key={id} style={{ position: "absolute", left: x - 9, top: y - 4,
         width: 18, textAlign: "center", fontSize: 6.8, fontWeight: 600, color: C.ink }}>A{index + 1}</Text>)}
       {/* подписи — обычным текстом поверх SVG, чтобы работали шрифты с кириллицей */}
       {graph.nodes.map((n) => {
-        const p = pos.get(n.id)!;
-        const entity = n.type === "entity";
-        const w = entity ? Math.min(150, 14 + n.label.length * 4.2) : 90;
+        const { x, y, radius } = pos.get(n.id)!;
+        if (n.type !== "entity") return <NodeCaption key={`t${n.id}`} x={x} y={y} r={radius} height={H} size={6.2} bold={n.type === "address"}
+          peers={graph.edges.flatMap(e => e.source === n.id ? pos.get(e.target)! : e.target === n.id ? pos.get(e.source)! : [])}>{n.label}</NodeCaption>;
+        const w = Math.min(150, 14 + n.label.length * 4.2);
         return (
-          <Text
-            key={`t${n.id}`}
-            style={{
-              position: "absolute",
-              left: p.x - w / 2,
-              top: entity ? p.y - 5 : p.y + (n.type === "address" ? 13 : 8),
-              width: w,
-              textAlign: "center",
-              fontSize: entity ? 6.6 : 6.2,
-              fontWeight: entity || n.type === "address" ? 600 : 400,
-              fontFamily: entity ? FONT.sans : fitCase ? [FONT.mono, FONT.sans] : FONT.mono,
-              color: C.ink,
-            }}
-          >
+          <Text key={`t${n.id}`} style={{ position: "absolute", left: x - w / 2, top: y - 5, width: w, textAlign: "center", fontSize: 6.6, fontWeight: 600, color: C.ink }}>
             {n.label}
           </Text>
         );

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, type KeyboardEvent } from "react";
 import { ChevronDown, Ellipsis } from "lucide-react";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClass } from "@/components/ui/Button";
 
 export type GraphMenuItem = {
   key: string;
@@ -15,9 +15,6 @@ export type GraphMenuItem = {
 } & ({ onSelect: () => void; href?: never; external?: never }
   /** `external` — страница открывается в новой вкладке (как ссылки «↗» на сайте). */
   | { href: string; onSelect?: never; external?: boolean });
-
-// Пункт-ссылка выглядит так же, как пункт-кнопка (Button variant="quiet").
-const linkItem = "flex min-h-11 w-full items-center gap-2 rounded px-4 text-left text-sm text-ink hover:bg-surface-2 focus-visible:bg-surface-2";
 
 /**
  * Меню «Ещё»: редкие действия панели графа. Список открывается в верхнем слое страницы (popover),
@@ -100,22 +97,20 @@ export function GraphMoreMenu({ label, items, compact }: { label: string; items:
       className="wc-pop fixed inset-auto m-0 max-h-[calc(100dvh-1rem)] min-w-56 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-md border border-rule bg-surface p-1 text-ink shadow-pop">
       {items.map(item => {
         const role = item.checked === undefined ? "menuitem" : item.radio ? "menuitemradio" : "menuitemcheckbox";
-        const content = <>
+        const content = <span className={`flex w-full items-center gap-2 text-left font-normal ${item.disabled ? "text-ink-mute" : "text-ink"}`}>
           {item.checked !== undefined && (item.radio
             ? <span aria-hidden className={`grid size-4 shrink-0 place-items-center rounded-full border ${item.checked ? "border-brand" : "border-control"}`}>
               {item.checked && <span className="size-2 rounded-full bg-brand" />}</span>
             : <span aria-hidden className={`grid size-4 shrink-0 place-items-center rounded border ${item.checked ? "border-brand bg-brand text-brand-ink" : "border-control"}`}>
               {item.checked && "✓"}</span>)}
-          {item.label}
-        </>;
+          {item.label}{item.external && <span aria-hidden>↗</span>}
+        </span>;
         return <div key={item.key} role="none" className={item.separated ? "mt-1 border-t border-rule pt-1" : undefined}>
           {item.href !== undefined
-            ? <a role={role} href={item.href} className={linkItem} onClick={() => menu.current?.hidePopover()}
-              {...item.external && { target: "_blank", rel: "noreferrer" }}>{content}{item.external && <span aria-hidden>↗</span>}</a>
+            ? <a role={role} href={item.href} className={`${buttonClass("quiet", "sm")} w-full focus-visible:bg-surface-2`} onClick={() => menu.current?.hidePopover()}
+              {...item.external && { target: "_blank", rel: "noreferrer" }}>{content}</a>
             : <Button variant="quiet" size="sm" fullWidth role={role} aria-checked={item.checked} disabled={item.disabled} className="focus-visible:bg-surface-2"
-              onClick={() => { menu.current?.hidePopover(); item.onSelect(); }}>
-              <span className={`flex w-full items-center gap-2 text-left font-normal ${item.disabled ? "text-ink-mute" : "text-ink"}`}>{content}</span>
-            </Button>}
+              onClick={() => { menu.current?.hidePopover(); item.onSelect(); }}>{content}</Button>}
         </div>;
       })}
     </div>

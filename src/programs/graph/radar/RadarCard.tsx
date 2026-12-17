@@ -143,7 +143,7 @@ function Body({ card, token, lang, done }: { card: CardData; token: string; lang
       {rise ? <Rise entry={rise} newest={rise === entries[0]} chain={wallet.chain} lang={lang} />
         : <p className="type-small">{ru ? "За 30 дней риск не вырос: проверки не нашли нового совпадения со списком, нового фактора, более высокого уровня или балла."
           : "The risk did not rise in 30 days: no check found a new list match, a new factor, a higher level or a higher score."}</p>}
-      {wallet.task && <Link className="link inline-flex min-h-11 items-center text-sm font-semibold" href={href(taskPath(wallet.task.id, true), lang)}>
+      {wallet.task && <Link className="link inline-flex tap items-center text-sm font-medium" href={href(taskPath(wallet.task.id, true), lang)}>
         {ru ? `Сигналы во «Входящих»: ${wallet.task.signal_count}` : `Signals in the inbox: ${wallet.task.signal_count}`}</Link>}
     </Part>
     {point && end !== undefined && <ScoreTrend history={wallet.history} latest={point} end={end} lang={lang} />}
@@ -155,7 +155,7 @@ function Body({ card, token, lang, done }: { card: CardData; token: string; lang
         <History entries={entries} lang={lang} />
         {/* Radar signals from before the move into «Входящие» stay in the address history, read-only (ADR-047). */}
         <p className="type-small text-ink-soft">{ru ? "Сигналы радара до переноса и другие упоминания адреса:" : "Radar signals before the move and other mentions:"}{" "}
-          <Link className="link inline-flex min-h-11 items-center" href={href(`/address-history?${new URLSearchParams({ address: wallet.address })}`, lang)}>
+          <Link className="link inline-flex tap items-center" href={href(`/address-history?${new URLSearchParams({ address: wallet.address })}`, lang)}>
             {ru ? "где встречался адрес" : "address mentions"}</Link></p>
       </Disclosure>
     </div>
@@ -183,14 +183,14 @@ function Rise({ entry, newest, chain, lang }: { entry: HistoryEntry; newest: boo
         const text = found ? flagText(found, lang, chain) : { title: reason.code };
         return <><p className="flex flex-wrap items-center gap-2"><Badge tone={reason.kind === "list" ? "critical" : "attention"}>
           {reason.kind === "list" ? (ru ? "Новое совпадение со списком" : "New list match") : (ru ? "Новый фактор" : "New factor")}</Badge>
-          <span className="font-semibold">{text.title}</span></p>
+          <span className="font-medium">{text.title}</span></p>
           {text.detail && <p className="type-small text-ink-soft">{text.detail}</p>}</>;
       }
       case "level": return <p className="flex flex-wrap items-center gap-2"><span className="w-full">{ru ? "Уровень риска:" : "Risk level:"}</span>
         <RiskBadge level={reason.before} lang={lang} size="sm" /><span aria-hidden>→</span><span className="sr-only">{ru ? "стал" : "became"}</span>
         <RiskBadge level={reason.after} lang={lang} size="sm" /></p>;
       case "score": return <p className="tabular-nums">{ru ? "Балл" : "Score"}: {reason.reference} → {reason.score}
-        <span className="font-bold text-warn-text"> ↗ +{reason.score - reason.reference}</span></p>;
+        <span className="font-medium text-warn-text"> ↗ +{reason.score - reason.reference}</span></p>;
       case "personal_list": return <p>{reason.scope === "address" ? (ru ? "Адрес есть в вашем личном списке." : "The address is on your personal list.")
         : (ru ? "Контрагент есть в вашем личном списке." : "A counterparty is on your personal list.")}
         <span className="text-ink-soft"> {ru ? "Это видно только вам и на балл не влияет." : "Only you see this, and it does not change the score."}</span></p>;
@@ -200,8 +200,8 @@ function Rise({ entry, newest, chain, lang }: { entry: HistoryEntry; newest: boo
     <p className="type-small text-ink-soft">{ru ? "Проверка" : "Check of"} {fmtDateTime(entry.generated_at, lang)}&nbsp;UTC {ru ? "против отчёта перед ней." : "against the report before it."}</p>
     <ul className="divide-y divide-rule text-sm">{entry.rise.map((reason, index) => <li key={index} className="space-y-1 py-2.5">{line(reason)}</li>)}</ul>
     <p className="flex flex-wrap gap-x-5 text-sm">
-      <a className="link inline-flex min-h-11 items-center" href={reportPath(entry.id, lang)}>{ru ? "Отчёт этой проверки" : "Report of this check"}</a>
-      <a className="link inline-flex min-h-11 items-center" href={reportPath(entry.previous, lang)}>{ru ? "Отчёт до роста" : "Report before the rise"}</a>
+      <a className="link inline-flex tap items-center" href={reportPath(entry.id, lang)}>{ru ? "Отчёт этой проверки" : "Report of this check"}</a>
+      <a className="link inline-flex tap items-center" href={reportPath(entry.previous, lang)}>{ru ? "Отчёт до роста" : "Report before the rise"}</a>
     </p>
     {!newest && <p className="type-small text-ink-soft">{ru ? "После этой проверки отчёт ещё менялся: что было дальше — в «Все проверки адреса»."
       : "The report changed again after this check: see «All checks of the address»."}</p>}
@@ -253,7 +253,7 @@ function Factors({ flags, chain, lang }: { flags: RiskFlag[] | undefined; chain:
     {sorted.length ? <ul className="divide-y divide-rule">{sorted.map((flag, index) => {
       const text = flagText(flag, lang, chain);
       return <li key={`${flag.code}:${index}`} className="flex items-start justify-between gap-3 py-3">
-        <div className="min-w-0"><p className="text-sm font-semibold">{text.title}</p>{text.detail && <p className="type-small text-ink-soft">{text.detail}</p>}</div>
+        <div className="min-w-0"><p className="text-sm font-medium">{text.title}</p>{text.detail && <p className="type-small text-ink-soft">{text.detail}</p>}</div>
         <SeverityBadge severity={flag.severity} lang={lang} />
       </li>;
     })}</ul> : <p className="type-small">{ru ? "В последнем отчёте нет факторов риска: балл 0." : "The latest report has no risk factors: the score is 0."}</p>}
@@ -271,15 +271,15 @@ function Checks({ wallet, lang }: { wallet: MonitoredWallet; lang: Lang }) {
   return <Part title={ru ? "Проверки" : "Checks"}>
     <dl className="grid gap-3 text-sm">
       <div><dt className="text-ink-soft">{ru ? "Последняя полная" : "Last full check"}</dt>
-        <dd className="font-semibold">{wallet.last_checked_at ? <>{fmtDateTime(wallet.last_checked_at, lang)}&nbsp;UTC</> : "—"}</dd></div>
+        <dd className="font-medium">{wallet.last_checked_at ? <>{fmtDateTime(wallet.last_checked_at, lang)}&nbsp;UTC</> : "—"}</dd></div>
       <div><dt className="text-ink-soft">{wallet.active && wallet.last_error ? (ru ? "Окно повтора" : "Retry window") : (ru ? "Следующая" : "Next check")}</dt>
-        <dd className="font-semibold">{slot ? <time dateTime={new Date(slot.start).toISOString()}>{fmtDate(slot.start, lang)} · {utcHour.format(slot.start)}–{utcHour.format(slot.end)}&nbsp;UTC</time>
+        <dd className="font-medium">{slot ? <time dateTime={new Date(slot.start).toISOString()}>{fmtDate(slot.start, lang)} · {utcHour.format(slot.start)}–{utcHour.format(slot.end)}&nbsp;UTC</time>
           : wallet.active ? "—" : (ru ? "на паузе: не проверяем" : "paused: not checked")}</dd></div>
     </dl>
     {wallet.last_error && <Notice kind="warn">{failureText(wallet.last_error, ru)}</Notice>}
     {wallet.cases.length > 0 && <div className="text-sm"><p className="text-ink-soft">{ru ? "Кейсы адреса" : "Cases of the address"}</p>
       <ul>{wallet.cases.map(item => <li key={item.id}>
-        <Link className="link inline-flex min-h-11 items-center wrap-anywhere" href={href(`/cases/${item.id}`, lang)}>{item.title}</Link></li>)}</ul></div>}
+        <Link className="link inline-flex tap items-center wrap-anywhere" href={href(`/cases/${item.id}`, lang)}>{item.title}</Link></li>)}</ul></div>}
   </Part>;
 }
 
@@ -341,7 +341,7 @@ function History({ entries, lang }: { entries: HistoryEntry[]; lang: Lang }) {
           {entry.rise.some(reason => reason.kind !== "personal_list") ? <Badge tone="attention" icon={<ArrowUpRight aria-hidden />}>{ru ? "Рост" : "Rise"}</Badge>
             : fell && <Badge icon={<ArrowDownRight aria-hidden />}>{ru ? "Снижение" : "Fall"}</Badge>}</p>
         <ul className="text-sm">{(lines.length ? lines : [ru ? "Изменился охват проверки." : "The check coverage changed."]).map(text => <li key={text}>{text}</li>)}</ul>
-        <a className="link inline-flex min-h-11 items-center text-sm" href={reportPath(entry.id, lang)}>{ru ? "Отчёт проверки" : "Check report"}</a>
+        <a className="link inline-flex tap items-center text-sm" href={reportPath(entry.id, lang)}>{ru ? "Отчёт проверки" : "Check report"}</a>
       </li>;
     })}</ol>
   </>;

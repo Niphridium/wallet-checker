@@ -5,7 +5,7 @@ import { ownerFetch } from "@/lib/api/client";
 import { browserStorage } from "@/lib/storage/browser";
 
 /**
- * The count at «Relay» on the capsule and the dock (layout of 17.12, «Карта»; 01-core-cases.md, «Счётчик»): open high tasks
+ * The count at «Relay» in the header and the dock (layout of 17.12, «Карта»; 01-core-cases.md, «Счётчик»): open high tasks
  * not started, overdue tasks and open notices. It reads api/tasks?count=badge on sign-in, every minute while the tab is visible
  * and on the window event `tasks-changed`. undefined — signed out or loading; null — the count is unavailable.
  */

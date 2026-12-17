@@ -1,5 +1,5 @@
 import type { Core, Position } from "cytoscape";
-import { FONT, GRAPH, PALETTE } from "@/lib/ui/palette";
+import { FONT, GRAPH, REPORT } from "@/lib/ui/palette";
 import { graphNetworkBadges } from "./graph-network-badge";
 import { wrapGraphText } from "./graph-png";
 
@@ -47,6 +47,7 @@ function edgePath(start: Position, controls: Position[], end: Position) {
   return path;
 }
 
+/** The file of a graph is light: the canvas is in the light theme (RelationGraph.downloadImage) while this reads its styles. */
 export function renderGraphSvg(cy: Core, brand: string, title: string, details: string[]) {
   const ruler = document.createElement("canvas").getContext("2d");
   if (!ruler) throw new Error("Text measurement unavailable");
@@ -59,17 +60,17 @@ export function renderGraphSvg(cy: Core, brand: string, title: string, details: 
   const svg = document.createElementNS(ns, "svg");
   // Файл открывают и вне сайта, поэтому семейство шрифта названо явно, с запасным вариантом.
   const sans = `${FONT.sans}, sans-serif`;
-  const halo = GRAPH.labelBg;
+  const halo = GRAPH.report.labelBg;
   svg.setAttribute("role", "img");
   element(svg, "title", {}, title);
-  element(svg, "rect", { width: "100%", height: "100%", fill: PALETTE.paper });
+  element(svg, "rect", { width: "100%", height: "100%", fill: REPORT.paper });
   let y = 20;
   const heading: [string, number][] = [[brand, 15], [title, 28]];
   for (const line of details.filter(Boolean)) heading.push([line, 16]);
   for (const [line, size] of heading) {
     ruler.font = size + "px " + sans;
     for (const part of wrapGraphText(ruler, line, width - 2 * pad)) {
-      element(svg, "text", { x: pad, y: y + size, "font-family": sans, "font-size": size, fill: PALETTE.ink }, part);
+      element(svg, "text", { x: pad, y: y + size, "font-family": sans, "font-size": size, fill: REPORT.ink }, part);
       y += Math.ceil(size * 1.4);
     }
   }
@@ -79,8 +80,8 @@ export function renderGraphSvg(cy: Core, brand: string, title: string, details: 
   svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
   const defs = element(svg, "defs", {});
   const grid = element(defs, "pattern", { id: "dots", width: 22, height: 22, patternUnits: "userSpaceOnUse" });
-  element(grid, "circle", { cx: 1, cy: 1, r: 1, fill: GRAPH.dot });
-  element(svg, "rect", { x: 0, y, width, height: graphHeight, fill: GRAPH.canvas });
+  element(grid, "circle", { cx: 1, cy: 1, r: 1, fill: GRAPH.report.dot });
+  element(svg, "rect", { x: 0, y, width, height: graphHeight, fill: GRAPH.report.canvas });
   element(svg, "rect", { x: 0, y, width, height: graphHeight, fill: "url(#dots)" });
   const graph = element(svg, "svg", { x: 0, y, width, height: graphHeight,
     viewBox: `${box.x1 - pad / scale} ${box.y1 - pad / scale} ${Math.max(1, box.w) + 2 * pad / scale} ${Math.max(1, box.h) + 2 * pad / scale}` });
@@ -140,6 +141,14 @@ export function renderGraphSvg(cy: Core, brand: string, title: string, details: 
       const fill = { fill: node.style("underlay-color"), ...(ring < 1 && { "fill-opacity": ring }) };
       if (round) element(group, "rect", { x: -(w + spread) / 2, y: -(h + spread) / 2, width: w + spread, height: h + spread, rx: 8 + spread / 2, ...fill });
       else element(group, "ellipse", { cx: 0, cy: 0, rx: (w + spread) / 2, ry: (h + spread) / 2, ...fill });
+    }
+    // The outer ring with a gap: the checked address, sanctions, the money path.
+    const outline = node.numericStyle("outline-width");
+    if (outline > 0) {
+      const spread = node.numericStyle("border-width") + 2 * node.numericStyle("outline-offset") + outline;
+      const line = { fill: "none", stroke: node.style("outline-color"), "stroke-width": outline, ...(node.style("outline-style") === "dashed" && { "stroke-dasharray": "4 2" }) };
+      if (round) element(group, "rect", { x: -(w + spread) / 2, y: -(h + spread) / 2, width: w + spread, height: h + spread, rx: 8 + spread / 2, ...line });
+      else element(group, "ellipse", { cx: 0, cy: 0, rx: (w + spread) / 2, ry: (h + spread) / 2, ...line });
     }
     const opacity = node.numericStyle("background-opacity");
     const paint = { fill: node.style("background-color"), ...(opacity < 1 && { "fill-opacity": opacity }),

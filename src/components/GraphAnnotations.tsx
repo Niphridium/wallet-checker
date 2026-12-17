@@ -72,7 +72,7 @@ export function GraphAnnotations({ ru, items, addresses, selected, adding, onSel
   }
 
   return <section className="mt-4 space-y-2 border-t border-rule pt-3" aria-label={ru ? "Аннотации графа" : "Graph annotations"}>
-    <h5 className="text-sm font-semibold">{ru ? "Аннотации" : "Annotations"}{items.length > 0 && ` · ${items.length}`}</h5>
+    <h5 className="text-sm font-medium">{ru ? "Аннотации" : "Annotations"}{items.length > 0 && ` · ${items.length}`}</h5>
     {items.length > 0 && <ul className="max-h-44 space-y-1 overflow-auto" aria-label={ru ? "Список аннотаций" : "Annotation list"}>
       {items.map(item => <li key={item.id}><Button variant="quiet" size="sm" aria-pressed={item.id === selected?.id}
         fullWidth className="aria-pressed:border-warn aria-pressed:bg-warn-tint"

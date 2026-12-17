@@ -8,19 +8,19 @@ const WIDTHS = [["w-2/5", "w-1/4"], ["w-1/2", "w-1/5"], ["w-1/3", "w-1/4"], ["w-
 
 /**
  * Загрузка блока (3.8): серые полосы по форме будущих строк и текст для программы чтения с экрана.
- * `rows` — сколько строк ждём; строка — пилюля источника, две полосы текста и подпись справа, как у строки списка.
+ * `rows` — сколько строк ждём; строка — метка источника, две полосы текста и подпись справа, как у строки списка.
  * По полосам идёт светлая волна, только когда движение разрешено (motion.css, переход 5).
  */
 export function Skeleton({ label, rows = 3 }: { label: string; rows?: number }) {
   return <div role="status" className="grid gap-0">
     <span className="sr-only">{label}</span>
     {Array.from({ length: rows }, (_, index) => <div key={index} aria-hidden className="flex min-h-17 items-center gap-4 border-t border-rule py-3.5 first:border-t-0">
-      <span className="wc-bone h-6.5 w-18 shrink-0 rounded-full" />
+      <span className="wc-bone h-6 w-18 shrink-0 rounded-sm" />
       <span className="grid min-w-0 flex-1 gap-2">
-        <span className={`wc-bone h-3.5 rounded-full ${WIDTHS[index % WIDTHS.length][0]}`} />
-        <span className={`wc-bone h-3 rounded-full ${WIDTHS[index % WIDTHS.length][1]}`} />
+        <span className={`wc-bone h-3.5 rounded-sm ${WIDTHS[index % WIDTHS.length][0]}`} />
+        <span className={`wc-bone h-3 rounded-sm ${WIDTHS[index % WIDTHS.length][1]}`} />
       </span>
-      <span className="wc-bone h-3 w-20 shrink-0 rounded-full max-sm:hidden" />
+      <span className="wc-bone h-3 w-20 shrink-0 rounded-sm max-sm:hidden" />
     </div>)}
   </div>;
 }

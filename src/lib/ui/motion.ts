@@ -12,7 +12,7 @@ export const MOTION = {
   tilt: { perSpeed: 4.5, max: 6, stiffness: 190, damping: 20 },
   /** Скольжение плашки между сегментами, мс. */
   glideMs: 340,
-  /** Раскрытие поиска в капсуле, мс. */
+  /** Раскрытие поиска в шапке, мс. */
   searchMs: 300,
 } as const;
 

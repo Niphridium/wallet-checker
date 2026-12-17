@@ -50,7 +50,7 @@ export function SaveStatus({ state, lang }: { state: ReturnType<typeof useSaveRe
   return (
     <p role="status" className="text-sm text-ink-soft">
       {state.message}
-      {state.savedId && <> <a className="link font-semibold" href={href("/risk-reports?report=" + state.savedId, lang)}>{o.openSaved}</a></>}
+      {state.savedId && <> <a className="link font-medium" href={href("/risk-reports?report=" + state.savedId, lang)}>{o.openSaved}</a></>}
     </p>
   );
 }

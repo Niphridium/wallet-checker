@@ -8,6 +8,8 @@ type Column<Row> = {
   /** На телефоне — заголовок карточки. */
   primary?: boolean;
   hideOnPhone?: boolean;
+  /** Кнопки строки: справа, их подпись стоит на одной линии с текстом соседних ячеек. */
+  action?: boolean;
   render: (row: Row) => ReactNode;
 };
 
@@ -28,13 +30,13 @@ export function DataTable<Row>({ caption, columns, rows, rowKey, empty, footnote
   const cell = (column: Column<Row>) => `${column.mono ? "font-mono" : ""}${column.hideOnPhone ? " max-sm:hidden" : ""}` || undefined;
   return (
     <div>
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto sm:-mx-3 sm:px-3">
         <table className="data-table">
           <caption className="sr-only">{caption}</caption>
           <thead>
             <tr>
               {columns.map((column) => (
-                <th key={column.key} scope="col" data-align={column.align} className={column.hideOnPhone ? "max-sm:hidden" : undefined}>{column.header}</th>
+                <th key={column.key} scope="col" data-align={column.action ? "right" : column.align} className={column.hideOnPhone ? "max-sm:hidden" : undefined}>{column.header}</th>
               ))}
             </tr>
           </thead>
@@ -42,8 +44,8 @@ export function DataTable<Row>({ caption, columns, rows, rowKey, empty, footnote
             {rows.map((row) => (
               <tr key={rowKey(row)}>
                 {columns.map((column) => (
-                  <td key={column.key} data-label={column.header} data-align={column.align} data-primary={column.primary || undefined} className={cell(column)}>
-                    {column.render(row)}
+                  <td key={column.key} data-label={column.header} data-align={column.action ? "right" : column.align} data-primary={column.primary || undefined} className={cell(column)}>
+                    {column.action ? <div className="flex justify-end gap-1 whitespace-nowrap has-[a,button]:-mr-3 sm:has-[a,button]:-my-2">{column.render(row)}</div> : column.render(row)}
                   </td>
                 ))}
               </tr>

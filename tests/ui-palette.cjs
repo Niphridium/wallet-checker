@@ -1,5 +1,5 @@
-/* Interface palette («Стеклянный пульт»): WCAG contrast of the text, fill and border pairs, `:root` equals palette.ts, hex colours only in the palette,
-   brand is a fill, statuses follow the three-colour rule (docs/UI-RULES.ru.md). */
+/* Interface palette («Chain Intelligence», two themes): WCAG contrast of the text, fill and border pairs in both themes, the theme blocks of
+   globals.css equal palette.ts, hex colours only in the palette, brand is a fill, statuses follow the three-colour rule (docs/UI-RULES.ru.md). */
 /* eslint-disable @typescript-eslint/no-require-imports */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -15,11 +15,11 @@ function load(file) {
   new Function('require', 'module', 'exports', outputText)(require, fixture, fixture.exports);
   return fixture.exports;
 }
-const { PALETTE, GRAPH, CHART_SERIES, NODE_MARKS } = load('src/lib/ui/palette.ts');
+const { THEME, GRAPH, NODE_GLYPH, CHART, NODE_MARKS } = load('src/lib/ui/palette.ts');
+const THEMES = Object.keys(THEME);
 
 function luminance(hex) {
-  const digits = hex.slice(1).length === 3 ? [...hex.slice(1)].map(digit => digit + digit).join('') : hex.slice(1);
-  const [r, g, b] = [0, 2, 4].map(start => parseInt(digits.slice(start, start + 2), 16) / 255)
+  const [r, g, b] = [1, 3, 5].map(start => parseInt(hex.slice(start, start + 2), 16) / 255)
     .map(channel => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
@@ -27,74 +27,101 @@ function contrast(first, second) {
   const [light, dark] = [luminance(first), luminance(second)].sort((a, b) => b - a);
   return (light + 0.05) / (dark + 0.05);
 }
-/** Pairs below the threshold, as `colour/background ratio`. */
-function below(minimum, pairs) {
-  return pairs.flatMap(([color, backgrounds]) => backgrounds.map(background => [color, background]))
-    .map(([color, background]) => [color, background, contrast(PALETTE[color], PALETTE[background])])
+/** Pairs below the threshold in either theme, as `theme colour/background ratio`. */
+function below(minimum, pairs, colors = THEME) {
+  return THEMES.flatMap(theme => pairs.flatMap(([color, backgrounds]) => backgrounds.map(background => [color, background]))
+    .map(([color, background]) => [color, background, contrast(colors[theme][color], colors[theme][background])])
     .filter(([, , ratio]) => ratio < minimum)
-    .map(([color, background, ratio]) => `${color}/${background} ${ratio.toFixed(2)}`);
+    .map(([color, background, ratio]) => `${theme} ${color}/${background} ${ratio.toFixed(2)}`));
 }
 
-test('text pairs reach 4.5:1', () => {
+test('both themes name the same colours, each a six-digit hex', () => {
+  assert.deepEqual(THEMES, ['console', 'report']);
+  assert.deepEqual(Object.keys(THEME.console), Object.keys(THEME.report));
+  for (const colors of [THEME, GRAPH, CHART, NODE_MARKS]) {
+    assert.deepEqual(Object.keys(colors.console), Object.keys(colors.report));
+    for (const theme of THEMES) assert.deepEqual(Object.values(colors[theme]).filter(color => !/^#[0-9A-F]{6}$/i.test(color)), []);
+  }
+});
+
+test('text pairs reach 4.5:1 in both themes', () => {
   assert.deepEqual(below(4.5, [
-    // Tiles carry ink on the tint of their tone.
-    ['ink', ['paper', 'surface', 'surface2', 'neutralTint', 'progressTint', 'warnTint', 'okBg', 'dangerTint', 'onNav']],
+    ['ink', ['paper', 'surface', 'surface2', 'plate', 'neutralTint', 'progressTint', 'warnTint', 'okBg', 'dangerTint']],
     ['inkSoft', ['paper', 'surface', 'surface2']],
     ['inkMute', ['paper', 'surface', 'surface2']],
-    // brand is a fill: its text is brandInk; danger buttons and the critical pill carry white (surface) text.
+    ['link', ['paper', 'surface', 'surface2']],
+    // Fills with their own text: the main button, the red pill and button, the yellow mark, the navy conclusion.
     ['brandInk', ['brand', 'brandHover']],
-    ['surface', ['danger', 'nav']],
-    // The pills of the three-colour rule: gray, light orange (accent text), yellow, green, light red.
+    ['onDanger', ['danger']],
+    ['onSignal', ['signal']],
+    ['onNavy', ['navy']],
+    // The pills of the three-colour rule: gray, light orange, yellow, green, red.
     ['neutralText', ['neutralTint', 'paper', 'surface']],
-    ['accent', ['paper', 'surface', 'surface2', 'progressTint']],
+    ['progress', ['progressTint', 'paper', 'surface']],
     ['warnText', ['warnTint', 'paper', 'surface']],
     ['ok', ['okBg', 'paper', 'surface']],
     ['dangerText', ['dangerTint', 'paper', 'surface']],
-    // The dark capsule and the dock: the current item on its chip, the others muted.
-    ['onNav', ['nav', 'navChip']],
-    ['navMuted', ['nav']],
   ]), []);
 });
 
-test('borders, dots and the focus ring reach 3:1', () => {
+test('borders, dots and the focus ring reach 3:1 in both themes', () => {
   assert.deepEqual(below(3, [
     ['control', ['paper', 'surface', 'surface2']],
     ['neutral', ['paper', 'surface']],
     ['warn', ['paper', 'surface', 'warnTint']],
     ['danger', ['paper', 'surface']],
-    ['ink', ['paper']],
-    // The focus ring is accent on the page, on cards and on the dark capsule.
-    ['accent', ['paper', 'surface', 'nav']],
+    ['focus', ['paper', 'surface', 'surface2']],
   ]), []);
 });
 
-test('chart series and node marks reach 3:1 on surface, graph lines 3:1 on the canvas, node labels 4.5:1 on the node fill', () => {
-  assert.deepEqual(CHART_SERIES.filter(color => contrast(color, PALETTE.surface) < 3), []);
-  assert.deepEqual(Object.entries(NODE_MARKS).filter(([, color]) => contrast(color, PALETTE.surface) < 3), []);
-  assert.deepEqual(['edge', 'nodeBorder', 'outflow', 'entity'].filter(key => contrast(GRAPH[key], GRAPH.canvas) < 3), []);
-  assert.ok(contrast(GRAPH.label, GRAPH.nodeFill) >= 4.5);
+test('the graph: lines, borders and the selected node reach 3:1 on the canvas, labels 4.5:1, icons 4.5:1 on a node', () => {
+  assert.deepEqual(below(3, [...['edge', 'outflow', 'nodeBorder', 'serviceBorder', 'entity', 'root', 'critical', 'riskHigh', 'riskMedium', 'selected', 'path', 'peerLink']
+    .map(color => [color, ['canvas']])], GRAPH), []);
+  assert.deepEqual(below(4.5, [['label', ['canvas', 'labelBg']], ['labelSoft', ['canvas', 'labelBg']]], GRAPH), []);
+  assert.deepEqual(THEMES.filter(theme => contrast(NODE_GLYPH.ink, GRAPH[theme].nodeFill) < 4.5 || contrast(NODE_GLYPH.ink, GRAPH[theme].service) < 4.5
+    || contrast(NODE_GLYPH.paper, GRAPH[theme].critical) < 4.2), []);
 });
 
-test('node marks keep clear of the brand and status colours', () => {
-  const taken = [PALETTE.brand, PALETTE.neutral, PALETTE.warn, PALETTE.ok, PALETTE.danger].map(color => color.toUpperCase());
-  assert.deepEqual(Object.entries(NODE_MARKS).filter(([, color]) => taken.includes(color.toUpperCase())), []);
+test('chart colours and node marks reach 3:1 on the surface of their theme', () => {
+  for (const colors of [CHART, NODE_MARKS]) {
+    assert.deepEqual(THEMES.flatMap(theme => Object.entries(colors[theme])
+      .filter(([, color]) => contrast(color, THEME[theme].surface) < 3).map(([name]) => `${theme} ${name}`)), []);
+  }
+});
+
+test('node marks keep clear of the signal and status colours', () => {
+  assert.deepEqual(THEMES.flatMap(theme => {
+    const { signal, brand, neutral, warn, ok, danger, dangerText } = THEME[theme];
+    const taken = [signal, brand, neutral, warn, ok, danger, dangerText].map(color => color.toUpperCase());
+    return Object.entries(NODE_MARKS[theme]).filter(([, color]) => taken.includes(color.toUpperCase())).map(([name]) => `${theme} ${name}`);
+  }), []);
 });
 
 test('brand is a fill: no text-brand, text-brand-hover or brand text colour anywhere in src/', () => {
   const files = dir => fs.readdirSync(path.join(root, dir), { withFileTypes: true })
     .flatMap(entry => entry.isDirectory() ? files(path.posix.join(dir, entry.name)) : [path.posix.join(dir, entry.name)]);
-  const pattern = /\btext-brand(?:-hover)?(?![\w-])|(?<![\w-])color:\s*(?:var\(--brand(?:-hover)?\)|PALETTE\.brand(?:Hover)?\b)/;
+  const pattern = /\btext-brand(?:-hover)?(?![\w-])|(?<![\w-])color:\s*(?:var\(--brand(?:-hover)?\)|(?:CONSOLE|REPORT)\.brand(?:Hover)?\b)/;
   assert.deepEqual(files('src').filter(file => /\.(?:tsx?|css)$/.test(file))
     .flatMap(file => { const found = read(file).match(pattern); return found ? [`${file}: ${found[0]}`] : []; }), []);
 });
 
-test(':root in globals.css holds exactly the palette', () => {
-  const block = read('src/app/globals.css').match(/^:root\s*\{([^}]*)\}/m)[1];
-  const declared = Object.fromEntries([...block.matchAll(/--([\w-]+):\s*(#[0-9a-fA-F]+)\s*;/g)]
-    .map(([, name, value]) => [name, value.toUpperCase()]));
-  const expected = Object.fromEntries(Object.entries(PALETTE)
-    .map(([key, value]) => [key.replace(/[A-Z]/g, letter => '-' + letter.toLowerCase()).replace(/\d+/g, digits => '-' + digits), value.toUpperCase()]));
-  assert.deepEqual(declared, expected);
+test('the theme blocks of globals.css hold exactly the palette', () => {
+  const css = read('src/app/globals.css');
+  const blocks = { console: ':root,\n[data-theme="console"] {', report: ':root:has(> body > [data-theme="report"]),\n[data-theme="report"] {' };
+  for (const theme of THEMES) {
+    const start = css.indexOf(blocks[theme]);
+    assert.ok(start >= 0, `no block of the theme ${theme}`);
+    const declared = Object.fromEntries([...css.slice(start, css.indexOf('\n}', start)).matchAll(/--([\w-]+):\s*(#[0-9a-fA-F]+)\s*;/g)]
+      .map(([, name, value]) => [name, value.toUpperCase()]));
+    const expected = Object.fromEntries(Object.entries(THEME[theme])
+      .map(([key, value]) => [key.replace(/[A-Z]/g, letter => '-' + letter.toLowerCase()).replace(/\d+/g, digits => '-' + digits), value.toUpperCase()]));
+    assert.deepEqual(declared, expected, theme);
+  }
+});
+
+/** A pair of classes writes text on a fill: text-paper on bg-ink, for example, reads in both themes only if ink and paper swap. */
+test('inverted fills: paper on ink reaches 4.5:1 in both themes', () => {
+  assert.deepEqual(below(4.5, [['paper', ['ink']], ['surface', ['ink']]]), []);
 });
 
 test('hex colours in src/ appear only in palette.ts and globals.css', () => {

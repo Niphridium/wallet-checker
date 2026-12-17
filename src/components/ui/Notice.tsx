@@ -19,10 +19,10 @@ type NoticeProps = {
 export function Notice({ kind, title, children, action, live }: NoticeProps) {
   const { background, icon: Icon, tone } = KIND[kind];
   return (
-    <div role={live ? (kind === "error" ? "alert" : "status") : undefined} className={`flex gap-3 rounded-md border px-4 py-3.5 text-ink ${background}`}>
-      <span className="flex h-6 shrink-0 items-center"><Icon aria-hidden className={`size-5 ${tone}`} /></span>
+    <div role={live ? (kind === "error" ? "alert" : "status") : undefined} className={`flex gap-3 rounded-md border px-4 py-3 text-ink ${background}`}>
+      <span className="flex h-5.25 shrink-0 items-center"><Icon aria-hidden className={`size-4.5 ${tone}`} /></span>
       <div className="min-w-0 flex-1">
-        {title && <p className="font-bold">{title}</p>}
+        {title && <p className="font-medium">{title}</p>}
         <div className={title ? "mt-1" : undefined}>{children}</div>
         {action && <div className="mt-3">{action}</div>}
       </div>

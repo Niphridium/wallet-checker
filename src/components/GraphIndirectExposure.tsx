@@ -1,12 +1,13 @@
 import { useMemo, useState } from "react";
 import { fmtDateTime, type Lang } from "@/lib/i18n";
-import { shortAddr, type GraphCategoryObservation, type GraphEdge } from "@/lib/risk/graph";
+import type { GraphCategoryObservation, GraphEdge } from "@/lib/risk/graph";
 import { categoryNames } from "@/lib/risk/graph-counterparties";
 import { graphRouteSelection, indirectGraphRoutes, type GraphRouteSelection } from "@/lib/risk/graph-indirect";
 import { formatGraphUnits } from "@/lib/risk/graph-transfer-filter";
 import { transactionUrl } from "@/lib/risk/evidence";
 import { Button } from "@/components/ui/Button";
 import { Field, Select } from "@/components/ui/Field";
+import { shortAddr } from "@/shared/short-addr";
 
 function elapsedTime(ms: number, ru: boolean) {
   if (ms < 1000) return ms + (ru ? " мс" : " ms");
@@ -33,7 +34,7 @@ export function GraphIndirectExposure({ focus, edges, observations, lang, open, 
   const matches = rows.filter(row => (!hours || row.gap <= hours * 3600000)
     && (category === "all" || row.categories.some(item => item.category === category)));
   return <details className="mt-2 border-t border-rule" onToggle={event => setExpanded(event.currentTarget.open)}>
-    <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">{ru ? "Связи через посредника" : "Connections via an intermediary"}</summary>
+    <summary className="tap cursor-pointer py-3 text-sm font-medium">{ru ? "Связи через посредника" : "Connections via an intermediary"}</summary>
     {expanded && <div className="space-y-2 text-xs">
       <p className="text-ink-soft">{ru ? "Для каждого пути показана пара переводов с наименьшим интервалом на видимой части графа. Чтобы установить происхождение средств, проверьте обе транзакции."
         : "Each path shows the closest pair of successive transfers on the visible graph. Review both transactions to assess the source of funds."}</p>
@@ -60,7 +61,7 @@ export function GraphIndirectExposure({ focus, edges, observations, lang, open, 
         : "No dated pair of transfers connects this address with a labelled address in this direction."}</p>}
       {matches.length > 0 && <ol className="space-y-2">{matches.slice(0, limit).map(({ first, second, categories, gap }) =>
         <li key={JSON.stringify([first.edge.id, second.edge.id])} className="rounded-md border border-rule p-2">
-          <p className="font-semibold">{ru ? "Контрагент" : "Counterparty"} · <span title={categories[0].address}>{shortAddr(categories[0].address)}</span> · {first.edge.asset}</p>
+          <p className="font-medium">{ru ? "Контрагент" : "Counterparty"} · <span title={categories[0].address}>{shortAddr(categories[0].address)}</span> · {first.edge.asset}</p>
           <ul className="text-ink-soft">{categories.map(item => <li key={item.category}>
             {categoryNames[item.category][lang]} · {item.observedAt && Number.isFinite(Date.parse(item.observedAt))
               ? <>{ru ? "Снимок от" : "Snapshot from"} <time dateTime={item.observedAt}>{fmtDateTime(item.observedAt, lang)} UTC</time></>
@@ -68,7 +69,7 @@ export function GraphIndirectExposure({ focus, edges, observations, lang, open, 
           </li>)}</ul>
           <p>{ru ? "Время между переводами" : "Elapsed time"} · {elapsedTime(gap, ru)}</p>
           <details className="mt-1">
-            <summary className="min-h-11 cursor-pointer py-3">{ru ? "Адреса по порядку" : "Addresses in order"}</summary>
+            <summary className="tap cursor-pointer py-3">{ru ? "Адреса по порядку" : "Addresses in order"}</summary>
             <ol translate="no" className="list-inside list-decimal space-y-1 break-all font-mono">
               {[first.edge.source, first.edge.target, second.edge.target].map(id => <li key={id}>{id.slice(2)}</li>)}
             </ol>
@@ -78,7 +79,7 @@ export function GraphIndirectExposure({ focus, edges, observations, lang, open, 
             <Button variant="quiet" size="sm" onClick={() => open(edge, witness.txId)} className="mr-2">
               {ru ? "Открыть связь" : "Open connection"}</Button>
             <a href={transactionUrl({ asset: edge.asset!, txId: witness.txId })} target="_blank" rel="noreferrer"
-              title={witness.txId} className="link inline-flex min-h-11 items-center">{shortAddr(witness.txId)}</a>
+              title={witness.txId} className="link inline-flex tap items-center">{shortAddr(witness.txId)}</a>
             {" · "}{fmtDateTime(new Date(witness.time).toISOString(), lang, true)} UTC
           </div>)}
           {pathAction?.(graphRouteSelection(first, second))}

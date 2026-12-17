@@ -3,6 +3,7 @@ import type { AddressCheck } from "@/lib/chains/tron";
 import type { Counterparty, RiskFlag, RiskReport, SourceErrorReason, SourceStatus } from "@/lib/risk/types";
 import { transactionUrl } from "@/lib/risk/evidence";
 import { transientFailure } from "@/lib/risk/source-errors";
+import { shortAddr } from "@/shared/short-addr";
 
 /** Тексты отчёта из кодов движка — для сайта и PDF. */
 
@@ -220,9 +221,8 @@ export function historyWindowText(report: RiskReport, lang: Lang): string {
   return getDict(lang).report.facts.windowNote(facts.transfersAnalyzed, facts.windowTruncated, from, to);
 }
 
-export function sourceNoteText(s: SourceStatus, lang: Lang, chain: RiskReport["chain"] = "tron", snapshotAt?: string): string {
-  const base = baseSourceNoteText(s, lang);
-  const text = snapshotAt ? `${base} · ${lang === "ru" ? "снимок отчёта" : "report snapshot"}: ${new Date(snapshotAt).toISOString()}` : base;
+export function sourceNoteText(s: SourceStatus, lang: Lang, chain: RiskReport["chain"] = "tron"): string {
+  const text = baseSourceNoteText(s, lang);
   return chain === "bitcoin" ? text.replace(/TRON/g, "Bitcoin").replace(/USDT/g, "BTC") : text;
 }
 function baseSourceNoteText(s: SourceStatus, lang: Lang): string {
@@ -230,11 +230,11 @@ function baseSourceNoteText(s: SourceStatus, lang: Lang): string {
   const n = s.note;
   switch (n.kind) {
     case "services":
-      return d.sourceNote.services(n.count, n.importedAt);
+      return d.sourceNote.services(n.count.toLocaleString(d.locale), fmtDate(Date.parse(n.importedAt), lang));
     case "opensanctions": // saved reports only
       return d.sourceNote.opensanctions(n.matched);
     case "ofac": {
-      const text = d.sourceNote.ofac(n.publishDate ? fmtDate(Date.parse(n.publishDate), lang) : "—", n.count);
+      const text = d.sourceNote.ofac(n.publishDate ? fmtDate(Date.parse(n.publishDate), lang) : "—", n.count.toLocaleString(d.locale));
       return s.status === "error" ? `${text}; ${d.sourceNote.ofacStale}` : text;
     }
     case "blacklist_coverage": {
@@ -330,7 +330,7 @@ export function partialAdvice(report: RiskReport, lang: Lang): string {
 export function reportTabTitle(report: Pick<RiskReport, "verdict" | "level" | "address">, lang: Lang): string {
   const d = getDict(lang);
   const label = d.report.tabVerdict[report.verdict] ?? d.level[report.level];
-  return `${d.report.tabTitle(label, `${report.address.slice(0, 6)}…${report.address.slice(-4)}`)} — ${d.site.name}`;
+  return `${d.report.tabTitle(label, shortAddr(report.address))} — ${d.site.name}`;
 }
 
 /** «2 фактора · 1 наблюдение»: factors move the score, observations do not. */

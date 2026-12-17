@@ -83,7 +83,7 @@ export function HoldButton({ onConfirm, children, busy, describedBy, onShort }: 
       onKeyDown={keyDown} onKeyUp={keyUp} onClick={click} onContextMenu={event => { if (phase === "holding") event.preventDefault(); }}
       className={`${buttonClass("danger")} relative isolate touch-none overflow-hidden select-none`}>
       {/* Пробел перед ${…} обязателен: слитный с выражением класс Tailwind не находит. */}
-      <span aria-hidden className={`wc-hold-fill pointer-events-none absolute inset-0 -z-10 bg-ink/30 ${busy ? "opacity-0" : ""}`} />
+      <span aria-hidden className={`wc-hold-fill pointer-events-none absolute inset-0 -z-10 bg-scrim/45 ${busy ? "opacity-0" : ""}`} />
       {/* Обе подписи в одной ячейке, как у Button: ширина не меняется, когда появляется кружок. */}
       <span className="grid">
         <span className={`col-start-1 row-start-1 inline-flex items-center justify-center gap-2${busy ? " invisible" : ""}`}>{children}</span>

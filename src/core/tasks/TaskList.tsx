@@ -15,6 +15,7 @@ import { SIGNAL_KIND_LABELS, SIGNAL_KINDS } from "@/core/signals/model";
 import { ownerJson } from "@/lib/api/client";
 import { chainLabel } from "@/lib/chains/chain";
 import { href, type Lang } from "@/lib/i18n";
+import { shortAddr } from "@/shared/short-addr";
 import { inboxPath, type InboxSource } from "./inbox";
 import { KIND_LABELS, REVIEWED, STATE_LABELS, TASK_STATES, taskError, taskMarket, taskOverdue, taskPath, taskTitle, taskWallet,
   type Task, type TaskPage, type TaskState, type TaskView } from "./model";
@@ -75,7 +76,6 @@ export function utcMinute(iso: string, lang: Lang, seconds = false) {
   return valid(iso) ? `${utcDate(iso, lang)} ${new Date(iso).toISOString().slice(11, seconds ? 19 : 16)}` : "—";
 }
 /** An address shortened to its first 6 and last 4 characters, as lists print it. */
-export const shortAddress = (address: string) => address.length > 12 ? `${address.slice(0, 6)}…${address.slice(-4)}` : address;
 
 /** What a row says: the title, and under it the subject — the wallet, the pair and day, the case. */
 export type TaskLine = { title: string; subject?: ReactNode };
@@ -85,7 +85,7 @@ export function taskLine(task: Task, lang: Lang): TaskLine {
   if (wallet) {
     const kind = SIGNAL_KINDS.find(value => task.title.startsWith(value + " · "));
     return { title: kind ? SIGNAL_KIND_LABELS[kind][lang] : KIND_LABELS.triage[lang], subject: <>{chainLabel(wallet.chain)} · <span className="font-mono" translate="no">
-      {shortAddress(wallet.address)}</span>{task.signal_count > 1 && <> · {ru ? "сигналов" : "signals"}: {task.signal_count}</>}</> };
+      {shortAddr(wallet.address)}</span>{task.signal_count > 1 && <> · {ru ? "сигналов" : "signals"}: {task.signal_count}</>}</> };
   }
   const market = taskMarket(task);
   if (market) return { title: `${MARKET_TASK_LABEL[lang]}: ${market.symbol}`, subject: <>{ru ? "за" : "on"} {utcDate(market.day, lang)}
@@ -98,7 +98,7 @@ export function taskLine(task: Task, lang: Lang): TaskLine {
 function TaskWhen({ task, lang }: { task: Task; lang: Lang }) {
   const ru = lang === "ru";
   if (task.kind === "todo" && task.due_at && task.state !== "done") return taskOverdue(task)
-    ? <span className="font-bold text-danger-text">{ru ? "просрочено" : "overdue"} {utcDate(task.due_at, lang)}</span>
+    ? <span className="font-medium text-danger-text">{ru ? "просрочено" : "overdue"} {utcDate(task.due_at, lang)}</span>
     : <>{ru ? "срок" : "due"} {utcDate(task.due_at, lang)}</>;
   return <>{utcWhen(task.kind === "triage" ? task.updated_at : task.created_at, lang)}</>;
 }
@@ -117,7 +117,7 @@ export function TaskHead({ lang, view = "inbox" }: { lang: Lang; view?: TaskList
   const ru = lang === "ru";
   return <div aria-hidden className={`hidden gap-x-4 border-b border-rule pb-2.5 @2xl:grid ${COLUMNS[view]}`}>
     {[ru ? "Источник" : "Source", ru ? "Что случилось" : "What happened", ru ? "Когда (UTC)" : "When (UTC)", ru ? "Важность" : "Priority"]
-      .map(label => <span key={label} className="type-kicker">{label}</span>)}
+      .map(label => <span key={label} className="type-caption text-ink-mute">{label}</span>)}
   </div>;
 }
 
@@ -134,7 +134,7 @@ export function TaskRow({ task, lang, view = "inbox", review, busy, href: target
   const radarOpen = view === "radar" && review && task.kind === "triage" && task.source === "monitor" && task.state !== "done";
   // A sanctions or frozen-list match, or any other high signal, needs a decision code and a reason (the database refuses too).
   const reviewable = radarOpen && task.max_severity !== "high";
-  return <li className={`group relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-card border border-rule bg-surface p-4 shadow-card
+  return <li className={`group relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-card border border-rule bg-surface p-4
     @2xl:-mx-3 @2xl:gap-x-4 @2xl:rounded-md @2xl:border-0 @2xl:px-3 @2xl:py-3.5 ${ROW_RULE} ${COLUMNS[view]}
     ${selected ? "@2xl:bg-surface-2 @2xl:shadow-[inset_3px_0_0_var(--ink)]" : "@2xl:shadow-none"}`}>
     <span className="col-start-1 row-start-1 flex"><TaskOriginBadge task={task} lang={lang} /></span>
@@ -142,21 +142,21 @@ export function TaskRow({ task, lang, view = "inbox", review, busy, href: target
       <Link href={target ?? href(taskPath(task.id), lang)} aria-current={selected ? "true" : undefined} scroll={!keepScroll}
         className="type-h3 wrap-anywhere text-ink after:absolute after:inset-0 after:rounded-card group-hover:underline @2xl:after:rounded-md">{shown.title}</Link>
       {shown.subject && <p className="type-small mt-0.5 wrap-anywhere text-ink-soft">{shown.subject}</p>}
-      {radarOpen && !reviewable && <p className="type-small mt-0.5 font-bold">{ru ? "Сильный сигнал: нужно решение с причиной" : "Strong signal: needs a decision with a reason"}</p>}
+      {radarOpen && !reviewable && <p className="type-small mt-0.5 font-medium">{ru ? "Сильный сигнал: нужно решение с причиной" : "Strong signal: needs a decision with a reason"}</p>}
     </div>
     <span className="type-meta col-start-2 row-start-1 min-w-0 text-ink-soft @2xl:col-start-3 @2xl:text-ink"><TaskWhen task={task} lang={lang} /></span>
     <span className="col-start-3 row-start-1 flex justify-self-end @2xl:col-start-4 @2xl:justify-self-start"><PriorityBadge priority={task.priority} lang={lang} /></span>
     <div className={`col-span-3 row-start-3 items-center justify-between gap-2 @2xl:col-span-1 @2xl:col-start-5 @2xl:row-start-1 @2xl:flex @2xl:justify-end ${reviewable ? "flex" : "hidden"}`}>
       {reviewable && <Button size="sm" className="relative z-10" loading={busy} loadingLabel={ru ? "Закрываем…" : "Closing…"} onClick={() => review(task)}
         aria-label={`${ru ? "Просмотрено" : "Reviewed"}: ${shown.title}`}>{ru ? "Просмотрено" : "Reviewed"}</Button>}
-      <span aria-hidden className="hidden items-center gap-0.5 text-sm font-bold @2xl:inline-flex">{ru ? "Открыть" : "Open"}<ChevronRight className="size-4" /></span>
+      <span aria-hidden className="hidden items-center gap-0.5 text-sm font-medium @2xl:inline-flex">{ru ? "Открыть" : "Open"}<ChevronRight className="size-4" /></span>
     </div>
   </li>;
 }
 
 type Loaded = { rows: Task[]; counts?: TaskPage["counts"]; next: string | null; state: "loading" | "ready" | "more" | "error"; error: string };
 /** The card of the list on a wide screen; on a phone each row is its own card. */
-const CARD = "@2xl:rounded-card @2xl:border @2xl:border-rule @2xl:bg-surface @2xl:px-6 @2xl:pt-4 @2xl:pb-2 @2xl:shadow-card";
+const CARD = "@2xl:rounded-card @2xl:border @2xl:border-rule @2xl:bg-surface @2xl:px-6 @2xl:pt-4 @2xl:pb-2";
 /** Pages read at most for one load when the filter is applied here (the market): five pages of 30. */
 const PAGES = 5;
 

@@ -3,9 +3,10 @@ import { canvasMatchIndex, searchCanvas, type CanvasMatch, type SnapshotCanvasSe
 import type { CaseAnnotation } from "@/lib/cases/annotations";
 import type { CaseNodeViews } from "@/lib/cases/model";
 import { categoryNames } from "@/lib/risk/graph-counterparties";
-import { shortAddr, type NodeRisk, type ReportGraph } from "@/lib/risk/graph";
+import type { NodeRisk, ReportGraph } from "@/lib/risk/graph";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Field";
+import { shortAddr } from "@/shared/short-addr";
 
 export function GraphSearch({ graph, visible, annotations, views, ru, select, snapshots }: {
   graph: ReportGraph; visible: ReportGraph; annotations: CaseAnnotation[]; views?: CaseNodeViews; ru: boolean;
@@ -98,7 +99,7 @@ export function GraphNodeList({ ru, rows, selected, select, restore }: {
   return <section aria-label={ru ? "Список узлов" : "Node list"} className="space-y-2">
     <div role="group" aria-label={ru ? "Какие узлы показать" : "Which nodes to show"} className="flex flex-wrap gap-2">
       {(Object.keys(names) as NodeFilter[]).map(key => <Button key={key} size="sm" aria-pressed={filter === key} onClick={() => setFilter(key)}
-        className="border-transparent bg-surface-2 aria-pressed:bg-ink aria-pressed:text-paper">
+        className="border-transparent bg-surface-2 aria-pressed:bg-plate">
         {names[key]} <span className="tabular-nums">{counts[key]}</span>
       </Button>)}
     </div>
@@ -106,16 +107,16 @@ export function GraphNodeList({ ru, rows, selected, select, restore }: {
       const name = <span className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
         <span aria-hidden className={`size-2.5 shrink-0 rounded-full ${levelDot[row.risk]}`} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-semibold text-ink">{row.label}</span>
+          <span className="block truncate font-medium text-ink">{row.label}</span>
           {row.address && <span translate="no" className="block truncate font-mono text-xs font-normal text-ink-soft">{shortAddr(row.address)}</span>}
         </span>
         {row.score !== undefined && <span className="shrink-0 font-mono text-sm tabular-nums text-ink">{row.score ?? "—"}</span>}
       </span>;
-      return <li key={row.id} className={row.hidden ? "flex items-center gap-1 opacity-60" : undefined}>
+      return <li key={row.id} className={row.hidden ? "flex items-center gap-1 py-1.5 pl-2.25 opacity-60" : undefined}>
         {row.hidden ? <>{name}{restore && <Button variant="quiet" size="sm" className="shrink-0 px-3"
           aria-label={(ru ? "Вернуть на граф: " : "Restore to graph: ") + row.label} onClick={() => restore(row.id)}>{ru ? "Вернуть" : "Restore"}</Button>}</>
           : <Button variant="quiet" size="sm" fullWidth aria-current={selected === row.id || undefined} title={row.address} onClick={() => select(row.id)}
-            className="justify-start rounded-md! border-transparent px-2 py-1.5 aria-[current=true]:border-ink">{name}</Button>}
+            className="justify-start rounded-md! border-transparent px-2! py-1.5 aria-[current=true]:border-ink">{name}</Button>}
       </li>;
     })}</ul> : <p className="text-sm text-ink-soft">{filter === "hidden" ? (ru ? "Скрытых узлов нет." : "No hidden nodes.")
       : filter === "high" ? (ru ? "Узлов с высоким риском нет." : "No high-risk nodes.") : (ru ? "На графе пока нет узлов." : "The graph has no nodes yet.")}</p>}

@@ -14,7 +14,7 @@ function drawOverview(context: CanvasRenderingContext2D, core: Core, projection:
   context.clearRect(0, 0, width, height);
   for (const highlight of [false, true]) {
     context.globalAlpha = highlight ? 1 : 0.5;
-    context.strokeStyle = color(highlight ? "--warn" : "--ink-soft");
+    context.strokeStyle = color(highlight ? "--signal" : "--ink-soft");
     context.lineWidth = highlight ? 1.55 : 0.8;
     context.beginPath();
     for (const edge of core.edges()) {
@@ -35,7 +35,7 @@ function drawOverview(context: CanvasRenderingContext2D, core: Core, projection:
       continue;
     }
     const anchor = node.data("type") === "address";
-    context.fillStyle = color(node.data("risk") === "high" ? "--danger" : anchor ? "--brand" : "--ink-soft");
+    context.fillStyle = color(node.data("risk") === "high" ? "--danger-text" : anchor ? "--ink" : "--ink-soft");
     context.beginPath();
     context.arc(x, y, anchor ? 2.8 : 1.8, 0, 2 * Math.PI);
     context.fill();

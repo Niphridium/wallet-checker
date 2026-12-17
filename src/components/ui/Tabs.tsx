@@ -12,23 +12,28 @@ type TabsProps = {
   label: string;
   /** Без href — вкладки внутри страницы. */
   onSelect?: (id: string) => void;
-  /** false — сегменты прямо на фоне страницы, без серой дорожки (второй слой рабочего места). */
+  /** false — вкладки с чертой снизу, без дорожки (второй слой рабочего места). */
   track?: boolean;
 };
 
 /**
- * Сегменты «Стеклянного пульта»: пилюли 44 px, выбранная — белая плашка с тенью; на дорожке 14 px, во втором слое 15 px.
- * Плашка переезжает на выбранный сегмент (GlidePlate): ряд — relative isolate, выбранный помечен data-current.
+ * Сегменты на дорожке (выбранный — плашка plate) или вкладки с чертой 2 px под выбранной. Плашка и черта переезжают
+ * на новый сегмент (GlidePlate): ряд — relative isolate, выбранный помечен data-current.
  */
-const SEGMENT = "inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 transition-colors duration-150";
-const segment = (track: boolean, selected: boolean) => `${SEGMENT} ${track ? "text-sm" : "text-md"} ${selected
-  ? "bg-surface font-bold text-ink shadow-plate" : "font-semibold text-ink-soft hover:text-ink"}`;
+const SEGMENT = "inline-flex shrink-0 items-center gap-2 whitespace-nowrap text-sm font-medium transition-colors duration-150 pointer-coarse:min-h-11";
+const LOOK = {
+  track: { plate: "rounded-sm bg-plate", item: "min-h-7.5 rounded-sm px-3" },
+  line: { plate: "shadow-[inset_0_-2px_0_var(--ink)]", item: "min-h-10 px-3" },
+} as const;
+const segment = (track: boolean, selected: boolean) => {
+  const look = track ? LOOK.track : LOOK.line;
+  return `${SEGMENT} ${look.item} ${selected ? `text-ink ${look.plate}` : "text-ink-soft hover:text-ink"}`;
+};
 /** Дорожка уже экрана прокручивается вбок сама, страница не расползается. */
-const frame = (track: boolean) => `max-w-full overflow-x-auto [scrollbar-width:none] ${track ? "w-fit rounded-full bg-surface-2 p-1" : "p-1"}`;
-const PLATE = "rounded-full bg-surface shadow-plate";
+const frame = (track: boolean) => `max-w-full overflow-x-auto [scrollbar-width:none] ${track ? "w-fit rounded-field border border-rule bg-surface-2 p-0.75" : ""}`;
 
 function Label({ item }: { item: TabItem }) {
-  return <>{item.label}{item.count !== undefined && <span className="font-semibold text-ink-soft tabular-nums">{item.count}</span>}</>;
+  return <>{item.label}{item.count !== undefined && <span className="font-normal text-ink-mute tabular-nums">{item.count}</span>}</>;
 }
 
 /** С href — навигация по страницам (aria-current); без href — role="tablist" со стрелками клавиатуры. */
@@ -48,8 +53,8 @@ export function Tabs({ items, current, label, onSelect, track = true }: TabsProp
   if (items.every((item) => item.href)) {
     return (
       <nav ref={row} aria-label={label} className={frame(track)}>
-        <ul className="relative isolate flex gap-1">
-          <GlidePlate as="li" watch={shown} className={PLATE} />
+        <ul className="relative isolate flex gap-0.5">
+          <GlidePlate as="li" watch={shown} className={track ? LOOK.track.plate : LOOK.line.plate} />
           {items.map((item) => (
             <li key={item.id} className="flex">
               <Link href={item.href!} aria-current={item.id === current ? "page" : undefined} data-current={item.id === shown ? "" : undefined}
@@ -73,8 +78,8 @@ export function Tabs({ items, current, label, onSelect, track = true }: TabsProp
   }
 
   return (
-    <div ref={row} role="tablist" aria-label={label} onKeyDown={move} className={`relative isolate flex gap-1 ${frame(track)}`}>
-      <GlidePlate watch={current} className={PLATE} />
+    <div ref={row} role="tablist" aria-label={label} onKeyDown={move} className={`relative isolate flex gap-0.5 ${frame(track)}`}>
+      <GlidePlate watch={current} className={track ? LOOK.track.plate : LOOK.line.plate} />
       {items.map((item) => (
         <button key={item.id} type="button" role="tab" aria-selected={item.id === current} tabIndex={item.id === current ? 0 : -1}
           data-current={item.id === current ? "" : undefined}

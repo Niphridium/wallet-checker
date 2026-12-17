@@ -5,17 +5,12 @@ import { categoryNames, exposureBasisPoints, exposureBreakdown, type directCount
 import { exposureCsv } from "@/lib/risk/graph-counterparties-csv";
 import { formatGraphUnits, graphVolumeUnits } from "@/lib/risk/graph-transfer-filter";
 import { downloadBlob } from "@/lib/browser/download";
-import { CHART_SERIES } from "@/lib/ui/palette";
+import { CHART, type Theme } from "@/lib/ui/palette";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Field";
 
 type Exposure = ReturnType<typeof directCounterpartyGroups>[number];
 type Filter = "all" | "labeled" | "unknown";
-// Категории — те же цвета, что у значков на графе: санкции, заморозка, сервис.
-const colors: Record<string, string> = {
-  ofac: CHART_SERIES[2], frozen: CHART_SERIES[4], service: CHART_SERIES[6], unknown: CHART_SERIES[8],
-  "frozen+ofac": CHART_SERIES[5], "ofac+service": CHART_SERIES[3], "frozen+service": CHART_SERIES[7], "frozen+ofac+service": CHART_SERIES[1],
-};
 
 function sector(start: number, end: number, inner: number, outer: number) {
   const point = (radius: number, degrees: number) => {
@@ -28,11 +23,12 @@ function sector(start: number, end: number, inner: number, outer: number) {
     L ${point(inner,end)} A ${inner} ${inner} 0 0 0 ${point(inner,mid)} A ${inner} ${inner} 0 0 0 ${point(inner,start)} Z`;
 }
 
-export function GraphExposureChart({ exposure, direction, focus, lang, open }: {
-  exposure: Exposure; direction: "in" | "out"; focus: string; lang: Lang; open: (edge: Exposure["groups"][number]["links"][number]["edge"]) => void;
+export function GraphExposureChart({ exposure, direction, focus, theme, lang, open }: {
+  exposure: Exposure; direction: "in" | "out"; focus: string; theme: Theme; lang: Lang; open: (edge: Exposure["groups"][number]["links"][number]["edge"]) => void;
 }) {
   const { asset, groups, total, coverage } = exposure;
   const ru = lang === "ru", locale = getDict(lang).locale;
+  const colors: Record<string, string> = CHART[theme];
   const [chart, setChart] = useState(true);
   const [filter, setFilter] = useState<Filter>("all");
   const [selected, setSelected] = useState<string>();
@@ -89,14 +85,14 @@ export function GraphExposureChart({ exposure, direction, focus, lang, open }: {
     {chart && total === BigInt(0) && <p className="text-xs text-ink-soft">{ru ? "Общий объём равен нулю. Доли недоступны." : "Total volume is zero. Shares are unavailable."}</p>}
     {chart && total !== undefined && total > BigInt(0) && <>
       <svg viewBox="0 0 200 200" role="group" aria-label={ru ? "Доли объёма по категориям" : "Volume by category"} className="mx-auto block w-40 max-w-full">
-        {arc(labels.labeled, 0, stats.labeledEnd, 49, 69, CHART_SERIES[0], () => changeFilter(filter === "labeled" ? "all" : "labeled"), filter === "labeled")}
+        {arc(labels.labeled, 0, stats.labeledEnd, 49, 69, colors.labeled, () => changeFilter(filter === "labeled" ? "all" : "labeled"), filter === "labeled")}
         {arc(labels.unknown, stats.labeledEnd, 360, 49, 69, colors.unknown, () => changeFilter(filter === "unknown" ? "all" : "unknown"), filter === "unknown")}
         {stats.segments.map(({key, start, end}) => {
           const group = groups.find(g => groupKey(g) === key)!;
           return arc(title(group) + " · " + share(group.units), start, end, 72, 97, colors[key],
             () => { if (!allowed(key)) setFilter("all"); setSelected(key); }, current === group, !allowed(key));
         })}
-        <text x="100" y="100" dominantBaseline="central" textAnchor="middle" className="fill-current text-base font-semibold">{asset}</text>
+        <text x="100" y="100" dominantBaseline="central" textAnchor="middle" className="fill-current text-base font-medium">{asset}</text>
       </svg>
       <p className="text-xs text-ink-soft">{ru ? "Внутреннее кольцо показывает объём с меткой и без неё. Выберите категорию на внешнем кольце, чтобы увидеть связи." : "The inner ring shows labeled and unlabeled volume. Select an outer category to see its connections."}</p>
     </>}

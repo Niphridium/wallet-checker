@@ -52,11 +52,11 @@ type SearchPage = { query: string; mode: WorkspaceSearchMode; page: number };
 type SearchError = "invalid_address" | "invalid_hash" | "unavailable";
 
 /**
- * «Поиск ⌘K» на тёмной капсуле. Свёрнут — ссылка на /search: Ctrl или ⌘ со щелчком открывают страницу поиска в новой вкладке.
- * Обычное нажатие и ⌘K (Ctrl+K) раскрывают ссылку в поле прямо в капсуле (motion.css, переход 8): Enter ищет на странице поиска,
+ * «Поиск ⌘K» в верхней полосе. Свёрнут — ссылка на /search: Ctrl или ⌘ со щелчком открывают страницу поиска в новой вкладке.
+ * Обычное нажатие и ⌘K (Ctrl+K) раскрывают ссылку в поле прямо в полосе (motion.css, переход 8): Enter ищет на странице поиска,
  * Esc и уход фокуса сворачивают поле. На самой странице поиска фокус уходит в её поле — второго поля не появляется.
  * Поле растёт влево от своего места: ширина меняется сразу, а плашка из трёх частей, значок и подпись доезжают через transform.
- * Ширина поля — доля капсулы (26cqw, от 168 до 320 px): капсула в WorkspaceShell объявлена контейнером (@container).
+ * Ширина поля — доля полосы (26cqw, от 168 до 320 px): полоса в WorkspaceShell объявлена контейнером (@container).
  */
 export function WorkspaceSearchLink({ lang }: { lang: Lang }) {
   const router = useRouter();
@@ -86,7 +86,7 @@ export function WorkspaceSearchLink({ lang }: { lang: Lang }) {
       event.preventDefault();
       const input = document.getElementById("workspace-query");
       if (input) input.focus();
-      // Капсула видна (экран от 768 px) — раскрываем поле в ней; иначе, как раньше, открываем страницу поиска.
+      // Полоса видна (экран от 768 px) — раскрываем поле в ней; иначе, как раньше, открываем страницу поиска.
       else if (field.current) field.current.focus();
       else if (box.current?.offsetParent) toggle(true);
       else router.push(path);
@@ -136,13 +136,13 @@ export function WorkspaceSearchLink({ lang }: { lang: Lang }) {
     router.push(href(workspaceSearchPath(value, "auto"), lang));
   }
 
-  return <div ref={box} className={`relative isolate h-11 shrink-0 rounded-full data-settled:has-[input:focus-visible]:outline-2 data-settled:has-[input:focus-visible]:outline-offset-2 data-settled:has-[input:focus-visible]:outline-accent ${open ? "w-[clamp(10.5rem,26cqw,20rem)]" : ""}`}>
+  return <div ref={box} className={`relative isolate h-9 shrink-0 rounded-field data-settled:has-[input:focus-visible]:outline-2 data-settled:has-[input:focus-visible]:outline-offset-2 data-settled:has-[input:focus-visible]:outline-focus pointer-coarse:h-11 ${open ? "w-[clamp(10.5rem,26cqw,20rem)]" : ""}`}>
     <span aria-hidden data-search-plate className={`absolute inset-0 -z-10 ${open ? "" : "opacity-0"}`}>
       <span data-search-cap className="wc-search-cap left-0" /><span data-search-mid className="wc-search-mid" /><span className="wc-search-cap right-0" />
     </span>
-    {open ? <form role="search" aria-label={ru ? "Поиск по сохранённым материалам" : "Search saved records"} className="flex h-11 items-center gap-2 overflow-hidden rounded-full pr-2.5 pl-3.5"
+    {open ? <form role="search" aria-label={ru ? "Поиск по сохранённым материалам" : "Search saved records"} className="flex h-full items-center gap-2 overflow-hidden rounded-field pr-2 pl-3"
       onSubmit={submit} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) toggle(false); }}>
-      <Search aria-hidden data-search-icon className="size-4.5 shrink-0 text-on-nav" strokeWidth={1.75} />
+      <Search aria-hidden data-search-icon className="size-4 shrink-0 text-ink" />
       <input ref={field} data-search-text type="search" aria-label={copy[lang].query} placeholder={ru ? "Адрес, хеш, кейс" : "Address, hash, case"}
         value={query} onChange={event => setQuery(event.target.value)} maxLength={100} autoComplete="off" spellCheck={false} enterKeyHint="search"
         onKeyDown={event => {
@@ -151,13 +151,13 @@ export function WorkspaceSearchLink({ lang }: { lang: Lang }) {
           refocus.current = true;
           toggle(false);
         }}
-        className="h-11 min-w-0 flex-1 bg-transparent text-md font-semibold text-on-nav outline-none placeholder:text-nav-muted [&::-webkit-search-cancel-button]:hidden" />
-      <kbd aria-hidden data-search-key className="hidden h-5.5 items-center rounded-[6px] bg-on-nav/12 px-1.5 font-mono text-xs font-medium text-on-nav lg:inline-flex">Esc</kbd>
+        className="h-full min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-ink-mute [&::-webkit-search-cancel-button]:hidden" />
+      <kbd aria-hidden data-search-key className="hidden h-5 items-center rounded-sm bg-plate px-1.5 font-mono text-xs text-ink-soft lg:inline-flex">Esc</kbd>
     </form> : <Link ref={link} href={path} aria-keyshortcuts="Control+K Meta+K" onClick={click}
-      className="inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full text-md font-semibold text-nav-muted transition-colors duration-150 hover:bg-nav-chip hover:text-on-nav md:pr-2.5 md:pl-3.5">
-      <Search aria-hidden data-search-icon className="size-4.5" strokeWidth={1.75} />
+      className="inline-flex h-full min-w-9 shrink-0 items-center justify-center gap-2 rounded-field border border-rule bg-surface px-3 text-sm text-ink-mute transition-colors duration-150 hover:border-line-strong hover:text-ink lg:pr-2">
+      <Search aria-hidden data-search-icon className="size-4" />
       <span data-search-text className="max-md:sr-only">{ru ? "Поиск" : "Search"}</span>
-      <kbd aria-hidden data-search-key className="hidden h-5.5 items-center rounded-[6px] bg-on-nav/12 px-1.5 font-mono text-xs font-medium text-on-nav lg:inline-flex">⌘K</kbd>
+      <kbd aria-hidden data-search-key className="hidden h-5 items-center rounded-sm bg-plate px-1.5 font-mono text-xs text-ink-soft lg:inline-flex">⌘K</kbd>
     </Link>}
   </div>;
 }
@@ -186,10 +186,10 @@ export function WorkspaceSearch({ lang, url, publicKey, initial }: {
       else router.push(href(newPath, lang));
     }}>
       <div className="relative min-w-0 flex-1"><Field label={t.query} required>
-        <Input id="workspace-query" ref={input} type="search" className="w-full pl-11" maxLength={100}
+        <Input id="workspace-query" ref={input} type="search" className="w-full pl-9" maxLength={100}
           value={query} onChange={event => setQuery(event.target.value)} autoComplete="off" spellCheck={false} enterKeyHint="search" />
       </Field>
-        <Search aria-hidden className="pointer-events-none absolute bottom-3.75 left-4 size-4.5 text-ink-soft" strokeWidth={1.75} /></div>
+        <Search aria-hidden className="pointer-events-none absolute bottom-3 left-3 size-4 text-ink-mute pointer-coarse:bottom-4" /></div>
       <Button type="submit" variant="primary" disabled={!query.trim()}>{t.search}</Button>
     </form>
     {session === null && <SignInPrompt lang={lang} next={current} what={lang === "ru" ? "Поиск" : "Search"} />}
@@ -270,9 +270,9 @@ function ResultRow({ item, search, lang }: { item: WorkspaceSearchResult; search
   const details = [item.chain === "bitcoin" ? "Bitcoin" : item.chain === "tron" ? "TRON" : null, item.version ? `${t.version} ${item.version}` : null,
     item.title ? when : null].filter(Boolean).join(" · ");
   return <li>
-    <Link href={href(workspaceResultPath(item, search), lang)} className="group flex min-h-11 items-center justify-between gap-3 py-3">
+    <Link href={href(workspaceResultPath(item, search), lang)} className="group flex tap items-center justify-between gap-3 py-3">
       <span className="min-w-0">
-        <span className={`block wrap-anywhere group-hover:underline ${item.title ? "font-semibold" : "type-mono font-semibold"}`}>{item.title ?? when}</span>
+        <span className={`block wrap-anywhere group-hover:underline ${item.title ? "font-medium" : "type-mono font-medium"}`}>{item.title ?? when}</span>
         {subject && <span className="type-meta block break-all">{subject}</span>}
         {details && <span className="type-meta block text-ink-soft">{details}</span>}
       </span>

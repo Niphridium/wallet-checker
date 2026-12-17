@@ -25,7 +25,7 @@ export function AssistantWorkspace({ lang, url, publicKey }: { lang: Lang; url: 
   const archived = params.get("archived") === "1";
   const selection = parseAssistantLocation(params.get("case"), params.get("version"), params.get("thread"));
   const path = assistantPath(selection, archived);
-  const back = <Link href={href(assistantPath(undefined, archived), lang)} className="link inline-flex min-h-11 items-center text-sm">{ru ? "Выбрать кейс" : "Choose a case"}</Link>;
+  const back = <Link href={href(assistantPath(undefined, archived), lang)} className="link inline-flex tap items-center text-sm">{ru ? "Выбрать кейс" : "Choose a case"}</Link>;
   if ((params.has("case") || params.has("version") || params.has("thread")) && !selection) return <><p role="alert">{ru ? "Проверьте ссылку на версию кейса." : "Check the link to the case version."}</p>{back}</>;
   if (session === undefined) return <p role="status">{ru ? "Проверяем вход…" : "Checking your session…"}</p>;
   if (!session) return <SignInPrompt lang={lang} next={path} what={ru ? "Помощник" : "Assistant"} />;
@@ -78,7 +78,7 @@ function CasePicker({ archived, token, lang }: { archived: boolean; token: strin
       {!rows?.length && <p>{ru ? "Кейсы с таким названием не найдены." : "No cases match this name."}</p>}
       <ul className="divide-y divide-rule">{rows?.map(row => <li key={row.id}>
         <Link className="block rounded-md p-3 hover:bg-surface-2" href={href(assistantPath({ id: row.id, version: row.current_version }, archived), lang)}>
-          <span className="break-words font-semibold text-ink">{row.title}</span>
+          <span className="break-words font-medium text-ink">{row.title}</span>
           <span className="block text-sm text-ink-soft">{ru ? "Версия" : "Version"} {row.current_version} · {fmtDateTime(row.updated_at, lang)} UTC</span>
         </Link>
       </li>)}</ul>
@@ -151,7 +151,7 @@ function ThreadWorkspace({ head, view, token, lang, selection, archived }: {
   }
   const thread = data?.threads.find(row => row.id === selection.thread);
   return <>
-    <section className="space-y-4 rounded-card border border-rule bg-surface p-5 shadow-card sm:p-6">
+    <section className="space-y-4 rounded-card border border-rule bg-surface p-4 sm:p-5">
       {head}
       <div className="space-y-3 border-t border-rule pt-4">
         <div className="max-w-md"><Field label={ru ? "Беседа" : "Conversation"}>
@@ -255,8 +255,8 @@ function QuestionPage({ path, casePath, view, token, lang, previous, next }: {
         const open = event.currentTarget.open;
         if (open !== Boolean(answer)) setOpened(open ? row.seq : undefined);
       }}>
-        <summary className="block min-h-11 cursor-pointer list-none py-3 [&::-webkit-details-marker]:hidden">
-          <span className="font-semibold text-ink">{questions[q.kind][lang]}</span>
+        <summary className="block tap cursor-pointer list-none py-3 [&::-webkit-details-marker]:hidden">
+          <span className="font-medium text-ink">{questions[q.kind][lang]}</span>
           {detail && <span className="block break-all font-mono">{detail}</span>}
           {q.kind === "transfer" && <span className="block">{q.direction === "all" ? (ru ? "Все направления" : "All directions")
             : q.direction === "incoming" ? (ru ? "Входящие" : "Incoming") : (ru ? "Исходящие" : "Outgoing")}</span>}

@@ -47,8 +47,8 @@ export function SignalFacts({ signal, lang }: { signal: ShownSignal; lang: Lang 
     {envelope ? <ul className="space-y-1 text-sm">
       {signalLines(envelope, lang).map((line, index) => <li key={index} className="break-words">{line}</li>)}
     </ul> : <p className="text-sm text-ink-soft">{ru ? "Текст сигнала сохранён как есть; эта страница его не разбирает." : "The signal text is kept as it is; this page does not read it."}</p>}
-    {source && <p className="text-sm"><a className="link inline-flex min-h-11 items-center" href={href(source.path, lang)}>{source.label}</a></p>}
-    <p className="break-all font-mono text-xs text-ink-soft" translate="no">{signal.id} · SHA-256 {signal.sha256}</p>
+    {source && <p className="text-sm"><a className="link inline-flex tap items-center" href={href(source.path, lang)}>{source.label}</a></p>}
+    <p className="break-all font-mono text-xs text-ink-soft" translate="no">{signal.id} · <span className="whitespace-nowrap">SHA-256</span> {signal.sha256}</p>
   </li>;
 }
 
@@ -99,7 +99,7 @@ export function TaskScreen({ id, token, lang, back, panel = false }: { id: strin
   const hide = <Link href={back.href} scroll={false} aria-label={ru ? "К списку" : "Back to the list"} className={`${buttonClass("quiet", "icon")} -mt-1.5 -mr-2`}>
     <X aria-hidden className="size-5" /></Link>;
   /** A state without a task: in the inspector a card with the way back, otherwise a screen. */
-  const bare = (title: string, body: ReactNode) => panel ? <section aria-labelledby="task-title" className="rounded-card border border-rule bg-surface p-5 shadow-card">
+  const bare = (title: string, body: ReactNode) => panel ? <section aria-labelledby="task-title" className="rounded-card border border-rule bg-surface p-5">
     <div className="flex items-start justify-between gap-3"><h2 id="task-title" className="type-h2">{title}</h2>{hide}</div>
     <div className="mt-3">{body}</div>
   </section> : <><PageHeader title={title} back={back} />{body}</>;
@@ -255,7 +255,7 @@ export function TaskScreen({ id, token, lang, back, panel = false }: { id: strin
     ...(market ? [[ru ? "Пара" : "Pair", <><span className="font-mono" translate="no">{market.symbol}</span> · {ru ? "площадка" : "venue"} <span translate="no">{market.venue}</span>
       {" · "}{market.day}&nbsp;UTC</>] as [string, ReactNode]] : []),
     ...(task.kind === "triage" ? [[ru ? "Сигналов" : "Signals", `${task.signal_count} ${ru ? "из 150 в одной задаче" : "of 150 in one task"}`] as [string, ReactNode]] : []),
-    ...(task.case_id ? [[ru ? "Кейс" : "Case", <><a className="link inline-flex min-h-11 items-center" href={href(`/cases/${task.case_id}`, lang)}>{ru ? "Открыть кейс" : "Open the case"}
+    ...(task.case_id ? [[ru ? "Кейс" : "Case", <><a className="link inline-flex tap items-center" href={href(`/cases/${task.case_id}`, lang)}>{ru ? "Открыть кейс" : "Open the case"}
       {task.repeat && <> · {ru ? "повтор: сигнал пришёл после закрытия кейса" : "repeat: the signal came after the case was closed"}</>}</a></>] as [string, ReactNode]] : []),
     [ru ? "Открыта" : "Opened", <>{fmtDateTime(task.created_at, lang)}&nbsp;UTC</>],
   ];
@@ -300,7 +300,7 @@ export function TaskScreen({ id, token, lang, back, panel = false }: { id: strin
   </>;
 
   return <>
-    {panel ? <article aria-labelledby="task-title" className="rounded-card border border-rule bg-surface shadow-card">
+    {panel ? <article aria-labelledby="task-title" className="rounded-card border border-rule bg-surface">
       <div className="p-5 pb-4">
         <div className="flex items-start justify-between gap-3">{pills}{hide}</div>
         <p className="type-kicker mt-3">{KIND_LABELS[task.kind][lang]}</p>
@@ -315,7 +315,7 @@ export function TaskScreen({ id, token, lang, back, panel = false }: { id: strin
         {line.subject && <p className="type-small wrap-anywhere text-ink-soft">{line.subject}</p>}
         {pills}
       </div>
-      <article aria-label={name} className="rounded-card border border-rule bg-surface shadow-card">{details}</article>
+      <article aria-label={name} className="rounded-card border border-rule bg-surface">{details}</article>
     </>}
     <ConfirmDialog open={!!form} busy={!!busy} tone="primary" cancelLabel={ru ? "Отмена" : "Cancel"}
       onCancel={() => setForm(undefined)} onConfirm={submitForm}
@@ -341,10 +341,10 @@ export function TaskScreen({ id, token, lang, back, panel = false }: { id: strin
         </Field>}
         {form === "case" && <fieldset className="space-y-2">
           <legend className="text-sm font-medium">{ru ? "Куда" : "Where"}</legend>
-          <label className="flex min-h-11 items-center gap-2"><input type="radio" name="task-case" checked={target === "new"} onChange={() => setTarget("new")} />
+          <label className="flex tap items-center gap-2"><input type="radio" name="task-case" checked={target === "new"} onChange={() => setTarget("new")} />
             {wallet ? (ru ? "Новый кейс: кошелёк, отчёт проверки и сигналы задачи станут доказательствами" : "A new case: the wallet, the check report and the task's signals become evidence")
               : (ru ? "Новый кейс с названием задачи; задача будет привязана к нему" : "A new case with the task's title; the task is linked to it")}</label>
-          <label className="flex min-h-11 items-center gap-2"><input type="radio" name="task-case" checked={target === "existing"} onChange={() => setTarget("existing")} />
+          <label className="flex tap items-center gap-2"><input type="radio" name="task-case" checked={target === "existing"} onChange={() => setTarget("existing")} />
             {ru ? "Существующий кейс" : "An existing case"}</label>
           {target === "existing" && (cases === undefined ? <p className="text-sm text-ink-soft">{ru ? "Загружаем кейсы…" : "Loading cases…"}</p>
             : cases === null ? <p className="text-sm text-danger-text">{ru ? "Список кейсов не загрузился." : "The case list did not load."}</p>

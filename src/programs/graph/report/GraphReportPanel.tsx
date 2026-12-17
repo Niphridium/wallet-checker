@@ -31,17 +31,17 @@ export function GraphReportPanel({ lang, report }: { lang: Lang; report: GraphDe
         onChange={event => change({ title: event.target.value })} />
     </Field>
     <fieldset className="space-y-2" disabled={!edit}>
-      <legend className="mb-2 font-bold">{ru ? "Узлы" : "Nodes"}</legend>
-      <div className="flex gap-0.5 rounded-full bg-surface-2 p-1">
-        <Button variant="quiet" size="sm" aria-pressed={value.nodes === "visible"} className="group min-w-0 flex-auto px-3! aria-pressed:bg-surface aria-pressed:shadow-card"
+      <legend className="mb-2 font-medium">{ru ? "Узлы" : "Nodes"}</legend>
+      <div className="flex gap-0.5 rounded-field border border-rule bg-surface-2 p-0.75">
+        <Button variant="quiet" size="sm" aria-pressed={value.nodes === "visible"} className="group min-w-0 flex-auto rounded-sm px-3! aria-pressed:bg-plate"
           onClick={() => {
             if (!Array.isArray(value.nodes)) return;
             setKept(value.nodes);
             change({ nodes: "visible" });
-          }}><span className="min-w-0 truncate font-semibold text-ink-soft group-aria-pressed:text-ink">{ru ? "Все, кроме скрытых" : "All but hidden"} ({report.visible})</span></Button>
-        <Button variant="quiet" size="sm" aria-pressed={Array.isArray(value.nodes)} disabled={!chosen.length} className="group min-w-0 flex-auto px-3! aria-pressed:bg-surface aria-pressed:shadow-card"
+          }}><span className="min-w-0 truncate font-medium text-ink-soft group-aria-pressed:text-ink">{ru ? "Все, кроме скрытых" : "All but hidden"} ({report.visible})</span></Button>
+        <Button variant="quiet" size="sm" aria-pressed={Array.isArray(value.nodes)} disabled={!chosen.length} className="group min-w-0 flex-auto rounded-sm px-3! aria-pressed:bg-plate"
           onClick={() => { if (!Array.isArray(value.nodes)) change({ nodes: chosen }); }}>
-          <span className="min-w-0 truncate font-semibold text-ink-soft group-aria-pressed:text-ink">{ru ? "Выбранные" : "Selected"} ({chosen.length})</span></Button>
+          <span className="min-w-0 truncate font-medium text-ink-soft group-aria-pressed:text-ink">{ru ? "Выбранные" : "Selected"} ({chosen.length})</span></Button>
       </div>
       <p className="text-xs text-ink-soft">{ru ? "Чтобы выбрать узлы, отметьте их на холсте: Shift+щелчок или «Рамка», затем «В отчёт». Узлы отчёта помечены на холсте ✓."
         : "To choose nodes, pick them on the canvas with Shift+click or “Frame”, then “To report”. Report nodes carry ✓ on the canvas."}</p>
@@ -50,7 +50,7 @@ export function GraphReportPanel({ lang, report }: { lang: Lang; report: GraphDe
         : `The PDF takes ${GRAPH_REPORT_LIMITS.nodes} of ${count}: checked addresses first, then the nodes with the most connections.`}</p>}
     </fieldset>
     <fieldset className="flex flex-col items-start" disabled={!edit}>
-      <legend className="mb-1 font-bold">{ru ? "Включить" : "Include"}</legend>
+      <legend className="mb-1 font-medium">{ru ? "Включить" : "Include"}</legend>
       <Switch checked={value.transfers} disabled={!edit} onChange={on => change({ transfers: on })}>{ru ? "Таблица переводов" : "Transfer table"}</Switch>
       <Switch checked={value.notes} disabled={!edit} onChange={on => change({ notes: on })}>{ru ? "Заметки и гипотезы" : "Notes and hypotheses"}</Switch>
     </fieldset>

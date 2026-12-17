@@ -1,18 +1,19 @@
 import { Fragment } from "react";
 import { Circle, Document, Line, Page, Polygon, Rect, StyleSheet, Svg, Text, View } from "@react-pdf/renderer";
-// Registers the report fonts (Inter, Cormorant Garamond, JetBrains Mono) with react-pdf, as for the dossier.
-import "@/lib/pdf/ReportDocument";
+// The import also registers the report fonts with react-pdf, as for the dossier.
+import { AddressNode, BrandLine, captionWidth, graphCategories, NodeCaption } from "@/lib/pdf/ReportDocument";
 import { chainByFormat } from "@/lib/chains/address";
 import { chainLabel } from "@/lib/chains/chain";
 import { caseConnectionColor, caseDossierGraph } from "@/lib/cases/dossier";
 import { caseEvidenceTransfers, formatEvidenceAmount } from "@/lib/cases/evidence";
 import type { CaseDocument, CaseView } from "@/lib/cases/model";
 import { getDict, sourceDisplayName, type Lang } from "@/lib/i18n";
-import { shortAddr, type GraphNode, type NodeRisk, type NodeType } from "@/lib/risk/graph";
+import type { CounterpartyCategory, GraphNode, NodeRisk, NodeType } from "@/lib/risk/graph";
 import { graphTxTime } from "@/lib/risk/graph-timeline";
 import { BRAND } from "@/lib/site/config";
-import { FONT, GRAPH, NODE_MARKS, PALETTE, type NodeMark } from "@/lib/ui/palette";
+import { FONT, GRAPH, NODE_MARKS, REPORT, type NodeMark } from "@/lib/ui/palette";
 import { untrustedText } from "@/shared/untrusted-text";
+import { shortAddr } from "@/shared/short-addr";
 import { decisionRows, type CaseDecision } from "./decision";
 import { defaultGraphReport, GRAPH_REPORT_LIMITS, graphReportNodes, reportOnGraph } from "./graph-report";
 
@@ -45,7 +46,7 @@ export type GraphReportContent = {
   decision: [string, string][];
   conclusion: string[];
   scheme: {
-    nodes: { id: string; x: number; y: number; label: string; risk: NodeRisk; type: NodeType; ring?: NodeMark }[];
+    nodes: { id: string; x: number; y: number; label: string; risk: NodeRisk; type: NodeType; category?: CounterpartyCategory; ring?: NodeMark }[];
     /** `color`: the owner's colour of the connection, a checked #rrggbb. */
     edges: { id: string; from: string; to: string; transfer: boolean; incoming: boolean; color?: string }[];
     hypotheses: { from: string; to: string }[];
@@ -79,6 +80,7 @@ export function graphReportContent(view: CaseView, lang: Lang, decision: CaseDec
   const name = (node: GraphNode) => clean(views[node.id]?.label, 60) || undefined;
   const assessments = new Map((graph.assessments ?? []).map(item => [item.chain + ":" + item.address, item]));
   const dict = getDict(lang);
+  const categories = graphCategories(graph);
 
   const unchecked: string[] = [];
   const sources: string[] = [];
@@ -124,6 +126,7 @@ export function graphReportContent(view: CaseView, lang: Lang, decision: CaseDec
     conclusion: report.conclusion.slice(0, GRAPH_REPORT_LIMITS.conclusion).split(/\n+/).map(line => clean(line, GRAPH_REPORT_LIMITS.conclusion)).filter(Boolean),
     scheme: {
       nodes: nodes.map(node => ({ id: node.id, x: node.x, y: node.y, label: name(node) ?? clean(node.label, 60), risk: node.risk, type: node.type,
+        category: categories.get(node.id),
         ...(document.nodeColors?.[node.id] && { ring: document.nodeColors[node.id] }) })),
       edges: edges.map(edge => {
         const color = caseConnectionColor(document, edge);
@@ -162,20 +165,22 @@ export function graphReportContent(view: CaseView, lang: Lang, decision: CaseDec
 }
 
 const s = StyleSheet.create({
-  page: { paddingHorizontal: 42, paddingTop: 58, paddingBottom: 50, fontFamily: FONT.sans, fontSize: 8.5, color: PALETTE.ink, lineHeight: 1.4 },
-  mark: { position: "absolute", top: 22, left: 42, right: 42, fontSize: 7.5, fontWeight: 600, color: PALETTE.dangerText },
-  footer: { position: "absolute", top: 808, left: 42, right: 42, fontSize: 7.5, color: PALETTE.inkSoft },
-  heading: { fontSize: 9, fontWeight: 600, color: PALETTE.inkSoft, marginBottom: 4 },
-  title: { fontFamily: FONT.display, fontSize: 24, fontWeight: 600, lineHeight: 1.15, marginBottom: 8 },
+  page: { paddingHorizontal: 42, paddingTop: 58, paddingBottom: 50, fontFamily: FONT.sans, fontSize: 8.5, color: REPORT.ink, lineHeight: 1.4 },
+  mark: { position: "absolute", top: 22, left: 42, right: 42, flexDirection: "row", justifyContent: "space-between", alignItems: "center", fontSize: 7.5, fontWeight: 600, color: REPORT.warnText },
+  footer: { position: "absolute", top: 808, left: 42, right: 42, fontSize: 7.5, color: REPORT.inkSoft },
+  heading: { fontSize: 9, fontWeight: 600, color: REPORT.inkSoft, marginBottom: 4 },
+  title: { fontFamily: [FONT.serif, FONT.sans], fontSize: 22, fontWeight: 500, lineHeight: 1.2, marginBottom: 8 },
   section: { fontSize: 13, fontWeight: 600, lineHeight: 1.2, marginTop: 14, marginBottom: 6 },
-  muted: { color: PALETTE.inkSoft },
+  muted: { color: REPORT.inkSoft },
   mono: { fontFamily: [FONT.mono, FONT.sans], fontSize: 7.5 },
-  row: { paddingVertical: 4, borderBottomWidth: 0.5, borderColor: PALETTE.rule },
+  row: { paddingVertical: 4, borderBottomWidth: 0.5, borderColor: REPORT.rule },
+  finding: { marginBottom: 4, fontFamily: [FONT.serif, FONT.sans], fontSize: 11, lineHeight: 1.45 },
   paragraph: { marginBottom: 4 },
 });
 const W = 511;
 const MAX_H = 500;
-const RISK_FILL = { high: GRAPH.riskHigh, medium: GRAPH.riskMedium, low: GRAPH.riskLow, none: GRAPH.nodeFill } as const;
+const G = GRAPH.report;
+const MARKS = NODE_MARKS.report;
 // Long words (addresses, hashes) break anywhere rather than run off the page.
 const breakWords = (word: string) => word.match(/.{1,40}/gu) ?? [word];
 
@@ -190,12 +195,13 @@ function Scheme({ scheme }: { scheme: GraphReportContent["scheme"] }) {
   const H = Math.max(120, height * k + 2 * padY);
   const offsetX = (W - width * k) / 2, offsetY = (H - height * k) / 2;
   const at = new Map(nodes.map(node => [node.id, { x: (node.x - minX) * k + offsetX, y: (node.y - minY) * k + offsetY,
-    r: node.type === "address" ? 7 : 4.5, node }]));
+    r: node.type === "address" ? 7 : 4.5, label: node.label.slice(0, 26), node }]));
   const frames = scheme.groups.map(group => {
     const points = group.members.flatMap(id => at.get(id) ?? []);
-    // Wide enough for the node captions under the frame's nodes.
-    const left = Math.min(...points.map(p => p.x)) - 26, right = Math.max(...points.map(p => p.x)) + 26;
-    const top = Math.min(...points.map(p => p.y)) - 14, bottom = Math.max(...points.map(p => p.y)) + 20;
+    // Wide and high enough for the captions of the nodes; the name of the group stands above the frame.
+    const reach = (p: typeof points[number]) => Math.max(14, captionWidth(p.label, 5.6) / 2 + 5);
+    const left = Math.min(...points.map(p => p.x - reach(p))), right = Math.max(...points.map(p => p.x + reach(p)));
+    const top = Math.min(...points.map(p => p.y)) - 20, bottom = Math.max(...points.map(p => p.y)) + 24;
     return { ...group, left, top, width: right - left, height: bottom - top };
   });
   const arrow = (a: { x: number; y: number }, b: { x: number; y: number; r: number }, color: string, dashed = false, key = "") => {
@@ -209,32 +215,32 @@ function Scheme({ scheme }: { scheme: GraphReportContent["scheme"] }) {
       <Polygon points={`${tipX},${tipY} ${baseX - dy * 2.5},${baseY + dx * 2.5} ${baseX + dy * 2.5},${baseY - dx * 2.5}`} fill={color} />
     </Fragment>;
   };
-  return <View style={{ borderWidth: 0.75, borderColor: PALETTE.rule, borderRadius: 6 }}>
+  return <View style={{ borderWidth: 0.75, borderColor: REPORT.rule, borderRadius: 6 }}>
     <Svg width={W} height={H} viewBox={`0 0 ${W} ${H}`}>
       {frames.map(frame => <Rect key={frame.id} x={frame.left} y={frame.top} width={frame.width} height={frame.height} rx={6} ry={6}
-        fill="none" stroke={NODE_MARKS[frame.color]} strokeWidth={1} />)}
+        fill="none" stroke={MARKS[frame.color]} strokeWidth={1} />)}
       {scheme.edges.map(edge => {
         const a = at.get(edge.from), b = at.get(edge.to);
         if (!a || !b) return null;
-        return edge.transfer ? arrow(a, b, edge.color ?? (edge.incoming ? GRAPH.edge : GRAPH.outflow), false, edge.id)
-          : <Line key={edge.id} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={GRAPH.nodeBorder} strokeWidth={0.6} strokeDasharray="2,2" />;
+        return edge.transfer ? arrow(a, b, edge.color ?? (edge.incoming ? G.edge : G.outflow), false, edge.id)
+          : <Line key={edge.id} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={G.nodeBorder} strokeWidth={0.6} strokeDasharray="2,2" />;
       })}
       {scheme.hypotheses.map(({ from, to }) => {
         const a = at.get(from), b = at.get(to);
-        return a && b ? arrow(a, b, PALETTE.accent, true, "h:" + from + ":" + to) : null;
+        return a && b ? arrow(a, b, G.path, true, "h:" + from + ":" + to) : null;
       })}
       {[...at.values()].map(({ x, y, r, node }) => <Fragment key={node.id}>
-        {node.ring && <Circle cx={x} cy={y} r={r + 2.4} fill="none" stroke={NODE_MARKS[node.ring]} strokeWidth={1.6} />}
-        {node.type === "entity" ? <Rect x={x - 6} y={y - 4} width={12} height={8} rx={2} ry={2} fill={PALETTE.surface}
-          stroke={node.risk === "high" ? GRAPH.riskHigh : GRAPH.entity} strokeWidth={1} />
-          : <Circle cx={x} cy={y} r={r} fill={RISK_FILL[node.risk]} stroke={node.type === "address" ? PALETTE.ink : GRAPH.nodeBorder}
-            strokeWidth={node.type === "address" ? 1.4 : 0.7} />}
+        {node.ring && <Circle cx={x} cy={y} r={r + 2.4} fill="none" stroke={MARKS[node.ring]} strokeWidth={1.6} />}
+        {node.type === "entity" ? <Rect x={x - 6} y={y - 4} width={12} height={8} rx={2} ry={2} fill={G.canvas}
+          stroke={node.risk === "high" ? G.riskHigh : G.entity} strokeWidth={1} />
+          // The colour ring is the inner one: the ring of a checked or sanctioned address steps outside it.
+          : <AddressNode x={x} y={y} r={r} gap={node.ring ? 4.4 : 2} checked={node.type === "address"} risk={node.risk} category={node.category} />}
       </Fragment>)}
     </Svg>
-    {frames.map(frame => <Text key={frame.id} style={{ position: "absolute", left: frame.left + 4, top: frame.top + 2, maxWidth: Math.max(60, frame.width - 8),
-      fontSize: 6.2, fontWeight: 600, color: NODE_MARKS[frame.color] }}>{frame.name}</Text>)}
-    {[...at.values()].map(({ x, y, r, node }) => <Text key={node.id} style={{ position: "absolute", left: x - 40, top: y + r + 2, width: 80,
-      textAlign: "center", fontSize: 5.6, fontFamily: [FONT.mono, FONT.sans], color: PALETTE.ink }}>{node.label.slice(0, 26)}</Text>)}
+    {frames.map(frame => <Text key={frame.id} style={{ position: "absolute", left: frame.left + 2, top: frame.top - 10.5, maxWidth: Math.max(60, frame.width),
+      fontSize: 6.2, fontWeight: 600, color: MARKS[frame.color] }}>{frame.name}</Text>)}
+    {[...at.values()].map(({ x, y, r, label, node }) => <NodeCaption key={node.id} x={x} y={y} r={r + (node.ring ? 5 : 3)} height={H} size={5.6}
+      peers={scheme.edges.flatMap(edge => (edge.from === node.id ? at.get(edge.to) : edge.to === node.id ? at.get(edge.from) : undefined) ?? [])}>{label}</NodeCaption>)}
   </View>;
 }
 
@@ -245,7 +251,7 @@ export function GraphReportDocument({ content }: { content: GraphReportContent }
   return <Document creationDate={new Date(content.versionCreatedAt)} title={`${content.heading} · ${content.title}`}
     subject={`${content.caseId} · ${version}`} language={content.lang}>
     <Page size="A4" style={s.page}>
-      <Text fixed style={s.mark}>{content.mark}</Text>
+      <View fixed style={s.mark}><Text>{content.mark}</Text><BrandLine /></View>
       <Text fixed style={s.footer} render={({ pageNumber, totalPages }) => `${content.heading} · ${content.caseId} · ${version} · ${pageNumber} / ${totalPages}`} />
       <Text style={s.heading}>{content.heading}</Text>
       <Text style={s.title} hyphenationCallback={breakWords}>{content.title}</Text>
@@ -257,7 +263,7 @@ export function GraphReportDocument({ content }: { content: GraphReportContent }
       {content.decision.map(([label, value]) => <Text key={label} hyphenationCallback={breakWords}>{label} · {value}</Text>)}
 
       <Text style={s.section} minPresenceAhead={30}>{ru ? "Вывод автора" : "Author's conclusion"}</Text>
-      {content.conclusion.length ? content.conclusion.map((line, index) => <Text key={index} style={s.paragraph} hyphenationCallback={breakWords}>{line}</Text>)
+      {content.conclusion.length ? content.conclusion.map((line, index) => <Text key={index} style={s.finding} hyphenationCallback={breakWords}>{line}</Text>)
         : <Text style={s.muted}>{ru ? "Вывод не записан." : "No conclusion recorded."}</Text>}
       <Text style={s.muted}>— {ru ? "Вывод автора" : "Author's conclusion"}, {version.toLowerCase()}</Text>
 
@@ -265,8 +271,9 @@ export function GraphReportDocument({ content }: { content: GraphReportContent }
       <Text style={s.section}>{ru ? "Схема" : "Scheme"}</Text>
       <Text style={[s.muted, s.paragraph]}>{nodes.shown < nodes.total ? (ru ? `Показано ${nodes.shown} из ${nodes.total} узлов. ` : `Showing ${nodes.shown} of ${nodes.total} nodes. `)
         : (ru ? `Узлов: ${nodes.shown} из ${nodes.graph} в графе. ` : `Nodes: ${nodes.shown} of ${nodes.graph} in the graph. `)}
-        {ru ? "Стрелка — направление перевода, цвета — как на холсте; пунктирная стрелка — гипотеза автора; рамка — группа; кольцо — цвет узла."
-          : "An arrow shows the direction of a transfer, in the canvas colours; a dashed arrow is an author's hypothesis; a box is a group; a ring is a node colour."}</Text>
+        {ru ? "Стрелка — направление перевода, цвета — как на холсте; пунктирная стрелка — гипотеза автора; рамка — группа; цветное кольцо — цвет узла. "
+          : "An arrow shows the direction of a transfer, in the canvas colours; a dashed arrow is an author's hypothesis; a box is a group; a coloured ring is a node colour. "}
+        {getDict(content.lang).pdf.graphLegend}</Text>
       <Scheme scheme={content.scheme} />
       </View>
 

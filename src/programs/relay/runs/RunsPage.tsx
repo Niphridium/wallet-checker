@@ -65,11 +65,11 @@ function Runs({ token, lang, tabs, report }: { token: string; lang: Lang; tabs: 
             text={ru ? "Откройте сохранённый отчёт и нажмите «Запустить политику»." : "Open a saved report and press «Run a policy»."} />}
           columns={[
             { key: "when", header: ru ? "Когда (UTC)" : "When (UTC)", primary: true, render: run =>
-              <Link className="link inline-flex min-h-11 items-center font-mono whitespace-nowrap sm:-my-3" href={href(`/runs/${run.run}`, lang)}>
+              <Link className="link inline-flex tap items-center font-mono whitespace-nowrap sm:-my-3" href={href(`/runs/${run.run}`, lang)}>
                 {utcMinute(run.createdAt, lang)}</Link> },
             { key: "flow", header: ru ? "Схема" : "Scheme", render: run => <span className="wrap-anywhere">{run.flowName} · {ru ? "версия" : "version"} {run.n}</span> },
             { key: "outcome", header: ru ? "Итог" : "Outcome", render: run => <>
-              <span className="mr-2 font-mono font-semibold">{run.outcome ?? "—"}</span>
+              <span className="mr-2 font-mono font-medium">{run.outcome ?? "—"}</span>
               {run.quality === "partial" && <PillCell><RunQuality quality={run.quality} lang={lang} /></PillCell>}
             </> },
             { key: "subject", header: ru ? "Адрес" : "Address", render: run => <Subject subject={run.subject} lang={lang} /> },
@@ -78,7 +78,7 @@ function Runs({ token, lang, tabs, report }: { token: string; lang: Lang; tabs: 
   </>;
 }
 
-/** The subject of a run, `wallet:<tron|btc>:<address>`, as lists print it: «TRON · TQNSHm…h2Nq»; anything else as it is. */
+/** The subject of a run, `wallet:<tron|btc>:<address>`, as lists print it: «TRON · TQNSH…Vh2Nq»; anything else as it is. */
 function Subject({ subject, lang }: { subject: string | null; lang: Lang }) {
   const wallet = /^wallet:(tron|btc):(.+)$/.exec(subject ?? "");
   if (!wallet) return <span className="break-all font-mono">{subject ?? "—"}</span>;

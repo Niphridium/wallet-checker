@@ -1,5 +1,6 @@
 import type { Core } from "cytoscape";
 import { getDict, type Lang } from "@/lib/i18n";
+import { FONT, REPORT } from "@/lib/ui/palette";
 import { formatGraphUnits, type TransferFilter } from "./graph-transfer-filter";
 
 export type GraphPngSource = { filename: string; title: string; details: string };
@@ -52,7 +53,8 @@ export function wrapGraphText(context: CanvasRenderingContext2D, text: string, w
   return lines;
 }
 
-async function composeGraphPng(bitmap: Blob, brand: string, title: string, details: string[], palette: CSSStyleDeclaration) {
+/** The picture leaves the site, so its frame takes the light theme, as the canvas does while it is drawn. */
+async function composeGraphPng(bitmap: Blob, brand: string, title: string, details: string[], fontFamily: string) {
   const image = await createImageBitmap(bitmap);
   try {
     const canvas = document.createElement("canvas");
@@ -61,8 +63,7 @@ async function composeGraphPng(bitmap: Blob, brand: string, title: string, detai
     const context = canvas.getContext("2d");
     if (!context) throw new Error("Canvas unavailable");
     const textWidth = width - margin * 2;
-    // Шрифт интерфейса: next/font задаёт семейство Inter через переменную --font-sans.
-    const family = [palette.getPropertyValue("--font-sans").trim(), "sans-serif"].filter(Boolean).join(", ");
+    const family = [fontFamily, FONT.sans, "sans-serif"].filter(Boolean).join(", ");
     const titleFont = "600 30px " + family;
     const bodyFont = "16px " + family;
     context.font = titleFont;
@@ -73,26 +74,24 @@ async function composeGraphPng(bitmap: Blob, brand: string, title: string, detai
     const panelHeight = Math.max(256, image.height + margin * 2);
     canvas.height = top + panelHeight + margin;
 
-    const color = (name: string) => palette.getPropertyValue(name).trim();
-    context.fillStyle = color("--paper");
+    context.fillStyle = REPORT.paper;
     context.fillRect(0, 0, width, canvas.height);
     context.textBaseline = "top";
-    context.fillStyle = color("--brand");
+    context.fillStyle = REPORT.ink;
     context.font = "600 16px " + family;
     context.fillText(brand, margin, margin);
-    context.fillStyle = color("--ink");
     context.font = titleFont;
     titleLines.forEach((line, index) => context.fillText(line, margin, 61 + index * 35));
-    context.fillStyle = color("--ink-soft");
+    context.fillStyle = REPORT.inkSoft;
     context.font = bodyFont;
     detailLines.forEach((line, index) => context.fillText(line, margin, 65 + titleLines.length * 35 + index * 23));
 
-    context.fillStyle = color("--surface");
+    context.fillStyle = REPORT.surface;
     context.fillRect(margin, top, textWidth, panelHeight);
-    context.strokeStyle = color("--rule");
+    context.strokeStyle = REPORT.rule;
     context.strokeRect(margin + 0.5, top + 0.5, textWidth - 1, panelHeight - 1);
     context.save();
-    context.fillStyle = color("--rule");
+    context.fillStyle = REPORT.rule;
     for (let y = top + 13; y < top + panelHeight - 8; y += 22) {
       for (let x = margin + 13; x < width - margin - 8; x += 22) context.fillRect(x, y, 2, 2);
     }
@@ -119,5 +118,6 @@ export async function renderGraphPng(cy: Core, brand: string, title: string, det
   } finally {
     elements.removeStyle("min-zoomed-font-size");
   }
-  return composeGraphPng(await image, brand, title, details, getComputedStyle(cy.container() ?? document.documentElement));
+  // Шрифт интерфейса: next/font задаёт семейство Inter через переменную --font-sans.
+  return composeGraphPng(await image, brand, title, details, getComputedStyle(cy.container() ?? document.documentElement).getPropertyValue("--font-sans").trim());
 }

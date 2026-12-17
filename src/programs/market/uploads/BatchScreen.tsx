@@ -17,7 +17,7 @@ import { DataBadge, TableCard } from "./Market";
 
 /** Facts as a list of terms and values; on a phone each value sits under its term. */
 function Facts({ rows }: { rows: [string, ReactNode][] }) {
-  return <dl className="grid gap-x-6 gap-y-2 rounded-card border border-rule bg-surface p-5 shadow-card sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] sm:p-6">
+  return <dl className="grid gap-x-6 gap-y-2 rounded-card border border-rule bg-surface p-5 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] sm:p-6">
     {rows.map(([term, value]) => <div key={term} className="contents">
       <dt className="text-sm text-ink-soft">{term}</dt>
       <dd className="min-w-0 break-words">{value}</dd>
@@ -76,7 +76,7 @@ export function BatchScreen({ batch, token, lang }: { batch: string; token: stri
         <DataTable caption={ru ? "Ситуации файла по порядку строк" : "Situations of the file in line order"} rows={situations} rowKey={item => String(item.line)}
           empty={<EmptyState title={ru ? "Ситуаций нет" : "No situations"} text={ru ? "В этом файле только заголовок: за период ничего не отобрано." : "This file holds only its header: nothing was selected in the period."} />}
           columns={[
-            { key: "pair", header: ru ? "Пара" : "Pair", primary: true, render: item => <Link className="link inline-flex min-h-11 items-center font-mono font-semibold sm:-my-3"
+            { key: "pair", header: ru ? "Пара" : "Pair", primary: true, render: item => <Link className="link inline-flex tap items-center font-mono font-medium sm:-my-3"
               href={href(`/market?batch=${row.id}&item=${item.line}`, lang)} aria-label={`${ru ? "Открыть строку" : "Open line"} ${item.line}: ${item.symbol}`}
               translate="no">{item.symbol}</Link> },
             { key: "line", header: ru ? "Строка" : "Line", align: "right", render: item => item.line },

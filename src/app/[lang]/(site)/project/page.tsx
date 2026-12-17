@@ -27,7 +27,7 @@ export default async function ProjectPage({ params }: PageProps<"/[lang]/project
         <p className="mb-6 flex flex-wrap items-center gap-x-5 text-ink-soft">
           {SITE.authorName && <span>{SITE.authorName}</span>}
           {links.map((l) => (
-            <a key={l.href} href={l.href} target="_blank" rel="noreferrer" className="link inline-flex min-h-11 items-center gap-1">
+            <a key={l.href} href={l.href} target="_blank" rel="noreferrer" className="link inline-flex tap items-center gap-1">
               {l.label}<span aria-hidden>↗</span>
             </a>
           ))}

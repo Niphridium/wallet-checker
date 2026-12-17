@@ -49,7 +49,7 @@ export function EntityCard({ entity, address, lang }: { entity: EntityProfile; a
                   {s.authority ?? (s.country ? countryName(s.country, lang) : "—")}
                   {s.country && s.authority && <span className="text-ink-soft"> · {countryName(s.country, lang)}</span>}
                 </span>
-                <span className="text-ink-soft tabular-nums">
+                <span className="text-ink-soft">
                   {s.program}
                   {s.program && s.listingDate ? " · " : ""}
                   {s.listingDate && `${t.since}\u00a0${year(s.listingDate)}`}
@@ -67,7 +67,7 @@ export function EntityCard({ entity, address, lang }: { entity: EntityProfile; a
               <li key={`${l.entity.id}${l.kind}${l.direction}`} className="flex flex-wrap items-center gap-x-2">
                 <span className="text-ink-soft">{t.link[l.kind][l.direction]}:</span>
                 <a href={`https://www.opensanctions.org/entities/${encodeURIComponent(l.entity.id)}/`} target="_blank" rel="noreferrer"
-                  className="link inline-flex min-h-11 items-center">
+                  className="link inline-flex tap items-center">
                   {l.entity.name}
                 </a>
                 {l.kind === "other" && l.role && <span className="text-ink-soft">({l.role})</span>}
@@ -82,7 +82,7 @@ export function EntityCard({ entity, address, lang }: { entity: EntityProfile; a
           <ul className="flex flex-wrap gap-x-5">
             {wallets.slice(0, MAX_WALLETS).map((w) => (
               <li key={w.address} className="flex items-center gap-2">
-                <span translate="no" className="[&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center">
+                <span translate="no" className="[&_a]:inline-flex [&_a]:tap [&_a]:items-center">
                   <AddressText value={w.address} display="short" href={href(`/report/${w.address}`, lang)} lang={lang} />
                 </span>
                 {w.currency && <Badge>{w.currency}</Badge>}
@@ -94,7 +94,7 @@ export function EntityCard({ entity, address, lang }: { entity: EntityProfile; a
 
       <div className="mt-6 flex flex-col gap-2 border-t border-rule pt-4 text-sm text-ink-soft sm:flex-row sm:items-start sm:justify-between sm:gap-6">
         <p className="max-w-[70ch]">{t.note}</p>
-        <a href={entity.url} target="_blank" rel="noreferrer" className="link inline-flex min-h-11 shrink-0 items-center gap-1">
+        <a href={entity.url} target="_blank" rel="noreferrer" className="link inline-flex tap shrink-0 items-center gap-1">
           {t.source}<span aria-hidden>↗</span>
         </a>
       </div>
@@ -114,7 +114,7 @@ function Row({ label, value, wide }: { label: string; value: string; wide?: bool
 function Block({ title, more, children }: { title: string; more?: string; children: ReactNode }) {
   return (
     <div className="mt-6">
-      <h4 className="mb-2 font-semibold">{title}</h4>
+      <h4 className="mb-2 font-medium">{title}</h4>
       {children}
       {more && <p className="mt-1 text-sm text-ink-mute">{more}</p>}
     </div>

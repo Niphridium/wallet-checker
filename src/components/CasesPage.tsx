@@ -27,14 +27,12 @@ export type CasesRouteProps = {
 /** Set by the page files, never by the address bar. */
 type CasesPageProps = CasesRouteProps & { graphLibrary?: boolean; detail?: boolean; newGraph?: boolean };
 
-/** Кейс и новый граф — во всю ширину (data-wide расширяет колонку WorkspaceShell); заголовок кейса рисует CasesWorkspace. */
+/** Список, кейс и новый граф; заголовок кейса рисует CasesWorkspace. */
 export function CasesPage(props: CasesPageProps) {
   return (
-    <div data-wide={props.detail ? "" : undefined}>
-      <Suspense>
-        <CasesContent {...props} />
-      </Suspense>
-    </div>
+    <Suspense>
+      <CasesContent {...props} />
+    </Suspense>
   );
 }
 

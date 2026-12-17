@@ -93,9 +93,9 @@ function LegacySignal({ alert, lang }: { alert: LegacyAlert; lang: Lang }) {
     [ru ? "Состояние" : "State", <>{LEGACY_STATUS_LABELS[alert.status][lang]}{alert.closeReason && <> · {alert.closeReason}</>}</>],
     ...(alert.wallet ? [[ru ? "Кошелёк" : "Wallet", <><span className="break-all font-mono" translate="no">{alert.wallet.address}</span> · {chainLabel(alert.wallet.chain)}</>] as [string, ReactNode]] : []),
     [ru ? "Пришёл" : "Received", <>{fmtDateTime(alert.createdAt, lang)}&nbsp;UTC</>],
-    ...(alert.reportId ? [[ru ? "Отчёт" : "Report", <><a className="link inline-flex min-h-11 items-center" href={`${href("/account", lang)}?report=${alert.reportId}#saved-report`}>
+    ...(alert.reportId ? [[ru ? "Отчёт" : "Report", <><a className="link inline-flex tap items-center" href={`${href("/account", lang)}?report=${alert.reportId}#saved-report`}>
       {ru ? "Отчёт на момент сигнала" : "Report at signal time"}</a></>] as [string, ReactNode]] : []),
-    ...(alert.caseId ? [[ru ? "Кейс" : "Case", <><a className="link inline-flex min-h-11 items-center" href={href(`/cases/${alert.caseId}`, lang)}>{ru ? "Открыть кейс" : "Open the case"}</a></>] as [string, ReactNode]] : []),
+    ...(alert.caseId ? [[ru ? "Кейс" : "Case", <><a className="link inline-flex tap items-center" href={href(`/cases/${alert.caseId}`, lang)}>{ru ? "Открыть кейс" : "Open the case"}</a></>] as [string, ReactNode]] : []),
   ];
   return <>
     <PageHeader title={ru ? "Сигнал радара до переноса" : "Radar signal before the move"} kicker={ru ? "Только для чтения" : "Read-only"}
@@ -116,7 +116,7 @@ function LegacySignal({ alert, lang }: { alert: LegacyAlert; lang: Lang }) {
         <ul className="space-y-1 text-sm">{legacyLines(alert, lang).map(line => <li key={line} className="break-words">{line}</li>)}</ul>
         {alert.transactions.length > 0 && <Disclosure summary={ru ? "Новые транзакции" : "New transactions"} count={alert.transactions.length}>
           <ul className="space-y-1 text-sm">{alert.transactions.map(txId => <li key={txId}>
-            <a className="link inline-flex min-h-11 items-center break-all font-mono" target="_blank" rel="noreferrer" translate="no"
+            <a className="link inline-flex tap items-center break-all font-mono" target="_blank" rel="noreferrer" translate="no"
               href={transactionUrl({ txId, asset: alert.wallet?.chain === "bitcoin" ? "BTC" : "USDT" })}>{txId}</a>
           </li>)}</ul>
         </Disclosure>}

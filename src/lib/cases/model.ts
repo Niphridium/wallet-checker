@@ -1,4 +1,4 @@
-import { buildGraph, graphTransferWindows, graphAssessments, graphCategoryObservations, mergeGraphTransaction, reconcileGraphTransfers, placeBitcoinTransfers, shortAddr, type GraphAssessment, type GraphEdge, type GraphNode, type GraphTransaction, type ReportGraph } from "@/lib/risk/graph";
+import { buildGraph, graphTransferWindows, graphAssessments, graphCategoryObservations, mergeGraphTransaction, reconcileGraphTransfers, placeBitcoinTransfers, type GraphAssessment, type GraphEdge, type GraphNode, type GraphTransaction, type ReportGraph } from "@/lib/risk/graph";
 import { graphTransactionsUnits, graphVolumeUnits } from "@/lib/risk/graph-transfer-filter";
 import type { Chain, RiskReport } from "@/lib/risk/types";
 import type { CaseHeader } from "@/core/cases/decision";
@@ -8,6 +8,7 @@ import type { CaseEvidenceItem } from "./evidence";
 import type { CaseAnnotation } from "./annotations";
 import type { CaseGraphView } from "./graph-view";
 import type { NodeMark } from "@/lib/ui/palette";
+import { shortAddr } from "@/shared/short-addr";
 
 export const CASE_LIMITS = { addresses: 40, snapshots: 12, deepChecks: 20, paths: 40, positions: 300, nodeViews: 100, nodeLabel: 60, nodeNote: 300, notes: 12_000, title: 100,
   groups: 12, groupName: 60, groupMembers: 300, nodeColors: 300 };

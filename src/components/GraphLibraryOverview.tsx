@@ -29,12 +29,12 @@ export function GraphLibraryOverview({ token, lang, search }: { token: string; l
   </Notice>;
 
   // One line over the cards (rule: tiles on top are filters, and these figures filter nothing).
-  const figure = (value: number | undefined) => <span className="font-semibold text-ink tabular-nums">{value ?? "—"}</span>;
+  const figure = (value: number | undefined) => <span className="font-medium text-ink tabular-nums">{value ?? "—"}</span>;
   return <section aria-label={ru ? "Обзор моих графов" : "My graph overview"} aria-busy={!data}>
     <p className="text-sm text-ink-soft">
       {ru ? "Мои графы" : "My graphs"}: {figure(data?.total)} · {ru ? "обновлены за 7 дней" : "updated in 7 days"}: {figure(data?.recent)}
       {data?.latest ? <> · {ru ? "последнее изменение" : "most recently updated"}:{" "}
-        <a className="link font-semibold text-ink" href={withGraphReturn(
+        <a className="link font-medium text-ink" href={withGraphReturn(
           href(`/cases/${data.latest.id}?version=${data.latest.current_version}#case-graph`, lang), search)}>{data.latest.title}</a>
         {" "}({ru ? "версия" : "version"} {data.latest.current_version},{" "}
         <time dateTime={data.latest.updated_at}>{fmtDateTime(data.latest.updated_at, lang)} UTC</time>)

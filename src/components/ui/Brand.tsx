@@ -1,19 +1,19 @@
 import type { Lang } from "@/lib/i18n";
 import { BRAND } from "@/lib/site/config";
+import { MARK_LINKS, MARK_NODES, WORDMARK, WORDMARK_BOX } from "@/lib/site/mark";
 
-/** Знак Nexus: четыре узла графа, связанные в букву N. Цвет — текущий цвет текста (светлый на капсуле, чёрный на бумаге). */
+/** Знак: последний узел пути — жёлтый, как найденный ответ в графе. */
 export function BrandMark() {
   return (
     <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden className="shrink-0" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="6" cy="18" r="2.5" />
-      <circle cx="6" cy="6" r="2.5" />
-      <circle cx="18" cy="18" r="2.5" />
-      <circle cx="18" cy="6" r="2.5" />
-      <path d="M6 15.5v-7M7.77 7.77l8.46 8.46M18 15.5v-7" />
+      {MARK_NODES.map(([cx, cy], index) => <circle key={index} cx={cx} cy={cy} r="2.5" className={index === 3 ? "fill-signal" : undefined} />)}
+      <path d={MARK_LINKS} />
     </svg>
   );
 }
 
+/** Слово бренда. Высота — по кеглю строки, цвет — текущий. */
 export function BrandName({ lang }: { lang: Lang }) {
-  return <span className="whitespace-nowrap" translate="no">{BRAND.name[lang]}</span>;
+  const { x, y, width, height } = WORDMARK_BOX;
+  return <svg role="img" aria-label={BRAND.name[lang]} viewBox={`${x} ${y} ${width} ${height}`} className="h-[0.74em] w-auto shrink-0" fill="currentColor"><path d={WORDMARK} /></svg>;
 }

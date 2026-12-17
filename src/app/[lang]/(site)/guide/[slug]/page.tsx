@@ -50,8 +50,8 @@ export default async function GuidePage({ params }: PageProps<"/[lang]/guide/[sl
 
   // The one main button of the page: check an address. A sticky card on a computer, after the article on the phone.
   const check = (
-    <section aria-labelledby="guide-check" className="grid gap-3 rounded-window border border-rule bg-surface p-6 shadow-card">
-      <h2 id="guide-check" className="text-xl leading-tight font-extrabold tracking-tight text-balance">{t.ctaTitle}</h2>
+    <section aria-labelledby="guide-check" className="grid gap-3 rounded-card border border-rule bg-surface p-6">
+      <h2 id="guide-check" className="type-section">{t.ctaTitle}</h2>
       <p className="text-ink-soft">{t.ctaText}</p>
       <ButtonLink href={href("/", lang)} variant="primary" fullWidth className="mt-1">{t.checkCta}</ButtonLink>
     </section>
@@ -78,7 +78,7 @@ export default async function GuidePage({ params }: PageProps<"/[lang]/guide/[sl
       </div>
 
       <section aria-labelledby="guide-faq" className="mt-10">
-        <h2 id="guide-faq" className="text-xl font-extrabold tracking-tight">{t.faqTitle}</h2>
+        <h2 id="guide-faq" className="type-section">{t.faqTitle}</h2>
         <div className="mt-2 divide-y divide-rule border-y border-rule">
           {g.faq.map((f) => (
             <Disclosure key={f.q} summary={f.q}>
@@ -89,11 +89,11 @@ export default async function GuidePage({ params }: PageProps<"/[lang]/guide/[sl
       </section>
 
       <section aria-labelledby="guide-related" className="mt-10">
-        <h2 id="guide-related" className="text-xl font-extrabold tracking-tight">{t.relatedTitle}</h2>
+        <h2 id="guide-related" className="type-section">{t.relatedTitle}</h2>
         <ul className="mt-2">
           {g.related.map((r) => {
             const rg = getGuide(lang, r);
-            return rg ? <li key={r}><Link href={href(`/guide/${r}`, lang)} className="link inline-flex min-h-11 items-center">{rg.title}</Link></li> : null;
+            return rg ? <li key={r}><Link href={href(`/guide/${r}`, lang)} className="link inline-flex tap items-center">{rg.title}</Link></li> : null;
           })}
         </ul>
       </section>

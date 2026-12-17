@@ -88,7 +88,7 @@ function HistorySearch({ initial, token, lang }: { initial: string; token: strin
   const waiting = Boolean(query && !result && !message);
 
   return <div className="space-y-5">
-    <form className="space-y-4 rounded-card border border-rule bg-surface p-5 shadow-card sm:p-6" onSubmit={event => { event.preventDefault(); void search(input, 0); }}>
+    <form className="space-y-4 rounded-card border border-rule bg-surface p-4 sm:p-5" onSubmit={event => { event.preventDefault(); void search(input, 0); }}>
       <Field label={ru ? "Адрес TRON или Bitcoin" : "TRON or Bitcoin address"} required>
         <Input mono className="w-full" value={input} maxLength={100} autoComplete="off" spellCheck={false} onChange={event => setInput(event.target.value)} />
       </Field>
@@ -96,7 +96,7 @@ function HistorySearch({ initial, token, lang }: { initial: string; token: strin
     </form>
     {waiting && <p role="status" className="text-ink-soft">{ru ? "Ищем в сохранённых материалах…" : "Searching saved records…"}</p>}
     {message && <Notice kind="warn" live>{message}</Notice>}
-    {result && <section aria-labelledby="address-mentions" className="space-y-3 rounded-card border border-rule bg-surface p-5 shadow-card sm:p-6">
+    {result && <section aria-labelledby="address-mentions" className="space-y-3 rounded-card border border-rule bg-surface p-4 sm:p-5">
       <div>
         <h2 id="address-mentions" className="type-h2">{ru ? "Упоминания" : "Mentions"}</h2>
         <p className="type-meta mt-1 break-all text-ink-soft" translate="no">{chainLabel(result.chain)} · {result.address}</p>
@@ -104,17 +104,17 @@ function HistorySearch({ initial, token, lang }: { initial: string; token: strin
       {!result.mentions.length && <p className="text-sm text-ink-soft">{ru ? "В отчётах, кейсах и основном списке совпадений нет." : "No matches in reports, cases or the default list."}</p>}
       <ul className="divide-y divide-rule">
         {result.mentions.map(item => <li key={JSON.stringify(item)} className="space-y-1 py-3 text-sm">
-          <a className="link inline-flex min-h-11 items-center font-semibold" href={sourceHref(item, lang) + (item.source_type === "case"
+          <a className="link inline-flex tap items-center font-medium" href={sourceHref(item, lang) + (item.source_type === "case"
             ? "&address=" + encodeURIComponent(result.address) + "#case-graph" : "")}>
             {sources[item.source_type][lang]}{item.version ? ` · ${ru ? "версия" : "version"} ${item.version}` : ""}
           </a>
           <p className="flex flex-wrap items-center gap-2"><Badge>{roles[item.role][lang]}</Badge>
             <span className="type-meta text-ink-soft">{fmtDateTime(item.seen_at, lang)} UTC</span></p>
           {item.source_type === "case" && item.annotation_ids?.map((id, i, ids) => <a key={id}
-            className="link flex min-h-11 items-center" href={sourceHref(item, lang) + "&node=" + encodeURIComponent("annotation:" + id) + "#case-graph"}>
+            className="link flex tap items-center" href={sourceHref(item, lang) + "&node=" + encodeURIComponent("annotation:" + id) + "#case-graph"}>
             {ru ? "Открыть заметку" : "Open note"}{ids.length > 1 ? ` ${i + 1}` : ""}
           </a>)}
-          {item.tx_id && <a className="link inline-flex min-h-11 items-center break-all font-mono" target="_blank" rel="noreferrer"
+          {item.tx_id && <a className="link inline-flex tap items-center break-all font-mono" target="_blank" rel="noreferrer"
             href={transactionUrl({ txId: item.tx_id, asset: result.chain === "bitcoin" ? "BTC" : "USDT" })}>{item.tx_id}</a>}
         </li>)}
       </ul>
@@ -156,7 +156,7 @@ function TransactionMentions({ address, token, lang }: { address: string; token:
     return () => controller.abort();
   }, [address, token, page, revision]);
   const title = ru ? "Сохранённые транзакции" : "Saved transactions";
-  return <section className="space-y-3 rounded-card border border-rule bg-surface p-5 shadow-card sm:p-6 text-sm" aria-label={title}>
+  return <section className="space-y-3 rounded-card border border-rule bg-surface p-4 sm:p-5 text-sm" aria-label={title}>
     <h2 className="type-h2">{title}</h2>
     {data === undefined ? <p role="status">{ru ? "Ищем переводы…" : "Finding transfers…"}</p>
       : data === null ? <Notice kind="error" live action={<Button size="sm" onClick={() => { setData(undefined); setRevision(n => n + 1); }}>{ru ? "Повторить" : "Retry"}</Button>}>
@@ -164,7 +164,7 @@ function TransactionMentions({ address, token, lang }: { address: string; token:
       : <>
         {!data.transactions.length && <p>{ru ? "Совпадений в транзакциях нет." : "No matching transactions."}</p>}
         <ul className="divide-y divide-rule">{data.transactions.map(item => <li key={item.id} className="py-2">
-          <a className="link inline-flex min-h-11 items-center break-all font-mono" href={href("/analysis/transaction?saved=" + item.id, lang)}>{item.hash}</a>
+          <a className="link inline-flex tap items-center break-all font-mono" href={href("/analysis/transaction?saved=" + item.id, lang)}>{item.hash}</a>
           <p className="type-small text-ink-soft">{item.roles.map(role => transactionRoles[role][lang]).join(" · ")} · {ru ? "Отчёт от" : "Report of"} {fmtDateTime(item.at, lang)} UTC</p>
         </li>)}</ul>
         {(page > 0 || data.more) && <div className="flex gap-2">
@@ -199,7 +199,7 @@ function LegacyMentions({ address, token, lang }: { address: string; token: stri
   function load(page: number) { setLoading(true); setQuery(before => ({ page, revision: before.revision + 1 })); }
   if (data === undefined || (data && !data.alerts.length && !data.page)) return null;
   const title = ru ? "Сигналы радара до переноса" : "Radar signals before the move";
-  return <section className="space-y-3 rounded-card border border-rule bg-surface p-5 shadow-card sm:p-6 text-sm" aria-label={title} aria-busy={loading || undefined}>
+  return <section className="space-y-3 rounded-card border border-rule bg-surface p-4 sm:p-5 text-sm" aria-label={title} aria-busy={loading || undefined}>
     <h2 className="type-h2">{title}</h2>
     {data === null ? <Notice kind="error" live action={<Button size="sm" loading={loading} loadingLabel={ru ? "Повторяем…" : "Retrying…"}
       onClick={() => load(query.page)}>{ru ? "Повторить" : "Retry"}</Button>}>
@@ -207,7 +207,7 @@ function LegacyMentions({ address, token, lang }: { address: string; token: stri
       : <>
         <p className="text-ink-soft">{ru ? "Пришли без роста риска и задачами не стали. Только для чтения." : "They came without a rise of risk and became no tasks. Read-only."}</p>
         <ul className="divide-y divide-rule">{data.alerts.map(alert => <li key={alert.id} className="space-y-1 py-2">
-          <a className="link inline-flex min-h-11 items-center" href={href(`/inbox?signal=${alert.id}`, lang)}>{fmtDateTime(alert.createdAt, lang)} UTC · {LEGACY_STATUS_LABELS[alert.status][lang]}</a>
+          <a className="link inline-flex tap items-center" href={href(`/inbox?signal=${alert.id}`, lang)}>{fmtDateTime(alert.createdAt, lang)} UTC · {LEGACY_STATUS_LABELS[alert.status][lang]}</a>
           {legacyLines(alert, lang).map(line => <p key={line} className="break-words text-ink-soft">{line}</p>)}
         </li>)}</ul>
         {(data.page > 0 || data.more) && <div className="flex gap-2">
@@ -250,7 +250,7 @@ function ListMentions({ token, address, lang }: { token: string; address: string
     return [{ entry, list, expired: Boolean(entry.valid_until && entry.valid_until < today) }];
   }).sort((a, b) => Number(a.expired) - Number(b.expired) || a.list.name.localeCompare(b.list.name, lang));
   const active = new Set(rows?.filter(row => !row.expired).map(row => row.list.category));
-  return <section className="space-y-3 rounded-card border border-rule bg-surface p-5 shadow-card sm:p-6 text-sm" aria-label={title}>
+  return <section className="space-y-3 rounded-card border border-rule bg-surface p-4 sm:p-5 text-sm" aria-label={title}>
     <h2 className="type-h2">{title}</h2>
     {data === null ? <Notice kind="error" live action={<Button size="sm" onClick={() => { setData(undefined); setRevision(n => n + 1); }}>{ru ? "Повторить" : "Retry"}</Button>}>
       {ru ? "Списки недоступны." : "Lists unavailable."}</Notice>
@@ -260,7 +260,7 @@ function ListMentions({ token, address, lang }: { token: string; address: string
         {active.has("blacklist") && active.has("trusted") && <p className="text-warn-text">
           {ru ? "Адрес одновременно в чёрном списке и в доверенных." : "Address is both blocked and trusted."}</p>}
         <ul className="divide-y divide-rule">{rows.map(({ entry, list, expired }) => <li className="space-y-1 py-3 text-sm" key={entry.id}>
-          <a className={`inline-flex min-h-11 items-center font-semibold wrap-anywhere ${expired ? "text-ink-soft underline" : "link"}`}
+          <a className={`inline-flex tap items-center font-medium wrap-anywhere ${expired ? "text-ink-soft underline" : "link"}`}
             href={href(namedWalletPath(list.id, address, entry.id), lang)}>{list.name}</a>
           <p className="flex flex-wrap items-center gap-2">
             <Badge tone={list.category === "custom" ? "neutral" : personalCategoryTone[list.category]}>{list.category === "custom" ? (ru ? "Пользовательский" : "Custom") : personalCategoryLabel[list.category][lang]}</Badge>

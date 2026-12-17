@@ -67,13 +67,13 @@ export function RecentChecks({ lang }: { lang: Lang }) {
   return (
     <section aria-labelledby="recent-title" className="grid gap-1 border-t border-rule pt-3">
       <div className="flex items-center justify-between gap-3">
-        <h2 id="recent-title" className="text-sm font-bold text-ink-soft">{d.recent.title}</h2>
+        <h2 id="recent-title" className="text-sm font-medium text-ink-soft">{d.recent.title}</h2>
         <Button variant="quiet" size="sm" onClick={clearChecks}>{d.recent.clear}</Button>
       </div>
       <ul className="flex flex-wrap gap-x-4">
         {list.map((c) => (
           <li key={c.address} className="flex items-center gap-2">
-            <span translate="no" className="[&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center">
+            <span translate="no" className="[&_a]:inline-flex [&_a]:tap [&_a]:items-center">
               <AddressText value={c.address} display="short" href={href(`/report/${c.address}`, lang)} lang={lang} />
             </span>
             <RiskBadge level={c.level} lang={lang} size="sm" />

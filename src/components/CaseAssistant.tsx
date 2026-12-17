@@ -46,7 +46,7 @@ export function CaseAssistant({ view, lang, threadId, onQuestion, saving }: { vi
     onQuestion?.(question);
   }
 
-  return <section id="case-assistant" aria-labelledby="case-assistant-title" className="min-w-0 scroll-mt-24 space-y-4 rounded-card border border-rule bg-surface p-5 shadow-card sm:p-6">
+  return <section id="case-assistant" aria-labelledby="case-assistant-title" className="min-w-0 scroll-mt-24 space-y-4 rounded-card border border-rule bg-surface p-4 sm:p-5">
     <div>
       <h3 id="case-assistant-title" className="type-h2">{ru ? "Помощник по кейсу" : "Case assistant"}</h3>
       <p className="mt-1 text-sm text-ink-soft">{ru ? `Ответы по сохранённой версии ${view.version}` : `Answers from saved version ${view.version}`}</p>
@@ -97,7 +97,7 @@ export function CaseAssistant({ view, lang, threadId, onQuestion, saving }: { vi
 function Citations({ items, base, lang }: { items: readonly string[]; base: string; lang: Lang }) {
   if (!items.length) return null;
   return <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1" aria-label={lang === "ru" ? "Доказательства ответа" : "Answer citations"}>
-    {items.map(ref => <li key={ref}><a className="link inline-flex min-h-11 items-center" href={`${base}#${caseEvidenceAnchor(ref)}`} onClick={event => {
+    {items.map(ref => <li key={ref}><a className="link inline-flex tap items-center" href={`${base}#${caseEvidenceAnchor(ref)}`} onClick={event => {
       if (event.currentTarget.href === window.location.href) window.dispatchEvent(new HashChangeEvent("hashchange"));
     }}>{ref}</a></li>)}
   </ul>;
@@ -116,7 +116,7 @@ export function AssistantAnswer({ answer, base, lang }: { answer: Answer; base: 
         <li>{ru ? "Сохранённые пути" : "Saved paths"} · {answer.paths}</li>
       </ul>
       <Citations items={answer.citations} base={base} lang={lang} />
-      {answer.snapshots + answer.checks + answer.paths > answer.citations.length && <a className="link inline-flex min-h-11 items-center" href={`${base}#case-evidence`}>{ru ? "Все доказательства" : "All evidence"}</a>}
+      {answer.snapshots + answer.checks + answer.paths > answer.citations.length && <a className="link inline-flex tap items-center" href={`${base}#case-evidence`}>{ru ? "Все доказательства" : "All evidence"}</a>}
     </div>;
     case "coverage":
     case "risk": {
@@ -160,11 +160,11 @@ export function AssistantAnswer({ answer, base, lang }: { answer: Answer; base: 
         {answer.rows.map(({ transfer: tx, citations }) => <li key={`${tx.edgeId}:${tx.txId}`} className="space-y-1 py-2">
           <p className="break-all font-mono text-xs">{tx.from} → {tx.to}</p>
           <p className="text-ink-soft">{tx.amount.toLocaleString(lang, { maximumFractionDigits: tx.asset === "BTC" ? 8 : 6 })} {tx.asset}{time(tx.timestamp)}</p>
-          <a className="link inline-flex min-h-11 items-center break-all font-mono text-xs" href={transactionUrl(tx)} target="_blank" rel="noreferrer">{tx.txId}</a>
+          <a className="link inline-flex tap items-center break-all font-mono text-xs" href={transactionUrl(tx)} target="_blank" rel="noreferrer">{tx.txId}</a>
           <Citations items={citations} base={base} lang={lang} />
         </li>)}
       </ul>
-      {answer.total > answer.rows.length && <a className="link inline-flex min-h-11 items-center" href={`${base}#case-evidence`}>{ru ? "Все переводы в доказательствах" : "All transfers in Evidence"}</a>}
+      {answer.total > answer.rows.length && <a className="link inline-flex tap items-center" href={`${base}#case-evidence`}>{ru ? "Все переводы в доказательствах" : "All transfers in Evidence"}</a>}
     </div>;
     case "path": return <div className="space-y-2">
       <p>{answer.rows.length
@@ -185,7 +185,7 @@ export function AssistantAnswer({ answer, base, lang }: { answer: Answer; base: 
           {path.hops.map((hop, hopIndex) => <li key={hopIndex}>
             <p className="break-all font-mono text-xs">{hop.from} → {hop.to}</p>
             <p>{hop.amount.toLocaleString(lang, { maximumFractionDigits: path.chain === "bitcoin" ? 8 : 6 })} {path.criteria?.asset ?? pathAsset(path.chain)}{time(hop.timestamp)}</p>
-            <a className="link inline-flex min-h-11 items-center break-all font-mono text-xs" href={transactionUrl({ asset: path.criteria?.asset ?? pathAsset(path.chain), txId: hop.txId })} target="_blank" rel="noreferrer">{hop.txId}</a>
+            <a className="link inline-flex tap items-center break-all font-mono text-xs" href={transactionUrl({ asset: path.criteria?.asset ?? pathAsset(path.chain), txId: hop.txId })} target="_blank" rel="noreferrer">{hop.txId}</a>
           </li>)}
         </ol>
         <Citations items={citations} base={base} lang={lang} />

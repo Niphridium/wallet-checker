@@ -80,7 +80,7 @@ export function NewAnalysisForm({ lang, url, publicKey }: { lang: Lang; url?: st
         </div>
       </fieldset>
       {error && <div className="mt-4"><Notice kind="error" live>{error}</Notice></div>}
-      {caseUrl && <Link className="link mt-3 inline-flex min-h-11 items-center text-sm" href={caseUrl}>{ru ? "Открыть кейс" : "Open case"}</Link>}
+      {caseUrl && <Link className="link mt-3 inline-flex tap items-center text-sm" href={caseUrl}>{ru ? "Открыть кейс" : "Open case"}</Link>}
     </form>
   </Panel>;
 }

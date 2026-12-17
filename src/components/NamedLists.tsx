@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { Lang } from "@/lib/i18n";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { fmtDateTime, href } from "@/lib/i18n";
+import { fmtDate, fmtDateTime, href } from "@/lib/i18n";
 import { namedCategories, type NamedCategory, type NamedEntry, type NamedList } from "@/lib/lists/named";
 import { personalCategoryLabel, personalCategoryTone } from "@/lib/lists/model";
 import { requestNamedList as request, personalListErrorText } from "@/lib/lists/client";
@@ -19,10 +19,10 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Choice } from "@/programs/graph/Choice";
 import { ChevronDown, Plus } from "lucide-react";
 
-/** A card of «Стеклянный пульт»: white, radius 18, a rule border and a soft shadow. */
-const CARD = "rounded-card border border-rule bg-surface p-5 shadow-card sm:p-6";
+/** A card: the surface, radius 12 and a rule border. */
+const CARD = "rounded-card border border-rule bg-surface p-4 sm:p-5";
 /** A list is a card from 640 px up; on a phone its rows are the cards (no card inside a card). */
-const LIST_CARD = "sm:rounded-card sm:border sm:border-rule sm:bg-surface sm:p-6 sm:shadow-card";
+const LIST_CARD = "sm:rounded-card sm:border sm:border-rule sm:bg-surface sm:p-5";
 const categories = { ...personalCategoryLabel, custom: { ru: "Пользовательский", en: "Custom" } };
 type Props = { token: string; lang: Lang };
 type Page = { rows: NamedEntry[]; total: number };
@@ -107,7 +107,7 @@ function NewListForm({ busy, lang, cancel, create }: { busy: boolean; lang: Lang
       <Input className="w-full min-w-0" name="name" maxLength={80} disabled={busy} />
     </Field>
     <div className="space-y-2">
-      <p className="text-sm font-bold">{ru ? "Тип списка" : "List type"}</p>
+      <p className="text-sm font-medium">{ru ? "Тип списка" : "List type"}</p>
       <Choice name="category" label={ru ? "Тип списка" : "List type"} value={category} onChange={setCategory}
         options={namedCategories.map(value => ({ value, label: categories[value][lang] }))} />
     </div>
@@ -222,8 +222,8 @@ function Entries({ token, lang, list, refresh, deleted, wallet, record, showAll 
             <Button type="submit" variant="primary" fullWidth>{ru ? "Добавить в список" : "Add to list"}</Button>
           </fieldset>
         </form>
-        <details className="group rounded-card border border-rule bg-surface px-5 shadow-card open:pb-5 sm:px-6 sm:open:pb-6">
-          <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 py-3 font-bold [&::-webkit-details-marker]:hidden">
+        <details className="group rounded-card border border-rule bg-surface px-5 open:pb-5 sm:px-6 sm:open:pb-6">
+          <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 py-3 font-medium [&::-webkit-details-marker]:hidden">
             {ru ? "Импорт из CSV" : "Import from CSV"}<ChevronDown aria-hidden className="size-5 shrink-0 text-ink-soft group-open:rotate-180 motion-safe:transition-transform" /></summary>
           <div className="space-y-4">
             <Field label={ru ? "CSV-файл" : "CSV file"} hint={(ru ? "До 1000 строк. Адрес обязателен. Дата в формате ГГГГ-ММ-ДД. Колонки: " : "Up to 1,000 rows. Address required. Dates use YYYY-MM-DD. Columns: ") + "address, reason, network, valid_until"}>
@@ -237,7 +237,7 @@ function Entries({ token, lang, list, refresh, deleted, wallet, record, showAll 
             </Field>
             <Button size="sm" disabled={busy || !csv} onClick={() => void change("preview", { csv })}>{ru ? "Проверить CSV" : "Validate CSV"}</Button>
             {preview && <div className="space-y-2 border-t border-rule pt-4 text-sm">
-              <p className="font-semibold">{ru ? "Готово" : "Ready"} · {preview.ready}</p>
+              <p className="font-medium">{ru ? "Готово" : "Ready"} · {preview.ready}</p>
               {preview.invalid.length ? <p className="text-warn-text">{ru ? "Ошибки в строках" : "Invalid rows"} · {preview.invalid.slice(0, 10).join(", ")}</p>
                 : <Button size="sm" disabled={busy} onClick={() => void change("import", { csv })}>{ru ? "Импортировать" : "Import"}</Button>}
             </div>}
@@ -266,14 +266,14 @@ function Entries({ token, lang, list, refresh, deleted, wallet, record, showAll 
                 <p className="font-mono text-sm break-all" translate="no">{row.value}</p>
                 <p className="type-meta text-ink-soft">{chainLabel(row.chain)} · {fmtDateTime(row.created_at, lang)} UTC</p>
                 {row.reason && <p className="type-small break-words">{row.reason}</p>}
-                <Link className="link inline-flex min-h-11 items-center text-sm"
+                <Link className="link inline-flex tap items-center text-sm"
                   href={href("/address-history?" + new URLSearchParams({ address: row.value }), lang)}>{ru ? "Где встречался адрес" : "Where the address appears"}</Link>
               </div> },
               { key: "valid", header: ru ? "Срок" : "Expiry", render: row => !row.valid_until
                 ? <span className="type-small text-ink-soft">{ru ? "без срока" : "no expiry"}</span>
                 : row.valid_until < today ? <Badge>{ru ? "Срок истёк" : "Expired"}</Badge>
-                  : <span className="type-small whitespace-nowrap">{ru ? "по" : "through"} {row.valid_until}</span> },
-              { key: "actions", header: ru ? "Действия" : "Actions", align: "right", render: row => row.valid_until && row.valid_until < today ? <span className="text-ink-soft">—</span>
+                  : <span className="type-small whitespace-nowrap">{ru ? "по" : "through"} {fmtDate(Date.parse(row.valid_until), lang)}</span> },
+              { key: "actions", header: ru ? "Действия" : "Actions", action: true, render: row => row.valid_until && row.valid_until < today ? <span className="text-ink-soft">—</span>
                 : <Button variant="quietDanger" size="sm" disabled={busy} onClick={() => setConfirm(row.id)}>{ru ? "Закончить срок…" : "End entry…"}</Button> },
             ]} />
           {page.total > 20 && <div className="mt-4 flex gap-2">

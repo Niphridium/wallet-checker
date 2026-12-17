@@ -96,12 +96,11 @@ export function AddressForm({ lang }: { lang: Lang }) {
             autoCorrect="off"
             autoCapitalize="none"
             spellCheck={false}
-            className="h-14 w-full min-w-0 pr-14 shadow-plate max-sm:pl-3.5 max-sm:text-sm"
+            className="h-14 w-full min-w-0 pr-14 max-sm:pl-3.5 max-sm:placeholder:text-sm"
           />
-          <Button variant="quiet" size="icon" onClick={() => void paste()} aria-label={d.form.paste}
-            className="absolute top-1.5 right-1.5 rounded-field text-ink-soft hover:text-ink">
-            <ClipboardPaste aria-hidden className="size-5" />
-          </Button>
+          <span className="absolute inset-y-0 right-1.5 flex items-center">
+            <Button variant="quiet" size="icon" onClick={() => void paste()} aria-label={d.form.paste} icon={<ClipboardPaste aria-hidden className="size-5 text-ink-soft" />} />
+          </span>
         </span>
         <Button type="submit" variant="primary" loading={pending} loadingLabel={d.form.submitting} className="h-13 grow px-7.5 sm:h-14">
           {d.form.submit}
@@ -115,12 +114,12 @@ export function AddressForm({ lang }: { lang: Lang }) {
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-semibold text-ink-soft">{d.form.tryExample}</span>
+        <span className="text-sm font-medium text-ink-soft">{d.form.tryExample}</span>
         {EXAMPLES.map((ex) => (
           <Button
             key={ex.address}
             size="sm"
-            className="border-rule bg-surface/60 font-semibold"
+            className="border-rule bg-surface/60 font-medium"
             onClick={() => {
               setAddress(ex.address);
               void submit(ex.address);

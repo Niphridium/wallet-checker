@@ -6,7 +6,7 @@ import type { ProgramNav } from "@/shared/nav";
  */
 export const relayNav = {
   id: "relay", label: { ru: "Relay", en: "Relay" }, items: [
-    // «Входящие» первым: Relay открывается с них; их счётчик новых задач стоит у «Relay» на капсуле.
+    // «Входящие» первым: Relay открывается с них; их счётчик новых задач стоит у «Relay» в шапке.
     { id: "inbox", label: { ru: "Входящие", en: "Inbox" }, href: "/inbox" },
     { id: "cases", label: { ru: "Кейсы", en: "Cases" }, href: "/cases", match: ["/assistant"] },
     { id: "flows", label: { ru: "Схемы", en: "Schemes" }, href: "/flows", tabs: [

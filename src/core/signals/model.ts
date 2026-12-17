@@ -1,7 +1,7 @@
 import { z } from "@/lib/zod";
 import type { Lang } from "@/lib/i18n";
 import type { Tone } from "@/lib/ui/palette";
-import type { Chain } from "@/lib/risk/types";
+import type { Chain, FlagCode } from "@/lib/risk/types";
 import { MARKET_SITUATION_LABEL, marketEnvelope, marketItemPath, marketLines, type MarketEnvelope } from "@/core/kinds/market";
 
 /**
@@ -97,12 +97,30 @@ const LEVEL_LABELS: Record<(typeof LEVELS)[number], Record<Lang, string>> = {
   low: { ru: "низкий", en: "low" }, medium: { ru: "средний", en: "medium" }, high: { ru: "высокий", en: "high" },
 };
 
-/** One reason of a rise in words; codes stay as they are, a list entry name follows as plain text. */
+/** The findings of the check in short words: a signal keeps only their codes, without the numbers of the report. */
+const FINDING_LABELS: Record<FlagCode, Record<Lang, string>> = {
+  OFAC_SDN_MATCH: { ru: "адрес в списке OFAC", en: "the address is on the OFAC list" },
+  OFAC_COUNTERPARTY: { ru: "контрагент в списке OFAC", en: "a counterparty is on the OFAC list" },
+  USDT_FROZEN: { ru: "адрес заморожен Tether", en: "the address is frozen by Tether" },
+  FROZEN_COUNTERPARTY: { ru: "контрагент заморожен Tether", en: "a counterparty is frozen by Tether" },
+  WATCHLIST_MATCH: { ru: "адрес в официальных списках риска", en: "the address is on official risk lists" },
+  SERVICE_MATCH: { ru: "адрес есть в блок-листе сервисов", en: "the address is on the service blocklist" },
+  SERVICE_COUNTERPARTY: { ru: "переводы с сервисом из блок-листа", en: "transfers with a blocklisted service" },
+  NEW_ADDRESS: { ru: "адрес создан недавно", en: "the address is new" },
+  YOUNG_ADDRESS: { ru: "адресу меньше месяца", en: "the address is under a month old" },
+  PASS_THROUGH: { ru: "транзитное движение средств", en: "funds pass straight through" },
+  SERVICE_SCALE_VOLUME: { ru: "очень большой оборот", en: "very large turnover" },
+  ADDRESS_POISONING_SEEN: { ru: "попытки подмены адреса", en: "address poisoning attempts" },
+};
+/** A code this reader does not know stays as it is. */
+const findingLabel = (code: string, lang: Lang) => FINDING_LABELS[code as FlagCode]?.[lang] ?? code;
+
+/** One reason of a rise in words; a list entry name follows as plain text. */
 export function riseText(item: RiseFact, lang: Lang) {
   const ru = lang === "ru";
   switch (item.kind) {
-    case "list": return `${ru ? "Новое совпадение со списком" : "New list match"} · ${item.code}${item.name ? ` · ${item.name}` : ""}`;
-    case "flag": return `${ru ? "Новый фактор риска" : "New risk factor"} · ${item.code}`;
+    case "list": return `${ru ? "Новое совпадение со списком" : "New list match"} · ${findingLabel(item.code, lang)}${item.name ? ` · ${item.name}` : ""}`;
+    case "flag": return `${ru ? "Новый фактор риска" : "New risk factor"} · ${findingLabel(item.code, lang)}`;
     case "level": return `${ru ? "Уровень" : "Level"} ${LEVEL_LABELS[item.before][lang]} → ${LEVEL_LABELS[item.after][lang]}`;
     case "score": return `${ru ? "Балл" : "Score"} ${item.reference} → ${item.score}`;
   }

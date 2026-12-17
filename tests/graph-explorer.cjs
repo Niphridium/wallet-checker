@@ -21,11 +21,12 @@ function load(file, imports = {}) {
 const usdt = load('src/lib/risk/usdt.ts');
 const heuristics = load('src/lib/risk/heuristics.ts', { './usdt': usdt });
 const transferFilters = load('src/lib/risk/graph-transfer-filter.ts', { './usdt': usdt });
-const graph = load('src/lib/risk/graph.ts', { './usdt': usdt, './heuristics': heuristics, './graph-transfer-filter': transferFilters });
+const graph = load('src/lib/risk/graph.ts', { './usdt': usdt, './heuristics': heuristics, './graph-transfer-filter': transferFilters,
+  '@/shared/short-addr': load('src/shared/short-addr.ts') });
 const { emptyTransferFilter, parseTransferFilter, filterGraphTransfers, formatGraphUnits } = transferFilters;
 const { graphPngFilters } = load('src/lib/risk/graph-png.ts', {
   '@/lib/i18n': { getDict: lang => ({ locale: lang === 'ru' ? 'ru-RU' : 'en-US' }) },
-  './graph-transfer-filter': transferFilters,
+  './graph-transfer-filter': transferFilters, '@/lib/ui/palette': load('src/lib/ui/palette.ts'),
 });
 const { fitMinimap, minimapPoint, minimapGraphPoint, minimapViewport } = load('src/lib/risk/graph-minimap.ts');
 const { bitcoinFacts } = load('src/lib/risk/bitcoin-facts.ts', { '../bitcoin/output-pattern': load('src/lib/bitcoin/output-pattern.ts') });
@@ -806,6 +807,7 @@ test('bulk connection visibility uses peer evidence, preserves protected paths a
   const {nodeConnectionGroups,changeHiddenConnections} = load('src/lib/cases/connection-groups.ts',{
     '../risk/graph':graph,'../risk/graph-counterparties':peers,
     './connection-colors':load('src/lib/cases/connection-colors.ts',{'@/lib/zod':load('src/lib/zod.ts',{zod:require('zod')})}),
+    '@/shared/short-addr':load('src/shared/short-addr.ts'),
   });
   for(const asset of ['USDT','BTC']) {
     const edge=(id,source,target)=>({id,source:'a:'+source,target:'a:'+target,kind:'transfer',asset});

@@ -35,6 +35,7 @@ import type { Counterparty, RiskFlag, RiskReport } from "@/lib/risk/types";
 import { isCheckId, readCheckSnapshot, storeCheckSnapshot } from "@/lib/storage/check-snapshots";
 import { storageConfigured } from "@/lib/storage/server";
 import { reserveGuest, type BudgetRefusal } from "@/shared/budget/budget";
+import { shortAddr } from "@/shared/short-addr";
 
 // Страница отчёта всегда динамическая (адрес в URL): язык берём из params при запросе,
 // а сама проверка стримится внутри <Suspense>.
@@ -49,7 +50,7 @@ const PHONE_COUNTERPARTIES = 3;
 /** A snapshot link works for 7 days (RETENTION_MS in src/lib/storage/check-snapshots.ts). */
 const LINK_DAYS = 7;
 /** The verdict card by the three-colour rule (docs/UI-RULES.ru.md): low and unknown white, medium yellow, high red. */
-const VERDICT_TONE = { low: "bg-surface", medium: "bg-warn-tint", high: "bg-danger-tint", unknown: "bg-surface" } as const;
+const VERDICT_TONE = { low: "border-rule bg-surface", medium: "border-transparent bg-warn-tint", high: "border-transparent bg-danger-tint", unknown: "border-rule bg-surface" } as const;
 const SOURCE_TONE = { checked: "neutral", unavailable: "attention", error: "negative", unknown: "neutral" } as const;
 const SEVERITY_ORDER = { high: 0, medium: 1, low: 2, info: 3 } as const;
 
@@ -64,7 +65,7 @@ export default async function ReportPage(props: PageProps<"/[lang]/report/[id]">
   // Phone: the back arrow sits in the report header (layout.tsx), so the link above the report is for wider screens.
   return (
     <div className="mx-auto w-full max-w-site px-4 pb-12 lg:pb-16">
-      <Link href={href("/", lang)} className="mt-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-ink max-sm:hidden">
+      <Link href={href("/", lang)} className="mt-2 inline-flex tap items-center gap-1.5 text-sm font-medium text-ink max-sm:hidden">
         <ArrowLeft aria-hidden className="size-4.5" />{d.report.back}
       </Link>
       <Suspense fallback={<ReportSkeleton lang={lang} />}>
@@ -79,14 +80,14 @@ export default async function ReportPage(props: PageProps<"/[lang]/report/[id]">
 function ReportSkeleton({ lang }: { lang: Lang }) {
   const r = getDict(lang).report;
   return (
-    <div aria-busy="true" className="mt-2 max-w-180 rounded-window border border-rule bg-surface p-6 shadow-card sm:p-7">
+    <div aria-busy="true" className="mt-2 max-w-180 rounded-card border border-rule bg-surface p-6 sm:p-7">
       <h1 className="type-h1">{r.loadingTitle}</h1>
       <p className="mt-2 text-ink-soft">{r.loadingHint}</p>
       {/* wc-bone: по полосам идёт светлая волна (motion.css, переход 5). */}
       <div aria-hidden className="mt-6 space-y-3">
-        <div className="wc-bone h-6.5 w-32 rounded-full" />
+        <div className="wc-bone h-6 w-28 rounded-sm" />
         <div className="wc-bone h-9 w-3/4 rounded-field" />
-        <div className="wc-bone h-2 w-full rounded-full" />
+        <div className="wc-bone h-1.5 w-full rounded-sm" />
       </div>
       <ul className="mt-6 space-y-2 text-sm text-ink-soft">
         {r.loadingSteps.map((step) => <li key={step}>{step}</li>)}
@@ -163,7 +164,8 @@ function RateLimited({ lang, reason }: { lang: Lang; reason: Exclude<BudgetRefus
 /* ------------------------------------------------------------------ */
 
 /**
- * Left: passport, verdict, numbers, findings, details. Right: «Что делать» and the report actions, sticky.
+ * Left: passport, verdict, numbers, findings, details. Right, sticky: «Что делать» on the navy panel (the conclusion of the
+ * report is the only text set in Spectral) and the report actions under it.
  * The phone gets the same blocks in one column: under 1024 px the left column dissolves (display: contents) and `order`
  * puts «Что делать» right under the verdict, then findings, «Проверили и не нашли», numbers, details, notes.
  */
@@ -191,8 +193,8 @@ function Report({ report, digest, lang }: { report: RiskReport; digest?: string;
 
   const adviceBody = (
     <div className="grid gap-2">
-      <h2 className="text-xl leading-tight font-extrabold tracking-tight first-letter:uppercase">{advice.title}</h2>
-      {advice.steps.map((step, i) => <p key={step} className={`text-md text-pretty${i ? " text-ink-soft" : ""}`}>{step}</p>)}
+      <h2 className="type-h2 first-letter:uppercase">{advice.title}</h2>
+      {advice.steps.map((step, i) => <p key={step} className={i ? "text-sm text-pretty text-ink-soft" : "type-finding text-pretty"}>{step}</p>)}
     </div>
   );
 
@@ -211,15 +213,15 @@ function Report({ report, digest, lang }: { report: RiskReport; digest?: string;
             <div className="[&_.type-mono]:text-lg sm:[&_.type-mono]:text-2xl sm:[&_.type-mono]:leading-snug">
               <AddressText value={report.address} groups copy="icon" lang={lang} />
             </div>
-            <p className="text-sm font-semibold max-sm:hidden">{r.addressHint}</p>
+            <p className="text-sm text-ink-soft max-sm:hidden">{r.addressHint}</p>
             <p className="type-small text-ink-soft">{checkedAt}{reportNo && <span className="max-sm:hidden"> · {reportNo}</span>}</p>
           </section>
 
-          <section aria-labelledby="verdict-title" className={`grid min-w-0 gap-4 rounded-window p-5 shadow-card sm:gap-4.5 sm:p-7 ${VERDICT_TONE[level]}`}>
+          <section aria-labelledby="verdict-title" className={`grid min-w-0 gap-4 rounded-card border p-5 sm:gap-4.5 sm:p-6 ${VERDICT_TONE[level]}`}>
             <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-3.5">
               <div className="grid min-w-0 flex-1 basis-85 justify-items-start gap-3 max-sm:contents">
                 <RiskBadge level={level} lang={lang} size="sm" />
-                <h2 id="verdict-title" className="text-2xl leading-tight font-extrabold tracking-tight text-balance max-sm:order-last max-sm:w-full sm:text-3xl">
+                <h2 id="verdict-title" className="type-h1 text-balance max-sm:order-last max-sm:w-full">
                   {/* Phone: the pill already names the level, the heading names the reason. */}
                   <span className="sm:hidden">{headline.short}</span><span className="max-sm:hidden">{headline.title}</span>
                 </h2>
@@ -227,13 +229,13 @@ function Report({ report, digest, lang }: { report: RiskReport; digest?: string;
               </div>
               {summary.score !== null && (
                 <p className="flex shrink-0 items-baseline gap-1.5 sm:gap-2">
-                  <span className="text-6xl leading-none font-extrabold tracking-tighter tabular-nums sm:text-7xl">{summary.score}</span>
-                  <span className="font-bold">{r.outOf}</span>
+                  <span className="type-score">{summary.score}</span>
+                  <span className="font-medium">{r.outOf}</span>
                 </p>
               )}
             </div>
-            {summary.score !== null && <RiskScale score={summary.score} lang={lang} onTint={level === "medium" || level === "high"} />}
-            <p className="text-sm font-bold">{findingsSummary(report, lang)}</p>
+            {summary.score !== null && <RiskScale score={summary.score} lang={lang} />}
+            <p className="text-sm font-medium">{findingsSummary(report, lang)}</p>
           </section>
 
           <div className="flex min-w-0 flex-col gap-6 max-lg:order-last">
@@ -251,7 +253,7 @@ function Report({ report, digest, lang }: { report: RiskReport; digest?: string;
 
             <Numbers report={report} lang={lang} window={window} />
 
-            <section aria-labelledby="findings-title" className="rounded-card border border-rule bg-surface px-4 pt-4 pb-1 shadow-card max-lg:order-1 max-sm:border-0 max-sm:bg-transparent max-sm:p-0 max-sm:shadow-none sm:px-6 sm:pt-4.5">
+            <section aria-labelledby="findings-title" className="rounded-card border border-rule bg-surface px-4 pt-4 pb-1 max-lg:order-1 max-sm:border-0 max-sm:bg-transparent max-sm:p-0 sm:px-6 sm:pt-4.5">
               <h2 id="findings-title" className="type-h2">{r.findingsTitle}</h2>
               {risks.length
                 ? <FindingList flags={risks} report={report} lang={lang} />
@@ -269,16 +271,16 @@ function Report({ report, digest, lang }: { report: RiskReport; digest?: string;
             {(notFound.length > 0 || notes.length > 0) && (
               <div className="max-lg:contents lg:grid lg:grid-cols-2 lg:items-start lg:gap-4">
                 {notFound.length > 0 && (
-                  <section aria-labelledby="not-found-title" className="max-lg:order-2 lg:rounded-card lg:border lg:border-rule lg:bg-surface lg:px-6 lg:pt-4.5 lg:pb-5.5 lg:shadow-card">
+                  <section aria-labelledby="not-found-title" className="max-lg:order-2 lg:rounded-card lg:border lg:border-rule lg:bg-surface lg:px-6 lg:pt-4.5 lg:pb-5.5">
                     <h2 id="not-found-title" className="type-h2">{r.notFoundTitle}</h2>
-                    <ul className="mt-2.5 flex flex-wrap gap-2 lg:mt-3.5 lg:grid lg:gap-3">
+                    <ul className="mt-2.5 flex flex-wrap gap-2 lg:mt-3 lg:grid lg:gap-2.5">
                       {notFound.map((item) => (
-                        <li key={item.key} className="flex items-center gap-1.5 rounded-full bg-ok-bg py-1.5 pr-3 pl-2 text-sm font-bold text-ok lg:items-start lg:gap-3 lg:rounded-none lg:bg-transparent lg:p-0 lg:font-semibold lg:text-ink">
-                          <span aria-hidden className="grid shrink-0 place-items-center lg:size-7 lg:rounded-full lg:bg-ok-bg lg:text-ok">
-                            <Check className="size-4" />
+                        <li key={item.key} className="flex items-center gap-1.5 rounded-sm bg-ok-bg py-1 pr-2.5 pl-1.5 text-sm font-medium text-ok lg:items-start lg:gap-2.5 lg:rounded-none lg:bg-transparent lg:p-0 lg:text-ink">
+                          <span aria-hidden className="grid shrink-0 place-items-center lg:size-5 lg:rounded-sm lg:bg-ok-bg lg:text-ok">
+                            <Check className="size-3.5" />
                           </span>
                           <span className="lg:hidden">{item.short}</span>
-                          <span className="pt-1 max-lg:hidden">{item.text}</span>
+                          <span className="text-sm max-lg:hidden">{item.text}</span>
                         </li>
                       ))}
                     </ul>
@@ -286,15 +288,15 @@ function Report({ report, digest, lang }: { report: RiskReport; digest?: string;
                 )}
                 {notes.length > 0 && (
                   <>
-                    <section aria-labelledby="notes-title" className="rounded-card border border-rule bg-surface px-6 pt-4.5 pb-5.5 shadow-card max-lg:hidden">
+                    <section aria-labelledby="notes-title" className="rounded-card border border-rule bg-surface px-6 pt-4.5 pb-5.5 max-lg:hidden">
                       <h2 id="notes-title" className="type-h2">{r.notesTitle}</h2>
                       <NoteList flags={notes} report={report} lang={lang} />
                     </section>
                     <details className="group rounded-card border border-dashed border-control bg-surface lg:hidden max-lg:order-5">
-                      <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-2 py-2 pr-2.5 pl-3.5 text-sm font-bold [&::-webkit-details-marker]:hidden">
+                      <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-2 py-2 pr-2.5 pl-3.5 text-sm font-medium [&::-webkit-details-marker]:hidden">
                         <span className="flex min-w-0 items-center gap-2.5">
                           <ObservationMark />
-                          <span>{r.notesTitle} <span className="font-semibold whitespace-nowrap text-ink-soft tabular-nums">({notes.length})</span></span>
+                          <span>{r.notesTitle} <span className="font-medium whitespace-nowrap text-ink-soft tabular-nums">({notes.length})</span></span>
                         </span>
                         <ChevronDown aria-hidden className="size-5 shrink-0 text-ink-soft group-open:rotate-180 motion-safe:transition-transform" />
                       </summary>
@@ -329,9 +331,9 @@ function Report({ report, digest, lang }: { report: RiskReport; digest?: string;
           </div>
         </div>
 
-        <aside aria-label={r.adviceTitle} className="grid min-w-0 content-start gap-4 lg:sticky lg:top-6 lg:rounded-window lg:border lg:border-rule lg:bg-surface lg:p-6 lg:shadow-card">
-          <div className="grid gap-1.5">
-            <p className="type-kicker">{r.adviceTitle}</p>
+        <aside aria-label={r.adviceTitle} className="grid min-w-0 content-start gap-4 lg:sticky lg:top-6">
+          <div data-theme="console" className="grid gap-2.5 rounded-card bg-navy p-5 text-ink sm:p-6">
+            <p className="type-kicker text-ink-soft">{r.adviceTitle}</p>
             {owner ? <PersonalMatches checkId={report.id} url={owner.url} publicKey={owner.publicKey} lang={lang}>{adviceBody}</PersonalMatches> : adviceBody}
           </div>
           <ReportActions checkId={report.id} address={report.address} chain={report.chain} level={report.level} verdict={headline.title}
@@ -390,13 +392,13 @@ function Numbers({ report, lang, window }: { report: RiskReport; lang: Lang; win
         <h2 id="numbers-title" className="type-kicker">{window ? r.numbersTitle(window) : r.factsTitle}</h2>
         <span className="-my-3"><Hint text={r.numbersHint} label={`${r.whatHint}: ${window ? r.numbersTitle(window) : r.factsTitle}`} /></span>
       </div>
-      <dl className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-2 sm:gap-2.5 lg:grid-cols-4">
         {tiles.map((tile) => (
-          <div key={tile.label} className="grid min-w-0 content-start gap-1 rounded-card border border-rule bg-surface px-4 py-3.5 shadow-card sm:gap-1.5 sm:px-4.5 sm:py-4">
-            <dt className="text-sm font-semibold text-ink-soft">{tile.label}</dt>
+          <div key={tile.label} className="grid min-w-0 content-start gap-1 rounded-md border border-rule bg-surface px-4 py-3.5">
+            <dt className="type-caption text-ink-soft">{tile.label}</dt>
             <dd className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1">
-              <span className="text-xl leading-tight font-extrabold tracking-tight tabular-nums wrap-anywhere sm:text-2xl">{tile.value}</span>
-              {tile.unit && <span className="text-xs font-bold">{tile.unit}</span>}
+              <span className="text-xl leading-tight font-semibold tabular-nums wrap-anywhere sm:text-2xl">{tile.value}</span>
+              {tile.unit && <span className="type-caption text-ink-mute">{tile.unit}</span>}
             </dd>
             {tile.caption && <dd className="text-sm text-ink-soft tabular-nums max-lg:hidden">{tile.caption}</dd>}
           </div>
@@ -418,20 +420,20 @@ function FindingList({ flags, report, lang }: { flags: RiskFlag[]; report: RiskR
         // Phone: the pill and the arrow stand beside the title, the detail runs under both. Wider: the detail sits under the title.
         const row = (
           <>
-            <span className="col-start-1 text-md font-bold text-pretty">{text.title}</span>
+            <span className="col-start-1 text-md font-medium text-pretty">{text.title}</span>
             <span className={`col-start-2 row-start-1 flex items-center gap-1 max-sm:-my-2.5 sm:gap-3${text.detail ? " sm:row-span-2" : ""}`}>
               <SeverityBadge severity={flag.severity} lang={lang} />
               {grounds.length > 0 && (
-                <span className="flex min-h-11 min-w-8 items-center justify-center gap-1 text-sm font-bold">
+                <span className="flex tap min-w-8 items-center justify-center gap-1 text-sm font-medium">
                   <span className="max-sm:sr-only">{r.evidence}</span>
                   <ChevronDown aria-hidden className="size-4.5 group-open:rotate-180 motion-safe:transition-transform" />
                 </span>
               )}
             </span>
-            {text.detail && <span className="col-span-2 text-sm text-ink-soft text-pretty tabular-nums sm:col-span-1">{text.detail}</span>}
+            {text.detail && <span className="col-span-2 text-sm text-ink-soft text-pretty sm:col-span-1">{text.detail}</span>}
           </>
         );
-        const box = "grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 py-4 sm:items-center max-sm:rounded-card max-sm:border max-sm:border-rule max-sm:bg-surface max-sm:py-3.5 max-sm:pr-2.5 max-sm:pl-4 max-sm:shadow-card";
+        const box = "grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 py-4 sm:items-center max-sm:rounded-card max-sm:border max-sm:border-rule max-sm:bg-surface max-sm:py-3.5 max-sm:pr-2.5 max-sm:pl-4";
         return (
           <li key={flag.code}>
             {grounds.length ? (
@@ -451,7 +453,7 @@ function GroundList({ rows, label }: { rows: FindingGround[]; label: string }) {
   return (
     <ul aria-label={label} className="mb-4 grid gap-1 rounded-md bg-surface-2 px-4 py-2.5 text-sm max-sm:mt-2">
       {rows.map((row) => (
-        <li key={row.key} className="flex flex-wrap items-center gap-x-3 tabular-nums">
+        <li key={row.key} className="flex flex-wrap items-center gap-x-3">
           {/* A transfer shows its short hash as the link; another record with a link is the link itself. */}
           {row.href && !row.hash ? (
             <a href={row.href} target="_blank" rel="noreferrer" className="link min-w-0 py-3 wrap-anywhere">
@@ -459,8 +461,8 @@ function GroundList({ rows, label }: { rows: FindingGround[]; label: string }) {
             </a>
           ) : <span className="min-w-0 wrap-anywhere">{row.text}</span>}
           {row.href && row.hash && (
-            <a href={row.href} target="_blank" rel="noreferrer" translate="no" title={row.hash} className="link type-meta inline-flex min-h-11 items-center wrap-anywhere">
-              {`${row.hash.slice(0, 6)}…${row.hash.slice(-4)}`}<span aria-hidden>&nbsp;↗</span>
+            <a href={row.href} target="_blank" rel="noreferrer" translate="no" title={row.hash} className="link type-meta inline-flex tap items-center wrap-anywhere">
+              {shortAddr(row.hash)}<span aria-hidden>&nbsp;↗</span>
             </a>
           )}
         </li>
@@ -471,8 +473,8 @@ function GroundList({ rows, label }: { rows: FindingGround[]; label: string }) {
 
 function ObservationMark() {
   return (
-    <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-surface text-neutral-text shadow-[inset_0_0_0_1px_var(--line-strong)]">
-      <span className="size-2.5 rounded-full border-[1.5px] border-current" />
+    <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded-sm bg-neutral-tint text-neutral-text">
+      <span className="size-2 rounded-full border-[1.5px] border-current" />
     </span>
   );
 }
@@ -488,18 +490,18 @@ function NoteList({ flags, report, lang }: { flags: RiskFlag[]; report: RiskRepo
         const title = (
           <>
             <ObservationMark />
-            <span className="min-w-0 flex-1 pt-1 text-sm font-semibold text-pretty">{text.title} <span className="sr-only">· {d.severity[flag.severity]}</span></span>
+            <span className="min-w-0 flex-1 text-sm font-medium text-pretty">{text.title} <span className="sr-only">· {d.severity[flag.severity]}</span></span>
           </>
         );
         if (!text.detail && !grounds.length) return <li key={flag.code} className="flex items-start gap-3 py-2">{title}</li>;
         return (
           <li key={flag.code}>
             <details className="group">
-              <summary className="flex min-h-11 cursor-pointer list-none items-start gap-3 py-2 [&::-webkit-details-marker]:hidden">
+              <summary className="flex tap cursor-pointer list-none items-start gap-3 py-2 [&::-webkit-details-marker]:hidden">
                 {title}
-                <ChevronDown aria-hidden className="mt-1.5 size-4 shrink-0 text-ink-soft group-open:rotate-180 motion-safe:transition-transform" />
+                <ChevronDown aria-hidden className="mt-0.5 size-4 shrink-0 text-ink-soft group-open:rotate-180 motion-safe:transition-transform" />
               </summary>
-              <div className="grid gap-2 pb-2 pl-10 text-sm">
+              <div className="grid gap-2 pb-2 pl-8 text-sm">
                 {text.detail && <p className="text-ink-soft text-pretty">{text.detail}</p>}
                 {grounds.length > 0 && <GroundList rows={grounds} label={`${d.report.evidence}: ${text.title}`} />}
               </div>
@@ -525,8 +527,8 @@ function CounterpartyMark({ counterparty: c, lang }: { counterparty: Counterpart
       {frozen && <Badge tone="critical">{m.frozen}</Badge>}
       {ofac && <Badge tone="critical">{m.ofac}</Badge>}
       {labels.map((label) => (
-        <span key={label} className="type-pill inline-flex h-6.5 items-center gap-1.5 rounded-full border border-dashed border-control bg-surface pr-2.5 pl-2 whitespace-nowrap text-neutral-text">
-          <span aria-hidden className="size-2.25 shrink-0 rounded-full border-[1.5px] border-current" />
+        <span key={label} className="type-pill inline-flex h-6 items-center gap-1.5 rounded-sm border border-dashed border-control bg-surface px-2 whitespace-nowrap text-neutral-text">
+          <span aria-hidden className="size-2 shrink-0 rounded-full border-[1.5px] border-current" />
           {label} · {m.blocklist}
         </span>
       ))}
@@ -549,14 +551,14 @@ function Counterparties({ report, lang, empty }: { report: RiskReport; lang: Lan
   // A counterparty without a label is named «Без метки» in the quiet colour.
   const name = (c: Counterparty) => {
     const caption = counterpartyCaption(c, lang);
-    return <span className={caption ? "font-bold" : "font-semibold text-ink-soft"}>{caption ?? r.names.none}</span>;
+    return <span className={caption ? "font-medium" : "font-medium text-ink-soft"}>{caption ?? r.names.none}</span>;
   };
   const footnote = rows.length === COUNTERPARTY_CAP ? r.counterpartiesNote(COUNTERPARTY_CAP) : undefined;
-  if (!rows.length) return <p className="rounded-card border border-rule bg-surface p-5 text-ink-soft shadow-card">{empty}</p>;
+  if (!rows.length) return <p className="rounded-card border border-rule bg-surface p-5 text-ink-soft">{empty}</p>;
   const card = (c: Counterparty) => (
     <li key={c.address}>
       <Link href={href(`/report/${c.address}`, lang)} prefetch={false}
-        className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-card border border-rule bg-surface py-3.5 pr-2.5 pl-4 text-ink shadow-card">
+        className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-card border border-rule bg-surface py-3.5 pr-2.5 pl-4 text-ink">
         <span className="grid min-w-0 gap-2">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
             {name(c)}
@@ -564,7 +566,7 @@ function Counterparties({ report, lang, empty }: { report: RiskReport; lang: Lan
           </span>
           <span className="text-sm tabular-nums">
             {received(c) >= sent(c) ? r.receivedFrom : r.sentTo}{" "}
-            <strong className="font-extrabold whitespace-nowrap">{amount(Math.max(received(c), sent(c)))}&nbsp;{asset}</strong>
+            <strong className="font-medium whitespace-nowrap">{amount(Math.max(received(c), sent(c)))}&nbsp;{asset}</strong>
           </span>
           <span className="text-sm text-ink-soft tabular-nums">
             {c.txCount} {plural(c.txCount, r.numbers.transfers, lang)} · {r.lastShort} <span className="type-meta">{compactDate(c.lastSeen, lang)}</span>
@@ -577,7 +579,7 @@ function Counterparties({ report, lang, empty }: { report: RiskReport; lang: Lan
   );
   return (
     <>
-      <div className="rounded-card border border-rule bg-surface px-6 pt-4 pb-2 shadow-card max-lg:hidden [&_td]:align-middle">
+      <div className="rounded-card border border-rule bg-surface px-6 pt-4 pb-2 max-lg:hidden [&_td]:align-middle">
         <DataTable caption={r.counterpartiesTitle} rows={rows} rowKey={(c) => c.address} empty={null} footnote={footnote}
           columns={[
             { key: "mark", header: r.markTitle, primary: true, render: (c) => (
@@ -588,8 +590,8 @@ function Counterparties({ report, lang, empty }: { report: RiskReport; lang: Lan
             ) },
             { key: "address", header: t.address, render: (c) => (
               <Link href={href(`/report/${c.address}`, lang)} prefetch={false} title={r.checkThis} aria-label={`${r.checkThis}: ${c.address}`}
-                translate="no" className="link type-meta inline-flex min-h-11 items-center whitespace-nowrap">
-                {c.address.slice(0, 6)}…{c.address.slice(-4)}
+                translate="no" className="link type-meta inline-flex tap items-center whitespace-nowrap">
+                {shortAddr(c.address)}
               </Link>
             ) },
             { key: "received", header: t.received, align: "right", render: (c) => amount(received(c)) },
@@ -627,11 +629,11 @@ function Sources({ report, lang, summary, digest }: {
     : [[f.activatedAt, fmtDate(facts.activatedAt, lang)], [f.trxBalance, fmtBalance(facts.trxBalance, "TRX", lang)]]
   ).filter(([, value]) => value !== "—");
   return (
-    <div className="grid gap-6 rounded-card border border-rule bg-surface p-5 shadow-card sm:px-6">
+    <div className="grid gap-6 rounded-card border border-rule bg-surface p-5 sm:px-6">
       <ul aria-label={r.sourcesTitle} className="grid divide-y divide-rule">
         {summary.sources.map((s) => (
           <li key={s.id} className="py-3 first:pt-0 last:pb-0">
-            <p className="font-bold">{s.label}</p>
+            <p className="font-medium">{s.label}</p>
             <p className="mt-1 text-sm text-ink-soft"><Badge tone={SOURCE_TONE[s.status]}>{s.state}</Badge>{" · "}{s.note}</p>
           </li>
         ))}
@@ -653,9 +655,9 @@ function Sources({ report, lang, summary, digest }: {
           <h3 id="address-data-title" className="type-h3">{r.addressData}</h3>
           <dl className="mt-2 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
             {data.map(([label, value]) => (
-              <div key={label} className="flex flex-wrap justify-between gap-x-3 border-b border-rule pb-2">
+              <div key={label} className="border-b border-rule pb-2">
                 <dt className="text-ink-soft">{label}</dt>
-                <dd className="font-semibold tabular-nums">{value}</dd>
+                <dd className="font-medium tabular-nums">{value}</dd>
               </div>
             ))}
           </dl>

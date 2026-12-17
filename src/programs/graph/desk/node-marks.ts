@@ -1,6 +1,6 @@
 import { CASE_LIMITS, type CaseNodeColors, type CaseNodeGroup } from "@/lib/cases/model";
 import type { Point } from "@/lib/risk/graph-columns";
-import { NODE_MARK_KEYS, NODE_MARK_NAMES, NODE_MARKS, type NodeMark } from "@/lib/ui/palette";
+import { NODE_MARK_KEYS, NODE_MARK_NAMES, type NodeMark } from "@/lib/ui/palette";
 import { untrustedText } from "@/shared/untrusted-text";
 
 /*
@@ -86,16 +86,17 @@ export function colorNodes(marks: NodeMarks, ids: readonly string[], color: stri
   return { marks: { ...marks, nodeColors } };
 }
 
+/** Colours stay keys here: the canvas draws them in its own theme, an export in the light one. */
 export type MarkCanvas = {
   /** Open groups: a box around their nodes (a compound node of the canvas). */
-  parents: { id: string; group: string; label: string; color: string }[];
+  parents: { id: string; group: string; label: string; mark: NodeMark }[];
   parentOf: Map<string, string>;
   /** Closed groups: one node in the middle of their nodes; the nodes themselves are not drawn. */
-  collapsed: { id: string; group: string; label: string; color: string; members: string[]; position: Point }[];
+  collapsed: { id: string; group: string; label: string; mark: NodeMark; members: string[]; position: Point }[];
   closedBy: Map<string, string>;
   hidden: Set<string>;
   /** Node colours: a ring around the node. */
-  rings: Map<string, string>;
+  rings: Map<string, NodeMark>;
 };
 
 export function markCanvas(marks: Partial<NodeMarks> | undefined, onCanvas: ReadonlySet<string>, position: (id: string) => Point | undefined, lang: "ru" | "en"): MarkCanvas {
@@ -105,23 +106,23 @@ export function markCanvas(marks: Partial<NodeMarks> | undefined, onCanvas: Read
     if (!members.length || !isNodeMark(group.color)) continue;
     const id = groupNodeId(group.id);
     const name = untrustedText(group.name, CASE_LIMITS.groupName) || (lang === "ru" ? "Группа" : "Group");
-    const color = NODE_MARKS[group.color];
+    const mark = group.color;
     if (group.collapsed) {
       const points = members.flatMap(member => position(member) ?? []);
       const center = points.length ? { x: points.reduce((sum, point) => sum + point.x, 0) / points.length,
         y: points.reduce((sum, point) => sum + point.y, 0) / points.length } : { x: 0, y: 0 };
-      canvas.collapsed.push({ id, group: group.id, label: name + " · " + members.length, color, members, position: center });
+      canvas.collapsed.push({ id, group: group.id, label: name + " · " + members.length, mark, members, position: center });
       for (const member of members) {
         canvas.hidden.add(member);
         canvas.closedBy.set(member, id);
       }
     } else {
-      canvas.parents.push({ id, group: group.id, label: name, color });
+      canvas.parents.push({ id, group: group.id, label: name, mark });
       for (const member of members) canvas.parentOf.set(member, id);
     }
   }
   for (const [id, key] of Object.entries(marks?.nodeColors ?? {})) {
-    if (onCanvas.has(id) && !canvas.hidden.has(id) && isNodeMark(key)) canvas.rings.set(id, NODE_MARKS[key]);
+    if (onCanvas.has(id) && !canvas.hidden.has(id) && isNodeMark(key)) canvas.rings.set(id, key);
   }
   return canvas;
 }

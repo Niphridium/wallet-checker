@@ -42,7 +42,7 @@ export function GlidePlate({ watch, as: Tag = "span", className }: {
       if (!node || !frame) return;
       const target = frame.querySelector<HTMLElement>("[data-current]");
       const to = target && boxIn(frame, target);
-      // Ряд скрыт (капсула на телефоне) или выбранного нет: плашки нет, сегменты рисуют себя сами.
+      // Ряд скрыт (меню шапки на телефоне) или выбранного нет: плашки нет, сегменты рисуют себя сами.
       if (!to || !to.width || !to.height) {
         frame.removeAttribute("data-glide");
         node.style.opacity = "0";

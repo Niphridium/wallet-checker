@@ -1,4 +1,5 @@
 import type { Counterparty, EntityLink, RiskReport, TransactionEvidence } from "@/lib/risk/types";
+import { shortAddr } from "@/shared/short-addr";
 import { TransferObservations, coveredUsdtUnits, USDT_CONTRACT, usdtFromUnits, usdtUnits } from "./usdt";
 import type { CheckQuality } from "./check-quality";
 import { graphVolumeUnits, type GraphAsset } from "./graph-transfer-filter";
@@ -202,7 +203,6 @@ export const TRON_VISIBLE_COUNTERPARTIES = 20;
 
 const addressId = (address: string) => `a:${address}`;
 
-export const shortAddr = (a: string) => `${a.slice(0, 5)}…${a.slice(-5)}`;
 const clip = (s: string, n = 26) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 /** Точки на дуге окружности: from/to — углы в градусах (0 = вправо, по часовой). */

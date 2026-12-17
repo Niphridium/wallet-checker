@@ -57,9 +57,9 @@ export function DataBadge({ kind, lang }: { kind: BatchRow["dataKind"]; lang: La
     : <Badge>{lang === "ru" ? "Публичные данные" : "Public data"}</Badge>;
 }
 
-/** A table of design A: in a card from 640 px; below that its rows are cards of their own (DataTable). */
+/** A table: in a card from 640 px; below that its rows are cards of their own (DataTable). */
 export function TableCard({ children }: { children: ReactNode }) {
-  return <div className="sm:rounded-card sm:border sm:border-rule sm:bg-surface sm:p-6 sm:shadow-card">{children}</div>;
+  return <div className="sm:rounded-card sm:border sm:border-rule sm:bg-surface sm:p-5">{children}</div>;
 }
 
 /** Strong situations of a file: the high ones of every pair of its period. */
@@ -197,7 +197,7 @@ function Uploads({ token, lang }: { token: string; lang: Lang }) {
               : "Upload a market file: its situations arrive in the inbox, one task per pair and day."} />}
             columns={[
               { key: "received", header: ru ? "Получен (UTC)" : "Received (UTC)", primary: true, render: row =>
-                <Link className="link inline-flex min-h-11 items-center font-mono whitespace-nowrap sm:-my-3" href={href(`/market?batch=${row.id}`, lang)}
+                <Link className="link inline-flex tap items-center font-mono whitespace-nowrap sm:-my-3" href={href(`/market?batch=${row.id}`, lang)}
                   aria-label={`${ru ? "Открыть загрузку" : "Open the upload"} ${fmtDateTime(row.receivedAt, lang)}`}>{utcMinute(row.receivedAt, lang)}</Link> },
               { key: "period", header: ru ? "Период (UTC)" : "Period (UTC)", render: row =>
                 <span className="type-meta"><span className="whitespace-nowrap">{minuteText(row.observedFrom)}</span> – <span className="whitespace-nowrap">{minuteText(row.observedUntil)}</span></span> },

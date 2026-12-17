@@ -54,7 +54,7 @@ export function CaseReceiptBatch({ hashes, lang, saved, review, submit, disabled
         {hashes.length > 12 && <Input type="search" value={filter} onChange={e => setFilter(e.target.value)} aria-label={ru ? "Поиск по хешу" : "Search hash"}
           placeholder={ru ? "Поиск по хешу…" : "Search hash…"} spellCheck={false} autoComplete="off" className="w-full font-mono" />}
         <div className="max-h-48 overflow-auto">{hashes.filter(id => id.includes(filter.trim().toLowerCase())).map(id =>
-          <label key={id} className="flex min-h-11 items-center gap-2 py-1">
+          <label key={id} className="flex tap items-center gap-2 py-1">
             <input type="checkbox" checked={selection.includes(id)} disabled={!selection.includes(id) && selection.length >= RECEIPT_BATCH_LIMIT}
               onChange={e => select(e.target.checked ? [...selection, id] : selection.filter(hash => hash !== id))} />
             <span className="break-all font-mono text-xs">{id}</span>

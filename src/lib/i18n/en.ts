@@ -35,15 +35,15 @@ export const en: Dict = {
   },
 
   home: {
-    kicker: "TRON and Bitcoin · free · no sign-up",
-    h1: "Check an address before you send",
+    kicker: ["TRON and Bitcoin", "free", "no sign-up"],
+    h1: { text: "Check an address", accent: "before you send" },
     lede: "See sanctions, USDT freezes and connections of an address. An answer in seconds, and a report you can download as a PDF.",
     ofacUpdated: "Sanctions list updated",
     ofacAddress: ["address", "addresses"],
     ofacCounts: (tron, word, bitcoin) => `${tron} TRON ${word}${bitcoin ? `, ${bitcoin} Bitcoin` : ""}`,
     sample: {
       title: "Sample report",
-      line: "Almost a quarter of the turnover went to a wallet frozen by Tether.",
+      line: "A fifth of the turnover went to a wallet frozen by Tether.",
       advice: "Better not to proceed.",
       factors: ["Major counterparties include wallets frozen by Tether (1)", "Pass-through movement of funds"],
       observation: "Transfers with a blocklisted service: Mixer",
@@ -170,7 +170,7 @@ export const en: Dict = {
     CYBER2: "cybercrime", CYBER3: "cybercrime", CYBER4: "cybercrime", "ILLICIT-DRUGS-EO14059": "drug trafficking", NPWMD: "WMD proliferation",
   },
 
-  sourceNote: { services: (count: number, date: string) => `TRON addresses: ${count}; imported: ${date}`,
+  sourceNote: { services: (count: string, date: string) => `TRON addresses: ${count}; imported: ${date}`,
     blacklist_coverage: (addressChecked: boolean, checked: number, attempted: number, total: number) => `Address: ${addressChecked ? "checked" : "error"}. Counterparties: ${checked} of ${attempted} selected checked (${total} total).`,
     ofac: (date, count) => `published ${date}, TRON addresses in the database: ${count}`,
     opensanctions: (matched) => (matched ? "address found on the lists, in this report snapshot" : "no matches, in this report snapshot"),
@@ -231,8 +231,8 @@ export const en: Dict = {
 
   graph: {
     title: "Connection map",
-    aside: "Arrows point from sender to recipient. Select an arrow to see transfers, or a counterparty to load the second hop.",
-    legend: { address: "Checked address", risk: "Sanctioned or frozen", wallet: "Wallet", entity: "Person or organization" },
+    aside: "On the left: who sent money. On the right: who received it. Select a node or an arrow to see the transfers.",
+    legend: { address: "Checked address", wallet: "Wallet", entity: "Person or organization" },
     owner: "attributed entity",
     wallet: "source-attributed wallet",
     loading: "Building the map…",
@@ -375,6 +375,7 @@ export const en: Dict = {
     findings: "What we found",
     entity: "Entity attribution from sources",
     graph: "Connection map",
+    graphLegend: "Grey circle: wallet. Blue square: service. Red circle: sanctions or freeze. Outline: yellow for medium risk, red for high risk.",
     noFindings: "None of the checks fired.",
     notes: "Notes — do not affect the risk score",
     counterparties: "Largest counterparties",

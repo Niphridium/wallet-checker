@@ -152,6 +152,7 @@ function reportPage(storage, buildReport, overrides = {}, lang = 'en') {
     '@/lib/i18n/report': {},
     '@/lib/risk/engine': { buildReport },
     '@/lib/risk/graph': {},
+    '@/shared/short-addr': load('src/shared/short-addr.ts'),
     '@/shared/budget/budget': budget(),
   };
   for (const name of ['AddressGroups', 'Disclaimer', 'EntitySection', 'RelationGraph', 'Hint', 'ReportActions', 'ReportOwnerActions', 'PersonalMatches', 'SaveReport', 'Evidence', 'RiskScale']) {

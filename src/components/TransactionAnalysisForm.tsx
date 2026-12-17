@@ -7,7 +7,7 @@ import Link from "next/link";
 import { BitcoinTransactionPattern } from "./BitcoinOutputReview";
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ofacRecordUrl } from "@/lib/entities/model";
-import { fmtDateTime, href, type Lang } from "@/lib/i18n";
+import { fmtDate, fmtDateTime, href, type Lang } from "@/lib/i18n";
 import { transactionUrl } from "@/lib/risk/evidence";
 import type { Chain } from "@/lib/risk/types";
 import { useBrowserSession } from "@/lib/storage/use-session";
@@ -19,7 +19,7 @@ import { Notice } from "@/components/ui/Notice";
 import { SignInPrompt } from "@/components/ui/EmptyState";
 import { Badge } from "@/components/ui/Badge";
 
-const panel = "min-w-0 rounded-card border border-rule bg-surface p-5 shadow-card sm:p-6";
+const panel = "min-w-0 rounded-card border border-rule bg-surface p-4 sm:p-5";
 
 const copy = {
   ru: {
@@ -126,16 +126,16 @@ export function TransactionAnalysisForm({ lang, url, publicKey, initial }: {
         <Button type="submit" variant="primary" loading={busy} loadingLabel={t.searching}>{t.submit}</Button>
       </fieldset>
       <div className="mt-3 flex flex-wrap gap-x-5 text-sm">
-        {lookup && url && publicKey && <Link className="link inline-flex min-h-11 items-center" prefetch={false}
+        {lookup && url && publicKey && <Link className="link inline-flex tap items-center" prefetch={false}
           href={href(transactionHistoryPath(lookup), lang)}>{t.findInHistory}</Link>}
-        <Link className="link inline-flex min-h-11 items-center" href={href(transactionHistoryPath(), lang)}>{t.history}</Link>
+        <Link className="link inline-flex tap items-center" href={href(transactionHistoryPath(), lang)}>{t.history}</Link>
       </div>
     </form>
     {busy && <p role="status" className="type-small text-ink-soft">{t.loading}</p>}
     {error && <Notice kind="warn" live>{t[error]}</Notice>}
     {result && <TransactionResult token={session?.access_token} key={`${result.transaction.chain}:${result.transaction.txId}`} result={result} lang={lang} action={
       result.saveKey && session ? <SaveAnalysis key={`${session.user.id}:${result.saveKey.id}`} analysis={result} token={session.access_token} lang={lang} />
-        : result.saveKey && session === null ? <a className="link inline-flex min-h-11 items-center" href={href("/account", lang)} target="_blank" rel="noreferrer">{t.signInToSave}</a> : undefined
+        : result.saveKey && session === null ? <a className="link inline-flex tap items-center" href={href("/account", lang)} target="_blank" rel="noreferrer">{t.signInToSave}</a> : undefined
     } />}
   </div>;
 }
@@ -168,7 +168,7 @@ function SaveAnalysis({ analysis, token, lang }: { analysis: LiveTransactionAnal
       running.current = false;
     }
   }
-  if (saved) return <Link className="link inline-flex min-h-11 items-center" href={href(`/analysis/transaction?saved=${saved}`, lang)}>{t.saved}</Link>;
+  if (saved) return <Link className="link inline-flex tap items-center" href={href(`/analysis/transaction?saved=${saved}`, lang)}>{t.saved}</Link>;
   return <div>
     <Button variant="quiet" size="sm" loading={saving} loadingLabel={t.saving} onClick={() => void save()}>{t.save}</Button>
     {error && <p role="alert" className="mt-1 text-warn-text">{error}</p>}
@@ -199,8 +199,8 @@ function ReadTransactionSnapshot({ id, token, lang }: { id: string; token: strin
   }, [id, token]);
   return <div className="space-y-4">
     <nav className="flex flex-wrap gap-4 text-sm">
-      <Link className="link inline-flex min-h-11 items-center" href={href(transactionHistoryPath(), lang)}>{t.history}</Link>
-      <Link className="link inline-flex min-h-11 items-center" href={href("/analysis/transaction", lang)}>{t.newSearch}</Link>
+      <Link className="link inline-flex tap items-center" href={href(transactionHistoryPath(), lang)}>{t.history}</Link>
+      <Link className="link inline-flex tap items-center" href={href("/analysis/transaction", lang)}>{t.newSearch}</Link>
     </nav>
     {snapshot === undefined ? <p role="status">{lang === "ru" ? "Открываем сохранённый результат…" : "Opening saved result…"}</p>
       : snapshot === null ? <Notice kind="error" live>{t.savedMissing}</Notice>
@@ -230,11 +230,11 @@ function TransactionResult({ result, lang, action, token }: { token?: string; re
       </div>
       <p className="type-mono mt-2 break-all text-ink-soft">{btc ? "BTC" : "TRON"} · {tx.txId}</p>
       {!!details.length && <dl className="mt-4 grid gap-3 border-t border-rule pt-4 sm:grid-cols-3">
-        {details.map(([label, value]) => <div key={label}><dt className="type-kicker">{label}</dt><dd className="mt-1 text-sm font-semibold">{value}</dd></div>)}
+        {details.map(([label, value]) => <div key={label}><dt className="type-kicker">{label}</dt><dd className="mt-1 text-sm font-medium">{value}</dd></div>)}
       </dl>}
       <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm">
-        <a className="link inline-flex min-h-11 items-center" href={transactionUrl({ txId: tx.txId, asset: btc ? "BTC" : "USDT" })} target="_blank" rel="noreferrer">{t.explorer}</a>
-        <Link className="link inline-flex min-h-11 items-center" href={href(`/risk-reports?${transactionSearchQuery(tx.chain, tx.txId)}`, lang)}>{t.finder}</Link>
+        <a className="link inline-flex tap items-center" href={transactionUrl({ txId: tx.txId, asset: btc ? "BTC" : "USDT" })} target="_blank" rel="noreferrer">{t.explorer}</a>
+        <Link className="link inline-flex tap items-center" href={href(`/risk-reports?${transactionSearchQuery(tx.chain, tx.txId)}`, lang)}>{t.finder}</Link>
         {action}
       </div>
     </section>
@@ -248,7 +248,7 @@ function TransactionResult({ result, lang, action, token }: { token?: string; re
         <AddressAmount lang={lang} token={token} address={item.address} amount={formatTransactionAmount(item.units, "BTC", lang)} />} />
     </div> : <TransactionRows title={t.transfers} more={t.more} empty={tx.status === "confirmed" ? t.noTransfers : tx.status === "failed" ? t.failedTransfers : t.pendingTransfers}
       rows={tx.transfers} render={transfer => <div>
-        <p className="mb-2 font-semibold">{formatTransactionAmount(transfer.units, transfer.asset, lang)}</p>
+        <p className="mb-2 font-medium">{formatTransactionAmount(transfer.units, transfer.asset, lang)}</p>
         <dl className="grid gap-2 sm:grid-cols-2">
           <div><dt className="text-xs text-ink-soft">{t.from}</dt><dd><TransactionAddress address={transfer.from} lang={lang} token={token} /></dd></div>
           <div><dt className="text-xs text-ink-soft">{t.to}</dt><dd><TransactionAddress address={transfer.to} lang={lang} token={token} /></dd></div>
@@ -256,7 +256,7 @@ function TransactionResult({ result, lang, action, token }: { token?: string; re
       </div>} />}
     <section className={panel}>
       <h2 className="type-h2">{t.ofac}</h2>
-      {screening.publishDate && <p className="mt-2 text-xs text-ink-soft">{t.publishedAt} · {screening.publishDate}</p>}
+      {screening.publishDate && <p className="mt-2 text-xs text-ink-soft">{t.publishedAt} · {fmtDate(Date.parse(screening.publishDate), lang)}</p>}
       {!hasAddresses && <p className="mt-2 text-sm text-ink-soft">{t.uncheckedOfac}</p>}
       {hasAddresses && !screening.available && <p className="mt-2 text-sm text-warn-text">{t.unavailableOfac}</p>}
       {hasAddresses && screening.available && !screening.matches.length && <p className="mt-2 text-sm text-ink-soft">{t.noMatches}</p>}
@@ -264,7 +264,7 @@ function TransactionResult({ result, lang, action, token }: { token?: string; re
         {screening.matches.map(match => {
           const recordUrl = ofacRecordUrl(match.uid);
           return <li key={match.address} className="py-2 text-sm">
-            {recordUrl ? <a className="link inline-flex min-h-11 items-center wrap-anywhere" href={recordUrl} target="_blank" rel="noreferrer">{match.name}</a> : match.name}
+            {recordUrl ? <a className="link inline-flex tap items-center wrap-anywhere" href={recordUrl} target="_blank" rel="noreferrer">{match.name}</a> : match.name}
             <p className="break-all font-mono text-xs">{match.address}</p>
           </li>;
         })}
@@ -282,13 +282,13 @@ function TransactionAddress({ address, lang, token }: AddressProps) {
   if (!address) return <span>{copy[lang].unknownAddress}</span>;
   const query = new URLSearchParams({ address });
   return <details className="min-w-0" onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary className="link min-h-11 cursor-pointer break-all py-3 font-mono text-xs underline-offset-2"
+    <summary className="link tap cursor-pointer break-all py-3 font-mono text-xs underline-offset-2"
       title={ru ? "Действия с адресом" : "Address actions"}>{address}</summary>
     {open && <div className="grid min-w-0 gap-2 rounded-md border border-rule bg-paper p-2 text-sm">
       <GraphAddressCopy address={address} ru={ru} />
-      <a className="link inline-flex min-h-11 items-center" href={href("/graphs/new?" + query, lang)} target="_blank" rel="noopener noreferrer">
+      <a className="link inline-flex tap items-center" href={href("/graphs/new?" + query, lang)} target="_blank" rel="noopener noreferrer">
         {ru ? "Открыть адрес на новом графе ↗" : "Open address in new graph ↗"}</a>
-      <a className="link inline-flex min-h-11 items-center" href={href("/analysis/wallet?" + query, lang)} target="_blank" rel="noopener noreferrer">
+      <a className="link inline-flex tap items-center" href={href("/analysis/wallet?" + query, lang)} target="_blank" rel="noopener noreferrer">
         {ru ? "Перейти к проверке адреса ↗" : "Open wallet check ↗"}</a>
       {token && <WalletBlockAction showStatus token={token} address={address} lang={lang} />}
       <GraphWalletMonitor token={token} address={address} lang={lang} />
@@ -298,7 +298,7 @@ function TransactionAddress({ address, lang, token }: AddressProps) {
 
 function AddressAmount({ amount, ...props }: AddressProps & { amount: string }) {
   return <div className="min-w-0">
-    <p className="font-semibold">{amount}</p>
+    <p className="font-medium">{amount}</p>
     <TransactionAddress {...props} />
   </div>;
 }

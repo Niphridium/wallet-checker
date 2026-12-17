@@ -1,7 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { fmtDate, getDict, type Lang } from "@/lib/i18n";
 import type { CounterpartyCategory, GraphCategoryObservation, GraphAssessment, GraphEdge, GraphNode } from "@/lib/risk/graph";
-import { shortAddr } from "@/lib/risk/graph";
 import type { CaseAnnotation } from "@/lib/cases/annotations";
 import { connectionUsdLabel, connectionUsdEstimate } from "@/lib/cases/transfer-estimate";
 import { counterpartyCsv } from "@/lib/risk/graph-counterparties-csv";
@@ -11,6 +10,7 @@ import type { CaseNodeViews } from "@/lib/cases/model";
 import { downloadBlob } from "@/lib/browser/download";
 import { Button } from "@/components/ui/Button";
 import { Field, Input, Select } from "@/components/ui/Field";
+import { shortAddr } from "@/shared/short-addr";
 
 export function GraphCounterparties({ id, edges, nodes, views, observations, assessments, visible, lang, toggle, locked, inspect, showTransfers, open: selectConnection, branch, usdAnnotations }: {
   id: string; edges: GraphEdge[]; nodes: ReadonlyMap<string, GraphNode>; views?: CaseNodeViews;
@@ -107,7 +107,7 @@ export function GraphCounterparties({ id, edges, nodes, views, observations, ass
       </Button>)}
     </div>
     {expanded ? filters : <details className="rounded-md border border-rule px-2 text-xs open:pb-2">
-      <summary className="min-h-11 cursor-pointer py-3">{ru ? "Фильтры и сортировка" : "Filters and sorting"}{category !== "all" || order !== "activity" || reverse ? (ru ? " · изменены" : " · modified") : ""}</summary>
+      <summary className="tap cursor-pointer py-3">{ru ? "Фильтры и сортировка" : "Filters and sorting"}{category !== "all" || order !== "activity" || reverse ? (ru ? " · изменены" : " · modified") : ""}</summary>
       {filters}
     </details>}
     {!displayed.length && <p role="status" className="text-xs">{ru ? "Совпадений нет." : "No matches."}</p>}
@@ -132,8 +132,8 @@ export function GraphCounterparties({ id, edges, nodes, views, observations, ass
               : expand === "show" ? (ru ? "Показать сохранённые связи" : "Show saved connections")
               : (ru ? "Загрузить связи контрагента" : "Load counterparty connections")}
           </Button>;
-        const identity = <div className="flex min-h-11 items-center gap-1">
-          <label className="grid min-h-11 min-w-11 cursor-pointer place-items-center" title={ru ? "На графе" : "On canvas"}>
+        const identity = <div className="flex tap items-center gap-1">
+          <label className="grid tap min-w-11 cursor-pointer place-items-center" title={ru ? "На графе" : "On canvas"}>
             <input type="checkbox" className="size-4 accent-brand" checked={shown} disabled={locked(peer)}
               aria-label={(ru ? "На графе " : "On canvas ") + address} onChange={e => toggle(peer, e.target.checked)} />
           </label>
@@ -168,7 +168,7 @@ export function GraphCounterparties({ id, edges, nodes, views, observations, ass
                 {flow.edges.length === 1 ? <Button variant="quiet" size="sm" className="max-w-full"
                   aria-label={title + " · " + amount} onClick={() => open(flow.edges[0])}><span className="min-w-0 text-left">{value}</span></Button>
                   : <span className="block py-3">{value}</span>}
-                {flow.edges.length > 1 && <details><summary className="min-h-11 cursor-pointer py-3 font-semibold text-ink">{ru ? "Из чего сумма" : "Amount breakdown"}</summary>
+                {flow.edges.length > 1 && <details><summary className="tap cursor-pointer py-3 font-medium text-ink">{ru ? "Из чего сумма" : "Amount breakdown"}</summary>
                   <div className="grid">{flow.edges.map((edge, i) => <Button key={edge.id} variant="quiet" size="sm" onClick={() => open(edge)} fullWidth>
                     <span className="block w-full min-w-0 text-left">{usdAnnotations ? edge.asset + " · " + connectionUsdLabel(connectionUsdEstimate(usdAnnotations, edge), ru) : title + " · " + (i + 1)}</span>
                   </Button>)}</div>
@@ -194,7 +194,7 @@ export function GraphCounterparties({ id, edges, nodes, views, observations, ass
           {amounts}
           {activity}
           {expanded ? row.hashes > 0 && <PeerActivity row={row} months={months} lang={lang} open={open} /> : <details className="mt-1 border-t border-rule">
-            <summary className="min-h-11 cursor-pointer py-3 text-ink-soft">{ru ? "Подробнее" : "Details"}</summary>
+            <summary className="tap cursor-pointer py-3 text-ink-soft">{ru ? "Подробнее" : "Details"}</summary>
             <div className="space-y-1">{peer.address && <p translate="no" className="break-all font-mono">{peer.address}</p>}{attributes}{expandPeer}
               <p>{ru ? "Хешей в снимке" : "Saved hashes"} · {row.hashes}</p>
               {row.hashes > 0 && <PeerActivity row={row} months={months} lang={lang} open={open} />}</div>
@@ -206,15 +206,15 @@ export function GraphCounterparties({ id, edges, nodes, views, observations, ass
       {ru ? "Ещё контрагенты" : "More counterparties"} · {Math.min(20, displayed.length - limit)}</Button>}
   </section>;
   return <>
-    <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="font-semibold">{caption} · {new Set(rows.map(row => row.id)).size}</h4>
+    <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="font-medium">{caption} · {new Set(rows.map(row => row.id)).size}</h4>
       <Button size="sm" aria-haspopup="dialog" onClick={() => { dialog.current?.showModal(); setExpanded(true); }}>
         {ru ? "Развернуть таблицу" : "Expand table"}</Button></div>
     {!expanded && <><p className="mt-1 text-xs text-ink-soft">{ru ? "Отметьте адрес, чтобы показать его на графе. Нажмите число переводов, чтобы посмотреть операции пары." : "Check an address to show it on the graph. Select the transfer count to see transactions between the two addresses."}</p>{content}</>}
     <dialog ref={dialog} aria-label={caption} onClose={() => setExpanded(false)}
       onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); event.currentTarget.close(); } }}
-      className="fixed inset-0 m-auto max-h-[92dvh] w-[min(72rem,96vw)] max-w-none overflow-y-auto overscroll-contain rounded-md border border-rule bg-paper text-ink shadow-pop backdrop:bg-ink/65">
+      className="fixed inset-0 m-auto max-h-[92dvh] w-[min(72rem,96vw)] max-w-none overflow-y-auto overscroll-contain rounded-md border border-rule bg-paper text-ink shadow-pop backdrop:bg-scrim/60">
       <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-rule bg-paper px-4 py-3">
-        <div className="min-w-0"><h3 className="text-lg font-semibold">{caption}</h3>
+        <div className="min-w-0"><h3 className="type-h2">{caption}</h3>
           <p translate="no" className="break-all font-mono text-xs text-ink-soft">{id.replace(/^a:/, "")}</p></div>
         <Button size="sm" onClick={() => dialog.current?.close()}>{ru ? "Закрыть" : "Close"}</Button>
       </header>

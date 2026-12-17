@@ -485,7 +485,7 @@ test('engine 21 (review F5): the public PDF, XLSX and JSON of a check are the sa
   const time = Date.parse('2026-11-28T00:00:00Z');
   const evidence = Array.from({ length: 3 }, (_, i) => ({ txId: String(i + 1).repeat(64), timestamp: time + 3_600_000 * i, direction: 'incoming',
     amount: 2, asset: 'USDT', from: [OTHER], to: [TRON], attribution: 'direct' }));
-  const payload = JSON.stringify({ id, chain: 'tron', address: TRON, score: 12, level: 'low', verdict: 'low', methodologyVersion: 'tron-v2',
+  const payload = JSON.stringify({ id, chain: 'tron', address: TRON, score: 12, level: 'low', verdict: 'clean', methodologyVersion: 'tron-v2',
     complete: true, generatedAt: '2026-12-01T03:00:00.000Z', flags: [{ code: 'SERVICE_MATCH', source: 'services', severity: 'info', params: { name: 'Fixture label' } }],
     facts: { transfersAnalyzed: 3, windowFrom: time, windowTo: evidence.at(-1).timestamp, windowTruncated: false, historyStatus: 'checked', usdtIn: 6, usdtOut: 0 },
     counterparties: [{ address: OTHER, inUsdt: 6, outUsdt: 0, txCount: 3, firstSeen: time, lastSeen: evidence.at(-1).timestamp, flags: [] }],

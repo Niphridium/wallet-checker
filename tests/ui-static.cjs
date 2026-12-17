@@ -51,6 +51,14 @@ test('no copied class constants', () => {
   assert.deepEqual(matches(/\bconst (?:button|btn|field|input|control|controls|action|link|primary) = "[^"\n]*";/), []);
 });
 
+test('Tailwind sees every class: one glued to ${…} is also written with a space after it somewhere', () => {
+  const glued = sources.flatMap(({ file, text }) => [...text.matchAll(/className=\{`([^`]*)/g)]
+    .flatMap(([, list]) => [...list.matchAll(/(?:^|\s)([^\s$`"'{}]*[^\s$`"'{}-])\$\{/g)].map(([, name]) => ({ file, name }))));
+  const seen = new Set(sources.flatMap(({ text }) => text.match(/(?<=[\s"'`])[^\s"'`$]+(?=[\s"'`])/g) ?? []));
+  assert.ok(glued.length, "the pattern still finds the templates it reads");
+  assert.deepEqual(glued.filter(({ name }) => !seen.has(name)).map(({ file, name }) => `${file}: ${name}`), []);
+});
+
 test('no rounded-lg, -xl, -2xl or -3xl', () => {
   assert.deepEqual(matches(/\brounded-(?:lg|xl|2xl|3xl)\b/), []);
 });
@@ -200,6 +208,10 @@ test('OG image, PDF documents and graph exports take the brand name from BRAND',
 
 test('graph files use the ui primitives: no bare <button> and no rounded-lg, -xl, -2xl or -3xl', () => {
   assert.deepEqual(within(/<button\b|\brounded-(?:lg|xl|2xl|3xl)\b/, graphFiles), []);
+});
+
+test('an address or a hash is shortened by shortAddr only: one address reads the same on every screen', () => {
+  assert.deepEqual(matches(/slice\(0, ?\d+\)[^\n]{0,30}…[^\n]{0,30}slice\(-\d+\)/, ['src/shared/short-addr.ts']), []);
 });
 
 /* Pass 2 (spec 8): the rules above that are still todo for the whole tree already hold for the public pages and the report. */

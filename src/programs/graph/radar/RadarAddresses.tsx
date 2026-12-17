@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowUpRight, ChevronRight, Inbox, Pause, ShieldAlert } from "lucide-react";
-import { RiskBadge } from "@/components/ui/Badge";
+import { RiskScore } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { DataTable } from "@/components/ui/DataTable";
 import { Disclosure } from "@/components/ui/Disclosure";
@@ -19,6 +19,7 @@ import { ownerFetch } from "@/lib/api/client";
 import { chainLabel } from "@/lib/chains/chain";
 import { fmtDate, fmtDateTime, href, type Lang } from "@/lib/i18n";
 import { useBrowserSession } from "@/lib/storage/use-session";
+import { shortAddr } from "@/shared/short-addr";
 import { failureText } from "./failure";
 import { radarComparison, riseDays, type RadarWallet } from "./history";
 import { monitorActionError, monitorAddressPath, walletName, type RadarFilter } from "./model";
@@ -49,7 +50,7 @@ const radarPath = (view: View, lang: Lang) => {
   return href(`/radar${query.size ? `?${query}` : ""}`, lang);
 };
 /** Phone: rows are cards on the page; from 640 px the list is one card with the table. */
-const LIST_CARD = "sm:rounded-card sm:border sm:border-rule sm:bg-surface sm:p-6 sm:shadow-card";
+const LIST_CARD = "sm:rounded-card sm:border sm:border-rule sm:bg-surface sm:p-5";
 
 export function RadarAddresses({ url, publicKey, lang, view, focusAddress }: { url: string; publicKey: string; lang: Lang; view: View; focusAddress?: string }) {
   const session = useBrowserSession(url, publicKey);
@@ -147,13 +148,13 @@ function Addresses({ token, lang, view, focusAddress }: { token: string; lang: L
     const open = wallet.id === selected;
     return <span className="flex min-w-0 flex-col items-start">
       <Link data-wallet={wallet.id} scroll={false} aria-current={open ? "true" : undefined} href={radarPath({ filter, day, wallet: wallet.id }, lang)}
-        className="-my-3 inline-flex min-h-11 min-w-0 items-center gap-2 font-bold wrap-anywhere hover:text-accent">
+        className="-my-3 inline-flex tap min-w-0 items-center gap-2 font-medium wrap-anywhere hover:underline">
         {open && <span aria-hidden className="size-2 shrink-0 rounded-full bg-brand" />}
         <span translate={wallet.label ? undefined : "no"} className={wallet.label ? undefined : "font-mono"}>{walletName(wallet)}</span>
         <ChevronRight aria-hidden className="size-4 shrink-0 text-ink-mute" />
       </Link>
       <span className="type-small font-normal text-ink-soft">{[chainLabel(wallet.chain), wallet.label && <span key="address" translate="no" className="font-mono">
-        {wallet.address.slice(0, 6)}…{wallet.address.slice(-4)}</span>, !wallet.active && (ru ? "на паузе" : "paused"),
+        {shortAddr(wallet.address)}</span>, !wallet.active && (ru ? "на паузе" : "paused"),
       wallet.last_error && (ru ? "проверка не завершилась" : "check incomplete")].filter(Boolean).map((part, index) => <span key={index}>{index ? " · " : ""}{part}</span>)}</span>
     </span>;
   };
@@ -179,23 +180,23 @@ function Addresses({ token, lang, view, focusAddress }: { token: string; lang: L
             {checked && <p className="type-meta text-ink-soft">{ru ? "Проверено" : "Checked"} {fmtDateTime(checked, lang)}&nbsp;UTC</p>}
           </div>
           {shown && <p className="flex flex-wrap items-center gap-x-4 text-sm">
-            <span>{ru ? "Показаны:" : "Showing:"} <span className="font-semibold">{shown}</span></span>
-            <Link className="link inline-flex min-h-11 items-center" href={everything} scroll={false}>{ru ? "Показать все" : "Show all"}</Link></p>}
+            <span>{ru ? "Показаны:" : "Showing:"} <span className="font-medium">{shown}</span></span>
+            <Link className="link inline-flex tap items-center" href={everything} scroll={false}>{ru ? "Показать все" : "Show all"}</Link></p>}
           <DataTable caption={ru ? "Адреса на радаре и рост их риска" : "Radar addresses and their risk rise"} rows={rows} rowKey={row => row.wallet.id}
             empty={wallets.length ? <EmptyState title={ru ? "Таких адресов нет" : "No such addresses"}
               text={ru ? "Снимите фильтр, чтобы увидеть все адреса радара." : "Clear the filter to see every radar address."}
-              action={<Link className="link inline-flex min-h-11 items-center font-semibold" href={everything} scroll={false}>{ru ? "Показать все" : "Show all"}</Link>} />
+              action={<Link className="link inline-flex tap items-center font-medium" href={everything} scroll={false}>{ru ? "Показать все" : "Show all"}</Link>} />
               : <EmptyState title={ru ? "На радаре пока нет адресов" : "No addresses on the radar yet"}
                 text={ru ? "Добавьте адрес TRON или Bitcoin: раз в сутки проверим его и пришлём сигнал во «Входящие», если риск вырастет."
                   : "Add a TRON or Bitcoin address: we check it once a day and send a signal to the inbox if its risk rises."} />}
             columns={[
               { key: "address", header: ru ? "Адрес" : "Address", primary: true, render: name },
               { key: "risk", header: ru ? "Риск" : "Risk", render: ({ wallet }) => wallet.level && wallet.score !== null
-                ? <span className="inline-flex items-center gap-2"><RiskBadge level={wallet.level} lang={lang} size="sm" /><span className="font-bold tabular-nums">{wallet.score}</span></span> : "—" },
+                ? <RiskScore level={wallet.level} score={wallet.score} lang={lang} /> : "—" },
               ...PERIODS.map((period, index) => ({ key: `d${period.days}`, header: period[lang], align: "right" as const, hideOnPhone: period.days !== 7,
                 render: (row: Row) => <Delta value={row.deltas[index]} lang={lang} /> })),
               { key: "signals", header: ru ? "Сигналы" : "Signals", align: "right", render: ({ wallet }) => wallet.task
-                ? <Link className="link -my-3 inline-flex min-h-11 min-w-11 items-center justify-end" href={href(taskPath(wallet.task.id, true), lang)}>
+                ? <Link className="link -my-3 inline-flex tap min-w-11 items-center justify-end" href={href(taskPath(wallet.task.id, true), lang)}>
                   {wallet.task.signal_count}<span className="sr-only"> {ru ? "во «Входящих»" : "in the inbox"}: {walletName(wallet)}</span></Link>
                 : <span className="text-ink-mute">—</span> },
             ]} />
@@ -209,13 +210,13 @@ function Addresses({ token, lang, view, focusAddress }: { token: string; lang: L
       <aside aria-label={ru ? "Адрес и добавление" : "Address and adding"} className={`grid min-w-0 gap-6 ${focused ? "max-lg:order-first" : ""}`}>
         {selected ? <>
           {/* Phone and tablet: a sheet from below over a dimmed page; the backdrop closes it. From 1024 px: a card right of the list. */}
-          <Link href={closeHref} scroll={false} aria-hidden tabIndex={-1} className="fixed inset-0 z-40 bg-ink/40 lg:hidden" />
-          <div className="fixed inset-x-0 bottom-0 z-40 max-h-[88dvh] overflow-y-auto overscroll-contain rounded-t-window bg-surface px-5 pt-3 pb-8 shadow-pop
-            sm:px-6 lg:static lg:max-h-none lg:overflow-visible lg:rounded-card lg:border lg:border-rule lg:p-6 lg:shadow-card">
+          <Link href={closeHref} scroll={false} aria-hidden tabIndex={-1} className="fixed inset-0 z-40 bg-scrim/60 lg:hidden" />
+          <div className="fixed inset-x-0 bottom-0 z-40 max-h-[88dvh] overflow-y-auto overscroll-contain rounded-t-card bg-surface px-5 pt-3 pb-8 shadow-pop
+            sm:px-6 lg:static lg:max-h-none lg:overflow-visible lg:rounded-card lg:border lg:border-rule lg:p-6">
             <span aria-hidden className="mx-auto mb-3 block h-1 w-10 rounded-full bg-line-strong lg:hidden" />
             <RadarInspector key={selected} id={selected} token={token} lang={lang} closeHref={closeHref} changed={() => setRevision(value => value + 1)} />
           </div>
-        </> : wallets.length > 0 && <p className="rounded-md bg-surface-2 p-4 text-sm font-semibold max-lg:hidden">
+        </> : wallets.length > 0 && <p className="rounded-md bg-surface-2 p-4 text-sm font-medium max-lg:hidden">
           {ru ? "Нажмите на адрес — подробности появятся здесь." : "Choose an address: its details appear here."}</p>}
         <div id="radar-add" className={`scroll-mt-24 ${selected ? "lg:hidden" : ""}`}>
           <Panel as="section" title={ru ? "Добавить адрес" : "Add an address"} titleId="radar-add-title">
