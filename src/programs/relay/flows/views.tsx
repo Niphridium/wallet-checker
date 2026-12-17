@@ -22,7 +22,7 @@ type DocShape = {
 };
 
 /** The text of a version as a document for its names and sources; null when it is not readable. */
-export function versionDoc(text: string | null): DocShape | null {
+function versionDoc(text: string | null): DocShape | null {
   if (!text) return null;
   try {
     const value: unknown = JSON.parse(text);

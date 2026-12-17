@@ -22,7 +22,7 @@ const json = (value: unknown) => Buffer.from(JSON.stringify(value) + "\n");
  * be shared (security review of C1, F2). The export row comes after the build and holds the sums of the package (F5).
  * Each package is built anew, so it shows the decision of the case at export time.
  */
-export type PackageProof = { owner: string; versionText: string; versionSha256: string; rows: AuditRow[]; runs: RunProof | null };
+type PackageProof = { owner: string; versionText: string; versionSha256: string; rows: AuditRow[]; runs: RunProof | null };
 
 /** The row that saved a version. Versions are saved in order, so the search stops at an older one: then there is none. */
 async function savingRow(owner: string, object: { kind: "case"; id: string }, version: number) {

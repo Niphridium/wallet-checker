@@ -50,11 +50,11 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return prototype === Object.prototype || prototype === null;
 }
 
-export const isName = (value: unknown): value is string => typeof value === "string" && NAME.test(value) && !DENIED.has(value);
+const isName = (value: unknown): value is string => typeof value === "string" && NAME.test(value) && !DENIED.has(value);
 export const isUuid = (value: unknown): value is string => typeof value === "string" && UUID.test(value);
 
 /** A path of fixed names, without indexes or computed parts. */
-export function isRefPath(value: unknown): value is string {
+function isRefPath(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 160) return false;
   const parts = value.split(".");
   return parts.length <= FLOW_LIMITS.refParts && parts.every(isName);
@@ -81,7 +81,7 @@ function isHttpsUrl(value: string): boolean {
 export const isWalletAddress = (value: unknown): value is string =>
   typeof value === "string" && value.length <= 100 && chainByFormat(value) !== undefined;
 
-export type ReportChain = "tron" | "bitcoin";
+type ReportChain = "tron" | "bitcoin";
 /** The typed subject id of a wallet (contract §4): wallet:<network>:<address>, networks tron and btc. */
 export const walletSubject = (chain: ReportChain, address: string) => `wallet:${chain === "bitcoin" ? "btc" : "tron"}:${address}`;
 
@@ -95,7 +95,7 @@ export function isWalletSubject(value: unknown): value is string {
 
 /* ---------- The condition language (ADR-010) ---------- */
 
-export const OPERATIONS = {
+const OPERATIONS = {
   "=": "pair", "!=": "pair", ">": "pair", ">=": "pair", "<": "pair", "<=": "pair",
   and: "many", or: "many", not: "one",
   in: "pair", startsWith: "pair", endsWith: "pair", contains: "pair", hasAny: "pair",
@@ -103,10 +103,10 @@ export const OPERATIONS = {
   add: "pair", sub: "pair", mul: "pair", div: "pair",
   count: "one", sum: "one", min: "one", max: "one", lower: "one", daysBetween: "pair", coalesce: "many",
 } as const;
-export type Operation = keyof typeof OPERATIONS;
+type Operation = keyof typeof OPERATIONS;
 type OperationsOf<Shape> = { [Key in Operation]: (typeof OPERATIONS)[Key] extends Shape ? Key : never }[Operation];
 
-export type Literal = string | number | boolean | readonly string[];
+type Literal = string | number | boolean | readonly string[];
 export type Expr =
   | { readonly lit: Literal }
   | { readonly ref: string }
@@ -115,7 +115,7 @@ export type Expr =
   | { readonly op: OperationsOf<"one">; readonly a: Expr }
   | { readonly op: OperationsOf<"many">; readonly args: readonly Expr[] };
 
-export type ExprProblem = { readonly code: "bad_expr" | "expr_too_big" | "expr_too_deep"; readonly message: string };
+type ExprProblem = { readonly code: "bad_expr" | "expr_too_big" | "expr_too_deep"; readonly message: string };
 const badExpr = (message: string): ExprProblem => ({ code: "bad_expr", message });
 
 function literalProblem(value: unknown): ExprProblem | null {
@@ -233,7 +233,7 @@ const docTest = z.strictObject({
   }).refine(expect => expect.outcome !== undefined || expect.state !== undefined, "a test expects an outcome or a state"),
 });
 
-export const flowDocSchema = z.strictObject({
+const flowDocSchema = z.strictObject({
   v: z.literal(1),
   name: text(120),
   description: text(2000).optional(),
@@ -258,9 +258,9 @@ export const reportInputSchema = z.strictObject({
 
 /* ---------- Reading a file ---------- */
 
-export type Check = "format" | "entry" | "exits" | "cycles" | "types" | "limits" | "sources" | "tests";
+type Check = "format" | "entry" | "exits" | "cycles" | "types" | "limits" | "sources" | "tests";
 export type Problem = { readonly check: Check; readonly code: string; readonly at?: string; readonly detail?: string };
-export type Parsed = { readonly ok: true; readonly doc: FlowDoc } | { readonly ok: false; readonly problems: readonly Problem[] };
+type Parsed = { readonly ok: true; readonly doc: FlowDoc } | { readonly ok: false; readonly problems: readonly Problem[] };
 
 /** Before zod: forbidden keys at any depth and the nesting depth, walked without recursion. */
 function shapeProblem(root: unknown): Problem | null {

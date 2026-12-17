@@ -3,7 +3,7 @@ import { ownerFetch } from "@/lib/api/client";
 
 export type HistoryPeriod = { from: string; to: string };
 
-export type DeepCheckJobState = "queued" | "collect" | "analyze" | "save" | "saved" | "failed" | "stopped";
+type DeepCheckJobState = "queued" | "collect" | "analyze" | "save" | "saved" | "failed" | "stopped";
 export type DeepCheckJob = {
   id: string; address: string; chain: Chain; state: DeepCheckJobState;
   history_period?: HistoryPeriod | null; resume_of?: string | null; checkpoint_count?: number; version: number | null; partial: boolean | null; error_code: string | null; created_at: string; updated_at: string;

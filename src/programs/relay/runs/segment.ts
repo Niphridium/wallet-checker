@@ -5,9 +5,9 @@ import type { RunPlan } from "@/programs/relay/flows/interpret";
 import { firedRows, type SegmentBody } from "@/programs/relay/flows/model";
 import type { FlowDoc } from "@/programs/relay/flows/schema";
 
-export const SEGMENT_BYTES = 16 * 1024;
+const SEGMENT_BYTES = 16 * 1024;
 
-export type SegmentInput = {
+type SegmentInput = {
   run: string; key: string; flow: { id: string; n: number; sha256: string };
   report: { id: string; chain: "tron" | "bitcoin"; address: string; sha256: string | null }; subject: string;
   started: string; finished: string;

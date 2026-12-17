@@ -332,7 +332,7 @@ function sources(doc: FlowDoc): Problem[] {
 }
 
 /** All checks of the table except the tests themselves. */
-export function validateFlow(doc: FlowDoc): Problem[] {
+function validateFlow(doc: FlowDoc): Problem[] {
   const found = graph(doc);
   const typed = found.order ? types(doc, { ...found, order: found.order }) : [];
   return [...found.problems, ...typed, ...sources(doc)];
@@ -349,7 +349,7 @@ function sameJson(a: unknown, b: unknown): boolean {
   return a === b;
 }
 
-export type TestResult = { readonly name: string; readonly ok: boolean; readonly plan: RunPlan; readonly mismatches: readonly string[] };
+type TestResult = { readonly name: string; readonly ok: boolean; readonly plan: RunPlan; readonly mismatches: readonly string[] };
 
 /** The tests written in the document, on the interpreter with the test's own answers. A failing query throws, as a real one would. */
 export async function runDocTests(doc: FlowDoc): Promise<TestResult[]> {

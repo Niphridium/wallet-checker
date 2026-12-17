@@ -33,7 +33,7 @@ export function DeskCanvas({ deskInput, ...props }: GraphCanvasProps) {
   return <RelationGraph {...props} desk={desk} />;
 }
 
-export function useGraphDesk({ lang, marks, order, edit, expansion, report }: GraphDeskInput & { lang: Lang }): GraphDesk {
+function useGraphDesk({ lang, marks, order, edit, expansion, report }: GraphDeskInput & { lang: Lang }): GraphDesk {
   const layout = useCallback<GraphDesk["layout"]>(({ nodes, edges, rootId, origin, place }) => {
     // Each group gets its own band in either order, so a group box never covers a node outside the group.
     const band = new Map(marks.groups.flatMap((group, index) => group.members.map(member => [member, index + 1] as const)));

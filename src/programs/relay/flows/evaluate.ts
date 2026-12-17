@@ -5,8 +5,8 @@ import { Decimal, DecimalOverflow } from "./decimal";
 import { FLOW_LIMITS, exprProblem, isRecord, own, type Expr } from "./schema";
 
 export const UNKNOWN: unique symbol = Symbol("unknown");
-export type Unknown = typeof UNKNOWN;
-export type Value = string | boolean | Decimal | readonly string[] | Readonly<Record<string, unknown>>;
+type Unknown = typeof UNKNOWN;
+type Value = string | boolean | Decimal | readonly string[] | Readonly<Record<string, unknown>>;
 export type Outcome = Value | Unknown;
 
 export type FaultCode = "invalid" | "type" | "overflow" | "limit" | "not_unique" | "no_edge";

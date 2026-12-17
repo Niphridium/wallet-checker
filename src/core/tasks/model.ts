@@ -16,7 +16,7 @@ export type TaskKind = (typeof TASK_KINDS)[number];
 export const TASK_CLOSE_CODES = DISPOSITIONS.filter(code => code !== "suspicion" && code !== "other_unfair_practice");
 /** «Просмотрено» (wave R2): a task of radar signals below high closed without a verdict and without a reason (20261217060000_task_reviewed.sql). */
 export const REVIEWED = "reviewed";
-export type TaskDisposition = Exclude<Disposition, "suspicion" | "other_unfair_practice"> | "not_recorded" | "acknowledged" | typeof REVIEWED;
+type TaskDisposition = Exclude<Disposition, "suspicion" | "other_unfair_practice"> | "not_recorded" | "acknowledged" | typeof REVIEWED;
 /** Tasks on one page of the list (01-core-cases.md, «Маршруты ядра»). */
 export const TASK_PAGE = 30;
 /** The owner's own task: a title of 1 to 200 characters; a comment of 1 to 2,000. */
@@ -43,7 +43,7 @@ export type Task = {
   created_at: string;
   updated_at: string;
 };
-export type TaskCounts = Record<TaskState, number>;
+type TaskCounts = Record<TaskState, number>;
 export type TaskPage = { rows: Task[]; counts: TaskCounts; badge: number; next: string | null };
 /** A journal row of the task as read_core_task gives it; `detail` is the JSON text the hash covers. */
 export type TaskHistoryRow = { seq: number; at: string; actor_kind: "owner" | "system"; action: string; detail: string };
@@ -62,7 +62,7 @@ export const KIND_LABELS: Record<TaskKind, Record<Lang, string>> = {
   triage: { ru: "Сигналы", en: "Signals" }, todo: { ru: "Своя задача", en: "Own task" }, notice: { ru: "Уведомление", en: "Notice" },
 };
 export const SOURCE_LABELS: Record<string, Record<Lang, string>> = { monitor: { ru: "Радар", en: "Radar" } };
-export const TASK_DISPOSITION_LABELS: Partial<Record<TaskDisposition, Record<Lang, string>>> = {
+const TASK_DISPOSITION_LABELS: Partial<Record<TaskDisposition, Record<Lang, string>>> = {
   acknowledged: { ru: "Прочитано", en: "Acknowledged" },
   reviewed: { ru: "Просмотрено", en: "Reviewed" },
 };
@@ -73,7 +73,7 @@ export function taskDispositionText(code: TaskDisposition, lang: Lang) {
 }
 
 /** What a notice says (C-36, C-38, C-39): `core:<what>:<day>` or `core:<flood|space>:<source>:<day>`. */
-export function noticeKind(task: Pick<Task, "kind" | "origin_ref">) {
+function noticeKind(task: Pick<Task, "kind" | "origin_ref">) {
   if (task.kind !== "notice" || !task.origin_ref) return null;
   const parts = task.origin_ref.split(":");
   if (parts[0] !== "core") return null;
