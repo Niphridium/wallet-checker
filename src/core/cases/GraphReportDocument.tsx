@@ -216,7 +216,7 @@ function Scheme({ scheme }: { scheme: GraphReportContent["scheme"] }) {
       {scheme.edges.map(edge => {
         const a = at.get(edge.from), b = at.get(edge.to);
         if (!a || !b) return null;
-        return edge.transfer ? arrow(a, b, edge.color ?? (edge.incoming ? GRAPH.edge : PALETTE.brand), false, edge.id)
+        return edge.transfer ? arrow(a, b, edge.color ?? (edge.incoming ? GRAPH.edge : GRAPH.outflow), false, edge.id)
           : <Line key={edge.id} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={GRAPH.nodeBorder} strokeWidth={0.6} strokeDasharray="2,2" />;
       })}
       {scheme.hypotheses.map(({ from, to }) => {

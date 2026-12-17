@@ -14,12 +14,12 @@ type PageHeaderProps = {
   tabs?: ReactNode;
 };
 
-/** Заголовок страницы с единственным h1. На телефоне: назад → заголовок → назначение → действия → вкладки. */
+/** Заголовок страницы с единственным h1 (32/800, на телефоне 24). На телефоне: назад → заголовок → назначение → действия → вкладки. */
 export function PageHeader({ title, purpose, kicker, back, action, secondary, tabs }: PageHeaderProps) {
   return (
-    <header className="mb-8">
+    <header className="mb-6 sm:mb-8">
       {back && (
-        <Link href={back.href} className="mb-2 inline-flex min-h-11 items-center gap-2 text-sm text-ink-soft transition-colors duration-150 hover:text-ink">
+        <Link href={back.href} className="-ml-3 mb-2 inline-flex min-h-11 items-center gap-2 rounded-full pr-4 pl-3 text-sm font-bold text-ink transition-colors duration-150 hover:bg-surface-2">
           <span aria-hidden>←</span>{back.label}
         </Link>
       )}
@@ -27,9 +27,9 @@ export function PageHeader({ title, purpose, kicker, back, action, secondary, ta
         <div className="min-w-0">
           {kicker && <p className="type-kicker mb-2">{kicker}</p>}
           <h1 className="type-h1 text-balance break-words">{title}</h1>
-          {purpose && <p className="mt-2 text-ink-soft">{purpose}</p>}
+          {purpose && <p className="type-body mt-2 text-ink-soft">{purpose}</p>}
         </div>
-        {(secondary || action) && <div className="flex flex-wrap items-center gap-3 sm:shrink-0 sm:justify-end">{secondary}{action}</div>}
+        {(secondary || action) && <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">{secondary}{action}</div>}
       </div>
       {tabs && <div className="mt-6">{tabs}</div>}
     </header>

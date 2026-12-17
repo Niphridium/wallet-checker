@@ -94,7 +94,7 @@ const C = {
   soft: PALETTE.inkSoft,
   rule: PALETTE.rule,
   band: PALETTE.surface2,
-  link: PALETTE.brand,
+  link: PALETTE.ink,
 };
 // fill — точки, полосы и подложки; text — подписи на светлом фоне.
 const LEVEL: Record<RiskLevel, { fill: string; tint: string; text: string }> = {
@@ -341,7 +341,7 @@ export function ReportDocument({
             <Text style={s.h2}>{d.report.keyTransactions}</Text>
             {summary.keyTransactions.map(tx => (
               <View key={tx.href} wrap={false} style={[s.row, { justifyContent: "space-between", gap: 8, paddingVertical: 3 }]}>
-                <Link src={tx.href} style={[s.mono, { color: C.link, fontSize: 7.5 }]}>{tx.txId}</Link>
+                <Link src={tx.href} style={[s.mono, { color: C.link, textDecoration: "underline", fontSize: 7.5 }]}>{tx.txId}</Link>
                 {tx.timestamp && <Text style={[s.soft, { fontSize: 7.5 }]}>{fmtDate(tx.timestamp)}</Text>}
               </View>
             ))}
@@ -479,14 +479,13 @@ export function ReportDocument({
   );
 }
 
-/** Знак Nexus для колонтитула: три узла и две линии, как `BrandMark` на сайте. */
+/** Знак Nexus для колонтитула: четыре узла графа, связанные в букву N, как `BrandMark` на сайте. */
 function BrandMark() {
+  const line = { fill: "none", stroke: PALETTE.ink, strokeWidth: 1.75, strokeLinecap: "round", strokeLinejoin: "round" } as const;
   return (
     <Svg width={11} height={11} viewBox="0 0 24 24">
-      <Path d="M5 17.5 L12 6 L19 14" fill="none" stroke={PALETTE.brand} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-      <Circle cx={5} cy={17.5} r={3.5} fill={RISK.low.fill} />
-      <Circle cx={12} cy={6} r={3.5} fill={RISK.medium.fill} />
-      <Circle cx={19} cy={14} r={3.5} fill={RISK.high.fill} />
+      {[[6, 18], [6, 6], [18, 18], [18, 6]].map(([cx, cy]) => <Circle key={`${cx}:${cy}`} cx={cx} cy={cy} r={2.5} {...line} />)}
+      <Path d="M6 15.5 L6 8.5 M7.77 7.77 L16.23 16.23 M18 15.5 L18 8.5" {...line} />
     </Svg>
   );
 }

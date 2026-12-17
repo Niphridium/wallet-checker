@@ -79,7 +79,7 @@ export function GraphExposureChart({ exposure, direction, focus, lang, open }: {
         + (fmtDate(stats.first, lang) !== fmtDate(stats.last, lang) ? " – " + fmtDate(stats.last, lang) : "") + " UTC"}</p>
     <div className="flex flex-wrap items-center gap-2 text-xs">
       {[true,false].map(value => <Button key={String(value)} size="sm" aria-pressed={chart === value} onClick={() => setChart(value)}
-        className="aria-pressed:border-brand aria-pressed:text-brand">{value ? (ru ? "Диаграмма" : "Chart") : (ru ? "Таблица" : "Table")}</Button>)}
+        className="aria-pressed:border-ink aria-pressed:text-ink">{value ? (ru ? "Диаграмма" : "Chart") : (ru ? "Таблица" : "Table")}</Button>)}
       <Select aria-label={ru ? "Фильтр категорий" : "Category filter"} value={filter} onChange={event => changeFilter(event.target.value as Filter)}>
         {(["all","labeled","unknown"] as const).map(key => <option value={key} key={key}>{labels[key]}</option>)}
       </Select>

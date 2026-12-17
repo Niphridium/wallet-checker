@@ -36,12 +36,13 @@ export default async function OpenGraphImage({ params }: { params: Promise<{ lan
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 28 }}>
-          {/* Знак Nexus: три узла и две линии, узлы в цветах риска. */}
-          <svg width="132" height="132" viewBox="0 0 24 24">
-            <path d="M5 17.5 12 6l7 8" fill="none" stroke={PALETTE.brand} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-            <circle cx="5" cy="17.5" r="3.5" fill={RISK.low.fill} />
-            <circle cx="12" cy="6" r="3.5" fill={RISK.medium.fill} />
-            <circle cx="19" cy="14" r="3.5" fill={RISK.high.fill} />
+          {/* Знак Nexus: четыре узла графа, связанные в букву N. */}
+          <svg width="132" height="132" viewBox="0 0 24 24" fill="none" stroke={PALETTE.ink} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="6" cy="18" r="2.5" />
+            <circle cx="6" cy="6" r="2.5" />
+            <circle cx="18" cy="18" r="2.5" />
+            <circle cx="18" cy="6" r="2.5" />
+            <path d="M6 15.5v-7M7.77 7.77l8.46 8.46M18 15.5v-7" />
           </svg>
           <div style={{ fontFamily: FONT.display, fontSize: 132, fontWeight: 600, lineHeight: 1, color: PALETTE.ink }}>
             {BRAND.name[lang]}

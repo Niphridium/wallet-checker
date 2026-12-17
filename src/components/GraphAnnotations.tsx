@@ -80,7 +80,7 @@ export function GraphAnnotations({ ru, items, addresses, selected, adding, onSel
     </ul>}
     {selected?.usdQuote && selected.transfer && <p className="break-words text-sm">
       {ru ? "Курс аналитика" : "Analyst rate"} · 1 {selected.transfer.asset} = {selected.usdQuote.rate} USD · {selected.usdQuote.asOf} ·{" "}
-      <a href={selected.usdQuote.source} className="break-all text-brand underline" target="_blank" rel="noreferrer">
+      <a href={selected.usdQuote.source} className="link break-all" target="_blank" rel="noreferrer">
         {ru ? "Источник курса" : "Rate source"}</a></p>}
     {selected?.hypothesis && <p className="break-all text-sm text-warn-text">{ru ? "Гипотеза" : "Hypothesis"} · {selected.hypothesis.from} → {selected.hypothesis.to}</p>}
     {!onSave && selected && <p className="whitespace-pre-wrap break-words rounded-md border border-rule p-3 text-sm">{selected.text}</p>}

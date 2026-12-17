@@ -1,21 +1,24 @@
 import Link from "next/link";
 import type { AnchorHTMLAttributes, ComponentProps, ReactNode } from "react";
 
-type Variant = "primary" | "secondary" | "quiet" | "danger";
-type Size = "md" | "sm";
+/** nav — светлая кнопка на тёмной капсуле (☰ публичной шапки). */
+type Variant = "primary" | "secondary" | "quiet" | "danger" | "nav";
+/** md — 48 px, sm — 44 px, icon — круглая кнопка 44 × 44 только со значком (обязательно aria-label). */
+type Size = "md" | "sm" | "icon";
 
 const VARIANT: Record<Variant, string> = {
-  primary: "border-transparent bg-brand text-brand-ink hover:bg-brand-hover active:bg-brand-hover",
-  secondary: "border-control bg-surface text-ink hover:border-ink hover:bg-surface-2 active:bg-surface-2",
-  quiet: "border-transparent text-brand hover:bg-surface-2 active:bg-surface-2",
-  danger: "border-transparent bg-danger text-brand-ink hover:bg-danger-text active:bg-danger-text",
+  primary: "border-transparent bg-brand text-brand-ink hover:bg-brand-hover",
+  secondary: "border-line-strong bg-surface text-ink hover:border-control hover:bg-surface-2",
+  quiet: "border-transparent bg-transparent text-ink hover:bg-surface-2",
+  danger: "border-transparent bg-danger text-surface hover:brightness-90",
+  nav: "border-transparent bg-on-nav/12 text-on-nav hover:bg-nav-chip",
 };
-const SIZE: Record<Size, string> = { md: "px-5 text-base", sm: "px-3 text-sm" };
+const SIZE: Record<Size, string> = { md: "min-h-12 px-5 text-md", sm: "min-h-11 px-4 text-sm", icon: "size-11 shrink-0 p-0" };
 
-/** Классы кнопки: общие для Button, ButtonLink и ссылок, которые должны остаться обычным <a>. */
+/** Классы кнопки-пилюли: общие для Button, ButtonLink и ссылок, которые должны остаться обычным <a>. */
 export function buttonClass(variant: Variant = "secondary", size: Size = "md") {
-  return "inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded border font-medium transition-colors duration-150 "
-    + "disabled:cursor-not-allowed disabled:border-rule disabled:bg-surface-2 disabled:text-ink-mute "
+  return "inline-flex cursor-pointer items-center justify-center gap-2 rounded-full border font-bold transition-[color,background-color,border-color,filter,translate] duration-150 "
+    + "motion-safe:active:translate-y-px disabled:cursor-not-allowed disabled:border-transparent disabled:bg-surface-2 disabled:text-ink-mute disabled:brightness-100 "
     + `${SIZE[size]} ${VARIANT[variant]}`;
 }
 

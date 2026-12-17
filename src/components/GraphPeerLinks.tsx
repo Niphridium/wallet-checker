@@ -124,7 +124,7 @@ export function GraphPeerLinks({ graph, snapshot, cy, ru, filter }: {
     {chosen && <div className="break-all rounded-md border border-rule p-2 text-xs">
       <p>{ru ? "Отправитель" : "Sender"} · {chosen.from}</p><p>{ru ? "Получатель" : "Recipient"} · {chosen.to}</p>
       <p>{formatGraphUnits(chosen.units, "USDT", locale)} USDT · {ru ? "Транзакций" : "Transactions"} · {chosen.txCount}</p>
-      <a className="inline-flex min-h-11 items-center text-brand underline" href={"https://tronscan.org/#/transaction/" + chosen.latest.txId} target="_blank" rel="noopener noreferrer">{ru ? "Последняя транзакция в TRONSCAN" : "Latest transaction on TRONSCAN"}</a>
+      <a className="link inline-flex min-h-11 items-center" href={"https://tronscan.org/#/transaction/" + chosen.latest.txId} target="_blank" rel="noopener noreferrer">{ru ? "Последняя транзакция в TRONSCAN" : "Latest transaction on TRONSCAN"}</a>
       <Button variant="quiet" size="sm" className="ml-3" onClick={() => setPicked("")}>{ru ? "Закрыть" : "Close"}</Button>
     </div>}
   </section>;

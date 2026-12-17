@@ -65,7 +65,7 @@ export function CaseDraftComparison({ ru, base, version, conflicts, choices, exc
         {conflict.field === "missingConnection" ? (ru ? "Продолжить без цвета этой связи" : "Continue without this connection color")
           : (ru ? "Продолжить без правок этого узла" : "Continue without edits to this node")}
       </label> : <div className="grid gap-2 sm:grid-cols-2">
-        {(["local", "saved"] as const).map(option => <label key={option} className="flex min-w-0 cursor-pointer items-start gap-2 rounded-md border border-rule p-2.5 text-sm has-checked:border-brand">
+        {(["local", "saved"] as const).map(option => <label key={option} className="flex min-w-0 cursor-pointer items-start gap-2 rounded-md border border-rule p-2.5 text-sm has-checked:border-ink">
           <input type="radio" name={`case-merge-${conflict.id}`} className="mt-1 accent-brand" checked={choices[conflict.id] === option}
             onChange={() => onChoose(conflict.id, option)} />
           <span className="min-w-0">

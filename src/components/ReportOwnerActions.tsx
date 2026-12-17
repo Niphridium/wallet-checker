@@ -80,7 +80,7 @@ export function ReportOwnerActions({ checkId, address, recheck, url, publicKey, 
         <a className={menuItemClass} href={href(`/entities?address=${encodeURIComponent(address)}`, lang)}>{o.labels}</a>
         <a className={menuItemClass} href={href("/account", lang)}>{o.reports}</a>
         {/* WalletBlockAction (проход 3): ссылка «Где встречался адрес» и кнопка окна блок-листа — те же пункты меню по виду. */}
-        <div className="mt-1 grid border-t border-rule pt-1 [&>a]:min-h-11 [&>a]:w-full [&>a]:rounded [&>a]:px-5 [&>a]:text-base [&>a]:no-underline [&>a]:hover:bg-surface-2 [&>button]:w-full [&>button]:justify-start [&>button]:border-transparent [&>button]:bg-transparent [&>button]:px-5 [&>button]:text-base [&>button]:text-brand [&>button]:hover:border-transparent [&>button]:hover:bg-surface-2">
+        <div className="mt-1 grid border-t border-rule pt-1 [&>a]:min-h-11 [&>a]:w-full [&>a]:rounded [&>a]:px-5 [&>a]:text-base [&>a]:no-underline [&>a]:hover:bg-surface-2 [&>button]:w-full [&>button]:justify-start [&>button]:border-transparent [&>button]:bg-transparent [&>button]:px-5 [&>button]:text-base [&>button]:text-ink [&>button]:hover:border-transparent [&>button]:hover:bg-surface-2">
           <WalletBlockAction key={address} address={address} lang={lang} url={url} publicKey={publicKey} />
         </div>
       </div>

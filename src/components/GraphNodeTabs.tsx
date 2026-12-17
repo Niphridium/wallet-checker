@@ -70,7 +70,7 @@ export function GraphNodeTabs({ ru, transfers, peers, notes, children, connectio
           event.stopPropagation();
           select(tabs[next].key);
           document.getElementById(id + "-tab-" + tabs[next].key)?.focus();
-        }}><span className="font-normal text-ink group-aria-selected:font-semibold group-aria-selected:text-brand">{label}</span></Button>)}
+        }}><span className="font-normal text-ink group-aria-selected:font-semibold group-aria-selected:text-ink">{label}</span></Button>)}
     </div>
     {tabs.map(({ key, content }) => <div key={key} id={id + "-panel-" + key} role="tabpanel"
       aria-labelledby={id + "-tab-" + key} hidden={current !== key} className="min-w-0 space-y-2" tabIndex={0}>

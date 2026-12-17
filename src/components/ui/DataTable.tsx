@@ -51,7 +51,7 @@ export function DataTable<Row>({ caption, columns, rows, rowKey, empty, footnote
           </tbody>
         </table>
       </div>
-      {footnote && <p className="mt-3 text-sm text-ink-mute">{footnote}</p>}
+      {footnote && <p className="type-small mt-3 text-ink-soft">{footnote}</p>}
     </div>
   );
 }

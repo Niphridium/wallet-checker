@@ -66,7 +66,7 @@ function HistoryList({ kind, lang, token, initial }: { kind: HistoryKind; lang: 
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <nav className="flex flex-wrap gap-2" aria-label={ru ? "Разделы истории" : "History types"}>
-        {historyKinds.map(tab => <ButtonLink size="sm" className="aria-[current=page]:border-brand aria-[current=page]:text-brand" key={tab}
+        {historyKinds.map(tab => <ButtonLink size="sm" className="aria-[current=page]:border-ink aria-[current=page]:text-ink" key={tab}
           href={href(`/analysis/history?kind=${tab}`, lang)} aria-current={tab === kind ? "page" : undefined}>
           {tab === "wallet" ? (ru ? "Кошельки" : "Wallets") : (ru ? "Транзакции" : "Transactions")}
         </ButtonLink>)}

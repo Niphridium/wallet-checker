@@ -4,11 +4,11 @@ import { href, type Lang } from "@/lib/i18n";
 
 type EmptyStateProps = { title: string; text: string; action?: ReactNode; icon?: ReactNode };
 
-/** Пустое место учит: что здесь появится и как это получить; одна кнопка. */
+/** Пустое место учит: что здесь появится и как это получить; пунктирная рамка и одна кнопка. */
 export function EmptyState({ title, text, action, icon }: EmptyStateProps) {
   return (
-    <div className="flex flex-col items-start gap-2 py-6">
-      {icon && <span aria-hidden className="text-ink-mute">{icon}</span>}
+    <div className="flex flex-col items-start gap-2 rounded-card border border-dashed border-line-strong px-5 py-6 sm:px-6">
+      {icon && <span aria-hidden className="text-ink-soft">{icon}</span>}
       <p className="type-h3">{title}</p>
       <p className="max-w-prose text-ink-soft">{text}</p>
       {action && <div className="mt-2">{action}</div>}

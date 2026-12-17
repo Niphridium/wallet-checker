@@ -102,7 +102,7 @@ export function GraphCounterparties({ id, edges, nodes, views, observations, ass
     <div role="group" aria-label={ru ? "Направление переводов" : "Transfer direction"} className="flex flex-wrap gap-1 text-xs">
       {(["all", "received", "sent"] as const).map(key => <Button key={key} size="sm" aria-pressed={direction === key}
         onClick={() => { setDirection(key); setLimit(20); }}
-        className="aria-pressed:border-brand aria-pressed:bg-surface-2 aria-pressed:text-brand">
+        className="aria-pressed:border-ink aria-pressed:bg-surface-2 aria-pressed:text-ink">
         {key === "all" ? (ru ? "Все" : "All") : key === "received" ? (ru ? "Отправители" : "Senders") : (ru ? "Получатели" : "Recipients")}
       </Button>)}
     </div>
@@ -168,7 +168,7 @@ export function GraphCounterparties({ id, edges, nodes, views, observations, ass
                 {flow.edges.length === 1 ? <Button variant="quiet" size="sm" className="max-w-full"
                   aria-label={title + " · " + amount} onClick={() => open(flow.edges[0])}><span className="min-w-0 text-left">{value}</span></Button>
                   : <span className="block py-3">{value}</span>}
-                {flow.edges.length > 1 && <details><summary className="min-h-11 cursor-pointer py-3 text-brand">{ru ? "Из чего сумма" : "Amount breakdown"}</summary>
+                {flow.edges.length > 1 && <details><summary className="min-h-11 cursor-pointer py-3 font-semibold text-ink">{ru ? "Из чего сумма" : "Amount breakdown"}</summary>
                   <div className="grid">{flow.edges.map((edge, i) => <Button key={edge.id} variant="quiet" size="sm" onClick={() => open(edge)} fullWidth>
                     <span className="block w-full min-w-0 text-left">{usdAnnotations ? edge.asset + " · " + connectionUsdLabel(connectionUsdEstimate(usdAnnotations, edge), ru) : title + " · " + (i + 1)}</span>
                   </Button>)}</div>
@@ -252,7 +252,7 @@ function PeerActivity({ row, months, lang, open }: {
           const count = row.monthly.get(month)?.length ?? 0;
           const description = label(month) + " · " + count;
           // Столбик лежит поверх всей кнопки: его ширина не зависит от внутренних отступов Button.
-          return <Button key={month} variant="quiet" size="sm" fullWidth className="relative aria-pressed:border-brand"
+          return <Button key={month} variant="quiet" size="sm" fullWidth className="relative aria-pressed:border-ink"
             disabled={!count} title={description} aria-label={description} aria-pressed={expanded && period === month}
             onClick={() => show(month)}>
             <span aria-hidden="true" className="absolute inset-x-2 inset-y-2 flex items-end">

@@ -15,7 +15,7 @@ export function TransferUsdEstimate({ asset, units, transferAt, quote, apply, ru
     {quote && <p className="flex flex-wrap items-baseline gap-x-2">
       <strong>{transferUsdLabel(asset, quote, ru)}</strong>
       <span>{ru ? "Курс аналитика" : "Analyst rate"} · 1 {asset} = {quote.rate} USD · {quote.asOf.replace("T", " ").replace(/(?:\.000)?Z$/, " UTC")}</span>
-      <a className="break-all text-brand underline" href={quote.source} target="_blank" rel="noreferrer">{new URL(quote.source).hostname}</a>
+      <a className="link break-all" href={quote.source} target="_blank" rel="noreferrer">{new URL(quote.source).hostname}</a>
     </p>}
     {apply && <Button variant="quiet" size="sm" aria-expanded={editing}
       onClick={() => { setEditing(!editing); setInvalid(false); }}>{quote ? (ru ? "Изменить курс" : "Edit rate") : (ru ? "Оценить в USD" : "Estimate in USD")}</Button>}

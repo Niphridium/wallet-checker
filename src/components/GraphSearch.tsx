@@ -70,7 +70,7 @@ export function GraphSearch({ graph, visible, annotations, views, ru, select, sn
           <span className="block w-full min-w-0 py-1 text-left font-normal text-ink">
             <span className="text-xs text-ink-soft">{names[match.kind]}{savedOnly ? (ru ? " · Из снимка" : " · From snapshot") : outside && (ru ? " · Показать в полном графе" : " · Show in full graph")}</span>
             <span className="block break-all font-medium">{match.title}</span>
-            {match.categories && <span className="block text-xs text-brand">{match.categories.map(category => categoryNames[category][ru ? "ru" : "en"]).join(" · ")}</span>}
+            {match.categories && <span className="block text-xs text-ink-soft">{match.categories.map(category => categoryNames[category][ru ? "ru" : "en"]).join(" · ")}</span>}
             {match.detail && <span className="block break-all text-xs text-ink-soft">{match.detail}</span>}
           </span>
         </Button>;

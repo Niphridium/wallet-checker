@@ -46,7 +46,7 @@ export function applyGraphLabels(cy: Core, views: CaseNodeViews | undefined, opt
     });
   });
 }
-/** Семейство шрифта интерфейса для холста и выгрузок: next/font прячет имя Inter за переменной --font-sans. */
+/** Семейство шрифта интерфейса для холста и выгрузок: next/font прячет имя Manrope за переменной --font-sans; FONT.sans — запасное имя. */
 export function canvasFontFamily(element: Element | null | undefined) {
   const family = element ? getComputedStyle(element).getPropertyValue("--font-sans").trim() : "";
   return [family, FONT.sans, "sans-serif"].filter(Boolean).join(", ");

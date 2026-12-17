@@ -97,7 +97,7 @@ export function GraphNodeTransactions({ links, address, lang, open, annotations,
       <Field label={ru ? "С даты (UTC)" : "From (UTC)"}><Input type="date" value={from} max={through || undefined} onChange={e => dates(e.target.value, through)} /></Field>
       <Field label={ru ? "По дату (UTC)" : "Through (UTC)"}><Input type="date" value={through} min={from || undefined} onChange={e => dates(from, e.target.value)} /></Field>
       {(undated.length > 0 || onlyUndated) && <Button size="sm" aria-pressed={onlyUndated}
-        className="aria-pressed:border-brand aria-pressed:text-brand"
+        className="aria-pressed:border-ink aria-pressed:text-ink"
         onClick={() => { dates("", ""); setOnlyUndated(!onlyUndated); }}>
         {ru ? "Без даты" : "Undated"} · {undated.length}
       </Button>}

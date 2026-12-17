@@ -1074,7 +1074,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
             "target-arrow-shape": "vee", "target-arrow-color": GRAPH.path, "curve-style": "unbundled-bezier", "control-point-distances": [38] } },
           { selector: 'edge[kind = "owner"]', style: { "line-color": GRAPH.riskHigh, width: 2.5, "line-style": "dashed", color: GRAPH.label } },
           { selector: 'edge[kind = "wallet"]', style: { "line-color": GRAPH.riskHigh, width: 1.5, "line-style": "dotted" } },
-          { selector: 'edge[kind = "transfer"]', style: { "target-arrow-shape": "triangle", "target-arrow-color": simpleFlow ? GRAPH.edge : PALETTE.brand, "line-color": simpleFlow ? GRAPH.edge : PALETTE.brand, "arrow-scale": simpleFlow ? 1.5 : 1, "overlay-padding": 8 } },
+          { selector: 'edge[kind = "transfer"]', style: { "target-arrow-shape": "triangle", "target-arrow-color": simpleFlow ? GRAPH.edge : GRAPH.outflow, "line-color": simpleFlow ? GRAPH.edge : GRAPH.outflow, "arrow-scale": simpleFlow ? 1.5 : 1, "overlay-padding": 8 } },
           { selector: 'edge[kind = "transfer"][direction = "in"]', style: { "target-arrow-color": GRAPH.edge, "line-color": GRAPH.edge } },
           { selector: 'edge[kind][kind != "transfer"][kind != "owner"][kind != "wallet"]', style: { "line-color": GRAPH.nodeFill, "target-arrow-shape": "triangle", "target-arrow-color": GRAPH.nodeBorder, "arrow-scale": 0.8 } },
           ...(simpleFlow ? [
@@ -1371,7 +1371,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
     : `Nodes: ${visible.nodes.length} of ${matchingGraph.nodes.length} · Transfer links: ${flowEdges.length} of ${matchingFlows.length}`;
   const hasCanvasContent = visible.nodes.length > 0 || annotations.length > 0;
   // Нажатая кнопка-переключатель: рамка и фон бренда.
-  const pressedClass = "aria-pressed:border-brand aria-pressed:bg-brand-tint aria-pressed:text-brand";
+  const pressedClass = "aria-pressed:border-ink aria-pressed:bg-brand-tint aria-pressed:text-ink";
   const layoutButton = !workspace && <Button size="sm" className={pressedClass} aria-pressed={columnView}
     title={ru ? "Колонки: отправители слева, получатели справа. Без них — звезда вокруг адреса." : "Columns: senders on the left, recipients on the right. Off: a star around the address."}
     onClick={() => setColumnView(value => !value)}>{ru ? "Колонки" : "Columns"}</Button>;
@@ -1721,7 +1721,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
       {desktop && graphSearch && <div className="min-w-0 flex-[2_1_13rem]">{graphSearch}</div>}
       <div role="group" aria-label={ru ? "Инструменты графа" : "Graph tools"} className="flex shrink-0 items-center gap-2">
         {editControls}
-        {showFilters && <Button size="sm" className="relative aria-expanded:border-brand aria-expanded:bg-brand-tint aria-expanded:text-brand max-sm:size-11 max-sm:p-0"
+        {showFilters && <Button size="sm" className="relative aria-expanded:border-ink aria-expanded:bg-brand-tint aria-expanded:text-ink max-sm:size-11 max-sm:p-0"
           aria-expanded={filtersOpen} aria-controls={filtersOpen ? filtersId : undefined} title={(ru ? "Фильтры" : "Filters") + (filterCount ? ` · ${filterCount}` : "")}
           onClick={() => setFiltersOpen(open => !open)}>
           <SlidersHorizontal size={16} aria-hidden />
@@ -1866,7 +1866,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
         </div>}
         {activeEvidence && activeEvidence.length > 0 && <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-ink-soft">
           {ru ? "Доказательства связи" : "Connection evidence"}
-          {activeEvidence.map(item => <a key={item.label} className="text-brand underline" href={item.href}>{item.label}</a>)}
+          {activeEvidence.map(item => <a key={item.label} className="link" href={item.href}>{item.label}</a>)}
         </p>}
         <GraphEdgeTransactions key={[activeEdge.id, activeEdge.source, activeEdge.target, activeEdge.asset].join("|")} edge={activeEdge} lang={lang} hit={selection.found}
           annotations={annotations} valueTransfer={onChangeAnnotation ? (txId, quote, existing) => {
@@ -2005,19 +2005,19 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
                       <span className="text-xs text-ink-soft">{movement}</span>
                       {edge.asset && edge.volume !== undefined && <span className="font-medium tabular-nums">{edgeAmount(edge, d.locale)} {edge.asset}</span>}
                     </span>
-                    <span className="block break-all text-xs text-brand" title={node?.address}>{node ? displayNodeLabel(node, nodeViews) : peer}</span>
+                    <span className="block break-all text-xs text-ink" title={node?.address}>{node ? displayNodeLabel(node, nodeViews) : peer}</span>
                   </span>
                 </Button>
               </li>;
             })}
           </ul>}
-          {inspectorNode.address && <p className="mt-2"><a className="inline-flex min-h-11 items-center text-brand underline" target="_blank" rel="noreferrer"
+          {inspectorNode.address && <p className="mt-2"><a className="link inline-flex min-h-11 items-center" target="_blank" rel="noreferrer"
             href={href("/entities?address=" + encodeURIComponent(inspectorNode.address), lang)}>
             {ru ? "Метки адреса в каталоге ↗" : "Address labels in catalog ↗"}
           </a></p>}
-          {inspectorNode.address && (!checkId || inspectorNode.type !== "address") && <a className="inline-flex min-h-11 items-center text-brand underline" href={href(`/report/${inspectorNode.address}`, lang)}>{ru ? "Открыть отдельную проверку" : "Open a separate check"}</a>}
+          {inspectorNode.address && (!checkId || inspectorNode.type !== "address") && <a className="link inline-flex min-h-11 items-center" href={href(`/report/${inspectorNode.address}`, lang)}>{ru ? "Открыть отдельную проверку" : "Open a separate check"}</a>}
           {/* Entity nodes come only from reports saved while OpenSanctions was used. */}
-          {inspectorNode.type === "entity" && <a className="inline-flex min-h-11 items-center text-brand underline" target="_blank" rel="noreferrer" href={`https://www.opensanctions.org/entities/${encodeURIComponent(inspectorNode.id.slice(2))}/`}>OpenSanctions</a>}
+          {inspectorNode.type === "entity" && <a className="link inline-flex min-h-11 items-center" target="_blank" rel="noreferrer" href={`https://www.opensanctions.org/entities/${encodeURIComponent(inspectorNode.id.slice(2))}/`}>OpenSanctions</a>}
           {activeView?.pinned && <p className="mt-2 text-xs text-ink-soft">{ru ? "Положение закреплено" : "Position pinned"}</p>}
           {walletStatus && <p className="mt-1 text-ink-soft" role="status">{
             walletStatus === "loading" ? (ru ? "Загружаем второй уровень…" : "Loading the second hop…")
@@ -2109,7 +2109,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
         {workspace && <div className="pointer-events-none absolute inset-x-2 top-2 z-[1] flex flex-wrap items-start gap-2">
           {connectionNode && !drawingArrow && <Button size="sm" onClick={openAddressConnections}
             title={connectionNode.address} className="pointer-events-auto max-w-full flex-wrap shadow-pop">
-            <span className="font-semibold text-brand">{ru ? "Связи адреса" : "Address connections"} · {peerCount}</span>
+            <span className="font-semibold text-ink">{ru ? "Связи адреса" : "Address connections"} · {peerCount}</span>
             <span className="font-mono text-xs text-ink-soft" translate="no">{compactAddresses.get(connectionNode.address!)}</span>
           </Button>}
           {sheet && hasDetails && <Button size="sm" className="pointer-events-auto shadow-pop" aria-haspopup="dialog" onClick={() => setSheetOpen(true)}>{sheetLabel}</Button>}

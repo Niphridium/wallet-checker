@@ -1,14 +1,23 @@
 "use client";
 
-import { ChevronDown } from "lucide-react";
+import { Ellipsis } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { buttonClass } from "@/components/ui/Button";
+
+type MoreMenuProps = {
+  /** Подпись тихой пилюли «⋯ Ещё»; при своей кнопке (summary) — её aria-label. */
+  label: string;
+  children: ReactNode;
+  /** Своя кнопка вместо «⋯ Ещё», например круглая буква учётной записи; её классы — summaryClassName. */
+  summary?: ReactNode;
+  summaryClassName?: string;
+};
 
 /**
  * Меню «Ещё» (правило 13): родной <details>. Enter и пробел открывают, Esc закрывает и возвращает фокус,
  * стрелки ходят по пунктам, щелчок вне меню и выбор пункта закрывают его. Пункты — Button или ButtonLink с variant="quiet".
  */
-export function MoreMenu({ label, children, summaryClassName }: { label: string; children: ReactNode; summaryClassName?: string }) {
+export function MoreMenu({ label, children, summary, summaryClassName }: MoreMenuProps) {
   const menu = useRef<HTMLDetailsElement>(null);
   const [open, setOpen] = useState(false);
   const [side, setSide] = useState<"left" | "right">("right");
@@ -54,10 +63,12 @@ export function MoreMenu({ label, children, summaryClassName }: { label: string;
   return (
     <details ref={menu} className="relative" onToggle={toggle} onKeyDown={keys}
       onClick={event => { if ((event.target as HTMLElement).closest("[data-menu-list] a, [data-menu-list] button")) menu.current?.removeAttribute("open"); }}>
-      <summary className={`${buttonClass("secondary", "sm")} list-none [&::-webkit-details-marker]:hidden${summaryClassName ? ` ${summaryClassName}` : ""}`}>
-        {label}<ChevronDown aria-hidden className="size-4" />
-      </summary>
-      <div data-menu-list className={`absolute top-full z-40 mt-1 flex w-64 max-w-[calc(100vw-2rem)] flex-col rounded-md border border-rule bg-surface p-1 shadow-pop ${side === "right" ? "right-0" : "left-0"} [&>*]:w-full [&>*]:justify-start [&>*]:text-left`}>
+      {summary === undefined
+        ? <summary className={`${buttonClass("quiet", "sm")} list-none pr-4 pl-3 [&::-webkit-details-marker]:hidden`}>
+          <Ellipsis aria-hidden className="size-5" />{label}
+        </summary>
+        : <summary aria-label={label} className={`cursor-pointer list-none [&::-webkit-details-marker]:hidden${summaryClassName ? ` ${summaryClassName}` : ""}`}>{summary}</summary>}
+      <div data-menu-list className={`absolute top-full z-40 mt-2 flex w-64 max-w-[calc(100vw-2rem)] flex-col gap-0.5 rounded-md border border-rule bg-surface p-1.5 text-ink shadow-pop ${side === "right" ? "right-0" : "left-0"} [&>*]:w-full [&>*]:justify-start [&>*]:text-left`}>
         {children}
       </div>
     </details>

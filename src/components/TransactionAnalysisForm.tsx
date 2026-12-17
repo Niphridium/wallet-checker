@@ -207,7 +207,7 @@ function TransactionResult({ result, lang, action, token }: { token?: string; re
     ...(tx.timestamp !== undefined ? [[t.date, `${fmtDateTime(new Date(tx.timestamp).toISOString(), lang)} UTC`]] : []),
     ...(tx.feeUnits !== undefined ? [[t.fee, formatTransactionAmount(tx.feeUnits, btc ? "BTC" : "TRX", lang)]] : []),
   ];
-  const statusColor = tx.status === "confirmed" ? "bg-brand-tint text-brand" : "border border-rule text-warn-text";
+  const statusColor = tx.status === "confirmed" ? "bg-ok-bg text-ok" : "border border-rule text-warn-text";
   return <div className="space-y-4">
     <section className={panel} aria-labelledby="transaction-details">
       <div className="flex flex-wrap items-center gap-2">

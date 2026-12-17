@@ -14,13 +14,13 @@ type PanelProps = {
   children: ReactNode;
 };
 
-/** Панель: фон surface, рамка rule. Панель в панель не вкладывается — внутри разделяет линия border-t border-rule. */
+/** Карточка: белая, радиус 18, рамка rule и мягкая тень. Панель в панель не вкладывается — внутри разделяет линия border-t border-rule. */
 export function Panel({ as: Tag = "div", title, titleId, aside, tone = "plain", padding = "md", children }: PanelProps) {
   return (
-    <Tag aria-labelledby={title ? titleId : undefined} className={`rounded-md border border-rule ${TONE[tone]}${padding === "md" ? " p-4 sm:p-5" : ""}`}>
+    <Tag aria-labelledby={title ? titleId : undefined} className={`rounded-card border border-rule shadow-card ${TONE[tone]}${padding === "md" ? " p-5 sm:p-6" : ""}`}>
       {(title || aside) && (
-        <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-          {title && <h2 id={titleId} className="type-h3">{title}</h2>}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          {title && <h2 id={titleId} className="type-h2">{title}</h2>}
           {aside}
         </div>
       )}

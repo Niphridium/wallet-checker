@@ -11,24 +11,30 @@ type TabsProps = {
   label: string;
   /** Без href — вкладки внутри страницы. */
   onSelect?: (id: string) => void;
+  /** false — сегменты прямо на фоне страницы, без серой дорожки (второй слой рабочего места). */
+  track?: boolean;
 };
 
-const tab = "inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-3 text-sm font-medium transition-colors duration-150";
-const state = (selected: boolean) => (selected ? "border-accent text-ink" : "border-transparent text-ink-soft hover:text-ink");
+/** Сегменты «Стеклянного пульта»: пилюли 44 px, выбранная — белая плашка с тенью; на дорожке 14 px, во втором слое 15 px. */
+const SEGMENT = "inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 transition-colors duration-150";
+const segment = (track: boolean, selected: boolean) => `${SEGMENT} ${track ? "text-sm" : "text-md"} ${selected
+  ? "bg-surface font-bold text-ink shadow-plate" : "font-semibold text-ink-soft hover:text-ink"}`;
+/** Дорожка уже экрана прокручивается вбок сама, страница не расползается. */
+const frame = (track: boolean) => `max-w-full overflow-x-auto [scrollbar-width:none] ${track ? "w-fit rounded-full bg-surface-2 p-1" : "p-1"}`;
 
 function Label({ item }: { item: TabItem }) {
-  return <>{item.label}{item.count !== undefined && <span className="type-caption rounded-full bg-surface-2 px-2 text-ink-soft">{item.count}</span>}</>;
+  return <>{item.label}{item.count !== undefined && <span className="font-semibold text-ink-soft tabular-nums">{item.count}</span>}</>;
 }
 
 /** С href — навигация по страницам (aria-current); без href — role="tablist" со стрелками клавиатуры. */
-export function Tabs({ items, current, label, onSelect }: TabsProps) {
+export function Tabs({ items, current, label, onSelect, track = true }: TabsProps) {
   if (items.every((item) => item.href)) {
     return (
-      <nav aria-label={label} className="overflow-x-auto">
-        <ul className="flex border-b border-rule">
+      <nav aria-label={label} className={frame(track)}>
+        <ul className="flex gap-1">
           {items.map((item) => (
             <li key={item.id} className="flex">
-              <Link href={item.href!} aria-current={item.id === current ? "page" : undefined} className={`${tab} ${state(item.id === current)}`}>
+              <Link href={item.href!} aria-current={item.id === current ? "page" : undefined} className={segment(track, item.id === current)}>
                 <Label item={item} />
               </Link>
             </li>
@@ -48,10 +54,10 @@ export function Tabs({ items, current, label, onSelect }: TabsProps) {
   }
 
   return (
-    <div role="tablist" aria-label={label} onKeyDown={move} className="flex overflow-x-auto border-b border-rule">
+    <div role="tablist" aria-label={label} onKeyDown={move} className={`flex gap-1 ${frame(track)}`}>
       {items.map((item) => (
         <button key={item.id} type="button" role="tab" aria-selected={item.id === current} tabIndex={item.id === current ? 0 : -1}
-          onClick={() => onSelect?.(item.id)} className={`${tab} ${state(item.id === current)}`}>
+          onClick={() => onSelect?.(item.id)} className={`${segment(track, item.id === current)} cursor-pointer`}>
           <Label item={item} />
         </button>
       ))}

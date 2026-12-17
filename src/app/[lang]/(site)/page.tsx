@@ -60,7 +60,7 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
             const Icon = CHECK_ICON[c.id];
             return (
               <li key={c.id} className="flex gap-4 py-5">
-                <Icon aria-hidden className="mt-0.5 size-6 shrink-0 text-brand" />
+                <Icon aria-hidden className="mt-0.5 size-6 shrink-0 text-accent" />
                 <div className="min-w-0">
                   <h3 className="type-h3">{c.title}</h3>
                   <p className="mt-1 text-ink-soft">{c.text}</p>
@@ -90,7 +90,7 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
             <ul className="mt-6 grid gap-3 sm:grid-cols-2">
               {h.pdfBullets.map((t) => (
                 <li key={t} className="flex gap-3">
-                  <Check aria-hidden className="mt-0.5 size-5 shrink-0 text-brand" />
+                  <Check aria-hidden className="mt-0.5 size-5 shrink-0 text-ink" />
                   {t}
                 </li>
               ))}

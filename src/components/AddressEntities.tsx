@@ -27,7 +27,7 @@ export function AddressEntities({ url, publicKey, lang, address, exactOnly = fal
 export function GraphEntityPicker({ token, lang, chain, pick }: { token: string; lang: Lang; chain?: Chain; pick: Picker }) {
   const [open, setOpen] = useState(false);
   return <details onToggle={event => setOpen(event.currentTarget.open)} className="rounded-md border border-rule px-2 text-sm open:pb-2">
-    <summary className="min-h-11 cursor-pointer py-3 text-brand">{lang === "ru" ? "Найти адрес по названию" : "Find an address by name"}</summary>
+    <summary className="min-h-11 cursor-pointer py-3 font-semibold text-ink">{lang === "ru" ? "Найти адрес по названию" : "Find an address by name"}</summary>
     {open && <Catalog token={token} lang={lang} address="" exactOnly={false} chain={chain} pick={pick} />}
   </details>;
 }

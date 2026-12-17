@@ -85,7 +85,7 @@ export function PersonalLists({ token, lang, entryId, initialAddress }: { token:
         const counts = result?.counts;
         const count = category === "all" ? counts && counts.blacklist + counts.trusted : counts?.[category];
         return <Button key={category} size="sm" aria-pressed={search.category === category}
-          className="aria-pressed:border-brand aria-pressed:bg-brand/10 aria-pressed:text-brand"
+          className="aria-pressed:border-ink aria-pressed:bg-brand/10 aria-pressed:text-ink"
           onClick={() => {
             setSearch({ ...search, category, page: 0 });
             setDraft({ ...draft, category });
@@ -135,7 +135,7 @@ export function PersonalLists({ token, lang, entryId, initialAddress }: { token:
       </div>
       <Button type="submit" size="sm" className="col-span-2 xl:col-span-1">{ru ? "Найти" : "Search"}</Button>
     </form>}
-    {notice && <p role="status" className="text-sm text-brand">{notice}</p>}
+    {notice && <p role="status" className="text-sm text-ink">{notice}</p>}
     {loading && <p role="status" className="text-sm text-ink-soft">{ru ? "Загружаем списки…" : "Loading lists…"}</p>}
     {!loading && !result && <Notice kind="error" live title={ru ? "Списки не загрузились" : "Lists did not load"}
       action={<Button size="sm" onClick={refresh}>{ru ? "Повторить" : "Retry"}</Button>}>
@@ -331,7 +331,7 @@ function CsvListImport({ token, lang, imported, details }: {
       </div>
     </fieldset>
     {error && <div className="mt-3"><Notice kind="error" live>{error}</Notice></div>}
-    {status && <p role="status" className="mt-3 text-sm text-brand">{status}</p>}
+    {status && <p role="status" className="mt-3 text-sm text-ink">{status}</p>}
     {preview && <div className="mt-3 rounded-md border border-rule p-3 text-sm">
       <p>{ru ? "Готово" : "Ready"} · {preview.rows.length} / {ru ? "дубли" : "duplicates"} · {preview.duplicates} / {ru ? "ошибки" : "errors"} · {preview.errors.length}</p>
       {preview.errors.slice(0, 10).map(item => <p className="mt-1 text-warn-text" key={item.row}>{ru ? "Строка" : "Row"} {item.row} · {item.message}</p>)}

@@ -248,7 +248,7 @@ export function GraphEdgeTransactions({ edge, lang, hit, annotate, annotations =
         const units = graphTxUnits(tx, edge.asset)?.toString();
         const transferAt = time === undefined ? undefined : new Date(time).toISOString();
         const estimate = savedTransferEstimate(annotations, edge, tx)?.annotation;
-        return <li key={tx.txId} style={expanded ? gridStyle : undefined} aria-current={tx.txId === hit?.txId || undefined} className={`flex flex-wrap items-baseline gap-x-3 gap-y-1 aria-[current=true]:border-l-2 aria-[current=true]:border-brand aria-[current=true]:pl-2 ${expanded ? columns + (tableView.compact ? " py-1" : " py-3") : ""}`}>
+        return <li key={tx.txId} style={expanded ? gridStyle : undefined} aria-current={tx.txId === hit?.txId || undefined} className={`flex flex-wrap items-baseline gap-x-3 gap-y-1 aria-[current=true]:border-l-2 aria-[current=true]:border-ink aria-[current=true]:pl-2 ${expanded ? columns + (tableView.compact ? " py-1" : " py-3") : ""}`}>
           <div className={expanded ? "flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1" : "contents"}>
             <label className="grid min-h-11 min-w-11 cursor-pointer place-items-center">
               <input type="checkbox" checked={checked.has(tx.txId)} aria-label={(ru ? "Выбрать " : "Select ") + tx.txId}
@@ -259,7 +259,7 @@ export function GraphEdgeTransactions({ edge, lang, hit, annotate, annotations =
                   setChecked(next);
                 }} />
             </label>
-            {edge.asset ? <a translate="no" className="inline-flex min-h-11 min-w-0 items-center break-all font-mono text-brand underline" target="_blank" rel="noreferrer"
+            {edge.asset ? <a translate="no" className="inline-flex min-h-11 min-w-0 items-center break-all font-mono link" target="_blank" rel="noreferrer"
               href={transactionUrl({ txId: tx.txId, asset: edge.asset })}>{tx.txId}</a> : <span translate="no" className="break-all font-mono">{tx.txId}</span>}
             <CopyHash txId={tx.txId} ru={ru} />
           </div>

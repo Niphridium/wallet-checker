@@ -24,7 +24,7 @@ export function GraphTransferFilters({ ru, assets, applied, initialInput, suspen
       <span className="mr-2 text-ink-soft">{ru ? "Актив" : "Asset"}</span>
       {(["", ...assets] as const).map(asset => <Button size="sm" disabled={suspended} key={asset}
         aria-pressed={(applied?.asset ?? "") === asset}
-        className="aria-pressed:border-brand aria-pressed:text-brand"
+        className="aria-pressed:border-ink aria-pressed:text-ink"
         onClick={() => {
           change({ asset, minimum: "" });
           const next = { ...applied, asset: asset || undefined };
@@ -33,7 +33,7 @@ export function GraphTransferFilters({ ru, assets, applied, initialInput, suspen
     </div>}
     <div className="mb-3 text-sm"><Disclosure tone="panel" summary={<>
       {ru ? "Фильтры переводов" : "Transfer filters"}
-      {applied && <span className="font-normal text-brand">{suspended ? (ru ? "На паузе" : "Paused") : (ru ? "Применены" : "Applied")}</span>}
+      {applied && <span className="font-normal text-ink-soft">{suspended ? (ru ? "На паузе" : "Paused") : (ru ? "Применены" : "Applied")}</span>}
     </>}>
     <form className="space-y-2" onSubmit={event => {
       event.preventDefault();

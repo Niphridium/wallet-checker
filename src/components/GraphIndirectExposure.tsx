@@ -39,7 +39,7 @@ export function GraphIndirectExposure({ focus, edges, observations, lang, open, 
         : "Each path shows the closest pair of successive transfers on the visible graph. Review both transactions to assess the source of funds."}</p>
       <div className="flex flex-wrap gap-2">{(["out","in"] as const).map(value => <Button key={value} size="sm"
         aria-pressed={direction === value} onClick={() => { setDirection(value); setLimit(10); }}
-        className="aria-pressed:border-brand aria-pressed:text-brand">
+        className="aria-pressed:border-ink aria-pressed:text-ink">
         {value === "out" ? (ru ? "От адреса" : "From address") : (ru ? "К адресу" : "To address")}</Button>)}</div>
       <Field label={ru ? "Интервал между переводами" : "Time between transfers"}>
         <Select value={hours} onChange={event => { setHours(Number(event.target.value)); setLimit(10); }}>
@@ -78,7 +78,7 @@ export function GraphIndirectExposure({ focus, edges, observations, lang, open, 
             <Button variant="quiet" size="sm" onClick={() => open(edge, witness.txId)} className="mr-2">
               {ru ? "Открыть связь" : "Open connection"}</Button>
             <a href={transactionUrl({ asset: edge.asset!, txId: witness.txId })} target="_blank" rel="noreferrer"
-              title={witness.txId} className="inline-flex min-h-11 items-center text-brand underline">{shortAddr(witness.txId)}</a>
+              title={witness.txId} className="link inline-flex min-h-11 items-center">{shortAddr(witness.txId)}</a>
             {" · "}{fmtDateTime(new Date(witness.time).toISOString(), lang, true)} UTC
           </div>)}
           {pathAction?.(graphRouteSelection(first, second))}

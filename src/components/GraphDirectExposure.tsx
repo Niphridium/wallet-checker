@@ -20,7 +20,7 @@ export function GraphDirectExposure({ focus, links, observations, usdAnnotations
       <p className="text-xs text-ink-soft">{usdAnnotations ? (ru ? "Доли рассчитаны от суммы переводов с сохранённым курсом в выбранном направлении." : "Shares use the value of transfers with a saved rate in the selected direction.") : ru ? "Доля объёма на видимых связях по меткам из сохранённых проверок." : "Share of the volume on visible links, using labels from saved checks."}</p>
       <div role="group" aria-label={ru ? "Направление переводов" : "Transfer direction"} className="flex flex-wrap gap-1">
         {(["in", "out"] as const).map(value => <Button key={value} size="sm" aria-pressed={direction === value}
-          className="aria-pressed:border-brand aria-pressed:text-brand"
+          className="aria-pressed:border-ink aria-pressed:text-ink"
           onClick={() => setDirection(value)}>{value === "in" ? (ru ? "Получено" : "Received") : (ru ? "Отправлено" : "Sent")}</Button>)}
       </div>
       {!assets.length && <p role="status" className="text-xs">{ru ? "В этом направлении нет видимых связей." : "No visible connections in this direction."}</p>}

@@ -76,7 +76,7 @@ function BlockDialog({ token, address, lang }: Required<Pick<Props, "token" | "a
       </div>
       <p className="my-3 break-all rounded-md bg-surface-2 p-3 font-mono text-xs">{address}</p>
       {saved ? <div className="space-y-3">
-        <p role="status" className="text-brand">{ru ? "Адрес добавлен в блок-лист." : "Address added to blocklist."}</p>
+        <p role="status" className="text-ink">{ru ? "Адрес добавлен в блок-лист." : "Address added to blocklist."}</p>
         <div className="flex flex-wrap items-center gap-3">
           <Button size="sm" onClick={() => dialog.current?.close()}>{ru ? "Готово" : "Done"}</Button>
           {openLink(saved)}
@@ -163,7 +163,7 @@ function ListEntrySource({ source, ru }: { source: string; ru: boolean }) {
   const url = personalSourceUrl(source);
   const label = ru ? "Источник записи" : "Entry source";
   return <p className="mt-1 break-words text-ink-soft">{label} · {url
-    ? <a href={url} target="_blank" rel="noopener noreferrer" className="text-brand underline underline-offset-2">{new URL(url).hostname} ↗</a>
+    ? <a href={url} target="_blank" rel="noopener noreferrer" className="link">{new URL(url).hostname} ↗</a>
     : source}</p>;
 }
 
@@ -220,7 +220,7 @@ function LiveWalletStatus({ address, lang, token }: Required<Pick<Props, "addres
         {conflict && <p className="font-semibold text-warn-text">{ru ? "Адрес одновременно в чёрном списке и в доверенных." : "Address is both blocked and trusted."}</p>}
         <ul className="space-y-1.5">{matches.map(m => <li key={m.listId ?? m.id} className="break-words">
           <a target="_blank" rel="noopener noreferrer" href={href(m.listId ? namedWalletPath(m.listId, address) : "/lists?entry=" + m.id, lang)}
-            className={`inline-flex min-h-11 items-center underline underline-offset-2 wrap-anywhere ${m.category === "blacklist" ? "text-warn-text" : m.category === "trusted" ? "text-brand" : "text-ink"}`}>
+            className={`inline-flex min-h-11 items-center underline underline-offset-2 wrap-anywhere ${m.category === "blacklist" ? "text-warn-text" : m.category === "trusted" ? "text-ok" : "text-ink"}`}>
             {m.category === "custom" ? (ru ? "Список" : "Custom") : personalCategoryLabel[m.category][lang]} · {m.label} ↗
           </a>
           {m.valid_until && <span className="text-ink-soft"> · {ru ? "по" : "through"} {m.valid_until} UTC</span>}

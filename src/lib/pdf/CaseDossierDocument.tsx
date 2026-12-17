@@ -30,7 +30,7 @@ const s = StyleSheet.create({
   muted: { color: PALETTE.inkSoft, marginBottom: 5 },
   row: { paddingVertical: 6, borderBottomWidth: 0.5, borderColor: PALETTE.rule },
   hash: { fontFamily: [FONT.mono, FONT.sans], fontSize: 8 },
-  link: { fontFamily: [FONT.mono, FONT.sans], fontSize: 8, color: PALETTE.brand, marginTop: 2 },
+  link: { fontFamily: [FONT.mono, FONT.sans], fontSize: 8, color: PALETTE.ink, textDecoration: "underline", marginTop: 2 },
   notes: { marginTop: 3 },
 });
 

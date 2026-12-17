@@ -77,7 +77,7 @@ function CasePicker({ archived, token, lang }: { archived: boolean; token: strin
       {!rows?.length && <p>{ru ? "Кейсы с таким названием не найдены." : "No cases match this name."}</p>}
       <ul className="divide-y divide-rule">{rows?.map(row => <li key={row.id}>
         <Link className="block rounded-md p-3 hover:bg-surface-2" href={href(assistantPath({ id: row.id, version: row.current_version }, archived), lang)}>
-          <span className="break-words font-semibold text-brand">{row.title}</span>
+          <span className="break-words font-semibold text-ink">{row.title}</span>
           <span className="block text-sm text-ink-soft">{ru ? "Версия" : "Version"} {row.current_version} · {fmtDateTime(row.updated_at, lang)} UTC</span>
         </Link>
       </li>)}</ul>
@@ -252,7 +252,7 @@ function QuestionPage({ path, casePath, view, token, lang, previous, next }: {
         if (open !== Boolean(answer)) setOpened(open ? row.seq : undefined);
       }}>
         <summary className="block min-h-11 cursor-pointer list-none py-3 [&::-webkit-details-marker]:hidden">
-          <span className="font-medium text-brand">{questions[q.kind][lang]}</span>
+          <span className="font-semibold text-ink">{questions[q.kind][lang]}</span>
           {detail && <span className="block break-all font-mono">{detail}</span>}
           {q.kind === "transfer" && <span className="block">{q.direction === "all" ? (ru ? "Все направления" : "All directions")
             : q.direction === "incoming" ? (ru ? "Входящие" : "Incoming") : (ru ? "Исходящие" : "Outgoing")}</span>}

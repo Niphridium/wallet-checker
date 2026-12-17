@@ -1,14 +1,15 @@
 import type { Lang } from "@/lib/i18n";
 import { BRAND } from "@/lib/site/config";
 
-/** Знак Nexus: три узла графа, соединённые двумя линиями; узлы — в цветах шкалы риска. */
+/** Знак Nexus: четыре узла графа, связанные в букву N. Цвет — текущий цвет текста (светлый на капсуле, чёрный на бумаге). */
 export function BrandMark({ size = 22 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden className="shrink-0">
-      <path d="M5 17.5 12 6l7 8" fill="none" stroke="var(--brand)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx="5" cy="17.5" r="3.5" fill="var(--safe)" />
-      <circle cx="12" cy="6" r="3.5" fill="var(--warn)" />
-      <circle cx="19" cy="14" r="3.5" fill="var(--danger)" />
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden className="shrink-0" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="6" cy="18" r="2.5" />
+      <circle cx="6" cy="6" r="2.5" />
+      <circle cx="18" cy="18" r="2.5" />
+      <circle cx="18" cy="6" r="2.5" />
+      <path d="M6 15.5v-7M7.77 7.77l8.46 8.46M18 15.5v-7" />
     </svg>
   );
 }

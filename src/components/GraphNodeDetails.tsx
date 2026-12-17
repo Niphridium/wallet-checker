@@ -67,7 +67,7 @@ export function NodeActivity({ summary, lang, usdAnnotations, open }: { summary:
         <dt className="text-ink-soft">{direction === "in" ? (ru ? "Получено" : "Received") : direction === "out" ? (ru ? "Отправлено" : "Sent") : (ru ? "Себе" : "Self-transfer")}</dt>
         <dd className="min-w-0 text-right tabular-nums">
           {connectionUsdLabel(estimate, ru)}
-          {open && <details className="mt-1"><summary className="min-h-11 cursor-pointer py-3 text-brand">{ru ? "Из чего сумма" : "Amount breakdown"}</summary>
+          {open && <details className="mt-1"><summary className="min-h-11 cursor-pointer py-3 font-semibold text-ink">{ru ? "Из чего сумма" : "Amount breakdown"}</summary>
             <p>{ru ? "Связи с сохранённым курсом" : "Links with a saved rate"} · {valued} / {links.length}</p>
             <div className="grid">{links.map(({ edge }) => <Button variant="quiet" size="sm" key={edge.id} fullWidth onClick={() => open(edge)}>
               <span className="block w-full min-w-0 text-left">{shortAddr((direction === "out" ? edge.target : edge.source).replace(/^a:/, ""))} · {edge.asset} · {connectionUsdLabel(connectionUsdEstimate(usdAnnotations ?? [], edge), ru)}</span>
@@ -79,7 +79,7 @@ export function NodeActivity({ summary, lang, usdAnnotations, open }: { summary:
           ? (ru ? "Получено" : "Received") : (ru ? "Себе" : "Self-transfer")}</dt>
         <dd className="min-w-0 text-right tabular-nums [overflow-wrap:anywhere]">{units !== undefined && asset
           ? formatGraphUnits(units.toString(), asset, getDict(lang).locale) : (ru ? "Нет суммы" : "Amount unavailable")}{asset && " " + asset}
-          {open && <details className="mt-1"><summary className="min-h-11 cursor-pointer py-3 text-brand">{ru ? "Из чего сумма" : "Amount breakdown"}</summary>
+          {open && <details className="mt-1"><summary className="min-h-11 cursor-pointer py-3 font-semibold text-ink">{ru ? "Из чего сумма" : "Amount breakdown"}</summary>
             <p>{ru ? "Сумма видимых связей одного актива и направления. Каждая связь учтена один раз." : "Sum of visible links for this asset and direction. Each link counts once."}</p>
             <div className="grid">{summary.links.filter(link => link.direction === direction && link.edge.asset === asset).map(({ edge, peer }) =>
               <Button variant="quiet" size="sm" key={edge.id} fullWidth onClick={() => open(edge)}>

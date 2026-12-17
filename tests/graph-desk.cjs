@@ -455,19 +455,20 @@ const reportGraph = {
   ],
 };
 
-test('the public report graph: without desk marks the SVG and XLSX exports are byte for byte those of nexus 078a59b', async () => {
+test('the public report graph: without desk marks the SVG and XLSX exports are byte for byte the recorded ones', async () => {
   const sha = text => require('node:crypto').createHash('sha256').update(text).digest('hex');
-  // Recorded from nexus 078a59b, before the desk. A new value changes every public report export: record it on purpose only.
+  // Recorded from nexus 078a59b, before the desk; re-recorded for the «Стеклянный пульт» palette (only colours changed).
+  // A new value changes every public report export: record it on purpose only.
   Object.assign(globalThis, fakeDom());
   try {
     const { renderGraphSvg } = sources({ 'server-only': {} })('src/lib/risk/graph-svg.ts');
     const svg = await renderGraphSvg(reportCore(), 'Brand', 'Report', ['TRON · 90/100']).text();
-    assert.equal(sha(svg), 'c1bc23da2693fed9cce782822259824a5d5af852603b366ddd2c89a94c6aecc6');
+    assert.equal(sha(svg), '176cd29589a9c0424529e53d2a974d5283c81f0a6c2672c625097857eee6e0d7');
   } finally {
     delete globalThis.document;
     delete globalThis.XMLSerializer;
   }
   const { graphXlsx } = load('src/lib/risk/graph-xlsx.ts');
   const files = workbookSheets(await graphXlsx(reportGraph, { id: 'report', createdAt: '2026-12-16T00:00:00Z' }, 'ru'));
-  assert.equal(sha(Object.keys(files).sort().map(name => name + '\n' + files[name]).join('\n')), 'dc0cfda650eb3d90bda41ff394522ee2c776a7ee8b0bfbd2c18bd438f5aece01');
+  assert.equal(sha(Object.keys(files).sort().map(name => name + '\n' + files[name]).join('\n')), '65ce4c60c76ab549fc9da8c3d80b51ad3333c15f6a8116401cc24606f2a4af2c');
 });

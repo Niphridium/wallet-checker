@@ -157,7 +157,7 @@ export function GraphMinimap({ core, id, ru, onClose }: { core: Core; id: string
       }}>
       <canvas ref={canvas} aria-hidden className="block h-full w-full" />
       <div ref={windowFrame} data-minimap-viewport aria-hidden
-        className="pointer-events-none absolute rounded-[2px] border border-brand bg-brand/10" />
+        className="pointer-events-none absolute rounded-[2px] border border-ink bg-ink/10" />
     </div>
     <p id={help} className="px-2 py-1 text-xs leading-tight text-ink-soft">
       {ru ? "Нажмите, перетащите или используйте стрелки" : "Tap, drag, or use arrow keys"}

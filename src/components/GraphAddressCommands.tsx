@@ -29,7 +29,7 @@ export function GraphAddressCopy({ address, ru, showField = false }: { address: 
           field.current?.select();
         }
       }}>{ru ? "Скопировать адрес" : "Copy address"}</Button>
-    {status && <span role="status" className="px-3 text-xs text-brand">{status === "copied"
+    {status && <span role="status" className="px-3 text-xs text-ink">{status === "copied"
       ? (ru ? "Адрес скопирован" : "Address copied")
       : (ru ? "Адрес выделен. Скопируйте его из поля." : "Address selected. Copy it from the field.")}</span>}
   </div>;
