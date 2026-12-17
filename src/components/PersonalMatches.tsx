@@ -8,14 +8,39 @@ import { ownerFetch } from "@/lib/api/client";
 
 type Props = { checkId: string; url: string; publicKey: string; lang: Lang; children?: ReactNode };
 
-/** `children` is the public advice. It stays hidden while the lists load, after an error and for a blacklisted address. */
-export function PersonalMatches({ checkId, url, publicKey, lang, children }: Props) {
+/**
+ * One request per check, session and list change for every block of the page that shows the owner's matches (the advice,
+ * the «Рабочее место» strip, the phone sheet). A list change («wallet-lists-changed») starts a new round.
+ */
+const requests = new Map<string, Promise<PersonalMatch[]>>();
+let round = 0;
+let listening = false;
+
+function requestMatches(checkId: string, token: string) {
+  const key = `${round}:${checkId}:${token}`;
+  let pending = requests.get(key);
+  if (!pending) {
+    pending = ownerFetch("/api/personal-matches", token, { method: "POST", json: { checkId } }).then(async (response) => {
+      if (!response.ok) throw new Error();
+      return (await response.json()).matches as PersonalMatch[];
+    });
+    requests.set(key, pending);
+    pending.catch(() => requests.delete(key));
+  }
+  return pending;
+}
+
+/** The signed-in owner's matches for a stored check: null while loading, `anonymous` without a session. */
+export function usePersonalMatches(checkId: string, url: string, publicKey: string) {
   const [matches, setMatches] = useState<PersonalMatch[] | null>(null);
   const [error, setError] = useState(false);
   const [anonymous, setAnonymous] = useState(false);
-  const ru = lang === "ru";
 
   useEffect(() => {
+    if (!listening) {
+      listening = true;
+      window.addEventListener("wallet-lists-changed", () => { round++; });
+    }
     let live = true;
     let version = 0;
     const db = browserStorage(url, publicKey);
@@ -31,20 +56,15 @@ export function PersonalMatches({ checkId, url, publicKey, lang, children }: Pro
       }
       setAnonymous(false);
       try {
-        const response = await ownerFetch("/api/personal-matches", data.session.access_token, { method: "POST", json: { checkId } });
-        if (!response.ok) throw new Error();
-        const json = await response.json();
-        if (live && version === current) setMatches(json.matches);
+        const found = await requestMatches(checkId, data.session.access_token);
+        if (live && version === current) setMatches(found);
       } catch {
         if (live && version === current) setError(true);
       }
     };
     void load();
     window.addEventListener("wallet-lists-changed", load);
-    const { data } = db.auth.onAuthStateChange(() => {
-      setMatches(null);
-      void load();
-    });
+    const { data } = db.auth.onAuthStateChange(() => void load());
     return () => {
       live = false;
       window.removeEventListener("wallet-lists-changed", load);
@@ -52,60 +72,32 @@ export function PersonalMatches({ checkId, url, publicKey, lang, children }: Pro
     };
   }, [checkId, url, publicKey]);
 
-  const blocked = matches?.some(m => m.category === "blacklist" && m.scope === "address");
-  const advice = blocked ? (
+  return { matches, error, anonymous };
+}
+
+/**
+ * `children` is the public advice. It stays hidden while the lists load, after an error and for an address in the owner's
+ * blacklist. The matches themselves are in the «Рабочее место» strip (ReportOwnerActions).
+ */
+export function PersonalMatches({ checkId, url, publicKey, lang, children }: Props) {
+  const { matches, error, anonymous } = usePersonalMatches(checkId, url, publicKey);
+  const ru = lang === "ru";
+  if (matches?.some(m => m.category === "blacklist" && m.scope === "address")) return (
     <p role="alert" className="rounded-md bg-warn-tint p-4 font-semibold">
       {ru
         ? "Адрес в вашем личном чёрном списке. Проверьте причину, прежде чем продолжать. Общий балл учитывает только публичные проверки."
         : "This address is in your personal blacklist. Review the reason before proceeding. The public score reflects public checks only."}
     </p>
-  ) : error ? (
+  );
+  if (error) return (
     <p role="status" className="text-warn-text">
       {ru ? "Личные списки не проверены. Повторите проверку, прежде чем решать." : "Personal lists were not checked. Recheck before deciding."}
     </p>
-  ) : matches === null && !anonymous ? (
+  );
+  if (matches === null && !anonymous) return (
     <p role="status" className="text-ink-soft">
       {ru ? "Проверяем личные списки, затем покажем совет…" : "Checking personal lists before showing advice…"}
     </p>
-  ) : children;
-  // Loading or failed: one line in place of the advice. The error is not repeated in a matches block below.
-  if (matches === null) return <>{advice}</>;
-
-  // Inside the «Что делать» panel: a line above, no nested panel.
-  return (
-    <>
-      {advice}
-      <div className="mt-5 border-t border-rule pt-4">
-        <h3 className="type-h3">{ru ? "Совпадения с вашими списками" : "Matches in your lists"}</h3>
-        <p className="mt-1 text-sm text-ink-soft">
-          {ru
-            ? "Личные метки — не официальные санкции. Чтобы получить PDF с этими метками, сохраните отчёт и скачайте его в рабочем месте."
-            : "Personal labels are not official sanctions. For a PDF with these labels, save the report and download it from your workspace."}
-        </p>
-        {!matches.length ? (
-          <p className="mt-3 text-sm">
-            {ru ? "Совпадений нет ни у проверенного адреса, ни у показанных контрагентов." : "No matches in the checked address or displayed counterparties."}
-          </p>
-        ) : (
-          <ul className="mt-3 space-y-4 text-sm">
-            {matches.map(m => (
-              <li key={m.listId ? m.listId + m.address : m.address}>
-                <p className="break-words font-semibold">
-                  {m.label} · {m.category === "blacklist" ? (ru ? "Личный чёрный список" : "Personal blacklist")
-                    : m.category === "custom" ? (ru ? "Пользовательский список" : "Custom list")
-                    : (ru ? "Доверенный адрес" : "Trusted address")}
-                </p>
-                <p className="text-ink-soft">
-                  {m.scope === "address" ? (ru ? "Проверяемый адрес" : "Checked address") : (ru ? "Контрагент" : "Counterparty")}
-                </p>
-                <p translate="no" className="type-mono break-all">{m.address}</p>
-                {m.reason && <p className="mt-1 break-words">{m.reason}</p>}
-                {m.source && <p className="break-words text-ink-soft">{ru ? "Источник" : "Source"}: {m.source}</p>}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </>
   );
+  return <>{children}</>;
 }

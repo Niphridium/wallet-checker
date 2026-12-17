@@ -154,7 +154,7 @@ function reportPage(storage, buildReport, overrides = {}, lang = 'en') {
     '@/lib/risk/graph': {},
     '@/shared/budget/budget': budget(),
   };
-  for (const name of ['AddressGroups', 'Disclaimer', 'EntitySection', 'RelationGraph', 'Hint', 'ReportActions', 'PersonalMatches', 'SaveReport', 'Evidence', 'RiskScale']) {
+  for (const name of ['AddressGroups', 'Disclaimer', 'EntitySection', 'RelationGraph', 'Hint', 'ReportActions', 'ReportOwnerActions', 'PersonalMatches', 'SaveReport', 'Evidence', 'RiskScale']) {
     imports[`@/components/${name}`] = {};
   }
   // Pass 2: the page draws with the shared primitives and a colocated retry button.
@@ -162,6 +162,9 @@ function reportPage(storage, buildReport, overrides = {}, lang = 'en') {
   for (const name of ['AddressText', 'Badge', 'Button', 'DataTable', 'Disclosure', 'Notice', 'PageHeader', 'Panel']) {
     imports[`@/components/ui/${name}`] = real(`components/ui/${name}`);
   }
+  // Design A: the details segments hold every panel in the page; icons come from lucide.
+  imports['@/components/ReportSegments'] = real('components/ReportSegments');
+  imports['lucide-react'] = require('lucide-react');
   imports['./RetryButton'] = {};
   const page = load(`${reportRoute}/page.tsx`, { ...imports, ...overrides }).default;
   return async id => {

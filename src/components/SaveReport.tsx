@@ -1,24 +1,23 @@
 "use client";
 
 import { useState } from "react";
-import { Button, buttonClass } from "@/components/ui/Button";
 import { ownerFetch } from "@/lib/api/client";
 import { getDict, href, type Lang } from "@/lib/i18n";
 import { browserStorage } from "@/lib/storage/browser";
 
-/** Пункт меню «Ещё»: тихая кнопка или ссылка во всю ширину. */
-export const menuItemClass = `${buttonClass("quiet")} w-full justify-start text-left`;
+type SaveAction = "save" | "monitor";
 
-type Props = { checkId: string; url: string; publicKey: string; lang: Lang };
-
-/** «Сохранить отчёт» и «Добавить в радар» — пункты меню «Ещё». Итог — строкой в aria-live под ними. */
-export function SaveReport({ checkId, url, publicKey, lang }: Props) {
+/**
+ * The owner's «Сохранить» and «Добавить в радар» for a stored check (POST /api/account). Without a session it opens the
+ * account page and comes back to the report.
+ */
+export function useSaveReport(checkId: string, url: string, publicKey: string, lang: Lang) {
   const o = getDict(lang).report.owner;
-  const [pending, setPending] = useState<"save" | "monitor">();
+  const [pending, setPending] = useState<SaveAction>();
   const [message, setMessage] = useState("");
   const [savedId, setSavedId] = useState<string>();
 
-  async function run(action: "save" | "monitor") {
+  async function run(action: SaveAction) {
     setPending(action);
     setMessage("");
     try {
@@ -42,18 +41,16 @@ export function SaveReport({ checkId, url, publicKey, lang }: Props) {
     }
   }
 
+  return { run, pending, message, savedId };
+}
+
+/** The outcome of «Сохранить» or «Добавить в радар», read out when it appears; after a save, the link to the saved report. */
+export function SaveStatus({ state, lang }: { state: ReturnType<typeof useSaveReport>; lang: Lang }) {
+  const o = getDict(lang).report.owner;
   return (
-    <>
-      <Button variant="quiet" fullWidth className="justify-start text-left" disabled={!!pending} loading={pending === "save"} loadingLabel={o.saving}
-        onClick={() => void run("save")}>
-        {o.save}
-      </Button>
-      <Button variant="quiet" fullWidth className="justify-start text-left" disabled={!!pending} loading={pending === "monitor"} loadingLabel={o.monitoring}
-        onClick={() => void run("monitor")}>
-        {o.monitor}
-      </Button>
-      {savedId && <a className={menuItemClass} href={href("/risk-reports?report=" + savedId, lang)}>{o.openSaved}</a>}
-      <p role="status" className="px-5 text-sm text-ink-soft">{message}</p>
-    </>
+    <p role="status" className="text-sm text-ink-soft">
+      {state.message}
+      {state.savedId && <> <a className="link font-semibold" href={href("/risk-reports?report=" + state.savedId, lang)}>{o.openSaved}</a></>}
+    </p>
   );
 }
