@@ -131,9 +131,9 @@ function useSignOut(url: string | undefined, publicKey: string | undefined, owne
  * Рамка рабочего места «Стеклянного пульта». Компьютер (от 768 px): тёмная капсула 56 px в 20 px от верха — «Nexus» · Сегодня · Граф ·
  * Relay (счётчик) · Рынок, справа «Поиск ⌘K» и кружок учётной записи; под ней пункты текущей программы сегментами. Телефон: знак и
  * программа сверху, пункты сегментами с прокруткой вбок, док внизу. Поле страницы — 1240 px (max-w-shell с px-4).
- * Страница с `data-fullscreen` на любом своём элементе прячет строку пунктов, верх телефона и док и берёт всю ширину без 24 px;
- * капсула остаётся и на телефоне (пункты в ней прокручиваются вбок), её полоса — 4 rem (4 + 56 + 4 px): высота страницы
- * calc(100dvh - 4rem). `data-wide` расширяет поле до 1600 px (кейс).
+ * Страница с `data-fullscreen` на любом своём элементе прячет строку пунктов, верх телефона и док и берёт всю ширину без 24 px.
+ * С 768 px над ней остаётся капсула, её полоса — 4 rem (4 + 56 + 4 px): высота страницы calc(100dvh - 4rem). На телефоне капсулы
+ * нет (у стола своя шапка 48 px со «←»), остаётся отступ 4 px: высота calc(100dvh - 0.25rem). `data-wide` расширяет поле до 1600 px (кейс).
  */
 export function WorkspaceShell({ children, lang, url, publicKey }: { children: ReactNode; lang: Lang; url?: string; publicKey?: string }) {
   const hydrated = useHydrated();
@@ -153,7 +153,7 @@ export function WorkspaceShell({ children, lang, url, publicKey }: { children: R
       {ru ? "К содержимому" : "Skip to content"}
     </a>
     <div className="mx-auto flex w-full max-w-shell flex-1 flex-col px-4 has-[[data-wide]]:max-w-wide has-[[data-fullscreen]]:max-w-none has-[[data-fullscreen]]:px-3">
-      <header className="sticky top-5 z-30 mt-5 hidden md:block group-has-[[data-fullscreen]]/shell:top-1 group-has-[[data-fullscreen]]/shell:mt-1 group-has-[[data-fullscreen]]/shell:block">
+      <header className="sticky top-5 z-30 mt-5 hidden md:block group-has-[[data-fullscreen]]/shell:top-1 group-has-[[data-fullscreen]]/shell:mt-1">
         <nav aria-label={ru ? "Программы" : "Programs"} className="flex h-14 items-center justify-between gap-2 rounded-full bg-nav p-1.5 text-on-nav md:gap-3">
           <div className="flex min-w-0 items-center gap-1 rounded-full max-md:-m-1 max-md:overflow-x-auto max-md:p-1 max-md:[scrollbar-width:none]">
             <Location render={(_, page) => <Link href={home} aria-current={page === "home" ? "page" : undefined} translate="no"

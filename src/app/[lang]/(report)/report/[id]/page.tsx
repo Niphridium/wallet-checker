@@ -23,7 +23,6 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { Panel } from "@/components/ui/Panel";
 import { mayBuildFromLink } from "@/lib/api/cross-site";
 import { validateAddress } from "@/lib/chains/address";
-import { chainLabel } from "@/lib/chains/chain";
 import { fmtBalance, fmtDate, fmtUsdt, getDict, href, plural, type Lang } from "@/lib/i18n";
 import { langFrom } from "@/lib/i18n/params";
 import {
@@ -187,7 +186,6 @@ function Report({ report, digest, lang }: { report: RiskReport; digest?: string;
   const checkedAt = r.checkedAt(compactDateTime(Date.parse(report.generatedAt), lang, ", "));
   // The whole ID is under «Источники».
   const reportNo = isCheckId(report.id) ? r.reportNo(reportNumber(report.id)) : undefined;
-  const checked = reportNo ? `${checkedAt} · ${reportNo}` : checkedAt;
 
   const adviceBody = (
     <div className="grid gap-2">
@@ -317,8 +315,7 @@ function Report({ report, digest, lang }: { report: RiskReport; digest?: string;
                   id: "graph", label: r.segments.graph,
                   panel: (
                     <RelationGraph key={report.id} graph={buildGraph(report)} checkId={report.id} lang={lang}
-                      monitorAccess={process.env.SUPABASE_URL && process.env.SUPABASE_PUBLISHABLE_KEY ? { url: process.env.SUPABASE_URL, publicKey: process.env.SUPABASE_PUBLISHABLE_KEY } : undefined}
-                      pngSource={{ title: `${chainLabel(report.chain)} · ${report.address}`, filename: `nexus-graph-check-${report.id}.png`, details: checked }} />
+                      monitorAccess={process.env.SUPABASE_URL && process.env.SUPABASE_PUBLISHABLE_KEY ? { url: process.env.SUPABASE_URL, publicKey: process.env.SUPABASE_PUBLISHABLE_KEY } : undefined} />
                   ),
                 }] : []),
                 { id: "transfers", label: r.segments.transfers, count: transfers, panel: <Evidence report={report} lang={lang} keyTransactions={summary.keyTransactions} /> },

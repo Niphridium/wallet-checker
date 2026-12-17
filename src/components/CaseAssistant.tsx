@@ -2,8 +2,7 @@
 
 import { useId, useState, type FormEvent } from "react";
 import { answerCaseQuestion, caseQuestionKinds, isCaseTransactionHash, type CaseQuestion, type CaseQuestionKind, type TransferDirection } from "@/lib/cases/assistant";
-import Link from "next/link";
-import { assistantPath, caseVersionPath } from "@/lib/cases/assistant-location";
+import { caseVersionPath } from "@/lib/cases/assistant-location";
 import { caseEvidenceAnchor } from "@/lib/cases/evidence";
 import type { CaseView } from "@/lib/cases/model";
 import { pathAsset, pathCriteriaText } from "@/lib/cases/paths";
@@ -23,7 +22,7 @@ export const questions: Record<CaseQuestionKind, Record<Lang, string>> = {
 };
 type Answer = NonNullable<ReturnType<typeof answerCaseQuestion>>;
 
-export function CaseAssistant({ view, lang, standalone = false, threadId, onQuestion, saving }: { view: CaseView; lang: Lang; standalone?: boolean; threadId?: string; onQuestion?: (question: CaseQuestion) => void; saving?: boolean }) {
+export function CaseAssistant({ view, lang, threadId, onQuestion, saving }: { view: CaseView; lang: Lang; threadId?: string; onQuestion?: (question: CaseQuestion) => void; saving?: boolean }) {
   const ru = lang === "ru";
   const listId = useId();
   const [kind, setKind] = useState<CaseQuestionKind>("overview");
@@ -49,13 +48,10 @@ export function CaseAssistant({ view, lang, standalone = false, threadId, onQues
 
   return <section id="case-assistant" aria-labelledby="case-assistant-title" className="min-w-0 scroll-mt-24 space-y-4 rounded-card border border-rule bg-surface p-5 shadow-card sm:p-6">
     <div>
-      {!standalone && <Link className="link float-right inline-flex min-h-11 items-center text-sm" href={href(assistantPath({ id: view.item.id, version: view.version, thread: threadId }, view.item.archived), lang)}>
-        {ru ? "Открыть помощника" : "Open assistant"}
-      </Link>}
       <h3 id="case-assistant-title" className="type-h2">{ru ? "Помощник по кейсу" : "Case assistant"}</h3>
       <p className="mt-1 text-sm text-ink-soft">{ru ? `Ответы по сохранённой версии ${view.version}` : `Answers from saved version ${view.version}`}</p>
     </div>
-    {standalone && <p className="text-sm text-ink-soft">{ru ? "Заданные вопросы сохраняются в вашей личной истории этой версии." : "Questions are saved to your private history for this version."}</p>}
+    <p className="text-sm text-ink-soft">{ru ? "Заданные вопросы сохраняются в вашей личной истории этой версии." : "Questions are saved to your private history for this version."}</p>
     <form className="space-y-3" onSubmit={ask}>
       <Field label={ru ? "Вопрос" : "Question"}>
         <Select className="w-full min-w-0" value={kind} onChange={event => {

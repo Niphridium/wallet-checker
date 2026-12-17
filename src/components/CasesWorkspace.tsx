@@ -1416,7 +1416,7 @@ function CaseEditor({ initialWallet, token, ownerId, lang, source, id, initialVe
   const unsavedText = ru ? `${unsaved} ${plural(unsaved, ["правка не сохранена", "правки не сохранены", "правок не сохранено"], lang)}`
     : `${unsaved} unsaved ${plural(unsaved, ["edit", "edits"], lang)}`;
   if (desk) return <section ref={graphSection} id="case-graph" data-fullscreen tabIndex={-1} onKeyDown={graphShortcut} aria-labelledby="case-graph-title"
-    className="flex h-[calc(100dvh-4rem)] min-h-0 flex-col outline-none">
+    className="flex h-[calc(100dvh-0.25rem)] min-h-0 flex-col outline-none md:h-[calc(100dvh-4rem)]">
     {discardDialog}
     <CaseCanvas key={preview?.version ?? "editing"} graph={graph} lang={lang} workspace monitorAccess={{ token }}
       header={{
@@ -1641,10 +1641,10 @@ function CaseEditor({ initialWallet, token, ownerId, lang, source, id, initialVe
               {exporting === GRAPH_REPORT_FORMAT ? (ru ? "Готовим PDF…" : "Preparing PDF…") : (ru ? "Отчёт графа PDF" : "Graph report PDF")}</Button>
             <a href={`/verify-case.html?lang=${lang}`} download="nexus-verify.html" className={buttonClass("quiet", "sm")}>{ru ? "Файл проверки ZIP" : "ZIP verifier file"}</a>
             {!requestedPreview && <span role="separator" className="my-1 h-px bg-rule" />}
-            {!requestedPreview && !current.item.archived && <Button variant="quiet" size="sm" className={current.item.closed ? undefined : "text-danger-text!"}
+            {!requestedPreview && !current.item.archived && <Button variant={current.item.closed ? "quiet" : "quietDanger"} size="sm"
               disabled={lifecycleBlocked} onClick={() => { setLifecycleError(""); setLifecycleDialog(current.item.closed ? "reopen" : "close"); }}>
               {current.item.closed ? (ru ? "Вернуть в работу…" : "Return to work…") : (ru ? "Закрыть кейс…" : "Close case…")}</Button>}
-            {!requestedPreview && <Button variant="quiet" size="sm" className={current.item.archived ? undefined : "text-danger-text!"} disabled={lifecycleBlocked}
+            {!requestedPreview && <Button variant={current.item.archived ? "quiet" : "quietDanger"} size="sm" disabled={lifecycleBlocked}
               onClick={() => { setLifecycleError(""); if (current.item.archived) void transition({ action: "restore" }); else setLifecycleDialog("archive"); }}>
               {current.item.archived ? (ru ? "Вернуть из архива" : "Restore from archive") : (ru ? "В архив…" : "Archive…")}</Button>}
           </MoreMenu>

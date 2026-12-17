@@ -218,7 +218,7 @@ function VersionConversation({ view, token, lang, thread, onArchived }: { view: 
     }
   }
   return <>
-    {thread?.archived ? <p role="status">{ru ? "Беседа в архиве. История доступна для чтения." : "Archived conversation. Its history is available to read."}</p> : <CaseAssistant view={view} lang={lang} threadId={thread?.id} standalone saving={saving || !!failed}
+    {thread?.archived ? <p role="status">{ru ? "Беседа в архиве. История доступна для чтения." : "Archived conversation. Its history is available to read."}</p> : <CaseAssistant view={view} lang={lang} threadId={thread?.id} saving={saving || !!failed}
       onQuestion={question => void save({ requestId: crypto.randomUUID(), question })} />}
     {failed && <Notice kind="error" live action={<div className="flex flex-wrap gap-2">
       <Button size="sm" loading={saving} onClick={() => void save(failed)}>{ru ? "Повторить сохранение" : "Retry save"}</Button>
