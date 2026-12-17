@@ -1,4 +1,5 @@
 import type { Chain } from "@/lib/risk/types";
+import type { Tone } from "@/lib/ui/palette";
 
 export function currentPersonalLabelFilter(now = new Date()) {
   return `valid_until.is.null,valid_until.gte.${now.toISOString().slice(0, 10)}`;
@@ -18,5 +19,7 @@ export const personalCategoryLabel = {
   blacklist: { ru: "Чёрный список", en: "Blocklist" },
   trusted: { ru: "Доверенные", en: "Allowlist" },
 };
+/** Чёрный список — отрицательный, красный; доверенные — полезная информация, серый (docs/UI-RULES.ru.md). */
+export const personalCategoryTone: Record<PersonalCategory, Tone> = { blacklist: "negative", trusted: "neutral" };
 
 export const emptyPersonalFields: PersonalFields = { category: "blacklist", label: "", reason: "", source: "" };

@@ -1,4 +1,5 @@
 import type { Lang } from "@/lib/i18n";
+import type { Tone } from "@/lib/ui/palette";
 
 /**
  * How a case is closed: the codes, list version 2 (01-core-cases.md, «Коды закрытия»; ADR-003). transition_case in
@@ -33,6 +34,8 @@ export type Priority = (typeof PRIORITIES)[number];
 export const PRIORITY_LABELS: Record<Priority, Record<Lang, string>> = {
   high: { ru: "Высокая", en: "High" }, normal: { ru: "Обычная", en: "Normal" }, low: { ru: "Низкая", en: "Low" },
 };
+/** Цвет по правилу трёх цветов (docs/UI-RULES.ru.md): высокая — срочно, красный; остальные — серый. */
+export const PRIORITY_TONE: Record<Priority, Tone> = { high: "critical", normal: "neutral", low: "neutral" };
 /** Days to the deadline when a case returns to work (the owner's decision of 2026-12-16). */
 export const DUE_DAYS: Record<Priority, number> = { high: 1, normal: 7, low: 20 };
 
@@ -40,6 +43,8 @@ export type CaseStatus = "in_work" | "closed";
 export const STATUS_LABELS: Record<CaseStatus, Record<Lang, string>> = {
   in_work: { ru: "В работе", en: "In work" }, closed: { ru: "Закрыт", en: "Closed" },
 };
+/** В работе — светло-оранжевый, закрыт (работа выполнена) — зелёный. */
+export const STATUS_TONE: Record<CaseStatus, Tone> = { in_work: "progress", closed: "done" };
 
 /** A reason of a decision: 20 to 2,000 characters (as the database counts them) without the white space around it. */
 export const REASON_LENGTH = { min: 20, max: 2000 } as const;

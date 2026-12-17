@@ -1,29 +1,41 @@
 import type { ReactNode } from "react";
+import { Check, TriangleAlert, X } from "lucide-react";
 import { getDict, type Lang } from "@/lib/i18n";
+import type { Tone } from "@/lib/ui/palette";
 
 /** Пилюля: высота 26 px, жирная подпись 11.5 px. Состояние читается по форме и слову, не только по цвету. */
 const PILL = "type-pill inline-flex h-6.5 max-w-full shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full";
 
-const TONE = {
-  neutral: "bg-surface-2 text-unknown-text",
-  safe: "bg-safe-tint text-safe-text",
-  warn: "bg-warn-tint text-warn-text",
-  danger: "bg-danger-tint text-danger-text",
-  unknown: "bg-unknown-tint text-unknown-text",
-  brand: "bg-brand-tint text-accent",
-  ink: "bg-ink text-surface",
-  sun: "bg-t-sun text-ink",
-  rose: "bg-t-rose text-ink",
-  lilac: "bg-t-lilac text-ink",
-  blue: "bg-t-blue text-ink",
-  mint: "bg-t-mint text-ink",
-} as const;
+/** Тон → цвет пилюли по правилу трёх цветов (docs/UI-RULES.ru.md). */
+const TONE: Record<Tone, string> = {
+  neutral: "bg-neutral-tint text-neutral-text",
+  progress: "bg-progress-tint text-accent",
+  attention: "bg-warn-tint text-warn-text",
+  done: "bg-ok-bg text-ok",
+  negative: "bg-danger-tint text-danger-text",
+  critical: "bg-danger text-surface",
+};
 
-type BadgeTone = keyof typeof TONE;
+/** Знак формы, чтобы тон читался не только цветом: ◐ в работе, ⚠ внимание, ✓ выполнено, ✕ отрицательный итог, ! срочно. */
+const MARK: Record<Tone, ReactNode> = {
+  neutral: null,
+  progress: <span aria-hidden className="flex size-2.5 shrink-0 overflow-hidden rounded-full border-[1.5px] border-current"><span className="w-1/2 bg-current" /></span>,
+  attention: <TriangleAlert aria-hidden />,
+  done: <Check aria-hidden strokeWidth={2.5} />,
+  negative: <X aria-hidden strokeWidth={2.5} />,
+  critical: <span aria-hidden className="font-extrabold">!</span>,
+};
 
-/** Простая пилюля: серая по умолчанию; пастельные тона — для источника (Радар, Рынок, Задача) со значком 14 px. */
-export function Badge({ tone = "neutral", icon, children }: { tone?: BadgeTone; icon?: ReactNode; children: ReactNode }) {
-  return <span className={`${PILL} ${icon ? "pr-2.5 pl-2" : "px-2.5"} ${TONE[tone]} [&>svg]:size-3.5 [&>svg]:shrink-0`}>{icon}{children}</span>;
+/** Знак серой пилюли «Новая»: пустой кружок. */
+export const NEW_MARK = <span aria-hidden className="size-2.5 shrink-0 rounded-full border-[1.5px] border-current" />;
+
+/**
+ * Пилюля статуса или полезной информации. Знак формы ставится по тону сам; `icon` его заменяет (значок источника,
+ * стрелка «Рост»), `icon={null}` убирает.
+ */
+export function Badge({ tone = "neutral", icon, children }: { tone?: Tone; icon?: ReactNode; children: ReactNode }) {
+  const mark = icon === undefined ? MARK[tone] : icon;
+  return <span className={`${PILL} ${mark ? "pr-2.5 pl-2" : "px-2.5"} ${TONE[tone]} [&>svg]:size-3.5 [&>svg]:shrink-0`}>{mark}{children}</span>;
 }
 
 /** Три деления: 1, 2 или 3 закрашены для низкого, среднего и высокого; 0 — нет оценки. */
@@ -37,12 +49,15 @@ function Meter({ bars, size = "sm" }: { bars: 0 | 1 | 2 | 3; size?: "md" | "sm" 
 }
 
 type Level = "low" | "medium" | "high" | "unknown";
+/** Уровень риска — три цвета важности: низкий серый, средний жёлтый, высокий красная заливка; без оценки серый. */
 const LEVEL: Record<Level, { bars: 0 | 1 | 2 | 3; tone: string }> = {
-  low: { bars: 1, tone: "bg-safe-tint text-ink" },
-  medium: { bars: 2, tone: "bg-warn-tint text-warn-text" },
-  high: { bars: 3, tone: "bg-danger text-surface" },
-  unknown: { bars: 0, tone: "bg-unknown-tint text-unknown-text" },
+  low: { bars: 1, tone: TONE.neutral },
+  medium: { bars: 2, tone: TONE.attention },
+  high: { bars: 3, tone: TONE.critical },
+  unknown: { bars: 0, tone: TONE.neutral },
 };
+/** Цвет уровня для своих пилюль (балл на «Сегодня»): тот же, что у RiskBadge. */
+export const levelTone = (level: Level) => LEVEL[level].tone;
 
 /** Единственный способ показать уровень риска: деления и слово («Низкий риск», «Средний риск», «Высокий риск»). */
 export function RiskBadge({ level, lang, size = "md" }: { level: Level; lang: Lang; size?: "md" | "sm" }) {
@@ -64,35 +79,11 @@ export function RiskBadge({ level, lang, size = "md" }: { level: Level; lang: La
 export function SeverityBadge({ severity, lang }: { severity: "high" | "medium" | "low" | "info"; lang: Lang }) {
   const d = getDict(lang);
   if (severity === "info") return (
-    <span className={`${PILL} border border-dashed border-control bg-surface pr-2.5 pl-2 text-unknown-text`}>
+    <span className={`${PILL} border border-dashed border-control bg-surface pr-2.5 pl-2 text-neutral-text`}>
       <span aria-hidden className="size-2.25 shrink-0 rounded-full border-[1.5px] border-current" />
       {d.severity.info}
     </span>
   );
   const { bars, tone } = LEVEL[severity];
   return <span className={`${PILL} pr-2.5 pl-2 ${tone}`}><Meter bars={bars} />{d.severity[severity]}</span>;
-}
-
-const STATUS = {
-  /** Новый: чёрная обводка и точка. */
-  new: { tone: "bg-surface text-ink shadow-[inset_0_0_0_1.5px_var(--ink)]", mark: <span aria-hidden className="size-2 shrink-0 rounded-full bg-current" /> },
-  /** В работе: фиолетовая пилюля с наполовину закрашенным кружком. */
-  work: { tone: "bg-pick-bg text-pick", mark: <span aria-hidden className="flex size-2.5 shrink-0 overflow-hidden rounded-full border-[1.5px] border-current"><span className="w-1/2 bg-current" /></span> },
-  /** Закрыт: серая пилюля с галочкой. */
-  closed: { tone: "bg-surface-2 text-unknown-text", mark: <Check /> },
-  /** Готово / проверено: зелёная пилюля с галочкой. */
-  ok: { tone: "bg-ok-bg text-ok", mark: <Check /> },
-} as const;
-
-function Check() {
-  return (
-    <svg aria-hidden viewBox="0 0 24 24" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="m5 12.5 4.5 4.5L19 7.5" />
-    </svg>
-  );
-}
-
-/** Статус кейса или задачи; подпись даёт вызывающий («Новый», «В работе», «Закрыт»…). */
-export function StatusBadge({ status, children }: { status: keyof typeof STATUS; children: ReactNode }) {
-  return <span className={`${PILL} pr-2.5 pl-2 ${STATUS[status].tone}`}>{STATUS[status].mark}{children}</span>;
 }

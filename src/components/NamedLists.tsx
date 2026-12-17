@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { fmtDateTime, href } from "@/lib/i18n";
 import { namedCategories, type NamedCategory, type NamedEntry, type NamedList } from "@/lib/lists/named";
-import { personalCategoryLabel } from "@/lib/lists/model";
+import { personalCategoryLabel, personalCategoryTone } from "@/lib/lists/model";
 import { requestNamedList as request, personalListErrorText } from "@/lib/lists/client";
 import { chainLabel } from "@/lib/chains/chain";
 import { Badge } from "@/components/ui/Badge";
@@ -24,8 +24,6 @@ const CARD = "rounded-card border border-rule bg-surface p-5 shadow-card sm:p-6"
 /** A list is a card from 640 px up; on a phone its rows are the cards (no card inside a card). */
 const LIST_CARD = "sm:rounded-card sm:border sm:border-rule sm:bg-surface sm:p-6 sm:shadow-card";
 const categories = { ...personalCategoryLabel, custom: { ru: "Пользовательский", en: "Custom" } };
-/** The kind of a list by its word and colour: blocked, trusted or the owner's own. */
-const CATEGORY_TONE = { blacklist: "danger", trusted: "safe", custom: "neutral" } as const;
 type Props = { token: string; lang: Lang };
 type Page = { rows: NamedEntry[]; total: number };
 
@@ -175,7 +173,7 @@ function Entries({ token, lang, list, refresh, deleted, wallet, record, showAll 
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
         <h2 className="type-h2 min-w-0 wrap-anywhere">{list.name}</h2>
-        <Badge tone={CATEGORY_TONE[list.category]}>{categories[list.category][lang]}</Badge>
+        <Badge tone={list.category === "custom" ? "neutral" : personalCategoryTone[list.category]}>{categories[list.category][lang]}</Badge>
         <span className="type-meta text-ink-soft">{ru ? "записей" : "entries"} · {list.entries}</span>
       </div>
       <div className="ml-auto">

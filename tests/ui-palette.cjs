@@ -1,4 +1,5 @@
-/* Interface palette («Стеклянный пульт»): WCAG contrast of the text, fill and border pairs, `:root` equals palette.ts, hex colours only in the palette, brand is a fill. */
+/* Interface palette («Стеклянный пульт»): WCAG contrast of the text, fill and border pairs, `:root` equals palette.ts, hex colours only in the palette,
+   brand is a fill, statuses follow the three-colour rule (docs/UI-RULES.ru.md). */
 /* eslint-disable @typescript-eslint/no-require-imports */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -36,33 +37,31 @@ function below(minimum, pairs) {
 
 test('text pairs reach 4.5:1', () => {
   assert.deepEqual(below(4.5, [
-    ['ink', ['paper', 'surface', 'surface2', 'brandTint', 'safeTint', 'warnTint', 'dangerTint', 'unknownTint', 'onNav',
-      'tSun', 'tRose', 'tLilac', 'tBlue', 'tMint', 'pickBg', 'okBg']],
+    // Tiles carry ink on the tint of their tone.
+    ['ink', ['paper', 'surface', 'surface2', 'neutralTint', 'progressTint', 'warnTint', 'okBg', 'dangerTint', 'onNav']],
     ['inkSoft', ['paper', 'surface', 'surface2']],
     ['inkMute', ['paper', 'surface', 'surface2']],
-    // brand is a fill: its text is brandInk; danger buttons and the high-risk pill carry white (surface) text.
+    // brand is a fill: its text is brandInk; danger buttons and the critical pill carry white (surface) text.
     ['brandInk', ['brand', 'brandHover']],
     ['surface', ['danger', 'nav']],
-    ['accent', ['paper', 'surface', 'surface2', 'brandTint']],
-    ['safeText', ['safeTint', 'paper', 'surface']],
+    // The pills of the three-colour rule: gray, light orange (accent text), yellow, green, light red.
+    ['neutralText', ['neutralTint', 'paper', 'surface']],
+    ['accent', ['paper', 'surface', 'surface2', 'progressTint']],
     ['warnText', ['warnTint', 'paper', 'surface']],
+    ['ok', ['okBg', 'paper', 'surface']],
     ['dangerText', ['dangerTint', 'paper', 'surface']],
-    ['unknownText', ['unknownTint', 'paper', 'surface']],
     // The dark capsule and the dock: the current item on its chip, the others muted.
     ['onNav', ['nav', 'navChip']],
     ['navMuted', ['nav']],
-    ['pick', ['pickBg', 'surface']],
-    ['ok', ['okBg', 'paper', 'surface']],
   ]), []);
 });
 
 test('borders, dots and the focus ring reach 3:1', () => {
   assert.deepEqual(below(3, [
     ['control', ['paper', 'surface', 'surface2']],
-    ['safe', ['paper', 'surface']],
-    ['warn', ['paper', 'surface']],
+    ['neutral', ['paper', 'surface']],
+    ['warn', ['paper', 'surface', 'warnTint']],
     ['danger', ['paper', 'surface']],
-    ['unknown', ['paper', 'surface']],
     ['ink', ['paper']],
     // The focus ring is accent on the page, on cards and on the dark capsule.
     ['accent', ['paper', 'surface', 'nav']],
@@ -76,8 +75,8 @@ test('chart series and node marks reach 3:1 on surface, graph lines 3:1 on the c
   assert.ok(contrast(GRAPH.label, GRAPH.nodeFill) >= 4.5);
 });
 
-test('node marks keep clear of the brand and risk colours', () => {
-  const taken = [PALETTE.brand, PALETTE.safe, PALETTE.warn, PALETTE.danger, PALETTE.unknown].map(color => color.toUpperCase());
+test('node marks keep clear of the brand and status colours', () => {
+  const taken = [PALETTE.brand, PALETTE.neutral, PALETTE.warn, PALETTE.ok, PALETTE.danger].map(color => color.toUpperCase());
   assert.deepEqual(Object.entries(NODE_MARKS).filter(([, color]) => taken.includes(color.toUpperCase())), []);
 });
 
@@ -117,4 +116,29 @@ test('workspace files of pass 3 carry no hex colours (the old radar used fallbac
   ];
   assert.ok(workspace.includes('src/programs/graph/radar/RadarCard.tsx'));
   assert.deepEqual(workspace.filter(file => hex.test(read(file))), []);
+});
+
+/** Every `*_TONE` and `*Tone` map of src/: one colour per state, the same word the same colour everywhere (docs/UI-RULES.ru.md). */
+test('statuses follow the three-colour rule', () => {
+  const TONES = ['neutral', 'progress', 'attention', 'done', 'negative', 'critical'];
+  const SAME = { open: 'neutral', in_work: 'progress', done: 'done', closed: 'done', live: 'done', succeeded: 'done',
+    partial: 'attention', requested: 'attention', failed: 'negative', rejected: 'negative', archived: 'neutral', high: 'critical', medium: 'attention', low: 'neutral' };
+  const files = dir => fs.readdirSync(path.join(root, dir), { withFileTypes: true })
+    .flatMap(entry => entry.isDirectory() ? files(path.posix.join(dir, entry.name)) : [path.posix.join(dir, entry.name)]);
+  const maps = files('src').filter(file => /\.tsx?$/.test(file)).flatMap(file =>
+    [...read(file).matchAll(/export const (\w+(?:_TONE|Tone)): Record<[^>]+> = \{([^}]*)\}/g)]
+      .map(([, name, body]) => [`${file} ${name}`, [...body.matchAll(/(\w+): "(\w+)"/g)].map(([, key, tone]) => [key, tone])]));
+  assert.ok(maps.length >= 8, `found ${maps.length} tone maps`);
+  assert.deepEqual(maps.flatMap(([name, entries]) => entries
+    .filter(([key, tone]) => !TONES.includes(tone) || (Object.hasOwn(SAME, key) && SAME[key] !== tone))
+    .map(([key, tone]) => `${name}: ${key} → ${tone}`)), []);
+});
+
+/** Tailwind drops a class of a missing colour without a word: the blue, purple and pastel status colours must not come back. */
+test('no class of a removed status colour', () => {
+  const files = dir => fs.readdirSync(path.join(root, dir), { withFileTypes: true })
+    .flatMap(entry => entry.isDirectory() ? files(path.posix.join(dir, entry.name)) : [path.posix.join(dir, entry.name)]);
+  const removed = /(?<![\w-])(?:bg|text|border|fill|stroke|ring|outline|decoration|shadow)-(?:safe|pick|t-(?:sun|rose|lilac|blue|mint)|brand-tint|unknown)(?![\w])/;
+  assert.deepEqual(files('src').filter(file => /\.(?:tsx?|css)$/.test(file))
+    .flatMap(file => { const found = read(file).match(removed); return found ? [`${file}: ${found[0]}`] : []; }), []);
 });

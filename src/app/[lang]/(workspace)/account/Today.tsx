@@ -7,10 +7,11 @@ import { OwnerSession } from "@/components/Account";
 import { MonitoringCoverage } from "@/components/MonitoringCoverage";
 import { AccountFactors } from "@/components/SecondFactor";
 import { SmartCheckField } from "@/components/SmartCheckField";
+import { levelTone } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Notice";
 import { Tile, TileGrid } from "@/components/ui/Tile";
-import { caseHeader } from "@/core/cases/decision";
+import { caseHeader, caseOverdue } from "@/core/cases/decision";
 import { SIGNAL_KIND_LABELS, SIGNAL_KINDS } from "@/core/signals/model";
 import { SpaceLine } from "@/core/space/SpaceLine";
 import { spaceWarnings, type Space } from "@/core/space/model";
@@ -22,6 +23,7 @@ import { chainLabel } from "@/lib/chains/chain";
 import type { CaseListItem } from "@/lib/cases/model";
 import { getDict, href, plural, type Lang } from "@/lib/i18n";
 import type { Chain, RiskLevel, RiskReport } from "@/lib/risk/types";
+import type { Tone } from "@/lib/ui/palette";
 import { radarComparison, type RadarWallet } from "@/programs/graph/radar/history";
 import { walletName } from "@/programs/graph/radar/model";
 import type { BatchPage } from "@/programs/market/view";
@@ -83,19 +85,19 @@ export function Today({ lang, url, publicKey }: { lang: Lang; url: string; publi
   const more = (value: number | undefined) => value === undefined ? "—" : `${value}${partial ? "+" : ""}`;
   const due = working?.filter(item => caseHeader(item).due_at).map(item => caseHeader(item).due_at as string).sort();
 
-  const tiles: { id: Filter; tone: "sun" | "rose" | "lilac" | "blue"; label: string; value: string; caption?: string; icon: ReactNode }[] = [
-    { id: "waiting", tone: "sun", label: ru ? "Ждут вас" : "Waiting for you", icon: <Exclamation />,
+  const tiles: { id: Filter; tone: Tone; label: string; value: string; caption?: string; icon: ReactNode }[] = [
+    { id: "waiting", tone: "attention", label: ru ? "Ждут вас" : "Waiting for you", icon: <Exclamation />,
       value: open ? String(ready(tasks)?.counts.open ?? open.length) : "—",
       caption: open && plural(ready(tasks)?.counts.open ?? open.length, ru ? ["новая задача", "новые задачи", "новых задач"] : ["new task", "new tasks"], lang) },
-    { id: "radar", tone: "rose", label: ru ? "Рост риска" : "Risk rising", icon: <ArrowUpRight aria-hidden />,
+    { id: "radar", tone: "attention", label: ru ? "Рост риска" : "Risk rising", icon: <ArrowUpRight aria-hidden />,
       value: more(ofOrigin("radar")?.length),
       caption: open && plural(ofOrigin("radar")?.length ?? 0, ru ? ["адрес на радаре", "адреса на радаре", "адресов на радаре"]
         : ["address on the radar", "addresses on the radar"], lang) },
-    { id: "cases", tone: "lilac", label: ru ? "Кейсы в работе" : "Cases in work", icon: <Play aria-hidden />,
+    { id: "cases", tone: "progress", label: ru ? "Кейсы в работе" : "Cases in work", icon: <Play aria-hidden />,
       value: working ? String(working.length) : "—",
       caption: due && (due.length === 0 ? (ru ? "без сроков" : "no deadlines") : due.length === 1 ? `${ru ? "один со сроком" : "one due"} ${utcDate(due[0], lang, false)}`
         : `${due.length} ${ru ? "со сроком, ближайший" : "with deadlines, next"} ${utcDate(due[0], lang, false)}`) },
-    { id: "market", tone: "blue", label: ru ? "Ситуации рынка" : "Market situations", icon: <Clock aria-hidden />,
+    { id: "market", tone: "attention", label: ru ? "Ситуации рынка" : "Market situations", icon: <Clock aria-hidden />,
       value: more(situations),
       caption: situations && latestFile ? `${ru ? "из файла от" : "from the file of"} ${utcDate(latestFile, lang, false)}` : undefined },
   ];
@@ -205,8 +207,8 @@ function lineOf(task: Task, lang: Lang, wallets?: RadarWallet[], cases?: CaseLis
 function caseLine(item: CaseListItem, lang: Lang) {
   const ru = lang === "ru";
   const due = caseHeader(item).due_at;
-  const late = due && Date.parse(due) < Date.parse(new Date().toISOString());
-  return <>{ru ? "версия" : "version"} {item.current_version} · {due ? <span className={late ? "font-bold text-warn-text" : undefined}>
+  const late = caseOverdue(caseHeader(item));
+  return <>{ru ? "версия" : "version"} {item.current_version} · {due ? <span className={late ? "font-bold text-danger-text" : undefined}>
     {late ? (ru ? "срок прошёл" : "overdue since") : (ru ? "срок" : "due")} <span className="font-mono">{utcDate(due, lang)}</span></span>
     : (ru ? "без срока" : "no deadline")}</>;
 }
@@ -286,17 +288,13 @@ function checkedText(at: string, lang: Lang) {
   return `${ru ? "Проверено" : "Checked"} ${recent ? `${recent[1]} ${ru ? "в" : "at"} ${recent[2]}` : when}`;
 }
 
-const SCORE: Record<RiskLevel | "unknown", { bars: number; tone: string }> = {
-  low: { bars: 1, tone: "bg-safe-tint text-ink" },
-  medium: { bars: 2, tone: "bg-warn-tint text-warn-text" },
-  high: { bars: 3, tone: "bg-danger text-surface" },
-  unknown: { bars: 0, tone: "bg-unknown-tint text-unknown-text" },
-};
+const BARS: Record<RiskLevel | "unknown", number> = { low: 1, medium: 2, high: 3, unknown: 0 };
 /** The score as a pill: the three bars of its level and the number; a reader hears the level too. */
 function ScorePill({ score, level, lang }: { score: number | null | undefined; level: RiskLevel | null | undefined; lang: Lang }) {
   const d = getDict(lang);
   const known = typeof score === "number" && level ? level : "unknown";
-  const { bars, tone } = SCORE[known];
+  const bars = BARS[known];
+  const tone = levelTone(known);
   return <span className={`type-pill inline-flex h-6.5 shrink-0 items-center gap-1.5 rounded-full pr-2.5 pl-2 tabular-nums ${tone}`}>
     <span aria-hidden className="flex h-2.75 items-end gap-0.5">{["h-1.25", "h-2", "h-2.75"].map((height, index) =>
       <span key={height} className={`w-0.75 rounded-[1px] bg-current ${height}${index < bars ? "" : " opacity-30"}`} />)}</span>

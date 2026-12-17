@@ -1,5 +1,6 @@
 import { z } from "@/lib/zod";
 import type { Lang } from "@/lib/i18n";
+import type { Tone } from "@/lib/ui/palette";
 import type { Chain } from "@/lib/risk/types";
 import { MARKET_SITUATION_LABEL, marketEnvelope, marketItemPath, marketLines, type MarketEnvelope } from "@/core/kinds/market";
 
@@ -90,6 +91,8 @@ export const SIGNAL_KIND_LABELS: Record<SignalKind, Record<Lang, string>> = {
 export const SEVERITY_LABELS: Record<SignalSeverity, Record<Lang, string>> = {
   high: { ru: "Сильный", en: "Strong" }, medium: { ru: "Средний", en: "Medium" }, low: { ru: "Слабый", en: "Weak" },
 };
+/** Три цвета важности: сильный — красный, средний — жёлтый, слабый — серый (docs/UI-RULES.ru.md). */
+export const SEVERITY_TONE: Record<SignalSeverity, Tone> = { high: "critical", medium: "attention", low: "neutral" };
 const LEVEL_LABELS: Record<(typeof LEVELS)[number], Record<Lang, string>> = {
   low: { ru: "низкий", en: "low" }, medium: { ru: "средний", en: "medium" }, high: { ru: "высокий", en: "high" },
 };

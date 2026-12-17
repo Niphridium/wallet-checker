@@ -28,7 +28,7 @@ export function EntityCard({ entity, address, lang }: { entity: EntityProfile; a
         </div>
         {topics.length > 0 && (
           <p className="flex flex-wrap gap-1.5">
-            {topics.map((x) => <Badge key={x} tone="danger">{x}</Badge>)}
+            {topics.map((x) => <Badge key={x} tone="negative">{x}</Badge>)}
           </p>
         )}
       </div>

@@ -3,6 +3,7 @@ import { MARKET_TASK_LABEL, marketGroup } from "@/core/kinds/market";
 import { SIGNAL_KIND_LABELS, SIGNAL_KINDS, subjectWallet, type SignalSeverity, type StoredSignal } from "@/core/signals/model";
 import { chainLabel } from "@/lib/chains/chain";
 import type { Lang } from "@/lib/i18n";
+import type { Tone } from "@/lib/ui/palette";
 
 /**
  * Tasks of «Входящие» (01-core-cases.md, «Задачи»; ADR-002), as core_tasks keeps them (20261217030000_core_signals_tasks.sql).
@@ -60,6 +61,8 @@ export const STATE_LABELS: Record<TaskState, Record<Lang, string>> = {
 export const STATE_ONE: Record<TaskState, Record<Lang, string>> = {
   open: { ru: "Новая", en: "New" }, in_work: { ru: "В работе", en: "In work" }, done: { ru: "Закрыта", en: "Closed" },
 };
+/** Новая — серый, в работе — светло-оранжевый, закрыта — зелёный (docs/UI-RULES.ru.md). */
+export const STATE_TONE: Record<TaskState, Tone> = { open: "neutral", in_work: "progress", done: "done" };
 export const KIND_LABELS: Record<TaskKind, Record<Lang, string>> = {
   triage: { ru: "Сигналы", en: "Signals" }, todo: { ru: "Своя задача", en: "Own task" }, notice: { ru: "Уведомление", en: "Notice" },
 };

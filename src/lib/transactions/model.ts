@@ -1,4 +1,5 @@
 import type { Chain } from "@/lib/risk/types";
+import type { Tone } from "@/lib/ui/palette";
 
 export const transactionHash = /^[a-f\d]{64}$/i;
 
@@ -24,6 +25,12 @@ type TransactionData = {
   timestamp?: number;
   feeUnits?: string;
 };
+
+/**
+ * Цвет исполнения транзакции (docs/UI-RULES.ru.md): подтверждена — зелёный, ожидает сети — серый,
+ * не подтверждено — жёлтый, ошибка — красный светлый.
+ */
+export const TX_STATUS_TONE: Record<TransactionData["status"], Tone> = { confirmed: "done", pending: "neutral", unknown: "attention", failed: "negative" };
 
 export type TransactionDetails = TransactionData & (
   | { chain: "bitcoin"; inputs: ({ kind: "previous_output" } & BitcoinOutput | { kind: "coinbase" | "unknown" })[]; outputs: BitcoinOutput[] }

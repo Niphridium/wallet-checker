@@ -6,7 +6,7 @@ import { fmtDateTime, href, type Lang } from "@/lib/i18n";
 import { transactionUrl } from "@/lib/risk/evidence";
 import type { Chain } from "@/lib/risk/types";
 import { requestNamedList } from "@/lib/lists/client";
-import { personalCategoryLabel } from "@/lib/lists/model";
+import { personalCategoryLabel, personalCategoryTone } from "@/lib/lists/model";
 import { namedWalletPath, type WalletMembership, type NamedList } from "@/lib/lists/named";
 import { useBrowserSession } from "@/lib/storage/use-session";
 import { chainLabel } from "@/lib/chains/chain";
@@ -32,10 +32,6 @@ const roles = {
   annotation_recipient: { ru: "Получатель в заметке к переводу", en: "Recipient in a transfer note" },
   listed: { ru: "Запись списка", en: "List entry" },
 };
-/** The kind of place in a pill: a report blue, a case lilac, a list sun — the colours of the sources on «Сегодня». */
-const SOURCE_TONE = { report: "blue", case: "lilac", personal_list: "sun" } as const;
-/** The kind of a named list by its word and colour: blocked, trusted or the owner's own. */
-const LIST_TONE = { blacklist: "danger", trusted: "safe", custom: "neutral" } as const;
 type Mention = {
   source_type: keyof typeof sources; source_id: string; version: number; role: keyof typeof roles; tx_id: string; seen_at: string; annotation_ids?: string[] | null;
 };
@@ -112,7 +108,7 @@ function HistorySearch({ initial, token, lang }: { initial: string; token: strin
             ? "&address=" + encodeURIComponent(result.address) + "#case-graph" : "")}>
             {sources[item.source_type][lang]}{item.version ? ` · ${ru ? "версия" : "version"} ${item.version}` : ""}
           </a>
-          <p className="flex flex-wrap items-center gap-2"><Badge tone={SOURCE_TONE[item.source_type]}>{roles[item.role][lang]}</Badge>
+          <p className="flex flex-wrap items-center gap-2"><Badge>{roles[item.role][lang]}</Badge>
             <span className="type-meta text-ink-soft">{fmtDateTime(item.seen_at, lang)} UTC</span></p>
           {item.source_type === "case" && item.annotation_ids?.map((id, i, ids) => <a key={id}
             className="link flex min-h-11 items-center" href={sourceHref(item, lang) + "&node=" + encodeURIComponent("annotation:" + id) + "#case-graph"}>
@@ -267,7 +263,7 @@ function ListMentions({ token, address, lang }: { token: string; address: string
           <a className={`inline-flex min-h-11 items-center font-semibold wrap-anywhere ${expired ? "text-ink-soft underline" : "link"}`}
             href={href(namedWalletPath(list.id, address, entry.id), lang)}>{list.name}</a>
           <p className="flex flex-wrap items-center gap-2">
-            <Badge tone={LIST_TONE[list.category]}>{list.category === "custom" ? (ru ? "Пользовательский" : "Custom") : personalCategoryLabel[list.category][lang]}</Badge>
+            <Badge tone={list.category === "custom" ? "neutral" : personalCategoryTone[list.category]}>{list.category === "custom" ? (ru ? "Пользовательский" : "Custom") : personalCategoryLabel[list.category][lang]}</Badge>
             <span className="type-meta text-ink-soft">{expired ? (ru ? "срок истёк" : "expired")
               : entry.valid_until ? `${ru ? "действует по" : "valid through"} ${entry.valid_until} UTC` : (ru ? "без срока" : "no expiry")}</span>
           </p>

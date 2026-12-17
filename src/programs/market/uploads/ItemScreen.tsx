@@ -8,7 +8,7 @@ import { Disclosure } from "@/components/ui/Disclosure";
 import { Notice } from "@/components/ui/Notice";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { COVERAGE_LABELS, marketLines } from "@/core/kinds/market";
-import { SEVERITY_LABELS } from "@/core/signals/model";
+import { SEVERITY_LABELS, SEVERITY_TONE } from "@/core/signals/model";
 import { taskPath } from "@/core/tasks/model";
 import { ownerJson } from "@/lib/api/client";
 import { fmtDateTime, href, type Lang } from "@/lib/i18n";
@@ -60,8 +60,8 @@ export function ItemScreen({ batch, item, token, lang }: { batch: string; item: 
       </Notice>}
       {signal && <section aria-labelledby="market-facts" className="space-y-3 rounded-card border border-rule bg-surface p-5 shadow-card sm:p-6">
         <h2 id="market-facts" className="type-h2 flex flex-wrap items-center gap-2">{ru ? "Ситуация" : "Situation"}
-          <Badge tone={signal.severity === "high" ? "danger" : signal.severity === "medium" ? "warn" : "neutral"}>{SEVERITY_LABELS[signal.severity][lang]}</Badge>
-          {signal.dataKind === "synthetic" && <Badge tone="unknown">{ru ? "Выдуманные данные" : "Invented data"}</Badge>}</h2>
+          <Badge tone={SEVERITY_TONE[signal.severity]}>{SEVERITY_LABELS[signal.severity][lang]}</Badge>
+          {signal.dataKind === "synthetic" && <Badge>{ru ? "Выдуманные данные" : "Invented data"}</Badge>}</h2>
         <ul className="space-y-1">
           {marketLines(signal, lang).map((line, index) => <li key={index} className="break-words">{line}</li>)}
         </ul>

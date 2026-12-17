@@ -81,7 +81,7 @@ export function GraphSearch({ graph, visible, annotations, views, ru, select, sn
 /** A row of the «Узлы» panel of the desk: the level, the name, the short address and the score of the saved check. */
 export type GraphNodeRow = { id: string; label: string; address?: string; risk: NodeRisk; score?: number | null; hidden: boolean };
 type NodeFilter = "all" | "high" | "hidden";
-const levelDot: Record<NodeRisk, string> = { high: "bg-danger", medium: "bg-warn", low: "bg-safe", none: "bg-control" };
+const levelDot: Record<NodeRisk, string> = { high: "bg-danger", medium: "bg-warn", low: "bg-neutral", none: "border border-control" };
 
 /**
  * The node list of the desk (05-app.md, г): the filter pills «Все · Высокий риск · Скрытые» over the rows, highest score first.

@@ -8,7 +8,8 @@ import { fmtDateTime, getDict, href, type Lang } from "@/lib/i18n";
 import { useBrowserSession } from "@/lib/storage/use-session";
 import { chainLabel } from "@/lib/chains/chain";
 import { ownerFetch } from "@/lib/api/client";
-import { Badge, RiskBadge, StatusBadge } from "@/components/ui/Badge";
+import { TX_STATUS_TONE } from "@/lib/transactions/model";
+import { Badge, RiskBadge } from "@/components/ui/Badge";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Field, Input, Select } from "@/components/ui/Field";
 import { EmptyState, SignInPrompt } from "@/components/ui/EmptyState";
@@ -151,8 +152,7 @@ function HistoryList({ kind, lang, token, initial }: { kind: HistoryKind; lang: 
 
 /** The result of a past check in a pill: the risk with its score, or the state of a transaction or of a stopped collection. */
 function Rating({ entry, lang, label }: { entry: HistoryEntry; lang: Lang; label: (value: string) => string }) {
-  if (entry.status === "confirmed") return <StatusBadge status="ok">{label(entry.status)}</StatusBadge>;
-  if (entry.status) return <Badge tone={entry.status === "failed" ? "danger" : entry.status === "pending" ? "warn" : "neutral"}>{label(entry.status)}</Badge>;
+  if (entry.status) return <Badge tone={entry.status === "stopped" ? "negative" : TX_STATUS_TONE[entry.status]}>{label(entry.status)}</Badge>;
   if (!entry.level || entry.score === null) return <RiskBadge level="unknown" lang={lang} size="sm" />;
   return <span className="inline-flex items-center gap-2"><RiskBadge level={entry.level} lang={lang} size="sm" /><span className="font-bold tabular-nums">{entry.score}</span></span>;
 }

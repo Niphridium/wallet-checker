@@ -8,7 +8,7 @@ import type { Chain } from "@/lib/risk/types";
 import { useBrowserSession } from "@/lib/storage/use-session";
 import { chainLabel } from "@/lib/chains/chain";
 import { ownerFetch } from "@/lib/api/client";
-import { personalCategoryLabel } from "@/lib/lists/model";
+import { personalCategoryLabel, personalCategoryTone } from "@/lib/lists/model";
 import { AddressText } from "@/components/ui/AddressText";
 import { Badge } from "@/components/ui/Badge";
 import { Button, ButtonLink } from "@/components/ui/Button";
@@ -171,9 +171,9 @@ function labelName(item: EntityAddress) {
 function SourcePills({ item, lang }: { item: EntityAddress; lang: Lang }) {
   const ru = lang === "ru";
   return <span className="flex flex-wrap gap-1.5">
-    {item.ofac && <Badge tone="danger">OFAC SDN</Badge>}
-    {item.disclosure && <Badge tone="blue">{ru ? "Публикация сервиса" : "Service disclosure"}</Badge>}
-    {item.personal && <Badge tone={item.personal.category === "trusted" ? "safe" : "danger"}>{personalCategoryLabel[item.personal.category][lang]}</Badge>}
+    {item.ofac && <Badge tone="critical">OFAC SDN</Badge>}
+    {item.disclosure && <Badge>{ru ? "Публикация сервиса" : "Service disclosure"}</Badge>}
+    {item.personal && <Badge tone={personalCategoryTone[item.personal.category]}>{personalCategoryLabel[item.personal.category][lang]}</Badge>}
   </span>;
 }
 

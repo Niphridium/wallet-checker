@@ -160,13 +160,13 @@ function Addresses({ token, lang, view, focusAddress }: { token: string; lang: L
   return <div className="space-y-6">
     <div aria-live="polite" className="empty:hidden">{said && <Notice kind={said.kind}>{said.text}</Notice>}</div>
     {wallets.length > 0 && <TileGrid label={ru ? "Фильтры радара" : "Radar filters"}>
-      <Tile tone="rose" label={ru ? "Рост риска" : "Risk rose"} value={all.filter(PICK.rise).length} caption={ru ? "за 7 дней" : "in 7 days"}
+      <Tile tone="attention" label={ru ? "Рост риска" : "Risk rose"} value={all.filter(PICK.rise).length} caption={ru ? "за 7 дней" : "in 7 days"}
         icon={<ArrowUpRight />} {...tile("rise")} />
-      <Tile tone="lilac" label={ru ? "Высокий риск" : "High risk"} value={all.filter(PICK.high).length} caption={ru ? "балл от 70" : "score 70 and up"}
+      <Tile tone="critical" label={ru ? "Высокий риск" : "High risk"} value={all.filter(PICK.high).length} caption={ru ? "балл от 70" : "score 70 and up"}
         icon={<ShieldAlert />} {...tile("high")} />
-      <Tile tone="blue" label={ru ? "На паузе" : "Paused"} value={all.filter(PICK.paused).length} caption={ru ? "не проверяем" : "not checked"}
+      <Tile tone="neutral" label={ru ? "На паузе" : "Paused"} value={all.filter(PICK.paused).length} caption={ru ? "не проверяем" : "not checked"}
         icon={<Pause />} {...tile("paused")} />
-      <Tile tone="sun" label={ru ? "Сигналы" : "Signals"} value={signals} caption={ru ? "во «Входящих»" : "in the inbox"}
+      <Tile tone="attention" label={ru ? "Сигналы" : "Signals"} value={signals} caption={ru ? "во «Входящих»" : "in the inbox"}
         icon={<Inbox />} href={href("/inbox?source=radar", lang)} />
     </TileGrid>}
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22.5rem] lg:items-start">

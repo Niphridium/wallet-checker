@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { MoreMenu } from "@/components/ui/MoreMenu";
-import { Badge, StatusBadge } from "@/components/ui/Badge";
+import { Badge, NEW_MARK } from "@/components/ui/Badge";
 import { Button, ButtonLink, buttonClass } from "@/components/ui/Button";
 import { Disclosure } from "@/components/ui/Disclosure";
 import { Field, Input, Select, Textarea } from "@/components/ui/Field";
@@ -16,7 +16,7 @@ import { ACTION_LABELS, ACTOR_LABELS } from "@/core/audit/model";
 import { DISPOSITION_LABELS, PRIORITIES, PRIORITY_LABELS, reasonFits, type Priority } from "@/core/codes";
 import { readSignal, signalHeading, signalLines, signalSource, type ShownSignal } from "@/core/signals/model";
 import {
-  COMMENT_MAX, KIND_LABELS, noticeText, priorityReason, STATE_ONE, TASK_CLOSE_CODES, TODO_TITLE_MAX, taskDispositionText,
+  COMMENT_MAX, KIND_LABELS, noticeText, priorityReason, STATE_ONE, STATE_TONE, TASK_CLOSE_CODES, TODO_TITLE_MAX, taskDispositionText,
   taskError, taskMarket, taskOverdue, taskPath, taskWallet, type TaskHistoryRow, type TaskView,
 } from "@/core/tasks/model";
 import { PriorityBadge, TaskOriginBadge, taskLine } from "@/core/tasks/TaskList";
@@ -261,10 +261,10 @@ export function TaskScreen({ id, token, lang, back, panel = false }: { id: strin
   ];
   const pills = <div className="flex min-w-0 flex-wrap items-center gap-1.5">
     <TaskOriginBadge task={task} lang={lang} />
-    <StatusBadge status={task.state === "open" ? "new" : task.state === "in_work" ? "work" : "closed"}>{STATE_ONE[task.state][lang]}</StatusBadge>
+    <Badge tone={STATE_TONE[task.state]} icon={task.state === "open" ? NEW_MARK : undefined}>{STATE_ONE[task.state][lang]}</Badge>
     <PriorityBadge priority={task.priority} lang={lang} />
-    {late && <Badge tone="warn">{ru ? "Просрочено" : "Overdue"}</Badge>}
-    {task.repeat && <Badge tone="brand">{ru ? "Повтор: кейс уже был" : "Repeat: the case existed"}</Badge>}
+    {late && <Badge tone="critical">{ru ? "Просрочено" : "Overdue"}</Badge>}
+    {task.repeat && <Badge tone="attention">{ru ? "Повтор: кейс уже был" : "Repeat: the case existed"}</Badge>}
   </div>;
   const details = <>
     <div className="space-y-4 p-5">

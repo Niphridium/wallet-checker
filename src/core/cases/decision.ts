@@ -47,6 +47,11 @@ export function caseHeader(item: Partial<CaseHeader> & { closed?: boolean; archi
     priority: item.priority ?? "normal", due_at: item.due_at ?? null, archived: item.archived ?? false, rev: item.rev ?? 0 };
 }
 
+/** A case in work whose deadline has passed: urgent, red (docs/UI-RULES.ru.md). */
+export function caseOverdue(header: Pick<CaseHeader, "status" | "due_at">) {
+  return header.status === "in_work" && !!header.due_at && Date.parse(header.due_at) < Date.now();
+}
+
 /** The decision as labelled values for PDF, CSV and XLSX. */
 export function decisionRows(decision: CaseDecision, lang: Lang): [string, string][] {
   const ru = lang === "ru";

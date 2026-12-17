@@ -6,7 +6,7 @@ import { personalSourceUrl } from "@/lib/entities/model";
 import { fmtDate, href, type Lang } from "@/lib/i18n";
 import { PersonalListError, personalListErrorText, postPersonalList } from "@/lib/lists/client";
 import {
-  emptyPersonalFields, personalCategories, personalCategoryLabel, personalLimits,
+  emptyPersonalFields, personalCategories, personalCategoryLabel, personalCategoryTone, personalLimits,
   type PersonalCategory, type PersonalCsvPreview, type PersonalEntry, type PersonalFields, type PersonalPage,
 } from "@/lib/lists/model";
 import { downloadBlob } from "@/lib/browser/download";
@@ -26,8 +26,6 @@ import { Choice } from "@/programs/graph/Choice";
 const CARD = "rounded-card border border-rule bg-surface p-5 shadow-card sm:p-6";
 /** A list is a card from 640 px up; on a phone its rows are the cards (no card inside a card). */
 const LIST_CARD = "sm:rounded-card sm:border sm:border-rule sm:bg-surface sm:p-6 sm:shadow-card";
-/** Blocked addresses read red, trusted ones green: the colour repeats the word of the pill. */
-const CATEGORY_TONE = { blacklist: "danger", trusted: "safe" } as const;
 const initialQuery = { q: "", chain: "all", category: "all", page: 0 };
 type Editor = { action: "add"; address?: string; category?: PersonalCategory } | { action: "edit"; entry: PersonalEntry };
 
@@ -160,7 +158,7 @@ export function PersonalLists({ token, lang, entryId, initialAddress }: { token:
                   </Link>}
                 </div>;
               } },
-              { key: "list", header: ru ? "Список" : "List", render: entry => <Badge tone={CATEGORY_TONE[entry.category]}>{personalCategoryLabel[entry.category][lang]}</Badge> },
+              { key: "list", header: ru ? "Список" : "List", render: entry => <Badge tone={personalCategoryTone[entry.category]}>{personalCategoryLabel[entry.category][lang]}</Badge> },
               { key: "valid", header: ru ? "Срок" : "Expiry", render: entry => !entry.valid_until
                 ? <span className="type-small text-ink-soft">{ru ? "без срока" : "no expiry"}</span>
                 : entry.valid_until < today ? <Badge>{ru ? "Срок истёк" : "Expired"}</Badge>

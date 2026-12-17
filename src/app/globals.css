@@ -16,33 +16,23 @@
   --color-brand: var(--brand);
   --color-brand-hover: var(--brand-hover);
   --color-brand-ink: var(--brand-ink);
-  --color-brand-tint: var(--brand-tint);
   --color-accent: var(--accent);
-  --color-safe: var(--safe);
-  --color-safe-tint: var(--safe-tint);
-  --color-safe-text: var(--safe-text);
+  --color-neutral: var(--neutral);
+  --color-neutral-tint: var(--neutral-tint);
+  --color-neutral-text: var(--neutral-text);
+  --color-progress-tint: var(--progress-tint);
   --color-warn: var(--warn);
   --color-warn-tint: var(--warn-tint);
   --color-warn-text: var(--warn-text);
+  --color-ok: var(--ok);
+  --color-ok-bg: var(--ok-bg);
   --color-danger: var(--danger);
   --color-danger-tint: var(--danger-tint);
   --color-danger-text: var(--danger-text);
-  --color-unknown: var(--unknown);
-  --color-unknown-tint: var(--unknown-tint);
-  --color-unknown-text: var(--unknown-text);
   --color-nav: var(--nav);
   --color-on-nav: var(--on-nav);
   --color-nav-muted: var(--nav-muted);
   --color-nav-chip: var(--nav-chip);
-  --color-t-sun: var(--t-sun);
-  --color-t-rose: var(--t-rose);
-  --color-t-lilac: var(--t-lilac);
-  --color-t-blue: var(--t-blue);
-  --color-t-mint: var(--t-mint);
-  --color-pick: var(--pick);
-  --color-pick-bg: var(--pick-bg);
-  --color-ok: var(--ok);
-  --color-ok-bg: var(--ok-bg);
 }
 
 /* Радиусы, тени и ширины «Стеклянного пульта»: rounded-field (поля), rounded-md (строки, события), rounded-card (карточки, плитки),
@@ -79,33 +69,23 @@
   --brand: #FF7A3D;
   --brand-hover: #F26A2B;
   --brand-ink: #1A120D;
-  --brand-tint: #FFEDE4;
   --accent: #B34210;
-  --safe: #2F6BCF;
-  --safe-tint: #D6E5FB;
-  --safe-text: #1B4A9C;
+  --neutral: #767C89;
+  --neutral-tint: #E6E9EE;
+  --neutral-text: #565C68;
+  --progress-tint: #FFE6D6;
   --warn: #B26A00;
-  --warn-tint: #FBEBC8;
+  --warn-tint: #FBE8AF;
   --warn-text: #8A5300;
+  --ok: #18703F;
+  --ok-bg: #DCF2E3;
   --danger: #B42318;
   --danger-tint: #FBDFDA;
   --danger-text: #B42318;
-  --unknown: #767C89;
-  --unknown-tint: #E6E9EE;
-  --unknown-text: #565C68;
   --nav: #121418;
   --on-nav: #F3F4F6;
   --nav-muted: #9BA1AE;
   --nav-chip: #2A2C30;
-  --t-sun: #FBE8AF;
-  --t-rose: #F8D8E1;
-  --t-lilac: #E5D6F6;
-  --t-blue: #D6E5FB;
-  --t-mint: #D2EFD9;
-  --pick: #5537C2;
-  --pick-bg: #EAE3FB;
-  --ok: #18703F;
-  --ok-bg: #DCF2E3;
 }
 
 @layer base {

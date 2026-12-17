@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Badge, StatusBadge } from "@/components/ui/Badge";
+import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { DataTable } from "@/components/ui/DataTable";
 import { EmptyState, SignInPrompt } from "@/components/ui/EmptyState";
@@ -17,7 +17,7 @@ import { href, type Lang } from "@/lib/i18n";
 import { useBrowserSession } from "@/lib/storage/use-session";
 import { relayNav } from "@/programs/relay/nav";
 import { navItem } from "@/shared/nav";
-import { DRAFT_BYTES, type FlowListItem } from "./model";
+import { DRAFT_BYTES, VERSION_STATE_TONE, type FlowListItem } from "./model";
 import { PillCell, TableCard } from "./views";
 
 const SCHEMES = navItem(relayNav, "flows");
@@ -87,10 +87,10 @@ function Schemes({ token, lang, tabs }: { token: string; lang: Lang; tabs: React
           { key: "name", header: ru ? "Схема" : "Scheme", primary: true, render: flow =>
             <Link className="link inline-flex min-h-11 items-center font-semibold wrap-anywhere sm:-my-3" href={href(`/flows/${flow.id}`, lang)}>{flow.name}</Link> },
           { key: "live", header: ru ? "Работает" : "Live", render: flow => flow.live
-            ? <PillCell><StatusBadge status="ok">{`${ru ? "версия" : "version"} ${flow.live.n} · ${APPROVAL_LABEL[lang]}`}</StatusBadge></PillCell>
-            : flow.archived ? <PillCell><StatusBadge status="closed">{ru ? "В архиве" : "Archived"}</StatusBadge></PillCell> : "—" },
+            ? <PillCell><Badge tone={VERSION_STATE_TONE.live}>{`${ru ? "версия" : "version"} ${flow.live.n} · ${APPROVAL_LABEL[lang]}`}</Badge></PillCell>
+            : flow.archived ? <PillCell><Badge tone={VERSION_STATE_TONE.archived}>{ru ? "В архиве" : "Archived"}</Badge></PillCell> : "—" },
           { key: "requested", header: ru ? "Ждёт одобрения" : "Awaiting approval", render: flow => flow.requested
-            ? <PillCell><Badge tone="sun">{`${ru ? "версия" : "version"} ${flow.requested}`}</Badge></PillCell> : "—" },
+            ? <PillCell><Badge tone={VERSION_STATE_TONE.requested}>{`${ru ? "версия" : "version"} ${flow.requested}`}</Badge></PillCell> : "—" },
           { key: "updated", header: ru ? "Изменена (UTC)" : "Changed (UTC)", hideOnPhone: true, render: flow =>
             <span className="type-meta whitespace-nowrap">{utcMinute(flow.updatedAt, lang)}</span> },
         ]} /></TableCard>}

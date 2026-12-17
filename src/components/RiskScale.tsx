@@ -5,7 +5,7 @@ const TICKS = [0, 35, 70, 100];
 type RiskScaleProps = {
   score: number;
   lang: Lang;
-  /** На карточке с фоном уровня первая зона белая: голубой на цветном фоне теряется. */
+  /** На карточке с цветным фоном (средний и высокий риск) первая зона белая: серая на цветном фоне теряется. */
   onTint?: boolean;
   /** Деления 0 / 35 / 70 / 100 под шкалой; без них — в миниатюре PDF. */
   ticks?: boolean;
@@ -18,7 +18,7 @@ export function RiskScale({ score, lang, onTint, ticks = true }: RiskScaleProps)
     <div role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={score} aria-label={d.report.riskMeter(score)} className="w-full">
       <div className="relative">
         <div className="flex h-2 gap-0.75">
-          <span className={`flex-35 rounded-full ${onTint ? "bg-surface" : "bg-safe-tint"}`} />
+          <span className={`flex-35 rounded-full ${onTint ? "bg-surface" : "bg-neutral-tint"}`} />
           <span className="flex-35 rounded-full bg-warn-tint" />
           <span className="flex-30 rounded-full bg-danger" />
         </div>

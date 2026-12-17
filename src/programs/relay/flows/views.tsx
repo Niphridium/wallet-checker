@@ -1,13 +1,13 @@
 import type { ReactNode } from "react";
 import { AddressText } from "@/components/ui/AddressText";
-import { Badge, StatusBadge } from "@/components/ui/Badge";
+import { Badge } from "@/components/ui/Badge";
 import { DataTable } from "@/components/ui/DataTable";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { APPROVAL_LABEL } from "@/core/codes";
-import { POLICY_LABEL, QUALITY_LABELS, RUN_STATE_LABELS } from "@/core/evidence/run";
+import { POLICY_LABEL, QUALITY_LABELS, QUALITY_TONE, RUN_STATE_LABELS, RUN_STATE_TONE } from "@/core/evidence/run";
 import { utcMinute } from "@/core/tasks/TaskList";
 import { fmtDate, fmtDateTime, href, type Lang } from "@/lib/i18n";
-import { VERSION_STATE_LABELS, type RunView, type SegmentBody, type VersionRecord } from "./model";
+import { VERSION_STATE_LABELS, VERSION_STATE_TONE, type RunView, type SegmentBody, type VersionRecord } from "./model";
 
 /*
  * What the pages of «Схемы» and «Запуски» show, without state of their own: the versions of a scheme, the outcome of a
@@ -50,10 +50,7 @@ export const PillCell = ({ children }: { children: ReactNode }) => <span classNa
 /** The state of a version as a pill, with «одобрено автором» in the same words. */
 function VersionState({ version, lang }: { version: VersionRecord; lang: Lang }) {
   const label = `${VERSION_STATE_LABELS[version.state][lang]}${version.approval === "self" ? ` · ${APPROVAL_LABEL[lang]}` : ""}`;
-  return version.state === "live" ? <StatusBadge status="ok">{label}</StatusBadge>
-    : version.state === "requested" ? <Badge tone="sun">{label}</Badge>
-    : version.state === "rejected" ? <Badge tone="danger">{label}</Badge>
-    : <StatusBadge status="closed">{label}</StatusBadge>;
+  return <Badge tone={VERSION_STATE_TONE[version.state]}>{label}</Badge>;
 }
 
 export function VersionTable({ versions, lang }: { versions: VersionRecord[]; lang: Lang }) {
@@ -67,7 +64,7 @@ export function VersionTable({ versions, lang }: { versions: VersionRecord[]; la
         <span className="whitespace-nowrap font-semibold">{ru ? "Версия" : "Version"} {version.n}</span> },
       { key: "state", header: ru ? "Статус" : "Status", render: version => <PillCell>
         <VersionState version={version} lang={lang} />
-        {!version.intact && <Badge tone="danger">{ru ? "сумма не сходится" : "sum mismatch"}</Badge>}
+        {!version.intact && <Badge tone="critical">{ru ? "сумма не сходится" : "sum mismatch"}</Badge>}
       </PillCell> },
       { key: "requested", header: ru ? "Запрос (UTC)" : "Requested (UTC)", render: version =>
         <span className="type-meta whitespace-nowrap">{utcMinute(version.requestedAt, lang)}</span> },
@@ -98,9 +95,9 @@ export function RuleSources({ text, lang }: { text: string | null; lang: Lang })
   </li>)}</ul>;
 }
 
-/** The quality of a run's data as a pill: incomplete data is a warning. */
+/** The quality of a run's data as a pill: incomplete data is yellow, worth a look. */
 export function RunQuality({ quality, lang }: { quality: keyof typeof QUALITY_LABELS; lang: Lang }) {
-  return <Badge tone={quality === "partial" ? "warn" : "neutral"}>{QUALITY_LABELS[quality][lang]}</Badge>;
+  return <Badge tone={QUALITY_TONE[quality]}>{QUALITY_LABELS[quality][lang]}</Badge>;
 }
 
 /** The outcome of a run: the owner's policy, the quality of its data, the scheme version with its approval, the subject. */
@@ -113,8 +110,7 @@ export function RunSummary({ view, lang }: { view: RunView; lang: Lang }) {
     <dd><span className="font-mono font-semibold">{body?.outcome ?? "—"}</span> · {POLICY_LABEL[lang]}</dd>
     <dt className={term}>{ru ? "Состояние" : "State"}</dt>
     <dd>{body ? <PillCell>
-      {body.state === "succeeded" ? <StatusBadge status="ok">{RUN_STATE_LABELS.succeeded[lang]}</StatusBadge>
-        : <Badge tone={body.state === "failed" ? "danger" : "warn"}>{RUN_STATE_LABELS[body.state][lang]}</Badge>}
+      <Badge tone={RUN_STATE_TONE[body.state]}>{RUN_STATE_LABELS[body.state][lang]}</Badge>
       <RunQuality quality={body.quality} lang={lang} />
     </PillCell> : "—"}</dd>
     <dt className={term}>{ru ? "Схема" : "Scheme"}</dt>

@@ -6,7 +6,7 @@ import { reviewConfidence, labelReviewDecisions, type EntityReviews, type Review
 import { fmtDateTime, type Lang } from "@/lib/i18n";
 import { personalCategoryLabel } from "@/lib/lists/model";
 import { ownerFetch } from "@/lib/api/client";
-import { Badge, StatusBadge } from "@/components/ui/Badge";
+import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input, Select, Textarea, Field } from "@/components/ui/Field";
 import { Notice } from "@/components/ui/Notice";
@@ -22,10 +22,9 @@ const confidenceLabels: Record<ReviewConfidence, Record<Lang, string>> = {
   low: { ru: "Низкая", en: "Low" }, medium: { ru: "Средняя", en: "Medium" }, high: { ru: "Высокая", en: "High" },
 };
 
-/** The owner's decision on a label, by word and shape: confirmed with a tick, disputed red, outdated grey. */
+/** The owner's decision on a label, by word and shape: confirmed green with a tick, disputed red, outdated grey. */
 function Verdict({ decision, lang }: { decision: LabelReviewDecision; lang: Lang }) {
-  if (decision === "confirmed") return <StatusBadge status="ok">{decisions.confirmed[lang]}</StatusBadge>;
-  return <Badge tone={decision === "disputed" ? "danger" : "neutral"}>{decisions[decision][lang]}</Badge>;
+  return <Badge tone={decision === "confirmed" ? "done" : decision === "disputed" ? "negative" : "neutral"}>{decisions[decision][lang]}</Badge>;
 }
 
 async function readReviews(address: string, token: string, signal?: AbortSignal, before?: number) {
@@ -126,7 +125,7 @@ export function EntityLabelReview({ address, token, lang, hasPersonal }: { addre
     {entry && <div className="space-y-2">
       <p className="flex flex-wrap items-center gap-2">{!entry.active ? <Badge>{ru ? "Метка в архиве" : "Label archived"}</Badge>
         : current ? <Verdict decision={current.decision} lang={lang} />
-          : <Badge tone="warn">{ru ? "Текущая метка не проверена" : "Current label has not been reviewed"}</Badge>}
+          : <Badge tone="attention">{ru ? "Текущая метка не проверена" : "Current label has not been reviewed"}</Badge>}
         {current && entry.active && <span className="type-meta text-ink-soft">{fmtDateTime(current.reviewed_at, lang, true)} UTC
           {current.confidence && ` · ${ru ? "уверенность" : "confidence"} · ${confidenceLabels[current.confidence][lang].toLowerCase()}`}</span>}
       </p>

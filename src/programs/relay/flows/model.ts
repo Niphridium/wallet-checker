@@ -1,6 +1,7 @@
 /* What the pages and the server say about schemes, versions and runs (02-decisions.md «Состояния»; ADR-013). Types and
    words only: the pages and the routes share them. */
 import type { Lang } from "@/lib/i18n";
+import type { Tone } from "@/lib/ui/palette";
 import type { RunPlan } from "./interpret";
 import { FLOW_LIMITS, type FlowDoc } from "./schema";
 
@@ -56,6 +57,13 @@ export const VERSION_STATE_LABELS: Record<VersionState, Record<Lang, string>> = 
   rejected: { ru: "Отклонена", en: "Rejected" },
   retired: { ru: "Снята с работы", en: "Taken offline" },
   archived: { ru: "В архиве", en: "Archived" },
+};
+/**
+ * Ждёт одобрения — ваше действие, жёлтый; работает — выполнено, зелёный; отклонена — красный;
+ * снята с работы и в архиве — серый (docs/UI-RULES.ru.md).
+ */
+export const VERSION_STATE_TONE: Record<VersionState, Tone> = {
+  requested: "attention", live: "done", rejected: "negative", retired: "neutral", archived: "neutral",
 };
 
 /** Names of the personal lists a scheme reads: the literal `list` of each list.contains call (C-41). */

@@ -11,13 +11,13 @@ import { fmtDateTime, href, type Lang } from "@/lib/i18n";
 import { transactionUrl } from "@/lib/risk/evidence";
 import type { Chain } from "@/lib/risk/types";
 import { useBrowserSession } from "@/lib/storage/use-session";
-import { formatTransactionAmount, parseTransactionLookup, transactionHistoryPath, transactionSearchQuery, type LiveTransactionAnalysis, type TransactionAnalysis, type TransactionLookup, type TransactionSnapshot } from "@/lib/transactions/model";
+import { formatTransactionAmount, parseTransactionLookup, transactionHistoryPath, transactionSearchQuery, type LiveTransactionAnalysis, type TransactionAnalysis, type TransactionLookup, type TransactionSnapshot, TX_STATUS_TONE } from "@/lib/transactions/model";
 import { ownerFetch } from "@/lib/api/client";
 import { Input, Select, Field } from "@/components/ui/Field";
 import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Notice";
 import { SignInPrompt } from "@/components/ui/EmptyState";
-import { Badge, StatusBadge } from "@/components/ui/Badge";
+import { Badge } from "@/components/ui/Badge";
 
 const panel = "min-w-0 rounded-card border border-rule bg-surface p-5 shadow-card sm:p-6";
 
@@ -226,7 +226,7 @@ function TransactionResult({ result, lang, action, token }: { token?: string; re
     <section className={panel} aria-labelledby="transaction-details">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="type-h2" id="transaction-details">{t.detail}</h2>
-        {tx.status === "confirmed" ? <StatusBadge status="ok">{t.confirmed}</StatusBadge> : <Badge tone={tx.status === "failed" ? "danger" : "warn"}>{t[tx.status]}</Badge>}
+        <Badge tone={TX_STATUS_TONE[tx.status]}>{t[tx.status]}</Badge>
       </div>
       <p className="type-mono mt-2 break-all text-ink-soft">{btc ? "BTC" : "TRON"} · {tx.txId}</p>
       {!!details.length && <dl className="mt-4 grid gap-3 border-t border-rule pt-4 sm:grid-cols-3">

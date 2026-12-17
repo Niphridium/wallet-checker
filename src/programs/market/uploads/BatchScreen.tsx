@@ -9,7 +9,7 @@ import { Disclosure } from "@/components/ui/Disclosure";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Notice } from "@/components/ui/Notice";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { SEVERITY_LABELS } from "@/core/signals/model";
+import { SEVERITY_LABELS, SEVERITY_TONE } from "@/core/signals/model";
 import { ownerJson } from "@/lib/api/client";
 import { fmtDateTime, href, type Lang } from "@/lib/i18n";
 import { headingDate, marketError, minuteText, spanText, type BatchCheck, type BatchView } from "../view";
@@ -83,7 +83,7 @@ export function BatchScreen({ batch, token, lang }: { batch: string; token: stri
             { key: "time", header: ru ? "Время (UTC)" : "Time (UTC)", render: item =>
               <span className="type-meta">{spanText(item.start, item.end)} · {item.minutes}{"\u00a0"}{ru ? "мин" : "min"}</span> },
             { key: "severity", header: ru ? "Сила" : "Strength", render: item => <span className="-my-0.75 inline-flex align-top">
-              <Badge tone={item.promote.severity === "high" ? "danger" : item.promote.severity === "medium" ? "warn" : "neutral"}>
+              <Badge tone={SEVERITY_TONE[item.promote.severity]}>
                 {SEVERITY_LABELS[item.promote.severity][lang]}</Badge></span> },
             { key: "rules", header: ru ? "Правила" : "Rules", mono: true, render: item => <span translate="no">{item.rules.join(", ")}</span> },
             { key: "coverage", header: ru ? "Данные" : "Data", render: item => item.coverage.state === "complete" ? (ru ? "полные" : "complete") : (ru ? "неполные" : "incomplete") },

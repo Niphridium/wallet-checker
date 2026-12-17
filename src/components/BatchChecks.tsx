@@ -10,7 +10,7 @@ import { useBrowserSession } from "@/lib/storage/use-session";
 import { downloadBlob } from "@/lib/browser/download";
 import { ownerFetch } from "@/lib/api/client";
 import { Button, ButtonLink } from "@/components/ui/Button";
-import { Badge, RiskBadge, StatusBadge } from "@/components/ui/Badge";
+import { Badge, RiskBadge } from "@/components/ui/Badge";
 import { DataTable } from "@/components/ui/DataTable";
 import { EmptyState, SignInPrompt } from "@/components/ui/EmptyState";
 import { Field, Input } from "@/components/ui/Field";
@@ -274,10 +274,9 @@ function BatchDetail({ id, lang, token }: { id: string; lang: Lang; token: strin
   </div>;
 }
 
-/** Row state by shape and word: checked rows carry a tick, a row in work the half circle. */
+/** Row state by the three-colour rule (docs/UI-RULES.ru.md): checked green, in work light orange, incomplete yellow, errors red. */
 function StateBadge({ state, lang }: { state: BatchState; lang: Lang }) {
-  const label = statuses[state][lang];
-  if (state === "complete") return <StatusBadge status="ok">{label}</StatusBadge>;
-  if (state === "running") return <StatusBadge status="work">{label}</StatusBadge>;
-  return <Badge tone={state === "failed" ? "danger" : state === "partial" || state === "invalid" ? "warn" : "neutral"}>{label}</Badge>;
+  const tone = state === "complete" ? "done" : state === "running" ? "progress" : state === "failed" || state === "invalid" ? "negative"
+    : state === "partial" ? "attention" : "neutral";
+  return <Badge tone={tone}>{statuses[state][lang]}</Badge>;
 }

@@ -48,7 +48,7 @@ export function HeroVisual({ lang }: { lang: Lang }) {
       </ul>
       <p className="type-meta flex flex-wrap items-center justify-between gap-2 border-t border-rule pt-3.5 text-ink-soft">
         <span translate="no">{SAMPLE_ADDRESS.slice(0, 6)}…{SAMPLE_ADDRESS.slice(-4)} · {s.label}</span>
-        <span className="type-kicker rounded-sm bg-surface-2 px-2 py-0.5 text-unknown-text">{s.tag}</span>
+        <span className="type-kicker rounded-sm bg-surface-2 px-2 py-0.5 text-neutral-text">{s.tag}</span>
       </p>
     </article>
   );

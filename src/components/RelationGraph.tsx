@@ -1102,7 +1102,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
           ] as const : []),
           { selector: "edge.peer-link", style: {
             "curve-style": "unbundled-bezier", "control-point-distances": [simpleFlow ? -125 : -52], "control-point-weights": [0.5],
-            "target-arrow-shape": "triangle", "target-arrow-color": PALETTE.safe, "line-color": PALETTE.safe,
+            "target-arrow-shape": "triangle", "target-arrow-color": GRAPH.peerLink, "line-color": GRAPH.peerLink,
             "arrow-scale": 1.35, width: 2.5, label: "data(label)", "font-size": 12,
             "text-background-color": GRAPH.labelBg, "text-background-opacity": 0.95, color: GRAPH.label, "z-index": 4,
           } },
@@ -2230,9 +2230,9 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
         <div key={name} className="rounded-md bg-surface-2 px-3 py-2"><dt className="text-xs text-ink-soft">{name}</dt><dd className="type-h3 tabular-nums">{value}</dd></div>)}
     </dl>
     <div className="flex flex-wrap gap-1.5">
-      <Badge tone="danger">{d.level.high} · {riskCount("high")}</Badge>
-      <Badge tone="warn">{d.level.medium} · {riskCount("medium")}</Badge>
-      <Badge tone="safe">{d.level.low} · {riskCount("low")}</Badge>
+      <Badge tone="critical">{d.level.high} · {riskCount("high")}</Badge>
+      <Badge tone="attention">{d.level.medium} · {riskCount("medium")}</Badge>
+      <Badge>{d.level.low} · {riskCount("low")}</Badge>
     </div>
     <p className="text-xs text-ink-soft">{[
       times.length ? `${ru ? "Период" : "Period"} ${dayRange(Math.min(...times), Math.max(...times))}` : (ru ? "Даты переводов не сохранены" : "No saved transfer dates"),

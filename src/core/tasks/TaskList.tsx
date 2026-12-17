@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Notice } from "@/components/ui/Notice";
 import { Tabs } from "@/components/ui/Tabs";
-import { PRIORITY_LABELS, type Priority } from "@/core/codes";
+import { PRIORITY_LABELS, PRIORITY_TONE, type Priority } from "@/core/codes";
 import { MARKET_TASK_LABEL } from "@/core/kinds/market";
 import { SIGNAL_KIND_LABELS, SIGNAL_KINDS } from "@/core/signals/model";
 import { ownerJson } from "@/lib/api/client";
@@ -32,23 +32,22 @@ type Origin = InboxSource | "notice";
 export function taskOrigin(task: Pick<Task, "kind" | "source">): Origin {
   return task.kind === "todo" ? "task" : task.kind === "notice" ? "notice" : task.source === "market" ? "market" : "radar";
 }
-const ORIGINS: Record<Origin, { tone: "rose" | "blue" | "lilac" | "sun"; label: Record<Lang, string>; icon: ReactNode }> = {
-  radar: { tone: "rose", label: { ru: "Радар", en: "Radar" }, icon: <Activity aria-hidden /> },
-  market: { tone: "blue", label: { ru: "Рынок", en: "Market" }, icon: <TrendingUp aria-hidden /> },
-  task: { tone: "lilac", label: { ru: "Задача", en: "Task" }, icon: <Check aria-hidden /> },
-  notice: { tone: "sun", label: { ru: "Уведомление", en: "Notice" }, icon: <Bell aria-hidden /> },
+const ORIGINS: Record<Origin, { label: Record<Lang, string>; icon: ReactNode }> = {
+  radar: { label: { ru: "Радар", en: "Radar" }, icon: <Activity aria-hidden /> },
+  market: { label: { ru: "Рынок", en: "Market" }, icon: <TrendingUp aria-hidden /> },
+  task: { label: { ru: "Задача", en: "Task" }, icon: <Check aria-hidden /> },
+  notice: { label: { ru: "Уведомление", en: "Notice" }, icon: <Bell aria-hidden /> },
 };
 
-/** The source pill of a task: Радар, Рынок, Задача or Уведомление. */
+/** The source pill of a task: Радар, Рынок, Задача or Уведомление. A source is not a status: gray, told apart by its icon. */
 export function TaskOriginBadge({ task, lang }: { task: Pick<Task, "kind" | "source">; lang: Lang }) {
   const origin = ORIGINS[taskOrigin(task)];
-  return <Badge tone={origin.tone} icon={origin.icon}>{origin.label[lang]}</Badge>;
+  return <Badge icon={origin.icon}>{origin.label[lang]}</Badge>;
 }
 
-/** Priority as a pill: high is black with «!», the others gray. */
+/** Priority as a pill: high is urgent, red with «!»; the others gray. */
 export function PriorityBadge({ priority, lang }: { priority: Priority; lang: Lang }) {
-  return priority === "high" ? <Badge tone="ink" icon={<span aria-hidden className="font-extrabold">!</span>}>{PRIORITY_LABELS.high[lang]}</Badge>
-    : <Badge>{PRIORITY_LABELS[priority][lang]}</Badge>;
+  return <Badge tone={PRIORITY_TONE[priority]}>{PRIORITY_LABELS[priority][lang]}</Badge>;
 }
 
 const DAY = 86_400_000;
@@ -98,7 +97,7 @@ export function taskLine(task: Task, lang: Lang): TaskLine {
 function TaskWhen({ task, lang }: { task: Task; lang: Lang }) {
   const ru = lang === "ru";
   if (task.kind === "todo" && task.due_at && task.state !== "done") return taskOverdue(task)
-    ? <span className="font-bold text-warn-text">{ru ? "просрочено" : "overdue"} {utcDate(task.due_at, lang)}</span>
+    ? <span className="font-bold text-danger-text">{ru ? "просрочено" : "overdue"} {utcDate(task.due_at, lang)}</span>
     : <>{ru ? "срок" : "due"} {utcDate(task.due_at, lang)}</>;
   return <>{utcWhen(task.kind === "triage" ? task.updated_at : task.created_at, lang)}</>;
 }

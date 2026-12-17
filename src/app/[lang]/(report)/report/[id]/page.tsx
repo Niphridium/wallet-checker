@@ -48,8 +48,9 @@ const COUNTERPARTY_CAP = 12;
 const PHONE_COUNTERPARTIES = 3;
 /** A snapshot link works for 7 days (RETENTION_MS in src/lib/storage/check-snapshots.ts). */
 const LINK_DAYS = 7;
-const VERDICT_TONE = { low: "bg-safe-tint", medium: "bg-warn-tint", high: "bg-danger-tint", unknown: "bg-unknown-tint" } as const;
-const SOURCE_TONE = { checked: "neutral", unavailable: "warn", error: "danger", unknown: "unknown" } as const;
+/** The verdict card by the three-colour rule (docs/UI-RULES.ru.md): low and unknown white, medium yellow, high red. */
+const VERDICT_TONE = { low: "bg-surface", medium: "bg-warn-tint", high: "bg-danger-tint", unknown: "bg-surface" } as const;
+const SOURCE_TONE = { checked: "neutral", unavailable: "attention", error: "negative", unknown: "neutral" } as const;
 const SEVERITY_ORDER = { high: 0, medium: 1, low: 2, info: 3 } as const;
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/report/[id]">): Promise<Metadata> {
@@ -229,7 +230,7 @@ function Report({ report, digest, lang }: { report: RiskReport; digest?: string;
                 </p>
               )}
             </div>
-            {summary.score !== null && <RiskScale score={summary.score} lang={lang} onTint />}
+            {summary.score !== null && <RiskScale score={summary.score} lang={lang} onTint={level === "medium" || level === "high"} />}
             <p className="text-sm font-bold">{findingsSummary(report, lang)}</p>
           </section>
 
@@ -468,7 +469,7 @@ function GroundList({ rows, label }: { rows: FindingGround[]; label: string }) {
 
 function ObservationMark() {
   return (
-    <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-surface text-unknown-text shadow-[inset_0_0_0_1px_var(--line-strong)]">
+    <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-surface text-neutral-text shadow-[inset_0_0_0_1px_var(--line-strong)]">
       <span className="size-2.5 rounded-full border-[1.5px] border-current" />
     </span>
   );
@@ -522,12 +523,12 @@ function CounterpartyMark({ counterparty: c, lang }: { counterparty: Counterpart
       {frozen && <DangerMark>{m.frozen}</DangerMark>}
       {ofac && <DangerMark>{m.ofac}</DangerMark>}
       {labels.map((label) => (
-        <span key={label} className="type-pill inline-flex h-6.5 items-center gap-1.5 rounded-full border border-dashed border-control bg-surface pr-2.5 pl-2 whitespace-nowrap text-unknown-text">
+        <span key={label} className="type-pill inline-flex h-6.5 items-center gap-1.5 rounded-full border border-dashed border-control bg-surface pr-2.5 pl-2 whitespace-nowrap text-neutral-text">
           <span aria-hidden className="size-2.25 shrink-0 rounded-full border-[1.5px] border-current" />
           {label} · {m.blocklist}
         </span>
       ))}
-      {status && <Badge tone="warn">{d.blacklistStatus[status]}</Badge>}
+      {status && <Badge tone={status === "error" ? "negative" : "attention"}>{d.blacklistStatus[status]}</Badge>}
     </span>
   );
 }

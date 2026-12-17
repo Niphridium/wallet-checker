@@ -81,7 +81,7 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
           <ul className="grid gap-3">
             {h.pdfBullets.map((t) => (
               <li key={t} className="flex items-center gap-3 text-md font-semibold">
-                <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-full bg-t-mint text-ok">
+                <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-full bg-neutral-tint text-ink">
                   <Check className="size-4" strokeWidth={2.25} />
                 </span>
                 {t}

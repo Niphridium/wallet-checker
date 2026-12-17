@@ -9,6 +9,7 @@ import { APPROVAL_LABEL } from "@/core/codes";
 import { evidenceKindLabels } from "@/lib/cases/evidence";
 import type { GraphXlsxSheet } from "@/lib/risk/graph-xlsx";
 import type { Lang } from "@/lib/i18n";
+import type { Tone } from "@/lib/ui/palette";
 import { untrustedText } from "@/shared/untrusted-text";
 
 export type RunEnd = "succeeded" | "failed" | "limit";
@@ -46,10 +47,14 @@ export const RUN_STATE_LABELS: Record<RunEnd, Record<Lang, string>> = {
   failed: { ru: "Остановлен", en: "Stopped" },
   limit: { ru: "Превышен предел", en: "Limit reached" },
 };
+/** Решение принято — зелёный; остановлен и превышен предел — отрицательный итог, красный (docs/UI-RULES.ru.md). */
+export const RUN_STATE_TONE: Record<RunEnd, Tone> = { succeeded: "done", failed: "negative", limit: "negative" };
 export const QUALITY_LABELS: Record<RunQuality, Record<Lang, string>> = {
   complete: { ru: "данные полные", en: "complete data" },
   partial: { ru: "данные неполные", en: "partial data" },
 };
+/** Неполные данные — обратить внимание, жёлтый; полные — серый. */
+export const QUALITY_TONE: Record<RunQuality, Tone> = { complete: "neutral", partial: "attention" };
 /** The outcome of a scheme is the owner's own policy, never the public score (C-25). */
 export const POLICY_LABEL: Record<Lang, string> = { ru: "ваша политика", en: "your policy" };
 

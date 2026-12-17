@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { X } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Pause, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { MonitoringCoverage } from "@/components/MonitoringCoverage";
 import { MoreMenu } from "@/components/ui/MoreMenu";
@@ -128,7 +128,7 @@ function Body({ card, token, lang, done }: { card: CardData; token: string; lang
           <RiskBadge level={wallet.level} lang={lang} />
           <span className="flex items-baseline gap-1.5"><span className="type-number">{wallet.score}</span><span className="text-ink-soft">{ru ? "из 100" : "of 100"}</span></span>
         </> : <span className="text-ink-soft">{ru ? "Балла пока нет: последняя проверка неполная." : "No score yet: the last check is incomplete."}</span>}
-        {!wallet.active && <Badge tone="blue">{ru ? "На паузе" : "Paused"}</Badge>}
+        {!wallet.active && <Badge icon={<Pause aria-hidden />}>{ru ? "На паузе" : "Paused"}</Badge>}
       </div>
       <div className="grid gap-2">
         {wallet.report_id && <ButtonLink fullWidth href={reportPath(wallet.report_id, lang)}>{ru ? "Открыть отчёт" : "Open the report"}</ButtonLink>}
@@ -181,7 +181,7 @@ function Rise({ entry, newest, chain, lang }: { entry: HistoryEntry; newest: boo
       case "flag": {
         const found = flag(reason.code);
         const text = found ? flagText(found, lang, chain) : { title: reason.code };
-        return <><p className="flex flex-wrap items-center gap-2"><Badge tone={reason.kind === "list" ? "danger" : "warn"}>
+        return <><p className="flex flex-wrap items-center gap-2"><Badge tone={reason.kind === "list" ? "critical" : "attention"}>
           {reason.kind === "list" ? (ru ? "Новое совпадение со списком" : "New list match") : (ru ? "Новый фактор" : "New factor")}</Badge>
           <span className="font-semibold">{text.title}</span></p>
           {text.detail && <p className="type-small text-ink-soft">{text.detail}</p>}</>;
@@ -298,9 +298,9 @@ function Counterparties({ latest, wallet, lang }: { latest: CardData["latest"]; 
       return <li key={party.address} className="space-y-1 py-2.5">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <AddressText value={party.address} display="short" lang={lang} />
-          {party.flags.includes("OFAC_SDN") && <Badge tone="danger">{d.report.tag.ofac}</Badge>}
-          {party.flags.includes("USDT_FROZEN") && <Badge tone="danger">{d.report.tag.frozen}</Badge>}
-          {(party.serviceLabels ?? []).map(service => <Badge key={service} tone="warn">{service}</Badge>)}
+          {party.flags.includes("OFAC_SDN") && <Badge tone="critical">{d.report.tag.ofac}</Badge>}
+          {party.flags.includes("USDT_FROZEN") && <Badge tone="critical">{d.report.tag.frozen}</Badge>}
+          {(party.serviceLabels ?? []).map(service => <Badge key={service}>{service}</Badge>)}
         </div>
         <p className="type-small text-ink-soft tabular-nums">{[
           received > 0 && `${ru ? "получено" : "received"} ${amount(received)}`,
@@ -338,7 +338,8 @@ function History({ entries, lang }: { entries: HistoryEntry[]; lang: Lang }) {
       ].filter((line): line is string => !!line);
       return <li key={entry.id} className="space-y-1 py-3">
         <p className="flex flex-wrap items-center gap-2"><span className="type-meta">{fmtDateTime(entry.generated_at, lang)}&nbsp;UTC</span>
-          {entry.rise.some(reason => reason.kind !== "personal_list") ? <Badge tone="danger">{ru ? "Рост" : "Rise"}</Badge> : fell && <Badge tone="safe">{ru ? "Снижение" : "Fall"}</Badge>}</p>
+          {entry.rise.some(reason => reason.kind !== "personal_list") ? <Badge tone="attention" icon={<ArrowUpRight aria-hidden />}>{ru ? "Рост" : "Rise"}</Badge>
+            : fell && <Badge icon={<ArrowDownRight aria-hidden />}>{ru ? "Снижение" : "Fall"}</Badge>}</p>
         <ul className="text-sm">{(lines.length ? lines : [ru ? "Изменился охват проверки." : "The check coverage changed."]).map(text => <li key={text}>{text}</li>)}</ul>
         <a className="link inline-flex min-h-11 items-center text-sm" href={reportPath(entry.id, lang)}>{ru ? "Отчёт проверки" : "Check report"}</a>
       </li>;

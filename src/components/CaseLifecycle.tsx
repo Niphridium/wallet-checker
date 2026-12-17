@@ -5,9 +5,9 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Badge } from "@/components/ui/Badge";
 import { Field, Input, Select, Textarea } from "@/components/ui/Field";
 import { Notice } from "@/components/ui/Notice";
-import { APPROVAL_LABEL, DISPOSITION_LABELS, DISPOSITIONS, DUE_DAYS, NEEDS_EVIDENCE, PRIORITIES, PRIORITY_LABELS, REASON_LENGTH,
-  SELF_APPROVED, STATUS_LABELS, reasonFits, reasonHasControl, type Disposition, type Priority } from "@/core/codes";
-import { caseHeader } from "@/core/cases/decision";
+import { APPROVAL_LABEL, DISPOSITION_LABELS, DISPOSITIONS, DUE_DAYS, NEEDS_EVIDENCE, PRIORITIES, PRIORITY_LABELS, PRIORITY_TONE, REASON_LENGTH,
+  SELF_APPROVED, STATUS_LABELS, STATUS_TONE, reasonFits, reasonHasControl, type Disposition, type Priority } from "@/core/codes";
+import { caseHeader, caseOverdue } from "@/core/cases/decision";
 import type { CaseListItem } from "@/lib/cases/model";
 import { fmtDate, type Lang } from "@/lib/i18n";
 
@@ -25,14 +25,14 @@ export function CaseHeaderBadges({ item, lang }: { item: CaseListItem; lang: Lan
   const header = caseHeader(item);
   const code = header.status === "closed" ? header.disposition : null;
   return <>
-    <Badge tone={header.status === "closed" ? "neutral" : "safe"}>{STATUS_LABELS[header.status][lang]}</Badge>
+    <Badge tone={STATUS_TONE[header.status]}>{STATUS_LABELS[header.status][lang]}</Badge>
     {header.archived && <Badge tone="neutral">{ru ? "В архиве" : "Archived"}</Badge>}
-    {code && <Badge tone={SELF_APPROVED.some(entry => entry === code) ? "danger" : "neutral"}>{DISPOSITION_LABELS[code][lang]}</Badge>}
+    {code && <Badge tone={SELF_APPROVED.some(entry => entry === code) ? "negative" : "neutral"}>{DISPOSITION_LABELS[code][lang]}</Badge>}
     {code && SELF_APPROVED.some(entry => entry === code) && <Badge tone="neutral">{APPROVAL_LABEL[lang]}</Badge>}
-    {header.status === "in_work" && <Badge tone={header.priority === "high" ? "warn" : "neutral"}>
+    {header.status === "in_work" && <Badge tone={PRIORITY_TONE[header.priority]}>
       {ru ? "Важность" : "Priority"}: {PRIORITY_LABELS[header.priority][lang]}</Badge>}
-    {header.status === "in_work" && header.due_at && <Badge tone="neutral">
-      {ru ? "Срок" : "Due"}: {fmtDate(Date.parse(header.due_at), lang)}</Badge>}
+    {header.status === "in_work" && header.due_at && <Badge tone={caseOverdue(header) ? "critical" : "neutral"}>
+      {caseOverdue(header) ? (ru ? "Срок прошёл" : "Overdue") : (ru ? "Срок" : "Due")}: {fmtDate(Date.parse(header.due_at), lang)}</Badge>}
   </>;
 }
 

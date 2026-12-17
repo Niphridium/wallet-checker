@@ -19,6 +19,7 @@ import { utcDate, utcMinute } from "@/core/tasks/TaskList";
 import { ownerFetch, ownerJson } from "@/lib/api/client";
 import { fmtDateTime, href, plural, type Lang } from "@/lib/i18n";
 import { useBrowserSession } from "@/lib/storage/use-session";
+import type { Tone } from "@/lib/ui/palette";
 import { BUNDLE_LIMITS } from "../contract";
 import { marketError, minuteText, type BatchPage, type BatchRow, type ImportAnswer } from "../view";
 import { BatchScreen } from "./BatchScreen";
@@ -52,7 +53,7 @@ const AT_FILE = new Set(["too_large", "bad_bytes", "line_breaks", "too_many_line
 
 /** The kind of data of a batch; synthetic data says so on every screen (03-market.md, C-32). */
 export function DataBadge({ kind, lang }: { kind: BatchRow["dataKind"]; lang: Lang }) {
-  return kind === "synthetic" ? <Badge tone="unknown">{lang === "ru" ? "Выдуманные данные" : "Invented data"}</Badge>
+  return kind === "synthetic" ? <Badge>{lang === "ru" ? "Выдуманные данные" : "Invented data"}</Badge>
     : <Badge>{lang === "ru" ? "Публичные данные" : "Public data"}</Badge>;
 }
 
@@ -156,13 +157,13 @@ function Uploads({ token, lang }: { token: string; lang: Lang }) {
   const plus = pages.next ? "+" : "";
   const latest = pages.rows[0]?.receivedAt;
   const inFiles = (count: number) => `${ru ? "в" : "in"} ${count} ${plural(count, ru ? ["файле", "файлах", "файлах"] : ["file", "files"], lang)}`;
-  const tiles: { id: Filter; tone: "blue" | "rose" | "lilac"; label: string; value: string; caption?: string; icon: ReactNode }[] = [
-    { id: "all", tone: "blue", label: ru ? "Файлы" : "Files", icon: <FileText aria-hidden />, value: ready ? `${pages.rows.length}${plus}` : "—",
+  const tiles: { id: Filter; tone: Tone; label: string; value: string; caption?: string; icon: ReactNode }[] = [
+    { id: "all", tone: "neutral", label: ru ? "Файлы" : "Files", icon: <FileText aria-hidden />, value: ready ? `${pages.rows.length}${plus}` : "—",
       caption: latest && `${ru ? "последний от" : "latest of"} ${utcDate(latest, lang, false)}` },
-    { id: "strong", tone: "rose", label: ru ? "Сильные ситуации" : "Strong situations", icon: <Flame aria-hidden />,
+    { id: "strong", tone: "critical", label: ru ? "Сильные ситуации" : "Strong situations", icon: <Flame aria-hidden />,
       value: ready ? `${withStrong.reduce((sum, row) => sum + strong(row), 0)}${plus}` : "—",
       caption: ready ? inFiles(withStrong.length) : undefined },
-    { id: "week", tone: "lilac", label: ru ? "За 7 дней" : "Last 7 days", icon: <CalendarDays aria-hidden />, value: ready ? String(recent.length) : "—",
+    { id: "week", tone: "neutral", label: ru ? "За 7 дней" : "Last 7 days", icon: <CalendarDays aria-hidden />, value: ready ? String(recent.length) : "—",
       caption: ready ? `${ru ? "ситуаций" : "situations"}: ${recent.reduce((sum, row) => sum + row.items, 0)}` : undefined },
   ];
   return <>
@@ -175,7 +176,7 @@ function Uploads({ token, lang }: { token: string; lang: Lang }) {
     </div>
     <div className="space-y-6">
       <TileGrid label={ru ? "Сводка загрузок и фильтр списка файлов" : "Summary of the uploads and filter of the file list"}>
-        <Tile tone="sun" label={ru ? "Ждут разбора" : "Awaiting triage"} icon={<Inbox aria-hidden />} href={href(inboxPath({ source: "market" }), lang)}
+        <Tile tone="attention" label={ru ? "Ждут разбора" : "Awaiting triage"} icon={<Inbox aria-hidden />} href={href(inboxPath({ source: "market" }), lang)}
           value={waiting ? `${waiting.count}${waiting.more ? "+" : ""}` : "—"} caption={ru ? "задачи во «Входящих»" : "tasks in the inbox"} />
         {tiles.map(tile => <Tile key={tile.id} tone={tile.tone} label={tile.label} value={tile.value} caption={tile.caption || undefined} icon={tile.icon}
           selected={filter === tile.id} onSelect={() => setFilter(filter === tile.id ? "all" : tile.id)} />)}
