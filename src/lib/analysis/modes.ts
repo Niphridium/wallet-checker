@@ -5,7 +5,7 @@ export const analysisModes = ["wallet", "fund-sources", "fund-destinations", "co
 export type AnalysisMode = typeof analysisModes[number];
 
 /** Вкладки «Отчётов»: работают с сохранённым отчётом. */
-export const reportModes = ["fund-sources", "fund-destinations", "coinjoin"] as const satisfies readonly AnalysisMode[];
+const reportModes = ["fund-sources", "fund-destinations", "coinjoin"] as const satisfies readonly AnalysisMode[];
 export const isReportMode = (mode: AnalysisMode): mode is typeof reportModes[number] => (reportModes as readonly string[]).includes(mode);
 
 /** Назначение страницы: одна строка под заголовком. */
