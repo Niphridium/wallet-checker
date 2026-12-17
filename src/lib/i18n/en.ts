@@ -19,13 +19,11 @@ export const en: Dict = {
 
   nav: {
     check: "Check",
-    about: "Methodology",
+    about: "How we score",
     guide: "Guide",
     project: "About the project",
-    terms: "Terms of use",
+    terms: "Terms",
     privacy: "Privacy",
-    service: "Service",
-    documents: "Documents",
     signIn: "Sign in",
     workspace: "Workspace",
     skip: "Skip to content",

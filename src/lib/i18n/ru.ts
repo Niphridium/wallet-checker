@@ -18,13 +18,11 @@ export const ru = {
 
   nav: {
     check: "Проверка",
-    about: "Методика",
+    about: "Как считаем",
     guide: "Гид",
     project: "О проекте",
-    terms: "Условия использования",
+    terms: "Условия",
     privacy: "Конфиденциальность",
-    service: "Сервис",
-    documents: "Документы",
     signIn: "Войти",
     workspace: "Рабочее место",
     skip: "Перейти к содержимому",

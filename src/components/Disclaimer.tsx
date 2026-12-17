@@ -1,5 +1,6 @@
 import { getDict, type Lang } from "@/lib/i18n";
 
-export function Disclaimer({ lang, className = "" }: { lang: Lang; className?: string }) {
-  return <p className={`max-w-[68ch] text-xs leading-relaxed text-ink-soft ${className}`}>{getDict(lang).site.disclaimer}</p>;
+/** Оговорка: отчёт информационный и не заменяет комплаенс-заключение. */
+export function Disclaimer({ lang }: { lang: Lang }) {
+  return <p className="type-small max-w-sm text-ink-soft">{getDict(lang).site.disclaimer}</p>;
 }
