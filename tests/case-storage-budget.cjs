@@ -55,7 +55,7 @@ test('case storage budget: versions stop at 100 MiB with WC413, packages too, ot
   const archive = randomBytes(4_000_000).toString('base64');
   const freeze = () => db.query(`insert into public.wallet_case_packages(case_id, version, lang, archive_base64, archive_sha256, manifest_sha256)
     values ($1, $2, 'en', $3, $4, $4)`, [caseA, saved, archive, 'a'.repeat(64)]);
-  // Since C1 the site stores no package (20261217020100); the trigger still holds whoever may insert one.
+  // Since C1 the site stores no package (20261217070000); the trigger still holds whoever may insert one.
   await assert.rejects(freeze(), { code: '42501' });
   await db.exec('reset role');
   await assert.rejects(freeze(), { code: 'WC413', message: 'case_storage_limit' });

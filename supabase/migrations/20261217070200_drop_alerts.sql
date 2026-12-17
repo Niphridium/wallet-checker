@@ -1,7 +1,8 @@
 -- Wave C2 «Одни „Входящие“», migration 3 of 3: the removing one (01-core-cases.md, «Порядок миграций», step C2-5;
--- «Что удаляется»). After the PT checks of step 4. Rollback after this step: forward or from the backup of step 0.
+-- «Что удаляется»). After the PT checks of step C2-4 and a new backup (docs/RELEASE.ru.md, step 8). Rollback after
+-- this step: forward or from a backup.
 --
--- First the copy of 20261217030100 runs again: the previous release may have written new events after it (a rollback to
+-- First the copy of 20261217070100 runs again: the previous release may have written new events after it (a rollback to
 -- that release, security review of C2, M1; it can no longer link a case to an alert or change one, N1). Then every
 -- event must be one signal or one journal row `legacy.alert`, and every status row one journal row
 -- `legacy.alert_status`; otherwise WC409 stops the migration and nothing is removed.

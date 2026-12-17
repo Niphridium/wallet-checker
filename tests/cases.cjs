@@ -87,7 +87,7 @@ function mockDatabase({ lifecycleRpc, graphVersionMatches = [], graphNameMatches
     audit(p_owner, p_actor, 'case.version', p_case, { version, sha256: sha256(jsonbText(document)) });
     return version;
   }
-  // transition_case of 20261217020100_case_header_only.sql, without the deadline arithmetic.
+  // transition_case of 20261217070000_case_header_only.sql, without the deadline arithmetic.
   function transitionCase({ p_owner, p_actor, p_case, p_rev, p_action, p_detail }) {
     if (p_actor !== 'owner') return 'invalid_actor';
     if (!['close', 'reopen', 'archive', 'restore'].includes(p_action)) return 'invalid_action';

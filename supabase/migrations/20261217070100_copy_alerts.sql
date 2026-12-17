@@ -1,8 +1,8 @@
 -- Wave C2 «Одни „Входящие“», migration 2 of 3: the copying one (01-core-cases.md, «Порядок миграций», step C2-3).
--- Runs after the deploy of the new release. Every radar event and every change of its status is kept (security review
--- of C2, H1). The copy is one function: this migration runs it, and 20261217030200 runs it again for what the previous
--- release wrote in between (a rollback to it after this step, M1), checks that everything is copied, and only then
--- removes the old tables and the function.
+-- Runs after the deploy of the new release and after 20261217070000 (docs/RELEASE.ru.md, step 7). Every radar event and
+-- every change of its status is kept (security review of C2, H1). The copy is one function: this migration runs it,
+-- and 20261217070200 runs it again for what the previous release wrote in between (a rollback to it after this step,
+-- M1), checks that everything is copied, and only then removes the old tables and the function.
 --
 -- 1. An event with a rise of risk (ADR-047, key `rise`) that has a public reason becomes a signal with the SAME id: saved
 --    cases cite it as `monitorAlert.id`. Its body is the envelope of contract §6, built from the event and the report it
@@ -29,7 +29,7 @@
 -- 7. From here on the previous release links no case to an alert and changes none (security review of C2, round 2, N1):
 --    the server role loses open_wallet_monitor_case and set_wallet_monitor_alert_status, which the new release does not
 --    call. After a rollback to that release, opening a case from an alert or changing its status fails with an error
---    instead of writing what 20261217030200 could not copy. Its radar keeps writing new events, which that migration
+--    instead of writing what 20261217070200 could not copy. Its radar keeps writing new events, which that migration
 --    copies.
 -- Only the owner of the tables (the migration) runs the function; no other role may call it.
 begin;

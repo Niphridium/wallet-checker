@@ -593,7 +593,7 @@ const SQL_DELETIONS = [
   '20261201192000_wallet_case_lifecycle.sql public.wallet_case_stream_leases',
   '20261216130000_named_lists_wallet_only.sql public.wallet_named_entries',
   '20261217010000_core_budget.sql public.core_budget',
-  '20261217030200_drop_alerts.sql public.wallet_address_mentions',
+  '20261217070200_drop_alerts.sql public.wallet_address_mentions',
 ];
 
 test('migrations delete only from the listed tables', () => {

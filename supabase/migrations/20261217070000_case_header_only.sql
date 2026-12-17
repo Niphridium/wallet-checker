@@ -1,5 +1,6 @@
 -- Wave C1 «Доказуемые дела», migration 2 of 2: the removing one (plan.md, C1; ADR-003). The owner applies it only
--- after the C1 release is live and its PT checks have passed: there is no way back from it but forward or a backup.
+-- after the release is live and its PT checks have passed: there is no way back from it but forward or a backup.
+-- Its name sorts after every adding migration of the night, so it runs after all of them (docs/RELEASE.ru.md, step 6).
 -- 1. Cases whose `closed` the previous release changed without `status` (between migration 1 and the deploy) get the
 --    status it left, the code 'not_recorded' when closed, and one 'legacy.*' journal row each with the actor 'system'.
 -- 2. `closed` becomes a column computed from `status`, so old readers keep working; both guards read `status`, because

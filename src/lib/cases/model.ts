@@ -94,7 +94,7 @@ export type CaseDocument = {
 };
 /** The mark of a version that a status change copied before C1. Old versions keep it; nothing writes it now. */
 export type LifecycleAction = "close" | "reopen" | "archive" | "restore";
-/** `closed` is computed from `status` (20261217020100); the header fields come from wallet_cases since C1 (ADR-003). */
+/** `closed` is computed from `status` (20261217070000); the header fields come from wallet_cases since C1 (ADR-003). */
 export type CaseListItem = { closed?: boolean; archived?: boolean; id: string; title: string; current_version: number; updated_at: string }
   & Partial<CaseHeader>;
 export type CaseVersion = { lifecycle_action?: LifecycleAction | null; version: number; created_at: string };

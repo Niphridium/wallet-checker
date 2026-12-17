@@ -1,7 +1,8 @@
 -- Wave D1a «Первое решение», migration 1 of 2: the adding one (plan.md, D1a; 02-decisions.md «Данные», «Состояния»,
 -- «Исполнение», «Именованные запросы»; ADR-011, ADR-013; 00-security.md C-07, C-12, C-22, C-24, C-33, C-39, C-41).
--- New next to old: nothing here changes what the previous release reads or writes. Migration 2 (20261217040100)
--- takes away the deletion of personal list rows after the deploy.
+-- New next to old: nothing here changes what the previous release reads or writes. Migration 2 (20261217070300)
+-- takes away the deletion of personal list rows after the deploy; its name sorts after every adding migration of the
+-- night (docs/RELEASE.ru.md).
 --
 -- 1. Journal: the actions of schemes, runs and personal lists, and their objects, each named by its uuid. The rows are
 --    held to C1's rules: an owner row names the owner as its author, and the daily cap of 2,000 counts them too. The
