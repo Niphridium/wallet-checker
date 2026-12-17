@@ -477,6 +477,63 @@ test('the SVG export draws the outer ring of a node: the checked address, sancti
   }
 });
 
+/** Nodes and arrows with the geometry spaceTransferLabels reads: a letter is 7 wide, a name takes two lines under its node, an amount one. */
+function amountCore(nodes, arrows) {
+  const box = (x, y, w, h) => ({ x1: x - w / 2, x2: x + w / 2, y1: y - h / 2, y2: y + h / 2, w, h });
+  const items = nodes.map(({ x, y, size = [44, 44], name = '', parent = false }) => ({ isParent: () => parent,
+    boundingBox: ({ includeNodes }) => includeNodes === false ? box(x, y + size[1] / 2 + 22, name.length * 7, name ? 36 : 0) : box(x, y, ...size) }));
+  const edges = arrows.map(([from, to, label, labelAt], index) => {
+    const data = { label, labelAt, w: arrows.length - index }, classes = new Set();
+    const middle = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+    return { hidden: () => classes.has('crowded-label'), size: () => data.autoAmountSize,
+      place: () => box(middle.x + data.autoAmountX, middle.y + data.autoAmountY, label.length * 7, 18),
+      data: key => typeof key === 'string' ? data[key] : Object.assign(data, key),
+      hasClass: name => classes.has(name), addClass: name => classes.add(name), toggleClass: (name, on) => on ? classes.add(name) : classes.delete(name),
+      selected: () => false, controlPoints: () => undefined, sourceEndpoint: () => from, targetEndpoint: () => to, midpoint: () => middle,
+      boundingBox: () => box(middle.x, middle.y, label.length * 7, 18) };
+  });
+  const taken = items.filter(item => !item.isParent()).flatMap(item => [item.boundingBox({}), item.boundingBox({ includeNodes: false })]);
+  return { edges, taken, cy: { zoom: () => 1, batch: run => run(), nodes: () => items, edges: () => ({ toArray: () => [...edges] }) } };
+}
+const collide = (a, b) => a.x1 < b.x2 && a.x2 > b.x1 && a.y1 < b.y2 && a.y2 > b.y1;
+
+test('amounts on the desk: none is covered by a node, a name or another amount, and an open group does not hide them', () => {
+  const { spaceTransferLabels } = load('src/lib/cases/graph-label-spacing.ts');
+  const names = ['Заморожен Tether', 'Миксер', 'Биржа Б', 'Платёжный сервис', 'Игорный сервис'];
+  const peers = names.map((name, i) => ({ x: 340, y: (i - 2) * 110, name }));
+  const transit = { x: 640, y: -110, name: 'Транзитный кошелёк' };
+  const { cy, edges, taken } = amountCore([{ x: 0, y: 0, size: [60, 60], name: 'Касса-7' }, ...peers, transit,
+    { x: 490, y: -90, size: [460, 160], name: 'Вывод через миксер', parent: true }],
+  [...peers.map((peer, i) => [{ x: 30, y: i * 4 - 8 }, { x: 318, y: peer.y }, '24 600 USDT (≥2)', 'target']),
+    [{ x: 362, y: -110 }, { x: 618, y: -110 }, '12 100 USDT (≥2)', 'mid']]);
+  spaceTransferLabels(cy, true);
+  assert.deepEqual(edges.map(edge => edge.hidden()), edges.map(() => false), 'every amount has a free place');
+  for (const [i, edge] of edges.entries()) {
+    assert.ok(!taken.some(box => collide(box, edge.place())), `amount ${i} covers a node or a name`);
+    assert.ok(!edges.some((other, j) => j !== i && collide(other.place(), edge.place())), `amount ${i} covers another amount`);
+  }
+});
+
+test('amounts on a crowded desk: «авто» leaves out those without a free place, «показать» draws all of them', () => {
+  const { spaceTransferLabels } = load('src/lib/cases/graph-label-spacing.ts');
+  const fan = Array.from({ length: 30 }, (_, i) => [{ x: 30, y: 0 }, { x: 318, y: (i - 15) * 12 }, '24 600 USDT (≥2)', 'target']);
+  const auto = amountCore([], fan);
+  spaceTransferLabels(auto.cy, true);
+  const shown = auto.edges.filter(edge => !edge.hidden());
+  assert.ok(shown.length > 0 && shown.length < fan.length);
+  assert.ok(!shown.some((edge, i) => shown.some((other, j) => j > i && collide(edge.place(), other.place()))));
+  const all = amountCore([], fan);
+  spaceTransferLabels(all.cy, false);
+  assert.ok(all.edges.every(edge => !edge.hidden() && edge.size() === 13));
+});
+
+test('the SVG export reads one label of an arrow, so the desk never writes an amount at its ends', () => {
+  const { graphCanvasStyle } = load('src/check/graph-canvas-style.ts');
+  const rules = workspace => JSON.stringify(graphCanvasStyle({ theme: 'report', workspace, flow: false, desk: workspace, font: 'Inter' }));
+  assert.doesNotMatch(rules(true), /"(source|target)-label"/);
+  assert.match(rules(false), /"(source|target)-label"/, 'the map of the report is not exported');
+});
+
 test('the public report graph: without desk marks the SVG and XLSX exports are byte for byte the recorded ones', async () => {
   const sha = text => require('node:crypto').createHash('sha256').update(text).digest('hex');
   // Recorded from nexus 078a59b, before the desk; re-recorded for the light theme of «Chain Intelligence» (only colours changed).

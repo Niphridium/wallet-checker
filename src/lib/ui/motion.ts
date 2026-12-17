@@ -65,11 +65,6 @@ export function tiltTarget(vx: number, vy: number, limits: { perSpeed: number; m
   return { x: clamp(-vy * limits.perSpeed, limits.max) + 0, y: clamp(vx * limits.perSpeed, limits.max) + 0 };
 }
 
-/** Доля удержания, 0…1. */
-export function holdProgress(startedAt: number, now: number, holdMs: number = MOTION.holdMs): number {
-  return Math.max(0, Math.min(1, (now - startedAt) / holdMs));
-}
-
 /** Точка, из которой раскрывается меню под своей кнопкой: центр кнопки от левого края меню, не дальше его краёв. */
 export function menuOrigin(trigger: Box, menu: Box): string {
   const x = Math.max(0, Math.min(menu.width, trigger.left + trigger.width / 2 - menu.left));

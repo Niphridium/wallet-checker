@@ -89,8 +89,11 @@ export function graphCanvasStyle({ theme, workspace, flow, desk, font }: GraphCa
       rule('node[type = "address"]', { width: workspace ? 60 : 54, height: workspace ? 60 : 54, "font-weight": 600, "font-size": workspace ? 15 : 13 }),
       rule('edge[kind = "transfer"]', { "control-point-step-size": 70, "line-color": g.edge, "target-arrow-color": g.edge, "arrow-scale": 1.4,
         color: g.label, "font-weight": 500, "text-rotation": "none", "text-background-opacity": 0.92 }),
-      rule('edge[labelAt = "source"]', { label: "", "source-label": "data(label)", "source-text-offset": 82 }),
-      rule('edge[labelAt = "target"]', { label: "", "target-label": "data(label)", "target-text-offset": 82 }),
+      // Сумма — у дальнего от проверяемого адреса конца. На столе её ставит spaceTransferLabels: выгрузка SVG читает только label.
+      ...(workspace ? [] : [
+        rule('edge[labelAt = "source"]', { label: "", "source-label": "data(label)", "source-text-offset": 82 }),
+        rule('edge[labelAt = "target"]', { label: "", "target-label": "data(label)", "target-text-offset": 82 }),
+      ]),
       rule("edge[smooth]", { "curve-style": "unbundled-bezier", "edge-distances": "node-position",
         "control-point-weights": (edge: EdgeSingular) => bend(edge).weights, "control-point-distances": (edge: EdgeSingular) => bend(edge).distances }),
       rule('edge[kind = "owner"]', { "line-color": g.entity, "text-background-opacity": 1 }),

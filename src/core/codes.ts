@@ -5,7 +5,6 @@ import type { Tone } from "@/lib/ui/palette";
  * How a case is closed: the codes, list version 2 (01-core-cases.md, «Коды закрытия»; ADR-003). transition_case in
  * 20261217020000_core_audit.sql checks the same list and writes the list version into every decision row.
  */
-export const CODE_LIST = 2;
 export const DISPOSITIONS = ["suspicion", "other_unfair_practice", "explained", "accepted_practice",
   "false_positive_logic", "false_positive_data", "insufficient_data"] as const;
 export type Disposition = (typeof DISPOSITIONS)[number];

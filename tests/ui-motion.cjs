@@ -15,7 +15,7 @@ function load(file) {
   new Function('require', 'module', 'exports', outputText)(require, fixture, fixture.exports);
   return fixture.exports;
 }
-const { MOTION, magnetOffset, flipTransform, springStep, springAtRest, tiltTarget, holdProgress, menuOrigin } = load('src/lib/ui/motion.ts');
+const { MOTION, magnetOffset, flipTransform, springStep, springAtRest, tiltTarget, menuOrigin } = load('src/lib/ui/motion.ts');
 const css = read('src/app/motion.css');
 const button = { left: 100, top: 100, width: 120, height: 48 };
 
@@ -71,10 +71,7 @@ test('tilt: sideways movement leans around the vertical axis, a fast pointer sto
   assert.ok(Math.abs(tiltTarget(1, 0).y) >= 3, 'an ordinary sweep of the mouse, 1 px a millisecond, is enough to see');
 });
 
-test('hold: the share of the hold runs from 0 to 1', () => {
-  assert.equal(holdProgress(1000, 900), 0);
-  assert.equal(holdProgress(1000, 1000 + MOTION.holdMs / 2), 0.5);
-  assert.equal(holdProgress(1000, 1000 + MOTION.holdMs * 3), 1);
+test('hold: the time to keep the button pressed', () => {
   assert.ok(MOTION.holdMs >= 600 && MOTION.holdMs <= 1200, 'long enough to stop a stray click, short enough not to annoy');
 });
 

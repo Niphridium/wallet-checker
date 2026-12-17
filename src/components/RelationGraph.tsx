@@ -550,7 +550,8 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
   useEffect(() => {
     const cy = rendered?.core;
     if (!cy || !workspace || cy.destroyed()) return;
-    if (viewSettings.labels.amounts !== "auto" || (simpleFlow && cy.edges().length <= 4)) {
+    const amounts = viewSettings.labels.amounts;
+    if (amounts === "hide" || (simpleFlow && cy.edges().length <= 4)) {
       cy.edges(".crowded-label, .auto-amount").removeClass("crowded-label auto-amount");
       return;
     }
@@ -559,7 +560,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
       if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
-        if (!cy.destroyed()) spaceTransferLabels(cy);
+        if (!cy.destroyed()) spaceTransferLabels(cy, amounts === "auto");
       });
     };
     const events = "select unselect dragfree add remove data resize zoom";

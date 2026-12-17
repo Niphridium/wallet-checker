@@ -27,11 +27,19 @@ function overlaps(a: Bounds, b: Bounds) {
   return a.x1 < b.x2 + 3 && a.x2 > b.x1 - 3 && a.y1 < b.y2 + 3 && a.y2 > b.y1 - 3;
 }
 
-/** Work in graph coordinates so panning or exporting the full graph preserves the same labels. */
-export function spaceTransferLabels(cy: Core) {
+/** Shares of an arrow from 0.2 to 0.8, the nearest to the best one first. */
+const around = (best: number) => Array.from({ length: 13 }, (_, i) => (i + 4) / 20).sort((a, b) => Math.abs(a - best) - Math.abs(b - best));
+/** Where an amount stands along its arrow: best at the end far from the checked address, so the amounts do not meet at it. */
+const PLACES = { mid: around(0.5), source: around(0.3), target: around(0.7) };
+
+/**
+ * Puts each amount on its arrow where it covers no node, name or other amount. `hide`: an amount without a free place is not drawn.
+ * Works in graph coordinates, so panning and the PNG and SVG of the graph keep the same places.
+ */
+export function spaceTransferLabels(cy: Core, hide: boolean) {
   const edges = cy.edges('[kind = "transfer"]').toArray();
   const zoom = cy.zoom();
-  const fontSize = Math.max(13, Math.round(12 / zoom));
+  const fontSize = hide ? Math.max(13, Math.round(12 / zoom)) : 13;
   cy.batch(() => {
     for (const edge of edges) {
       if (!edge.hasClass("auto-amount")) {
@@ -44,7 +52,8 @@ export function spaceTransferLabels(cy: Core) {
   });
   const occupied: Bounds[] = [];
   for (const node of cy.nodes()) {
-    occupied.push(node.boundingBox({ includeLabels: false, includeOverlays: false }));
+    // The box of an open group is a background: the arrows inside it keep their amounts.
+    if (!node.isParent()) occupied.push(node.boundingBox({ includeLabels: false, includeOverlays: false }));
     const label = node.boundingBox({ includeNodes: false, includeOverlays: false });
     if (label.w && label.h) occupied.push(label);
   }
@@ -62,32 +71,24 @@ export function spaceTransferLabels(cy: Core) {
     const mid = edge.midpoint();
     const start = edge.sourceEndpoint(), end = edge.targetEndpoint();
     const controls = edge.controlPoints() ?? [];
+    const along = (t: number, axis: "x" | "y") => {
+      const u = 1 - t, control = controls[0];
+      return control ? u * u * start[axis] + 2 * u * t * control[axis] + t * t * end[axis] : u * start[axis] + t * end[axis];
+    };
+    const spots = controls.length > 1 ? [mid] : PLACES[(edge.data("labelAt") ?? "mid") as keyof typeof PLACES]
+      .map(t => ({ x: along(t, "x"), y: along(t, "y") }));
     const area = Math.floor(mid.x * zoom / 260) + "," + Math.floor(mid.y * zoom / 135);
-    const crowdedArea = edges.length > 12 && labelledAreas.has(area) && !edge.selected() && !edge.hasClass("graph-path");
-    let x = 0, y = 0, hidden = true;
-    // Try the middle of the arrow first, then positions along its actual line or quadratic curve.
-    for (const t of controls.length > 1 ? [0.5] : [0.5, 0.35, 0.65, 0.23, 0.77]) {
-      if (crowdedArea) break;
-      const control = controls[0];
-      const position = (axis: "x" | "y") => {
-        if (t === 0.5) return mid[axis];
-        if (!control) return start[axis] + t * (end[axis] - start[axis]);
-        const u = 1 - t;
-        return u * u * start[axis] + 2 * u * t * control[axis] + t * t * end[axis];
-      };
-      const px = position("x"), py = position("y");
-      const bounds = { x1: px-size.w/2, x2: px+size.w/2, y1: py-size.h/2, y2: py+size.h/2 };
-      if (occupied.some(box => overlaps(box, bounds))) continue;
-      x = px - mid.x; y = py - mid.y; hidden = false;
-      occupied.push({ x1: bounds.x1 - 40 / zoom, x2: bounds.x2 + 40 / zoom,
-        y1: bounds.y1 - 20 / zoom, y2: bounds.y2 + 20 / zoom });
-      break;
+    const crowdedArea = hide && edges.length > 12 && labelledAreas.has(area) && !edge.selected() && !edge.hasClass("graph-path");
+    const free = crowdedArea ? undefined : spots.find(({ x, y }) =>
+      !occupied.some(box => overlaps(box, { x1: x - size.w / 2, x2: x + size.w / 2, y1: y - size.h / 2, y2: y + size.h / 2 })));
+    const hidden = !free && hide && !edge.selected();
+    const spot = free ?? (hidden ? mid : spots[0]);
+    if (!hidden) {
+      const aside = size.w / 2 + 40 / zoom, above = size.h / 2 + 20 / zoom;
+      occupied.push({ x1: spot.x - aside, x2: spot.x + aside, y1: spot.y - above, y2: spot.y + above });
+      labelledAreas.add(area);
     }
-    if (edge.selected() && hidden) {
-      hidden = false;
-      occupied.push({ x1: mid.x - size.w/2, x2: mid.x + size.w/2, y1: mid.y - size.h/2, y2: mid.y + size.h/2 });
-    }
-    if (!hidden) labelledAreas.add(area);
+    const x = spot.x - mid.x, y = spot.y - mid.y;
     if (edge.hasClass("crowded-label") !== hidden || edge.data("autoAmountX") !== x || edge.data("autoAmountY") !== y) {
       moves.push({ edge, x, y, hidden });
     }
