@@ -2,43 +2,46 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Search } from "lucide-react";
+import { ChevronRight, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
-  workspaceResultPath, workspaceSearchModes, workspaceSearchPath,
+  workspaceResultPath, workspaceSearchPath,
   type WorkspaceSearchMode, type WorkspaceSearchResponse, type WorkspaceSearchResult,
 } from "@/lib/analysis/workspace-search";
-import { fmtDateTime, href, type Lang } from "@/lib/i18n";
+import { href, type Lang } from "@/lib/i18n";
 import { useBrowserSession } from "@/lib/storage/use-session";
 import { transactionSearchQuery } from "@/lib/transactions/model";
 import { ownerFetch } from "@/lib/api/client";
+import { utcMinute } from "@/core/tasks/TaskList";
 import { Button, ButtonLink } from "@/components/ui/Button";
-import { Field, Input, Select } from "@/components/ui/Field";
+import { Field, Input } from "@/components/ui/Field";
+import { MoreMenu } from "@/components/ui/MoreMenu";
 import { SignInPrompt } from "@/components/ui/EmptyState";
 import { Notice } from "@/components/ui/Notice";
+import { Panel } from "@/components/ui/Panel";
 
 const copy = {
   ru: {
-    search: "Найти", hint: "Адрес TRON или Bitcoin, хеш транзакции или название кейса.",
-    query: "Запрос", type: "Что искать", auto: "Всё", address: "Адрес", transaction: "Транзакция", case: "Кейс",
+    search: "Найти", query: "Адрес, хеш транзакции или название кейса",
     loading: "Ищем в сохранённых материалах…",
     invalidAddress: "Проверьте адрес основной сети TRON или Bitcoin.", invalidHash: "Введите хеш из 64 шестнадцатеричных символов.",
     error: "Не удалось выполнить поиск.",
-    empty: "В сохранённых материалах совпадений нет.", retry: "Повторить", open: "Открыть", results: "Результаты",
-    version: "версия", previous: "Назад", next: "Дальше", page: "Страница",
-    report: "Отчёт", task: "Задача во «Входящих»", monitor: "Адрес в радаре", personal_list: "Личный список",
-    labels: "Метки адреса", checkAddress: "Проверить адрес", analyzeTron: "Транзакция в TRON", analyzeBtc: "Транзакция в Bitcoin",
+    empty: "В сохранённых материалах совпадений нет.", retry: "Повторить", results: "Результаты",
+    address: "Где встречался адрес", transaction: "Где встречалась транзакция",
+    version: "версия", previous: "Назад", next: "Дальше", page: "Страница", more: "Ещё",
+    groups: { report: "Отчёты", case: "Кейсы", task: "Задачи во «Входящих»", monitor: "На радаре", personal_list: "Личные списки", transaction: "Разборы транзакций" },
+    mentions: "Все упоминания", labels: "Метки адреса", checkAddress: "Проверить адрес", analyzeTron: "Транзакция в TRON", analyzeBtc: "Транзакция в Bitcoin",
   },
   en: {
-    search: "Search", hint: "A TRON or Bitcoin address, a transaction hash or a case name.",
-    query: "Search query", type: "Search in", auto: "Everything", address: "Address", transaction: "Transaction", case: "Case",
+    search: "Search", query: "An address, a transaction hash or a case name",
     loading: "Searching saved records…",
     invalidAddress: "Enter a valid TRON or Bitcoin mainnet address.", invalidHash: "Enter a 64-character hexadecimal transaction hash.",
     error: "Could not complete the search.",
-    empty: "No matches in your saved records.", retry: "Retry", open: "Open", results: "Results",
-    version: "version", previous: "Previous", next: "Next", page: "Page",
-    report: "Report", task: "Inbox task", monitor: "Radar address", personal_list: "Personal list",
-    labels: "Address labels", checkAddress: "Check address", analyzeTron: "Transaction in TRON", analyzeBtc: "Transaction in Bitcoin",
+    empty: "No matches in your saved records.", retry: "Retry", results: "Results",
+    address: "Where the address appears", transaction: "Where the transaction appears",
+    version: "version", previous: "Previous", next: "Next", page: "Page", more: "More",
+    groups: { report: "Reports", case: "Cases", task: "Inbox tasks", monitor: "On the radar", personal_list: "Personal lists", transaction: "Transaction analyses" },
+    mentions: "All mentions", labels: "Address labels", checkAddress: "Check address", analyzeTron: "Transaction in TRON", analyzeBtc: "Transaction in Bitcoin",
   },
 };
 
@@ -76,7 +79,6 @@ export function WorkspaceSearch({ lang, url, publicKey, initial }: {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState(initial.query);
-  const [mode, setMode] = useState(initial.mode);
   const [revision, setRevision] = useState(0);
   const t = copy[lang];
   const current = workspaceSearchPath(initial.query, initial.mode, initial.page);
@@ -85,28 +87,20 @@ export function WorkspaceSearch({ lang, url, publicKey, initial }: {
     if (!initial.query && window.matchMedia("(pointer:fine)").matches) input.current?.focus();
   }, [initial.query]);
 
-  return <div className="space-y-4">
-    <form role="search" className="grid items-end gap-3 rounded-md border border-rule bg-surface p-4 sm:grid-cols-[minmax(0,1fr)_11rem_auto]"
-      onSubmit={event => {
-        event.preventDefault();
-        const newPath = workspaceSearchPath(query.trim(), mode);
-        if (current === newPath) setRevision(previous => previous + 1);
-        else router.push(href(newPath, lang));
-      }}>
-      <div className="min-w-0 sm:row-start-1"><Field label={t.query} required>
-        <Input id="workspace-query" ref={input} type="search" className="w-full" maxLength={100}
+  // One field: the route tells an address, a hash and a case name apart; a search typed here always asks for everything.
+  return <div className="space-y-8">
+    <form role="search" className="flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={event => {
+      event.preventDefault();
+      const newPath = workspaceSearchPath(query.trim(), "auto");
+      if (current === newPath) setRevision(previous => previous + 1);
+      else router.push(href(newPath, lang));
+    }}>
+      <div className="relative min-w-0 flex-1"><Field label={t.query} required>
+        <Input id="workspace-query" ref={input} type="search" className="w-full pl-11" maxLength={100}
           value={query} onChange={event => setQuery(event.target.value)} autoComplete="off" spellCheck={false} enterKeyHint="search" />
-      </Field></div>
-      <div className="sm:row-start-1"><Field label={t.type}>
-        <Select className="w-full" value={mode} onChange={event => {
-          const selected = workspaceSearchModes.find(value => value === event.target.value);
-          if (selected) setMode(selected);
-        }}>
-          {workspaceSearchModes.map(value => <option value={value} key={value}>{t[value]}</option>)}
-        </Select>
-      </Field></div>
-      <Button type="submit" variant="primary" className="sm:row-start-1" disabled={!query.trim()}>{t.search}</Button>
-      <p className="text-sm text-ink-mute sm:col-span-3">{t.hint}</p>
+      </Field>
+        <Search aria-hidden className="pointer-events-none absolute bottom-3.75 left-4 size-4.5 text-ink-soft" strokeWidth={1.75} /></div>
+      <Button type="submit" variant="primary" disabled={!query.trim()}>{t.search}</Button>
     </form>
     {session === null && <SignInPrompt lang={lang} next={current} what={lang === "ru" ? "Поиск" : "Search"} />}
     {initial.query && session === undefined && <p role="status" className="text-sm text-ink-soft">{t.loading}</p>}
@@ -143,45 +137,56 @@ function SearchResults({ lang, initial, token }: { lang: Lang; initial: SearchPa
     </Notice>;
   }
   if (!data) return <p role="status" className="text-sm text-ink-soft">{t.loading}</p>;
-  return <div className="space-y-4">
-    <section className="rounded-md border border-rule bg-surface px-4" aria-labelledby="workspace-search-results">
-      <h2 id="workspace-search-results" className="pt-4 text-lg font-semibold">{t.results}</h2>
-      {!data.results.length ? <p className="py-4 text-sm text-ink-soft">{t.empty}</p>
-        : <ul className="divide-y divide-rule">{data.results.map(item =>
-          <ResultRow key={`${item.kind}:${item.id}:${item.version}:${item.chain}`} item={item} search={data} lang={lang} />)}</ul>}
-    </section>
+  // Results by what they are, in a fixed order; an address or a hash heads them with «where it appears» and its own actions.
+  const groups = (["report", "case", "task", "monitor", "personal_list", "transaction"] as const)
+    .map(kind => ({ kind, rows: data.results.filter(item => item.kind === kind) })).filter(group => group.rows.length);
+  const heading = data.kind === "address" ? t.address : data.kind === "transaction" ? t.transaction : undefined;
+  return <section aria-labelledby="workspace-search-results" className="space-y-5">
+    <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+      <div className="min-w-0">
+        <h2 id="workspace-search-results" className={heading ? "type-h2" : "sr-only"}>{heading ?? t.results}</h2>
+        {heading && <p className="type-mono mt-1 break-all text-ink-soft" translate="no">{data.query}</p>}
+      </div>
+      {data.kind === "address" ? <div className="flex flex-wrap items-center gap-2">
+        <ButtonLink size="sm" href={href(`/analysis/wallet?${new URLSearchParams({ address: data.query })}`, lang)}>{t.checkAddress}</ButtonLink>
+        <ButtonLink size="sm" href={href("/address-history?" + new URLSearchParams({ address: data.query }), lang)}>{t.mentions}</ButtonLink>
+        <MoreMenu label={t.more}>
+          <ButtonLink variant="quiet" size="sm" href={href(`/entities?${new URLSearchParams({ address: data.query })}`, lang)}>{t.labels}</ButtonLink>
+        </MoreMenu>
+      </div> : data.kind === "transaction" && <div className="flex flex-wrap gap-2">
+        <ButtonLink size="sm" href={href(`/analysis/transaction?${transactionSearchQuery("tron", data.query)}`, lang)}>{t.analyzeTron}</ButtonLink>
+        <ButtonLink size="sm" href={href(`/analysis/transaction?${transactionSearchQuery("bitcoin", data.query)}`, lang)}>{t.analyzeBtc}</ButtonLink>
+      </div>}
+    </div>
+    {!groups.length ? <p className="text-sm text-ink-soft">{t.empty}</p>
+      : <div className="grid items-start gap-4 lg:grid-cols-2">{groups.map(group => <Panel key={group.kind} as="section"
+        title={t.groups[group.kind]} titleId={`found-${group.kind}`} aside={<span className="type-meta text-ink-soft">{group.rows.length}</span>}>
+        <ul className="-my-1 divide-y divide-rule">{group.rows.map(item =>
+          <ResultRow key={`${item.kind}:${item.id}:${item.version}:${item.chain}`} item={item} search={data} lang={lang} />)}</ul>
+      </Panel>)}</div>}
     {(page > 0 || data.more) && <nav className="flex flex-wrap items-center gap-3" aria-label={t.results}>
       {page > 0 && <ButtonLink size="sm" href={href(workspaceSearchPath(query, mode, page - 1), lang)}>{t.previous}</ButtonLink>}
       <span className="text-sm text-ink-soft">{t.page} {page + 1}</span>
       {data.more && <ButtonLink size="sm" href={href(workspaceSearchPath(query, mode, page + 1), lang)}>{t.next}</ButtonLink>}
     </nav>}
-    {data.kind !== "case" && <div className="flex flex-wrap gap-2">
-      {data.kind === "address" ? <>
-        <ButtonLink size="sm" href={href("/address-history?" + new URLSearchParams({ address: data.query }), lang)}>
-          {lang === "ru" ? "Где встречался адрес" : "Where the address appears"}
-        </ButtonLink>
-        <ButtonLink size="sm" href={href(`/analysis/wallet?${new URLSearchParams({ address: data.query })}`, lang)}>{t.checkAddress}</ButtonLink>
-        <ButtonLink size="sm" href={href(`/entities?${new URLSearchParams({ address: data.query })}`, lang)}>{t.labels}</ButtonLink>
-      </> : <>
-        <ButtonLink size="sm" href={href(`/analysis/transaction?${transactionSearchQuery("tron", data.query)}`, lang)}>{t.analyzeTron}</ButtonLink>
-        <ButtonLink size="sm" href={href(`/analysis/transaction?${transactionSearchQuery("bitcoin", data.query)}`, lang)}>{t.analyzeBtc}</ButtonLink>
-      </>}
-    </div>}
-  </div>;
+  </section>;
 }
 
+/** One result as a row link: its name (or its time), then the chain, the version, the time and a subject other than the query. */
 function ResultRow({ item, search, lang }: { item: WorkspaceSearchResult; search: WorkspaceSearchResponse; lang: Lang }) {
   const t = copy[lang];
-  const kind = t[item.kind];
-  const label = item.title ?? kind;
-  const details = [item.title ? kind : null, item.chain === "bitcoin" ? "Bitcoin" : item.chain === "tron" ? "TRON" : null,
-    item.version ? `${t.version} ${item.version}` : null, `${fmtDateTime(item.observed_at, lang)} UTC`].filter(Boolean).join(" · ");
-  return <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-4">
-    <div className="min-w-0 flex-1 basis-52">
-      <p className="break-words text-sm font-medium">{label}</p>
-      {item.subject && item.kind !== "case" && <p className="mt-1 break-all font-mono text-xs">{item.subject}</p>}
-      <p className="mt-1 text-xs text-ink-soft">{details}</p>
-    </div>
-    <ButtonLink size="sm" href={href(workspaceResultPath(item, search), lang)} aria-label={`${t.open} · ${label} · ${details}`}>{t.open}</ButtonLink>
+  const when = utcMinute(item.observed_at, lang);
+  const subject = item.subject && item.kind !== "case" && item.subject !== search.query ? item.subject : null;
+  const details = [item.chain === "bitcoin" ? "Bitcoin" : item.chain === "tron" ? "TRON" : null, item.version ? `${t.version} ${item.version}` : null,
+    item.title ? when : null].filter(Boolean).join(" · ");
+  return <li>
+    <Link href={href(workspaceResultPath(item, search), lang)} className="group flex min-h-11 items-center justify-between gap-3 py-3">
+      <span className="min-w-0">
+        <span className={`block wrap-anywhere group-hover:underline ${item.title ? "font-semibold" : "type-mono font-semibold"}`}>{item.title ?? when}</span>
+        {subject && <span className="type-meta block break-all">{subject}</span>}
+        {details && <span className="type-meta block text-ink-soft">{details}</span>}
+      </span>
+      <ChevronRight aria-hidden className="size-4 shrink-0 text-ink-soft" />
+    </Link>
   </li>;
 }

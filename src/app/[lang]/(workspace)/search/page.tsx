@@ -16,8 +16,7 @@ export async function generateMetadata({ params }: { params: Promise<{ lang: str
 export default async function SearchPage({ params, searchParams }: { params: Promise<{ lang: string }>; searchParams: SearchParams }) {
   const lang = await langFrom(params);
   return <>
-    <PageHeader title={lang === "ru" ? "Поиск" : "Search"}
-      purpose={lang === "ru" ? "Адрес, хеш транзакции или название кейса по всему рабочему месту." : "Find an address, transaction hash or case name across the workspace."} />
+    <PageHeader title={lang === "ru" ? "Поиск" : "Search"} />
     <Suspense><SearchContent lang={lang} searchParams={searchParams} /></Suspense>
   </>;
 }
