@@ -4,6 +4,7 @@ import { z } from "zod";
 import { AddressEntities } from "@/components/AddressEntities";
 import { SourceAnalysis } from "@/components/SourceAnalysis";
 import { NewAnalysisForm } from "@/components/NewAnalysisForm";
+import { SmartCheckField, SmartCheckPage } from "@/components/SmartCheckField";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StorageNotice, WorkspaceTabs } from "@/components/WorkspacePage";
 import { graphNav } from "@/programs/graph/nav";
@@ -11,9 +12,9 @@ import { navItem, navTitle } from "@/shared/nav";
 import type { Metadata } from "next";
 import { SavedTransactionAnalysis, TransactionAnalysisForm } from "@/components/TransactionAnalysisForm";
 import { validateAddress } from "@/lib/chains/address";
-import { analysisModes, analysisPurpose, reportModes } from "@/lib/analysis/modes";
+import { analysisModes, analysisPurpose, checkPageTitle, isReportMode } from "@/lib/analysis/modes";
+import { href, type Lang } from "@/lib/i18n";
 import { langFrom } from "@/lib/i18n/params";
-import type { Lang } from "@/lib/i18n";
 import { parseTransactionLookup } from "@/lib/transactions/model";
 
 type SearchParams = Promise<{ saved?: string | string[]; address?: string | string[]; chain?: string | string[]; tx?: string | string[] }>;
@@ -27,7 +28,7 @@ export async function generateMetadata({ params }: { params: Promise<{ lang: str
   const [{ mode }, lang] = await Promise.all([params, langFrom(params)]);
   const selected = analysisModes.find(value => value === mode);
   if (!selected) return {};
-  const report = (reportModes as readonly string[]).includes(selected);
+  const report = isReportMode(selected);
   return { title: navTitle(navItem(graphNav, report ? "reports" : "check"), lang, report ? "analyses" : selected) };
 }
 
@@ -37,27 +38,32 @@ export default async function AnalysisModePage({ params, searchParams }: { param
   if (!selected) notFound();
   const url = process.env.SUPABASE_URL;
   const publicKey = process.env.SUPABASE_PUBLISHABLE_KEY;
-  const source = (reportModes as readonly string[]).includes(selected) ? selected as typeof reportModes[number] : undefined;
-  const item = navItem(graphNav, source ? "reports" : "check");
+  if (isReportMode(selected)) {
+    const item = navItem(graphNav, "reports");
+    return <>
+      <PageHeader title={item.label[lang]} purpose={analysisPurpose[selected][lang]} tabs={<WorkspaceTabs lang={lang} item={item} current="analyses" />} />
+      {url && publicKey ? <Suspense><SourceAnalysis mode={selected} url={url} publicKey={publicKey} lang={lang} /></Suspense> : <StorageNotice lang={lang} />}
+    </>;
+  }
+  if (selected === "wallet") return <>
+    <PageHeader title={navItem(graphNav, "check").label[lang]} purpose={analysisPurpose.wallet[lang]} />
+    <Suspense><WalletContent lang={lang} url={url} publicKey={publicKey} searchParams={searchParams} /></Suspense>
+  </>;
   return <>
-    <PageHeader title={item.label[lang]} purpose={analysisPurpose[selected][lang]} tabs={<WorkspaceTabs lang={lang} item={item} current={source ? "analyses" : selected} />} />
+    <PageHeader title={checkPageTitle[selected][lang]} purpose={analysisPurpose[selected][lang]}
+      back={{ href: href("/analysis/wallet", lang), label: navItem(graphNav, "check").label[lang] }} />
     {selected === "transaction" ? <Suspense><TransactionContent lang={lang} url={url} publicKey={publicKey} searchParams={searchParams} /></Suspense>
-      : source ? url && publicKey
-        ? <Suspense><SourceAnalysis mode={source} url={url} publicKey={publicKey} lang={lang} /></Suspense>
+      : selected === "sanctions" ? url && publicKey ? <AddressEntities url={url} publicKey={publicKey} lang={lang} address="" exactOnly />
         : <StorageNotice lang={lang} />
-      : selected === "sanctions"
-      ? url && publicKey ? <AddressEntities url={url} publicKey={publicKey} lang={lang} address="" exactOnly />
-        : <StorageNotice lang={lang} />
-      : selected === "wallet" ? <Suspense><WalletContent lang={lang} url={url} publicKey={publicKey} searchParams={searchParams} /></Suspense>
-        : <NewAnalysisForm mode="trace" lang={lang} url={url} publicKey={publicKey} />}
+        : <NewAnalysisForm lang={lang} url={url} publicKey={publicKey} />}
   </>;
 }
 
 async function WalletContent({ lang, url, publicKey, searchParams }: AnalysisContentProps) {
   const { address } = await searchParams;
   const wallet = typeof address === "string" && address.length <= 100 ? await validateAddress(address) : undefined;
-  const initialAddress = wallet?.ok ? wallet.address : undefined;
-  return <NewAnalysisForm key={initialAddress ?? ""} mode="wallet" lang={lang} url={url} publicKey={publicKey} initialAddress={initialAddress} />;
+  const initial = wallet?.ok ? wallet.address : undefined;
+  return <SmartCheckPage key={initial ?? ""} url={url} publicKey={publicKey} initial={initial}><SmartCheckField lang={lang} /></SmartCheckPage>;
 }
 
 async function TransactionContent({ lang, url, publicKey, searchParams }: AnalysisContentProps) {
