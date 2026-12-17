@@ -326,7 +326,6 @@ function Report({ report, digest, lang }: { report: RiskReport; digest?: string;
               ]} />
             </div>
 
-            <p className="type-small text-ink-soft max-lg:order-6 max-sm:hidden">{d.site.disclaimer}</p>
           </div>
         </div>
 

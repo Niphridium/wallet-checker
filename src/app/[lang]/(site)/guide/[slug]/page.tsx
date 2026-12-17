@@ -65,7 +65,7 @@ export default async function GuidePage({ params }: PageProps<"/[lang]/guide/[sl
       back={{ href: href("/guide", lang), label: t.back }}
       aside={check}
     >
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
       <div className="prose-wc">
         {g.sections.map((s) => (
           <section key={s.h}>
