@@ -1,8 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Badge } from "@/components/ui/Badge";
-import { Button, ButtonLink } from "@/components/ui/Button";
+import { Button } from "@/components/ui/Button";
 import { DataTable } from "@/components/ui/DataTable";
 import { Disclosure } from "@/components/ui/Disclosure";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -12,11 +13,11 @@ import { SEVERITY_LABELS } from "@/core/signals/model";
 import { ownerJson } from "@/lib/api/client";
 import { fmtDateTime, href, type Lang } from "@/lib/i18n";
 import { headingDate, marketError, minuteText, spanText, type BatchCheck, type BatchView } from "../view";
-import { DataBadge } from "./Market";
+import { DataBadge, TableCard } from "./Market";
 
 /** Facts as a list of terms and values; on a phone each value sits under its term. */
 function Facts({ rows }: { rows: [string, ReactNode][] }) {
-  return <dl className="grid gap-x-6 gap-y-2 rounded-md border border-rule bg-surface p-4 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] sm:p-5">
+  return <dl className="grid gap-x-6 gap-y-2 rounded-card border border-rule bg-surface p-5 shadow-card sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] sm:p-6">
     {rows.map(([term, value]) => <div key={term} className="contents">
       <dt className="text-sm text-ink-soft">{term}</dt>
       <dd className="min-w-0 break-words">{value}</dd>
@@ -54,8 +55,7 @@ export function BatchScreen({ batch, token, lang }: { batch: string; token: stri
   const { notSelected, pairs } = row.counts;
   return <>
     <PageHeader back={back} kicker={ru ? "Загрузка" : "Upload"} title={`${row.venue} · ${headingDate(minuteText(row.observedFrom).slice(0, 10))} – ${headingDate(minuteText(row.observedUntil).slice(0, 10))}`}
-      purpose={ru ? "Ситуации одного файла: каждая строка стала сигналом во «Входящих». Откройте строку, чтобы увидеть её значения и задачу."
-        : "The situations of one file: every line became a signal in the inbox. Open a line to see its values and its task."} />
+      purpose={ru ? "Каждая строка файла стала сигналом во «Входящих»." : "Every line of the file became a signal in the inbox."} />
     <div className="space-y-6">
       {!check.matches && <Notice kind="error" title={ru ? "Сумма файла не совпала" : "The file's sum does not match"}>
         <p>{ru ? "Текст файла в базе больше не тот, что был загружен. Строки не показаны: им нельзя доверять. Запись об этом — в «Журнале»."
@@ -71,22 +71,24 @@ export function BatchScreen({ batch, token, lang }: { batch: string; token: stri
         [ru ? "Сумма файла" : "File sum", check.matches ? (ru ? "совпадает с записанной при загрузке и в журнале" : "matches the one recorded at the upload and in the journal")
           : (ru ? "не совпала" : "does not match")],
       ]} />
-      {check.matches && <section aria-labelledby="market-lines" className="space-y-3">
-        <h2 id="market-lines" className="type-h3">{ru ? "Ситуации файла" : "Situations of the file"}</h2>
+      {check.matches && <section aria-labelledby="market-lines"><TableCard>
+        <h2 id="market-lines" className="type-h2 mb-4">{ru ? "Ситуации файла" : "Situations of the file"}</h2>
         <DataTable caption={ru ? "Ситуации файла по порядку строк" : "Situations of the file in line order"} rows={situations} rowKey={item => String(item.line)}
           empty={<EmptyState title={ru ? "Ситуаций нет" : "No situations"} text={ru ? "В этом файле только заголовок: за период ничего не отобрано." : "This file holds only its header: nothing was selected in the period."} />}
           columns={[
-            { key: "line", header: ru ? "Строка" : "Line", align: "right", render: item => <span className="tabular-nums">{item.line}</span> },
-            { key: "pair", header: ru ? "Пара" : "Pair", primary: true, render: item => <span className="font-mono" translate="no">{item.symbol}</span> },
-            { key: "time", header: ru ? "Время, UTC" : "Time, UTC", render: item => `${spanText(item.start, item.end)} · ${item.minutes}\u00a0${ru ? "мин" : "min"}` },
-            { key: "severity", header: ru ? "Сила" : "Strength", render: item => <Badge tone={item.promote.severity === "high" ? "danger" : item.promote.severity === "medium" ? "warn" : "neutral"}>
-              {SEVERITY_LABELS[item.promote.severity][lang]}</Badge> },
+            { key: "pair", header: ru ? "Пара" : "Pair", primary: true, render: item => <Link className="link inline-flex min-h-11 items-center font-mono font-semibold sm:-my-3"
+              href={href(`/market?batch=${row.id}&item=${item.line}`, lang)} aria-label={`${ru ? "Открыть строку" : "Open line"} ${item.line}: ${item.symbol}`}
+              translate="no">{item.symbol}</Link> },
+            { key: "line", header: ru ? "Строка" : "Line", align: "right", render: item => item.line },
+            { key: "time", header: ru ? "Время (UTC)" : "Time (UTC)", render: item =>
+              <span className="type-meta">{spanText(item.start, item.end)} · {item.minutes}{"\u00a0"}{ru ? "мин" : "min"}</span> },
+            { key: "severity", header: ru ? "Сила" : "Strength", render: item => <span className="-my-0.75 inline-flex align-top">
+              <Badge tone={item.promote.severity === "high" ? "danger" : item.promote.severity === "medium" ? "warn" : "neutral"}>
+                {SEVERITY_LABELS[item.promote.severity][lang]}</Badge></span> },
             { key: "rules", header: ru ? "Правила" : "Rules", mono: true, render: item => <span translate="no">{item.rules.join(", ")}</span> },
             { key: "coverage", header: ru ? "Данные" : "Data", render: item => item.coverage.state === "complete" ? (ru ? "полные" : "complete") : (ru ? "неполные" : "incomplete") },
-            { key: "open", header: ru ? "Действие" : "Action", render: item => <ButtonLink size="sm" href={href(`/market?batch=${row.id}&item=${item.line}`, lang)}
-              aria-label={`${ru ? "Открыть строку" : "Open line"} ${item.line}: ${item.symbol}`}>{ru ? "Открыть" : "Open"}</ButtonLink> },
           ]} />
-      </section>}
+      </TableCard></section>}
       <Disclosure tone="panel" summary={ru ? "Сумма файла, формат, отбор" : "File sum, format, selection"}>
         <div className="space-y-4 text-sm">
           <div className="space-y-1">

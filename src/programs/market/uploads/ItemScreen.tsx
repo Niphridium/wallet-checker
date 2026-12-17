@@ -42,8 +42,7 @@ export function ItemScreen({ batch, item, token, lang }: { batch: string; item: 
   return <>
     <PageHeader back={back} kicker={ru ? `Строка ${view.line} файла` : `Line ${view.line} of the file`}
       title={signal ? `${symbol} · ${headingDate(minuteText(signal.occurredAt))}\u00a0UTC` : (ru ? "Ситуация" : "Situation")}
-      purpose={ru ? "Значения одной ситуации так, как их записал файл. Разбирают её в задаче «Входящих»: одна задача на пару и день."
-        : "The values of one situation as the file wrote them. It is triaged in its inbox task: one task per pair and day."}
+      purpose={ru ? "Значения так, как их записал файл; разбор — в задаче «Входящих»." : "The values as the file wrote them; triage is in the inbox task."}
       action={task ? <ButtonLink variant="primary" href={href(taskPath(task), lang)}>{ru ? "Открыть задачу" : "Open the task"}</ButtonLink> : undefined} />
     <div className="space-y-6">
       {!check.matches && <Notice kind="error" title={ru ? "Сумма не совпала" : "The sum does not match"}>
@@ -59,8 +58,8 @@ export function ItemScreen({ batch, item, token, lang }: { batch: string; item: 
           </ul>
         </div>
       </Notice>}
-      {signal && <section aria-labelledby="market-facts" className="space-y-3 rounded-md border border-rule bg-surface p-4 sm:p-5">
-        <h2 id="market-facts" className="type-h3 flex flex-wrap items-center gap-2">{ru ? "Ситуация" : "Situation"}
+      {signal && <section aria-labelledby="market-facts" className="space-y-3 rounded-card border border-rule bg-surface p-5 shadow-card sm:p-6">
+        <h2 id="market-facts" className="type-h2 flex flex-wrap items-center gap-2">{ru ? "Ситуация" : "Situation"}
           <Badge tone={signal.severity === "high" ? "danger" : signal.severity === "medium" ? "warn" : "neutral"}>{SEVERITY_LABELS[signal.severity][lang]}</Badge>
           {signal.dataKind === "synthetic" && <Badge tone="unknown">{ru ? "Выдуманные данные" : "Invented data"}</Badge>}</h2>
         <ul className="space-y-1">

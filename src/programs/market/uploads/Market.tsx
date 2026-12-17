@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { CircleAlert, Upload } from "lucide-react";
+import Link from "next/link";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { CalendarDays, CircleAlert, FileText, Flame, Inbox, Upload } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Badge } from "@/components/ui/Badge";
 import { Button, ButtonLink } from "@/components/ui/Button";
@@ -11,8 +12,12 @@ import { EmptyState, SignInPrompt } from "@/components/ui/EmptyState";
 import { Field, Input } from "@/components/ui/Field";
 import { Notice } from "@/components/ui/Notice";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { Tile, TileGrid } from "@/components/ui/Tile";
+import { inboxPath } from "@/core/tasks/inbox";
+import type { TaskPage } from "@/core/tasks/model";
+import { utcDate, utcMinute } from "@/core/tasks/TaskList";
 import { ownerFetch, ownerJson } from "@/lib/api/client";
-import { fmtDateTime, href, type Lang } from "@/lib/i18n";
+import { fmtDateTime, href, plural, type Lang } from "@/lib/i18n";
 import { useBrowserSession } from "@/lib/storage/use-session";
 import { BUNDLE_LIMITS } from "../contract";
 import { marketError, minuteText, type BatchPage, type BatchRow, type ImportAnswer } from "../view";
@@ -51,6 +56,17 @@ export function DataBadge({ kind, lang }: { kind: BatchRow["dataKind"]; lang: La
     : <Badge>{lang === "ru" ? "Публичные данные" : "Public data"}</Badge>;
 }
 
+/** A table of design A: in a card from 640 px; below that its rows are cards of their own (DataTable). */
+export function TableCard({ children }: { children: ReactNode }) {
+  return <div className="sm:rounded-card sm:border sm:border-rule sm:bg-surface sm:p-6 sm:shadow-card">{children}</div>;
+}
+
+/** Strong situations of a file: the high ones of every pair of its period. */
+const strong = (row: BatchRow) => row.counts.pairs.reduce((sum, pair) => sum + pair.high, 0);
+const WEEK = 7 * 86_400_000;
+/** The tiles of «Загрузки» filter the list of files; «Ждут разбора» opens «Входящие» with the market's tasks. */
+type Filter = "all" | "strong" | "week";
+
 /** What an import did, in words. */
 function importText(answer: ImportAnswer, lang: Lang) {
   const ru = lang === "ru";
@@ -82,6 +98,16 @@ function Uploads({ token, lang }: { token: string; lang: Lang }) {
     if (problem?.at === "sum") sumInput.current?.focus();
   }, [problem]);
 
+  const [filter, setFilter] = useState<Filter>("all");
+  const [waiting, setWaiting] = useState<{ count: number; more: boolean }>();
+  useEffect(() => {
+    let live = true;
+    // Market tasks are the triage tasks whose source is the market; one page is counted, «+» says there are more.
+    ownerJson<TaskPage>("/api/tasks?state=open&kind=triage", token).then(answer => {
+      if (live) setWaiting({ count: answer.rows.filter(task => task.source === "market").length, more: answer.next !== null });
+    }, () => undefined);
+    return () => { live = false; };
+  }, [token, done]);
   const page = useCallback((cursor?: string) => ownerJson<BatchPage>(`/api/market?${new URLSearchParams({ batches: "", ...(cursor && { cursor }) })}`, token), [token]);
   const load = useCallback(() => page().then(first => setPages({ rows: first.rows, next: first.next, state: "ready", error: "" }),
     reason => setPages(before => ({ ...before, state: "error", error: failed(reason) }))), [page]);
@@ -122,19 +148,69 @@ function Uploads({ token, lang }: { token: string; lang: Lang }) {
     }
   }
 
+  const ready = pages.state !== "loading" && pages.state !== "error";
+  const now = Date.parse(new Date().toISOString());
+  const recent = pages.rows.filter(row => now - Date.parse(row.receivedAt) < WEEK);
+  const withStrong = pages.rows.filter(row => strong(row) > 0);
+  const shown = filter === "strong" ? withStrong : filter === "week" ? recent : pages.rows;
+  const plus = pages.next ? "+" : "";
+  const latest = pages.rows[0]?.receivedAt;
+  const inFiles = (count: number) => `${ru ? "в" : "in"} ${count} ${plural(count, ru ? ["файле", "файлах", "файлах"] : ["file", "files"], lang)}`;
+  const tiles: { id: Filter; tone: "blue" | "rose" | "lilac"; label: string; value: string; caption?: string; icon: ReactNode }[] = [
+    { id: "all", tone: "blue", label: ru ? "Файлы" : "Files", icon: <FileText aria-hidden />, value: ready ? `${pages.rows.length}${plus}` : "—",
+      caption: latest && `${ru ? "последний от" : "latest of"} ${utcDate(latest, lang, false)}` },
+    { id: "strong", tone: "rose", label: ru ? "Сильные ситуации" : "Strong situations", icon: <Flame aria-hidden />,
+      value: ready ? `${withStrong.reduce((sum, row) => sum + strong(row), 0)}${plus}` : "—",
+      caption: ready ? inFiles(withStrong.length) : undefined },
+    { id: "week", tone: "lilac", label: ru ? "За 7 дней" : "Last 7 days", icon: <CalendarDays aria-hidden />, value: ready ? String(recent.length) : "—",
+      caption: ready ? `${ru ? "ситуаций" : "situations"}: ${recent.reduce((sum, row) => sum + row.items, 0)}` : undefined },
+  ];
   return <>
     <PageHeader title={ru ? "Загрузки" : "Uploads"}
-      purpose={ru ? "Файлы рынка, которые вы загрузили. Каждая ситуация файла становится сигналом во «Входящих»: одна задача на пару и день."
-        : "The market files you uploaded. Every situation of a file becomes a signal in the inbox: one task per pair and day."}
       action={<Button variant="primary" icon={<Upload aria-hidden className="size-4" />} onClick={() => { setDone(undefined); setOpen(true); }}>
         {ru ? "Загрузить файл" : "Upload a file"}</Button>} />
+    <div aria-live="polite" className="[&:not(:empty)]:mb-6">
+      {done && <Notice kind="info" action={<ButtonLink size="sm" href={href(`/market?batch=${done.batch}`, lang)}>{ru ? "Открыть загрузку" : "Open the upload"}</ButtonLink>}>
+        {importText(done, lang)}</Notice>}
+    </div>
     <div className="space-y-6">
-      <div aria-live="polite">
-        {done && <Notice kind="info" action={<ButtonLink size="sm" href={href(`/market?batch=${done.batch}`, lang)}>{ru ? "Открыть загрузку" : "Open the upload"}</ButtonLink>}>
-          {importText(done, lang)}</Notice>}
-      </div>
+      <TileGrid label={ru ? "Сводка загрузок и фильтр списка файлов" : "Summary of the uploads and filter of the file list"}>
+        <Tile tone="sun" label={ru ? "Ждут разбора" : "Awaiting triage"} icon={<Inbox aria-hidden />} href={href(inboxPath({ source: "market" }), lang)}
+          value={waiting ? `${waiting.count}${waiting.more ? "+" : ""}` : "—"} caption={ru ? "задачи во «Входящих»" : "tasks in the inbox"} />
+        {tiles.map(tile => <Tile key={tile.id} tone={tile.tone} label={tile.label} value={tile.value} caption={tile.caption || undefined} icon={tile.icon}
+          selected={filter === tile.id} onSelect={() => setFilter(filter === tile.id ? "all" : tile.id)} />)}
+      </TileGrid>
+      <section aria-labelledby="market-uploads" className="space-y-3">
+        <h2 id="market-uploads" className="sr-only">{ru ? "Загруженные файлы" : "Uploaded files"}</h2>
+        <div aria-live="polite">
+          {pages.state === "loading" && <p className="text-sm text-ink-soft">{ru ? "Загружаем список…" : "Loading the list…"}</p>}
+          {pages.state === "error" && <Notice kind="error" action={<Button size="sm" onClick={() => { setPages(before => ({ ...before, state: "loading" })); void load(); }}>
+            {ru ? "Повторить" : "Retry"}</Button>}>{marketError(pages.error, ru)}</Notice>}
+        </div>
+        {ready && (filter !== "all" && !shown.length ? <p className="text-sm text-ink-soft">{filter === "strong"
+          ? (ru ? "Среди загруженных файлов нет сильных ситуаций." : "No uploaded file has strong situations.")
+          : (ru ? "За 7 дней файлов не было." : "No files in the last 7 days.")}</p>
+          : <TableCard><DataTable caption={ru ? "Загруженные файлы рынка" : "Uploaded market files"} rows={shown} rowKey={row => row.id}
+            empty={<EmptyState title={ru ? "Загрузок пока нет" : "No uploads yet"} text={ru
+              ? "Загрузите файл рынка: его ситуации придут во «Входящие», по задаче на пару и день."
+              : "Upload a market file: its situations arrive in the inbox, one task per pair and day."} />}
+            columns={[
+              { key: "received", header: ru ? "Получен (UTC)" : "Received (UTC)", primary: true, render: row =>
+                <Link className="link inline-flex min-h-11 items-center font-mono whitespace-nowrap sm:-my-3" href={href(`/market?batch=${row.id}`, lang)}
+                  aria-label={`${ru ? "Открыть загрузку" : "Open the upload"} ${fmtDateTime(row.receivedAt, lang)}`}>{utcMinute(row.receivedAt, lang)}</Link> },
+              { key: "period", header: ru ? "Период (UTC)" : "Period (UTC)", render: row =>
+                <span className="type-meta"><span className="whitespace-nowrap">{minuteText(row.observedFrom)}</span> – <span className="whitespace-nowrap">{minuteText(row.observedUntil)}</span></span> },
+              { key: "venue", header: ru ? "Площадка" : "Venue", hideOnPhone: true, render: row => <span className="font-mono" translate="no">{row.venue}</span> },
+              { key: "items", header: ru ? "Ситуаций" : "Situations", align: "right", render: row =>
+                ru ? `${row.items} из ${row.counts.situations}` : `${row.items} of ${row.counts.situations}` },
+              { key: "strong", header: ru ? "Сильных" : "Strong", align: "right", render: row => strong(row) || "—" },
+              { key: "data", header: ru ? "Данные" : "Data", render: row => <span className="-my-0.75 inline-flex align-top"><DataBadge kind={row.dataKind} lang={lang} /></span> },
+            ]} /></TableCard>)}
+        {pages.next && <Button size="sm" loading={pages.state === "more"} loadingLabel={ru ? "Загружаем…" : "Loading…"} onClick={more}>
+          {ru ? "Показать ещё" : "Show more"}</Button>}
+      </section>
       <Disclosure tone="panel" summary={ru ? "Как получить файл и сумму" : "How to get the file and its sum"}>
-        <ol className="list-decimal space-y-2 pl-5 text-sm">
+        <ol className="list-decimal space-y-2 pb-4 pl-5 text-sm">
           <li>{ru ? "Файл делает скрипт выгрузки рядом с движком рынка. Пока движка нет, есть выдуманный файл в коде сайта: "
             : "The export script next to the market engine makes the file. Until there is an engine, the site's code has an invented file: "}
           <code className="font-mono" translate="no">data/market/invented.ndjson</code>.</li>
@@ -145,30 +221,6 @@ function Uploads({ token, lang }: { token: string; lang: Lang }) {
             : "Limits: a file up to 1\u00a0MiB, up to 45 situations, 5 uploads a UTC day. The same file again adds nothing."}</li>
         </ol>
       </Disclosure>
-      <section aria-labelledby="market-uploads" className="space-y-3">
-        <h2 id="market-uploads" className="type-h3">{ru ? "Загруженные файлы" : "Uploaded files"}</h2>
-        <div aria-live="polite">
-          {pages.state === "loading" && <p className="text-sm text-ink-soft">{ru ? "Загружаем список…" : "Loading the list…"}</p>}
-          {pages.state === "error" && <Notice kind="error" action={<Button size="sm" onClick={() => { setPages(before => ({ ...before, state: "loading" })); void load(); }}>
-            {ru ? "Повторить" : "Retry"}</Button>}>{marketError(pages.error, ru)}</Notice>}
-        </div>
-        {pages.state !== "loading" && pages.state !== "error" && <DataTable caption={ru ? "Загруженные файлы рынка" : "Uploaded market files"} rows={pages.rows} rowKey={row => row.id}
-          empty={<EmptyState title={ru ? "Загрузок пока нет" : "No uploads yet"} text={ru
-            ? "Загрузите файл рынка: его ситуации придут во «Входящие», по задаче на пару и день."
-            : "Upload a market file: its situations arrive in the inbox, one task per pair and day."} />}
-          columns={[
-            { key: "received", header: ru ? "Получен, UTC" : "Received, UTC", primary: true, render: row => fmtDateTime(row.receivedAt, lang) },
-            { key: "venue", header: ru ? "Площадка" : "Venue", render: row => <span className="font-mono" translate="no">{row.venue}</span> },
-            { key: "period", header: ru ? "Период, UTC" : "Period, UTC", render: row => `${minuteText(row.observedFrom)} – ${minuteText(row.observedUntil)}` },
-            { key: "items", header: ru ? "Ситуаций" : "Situations", align: "right", render: row => <span className="tabular-nums">
-              {ru ? `${row.items} из ${row.counts.situations}` : `${row.items} of ${row.counts.situations}`}</span> },
-            { key: "data", header: ru ? "Данные" : "Data", render: row => <DataBadge kind={row.dataKind} lang={lang} /> },
-            { key: "open", header: ru ? "Действие" : "Action", render: row => <ButtonLink size="sm" href={href(`/market?batch=${row.id}`, lang)}
-              aria-label={`${ru ? "Открыть загрузку" : "Open the upload"} ${fmtDateTime(row.receivedAt, lang)}`}>{ru ? "Открыть" : "Open"}</ButtonLink> },
-          ]} />}
-        {pages.next && <Button size="sm" loading={pages.state === "more"} loadingLabel={ru ? "Загружаем…" : "Loading…"} onClick={more}>
-          {ru ? "Показать ещё" : "Show more"}</Button>}
-      </section>
     </div>
     <ConfirmDialog open={open} tone="primary" busy={busy} title={ru ? "Загрузить файл рынка" : "Upload a market file"}
       confirmLabel={ru ? "Загрузить" : "Upload"} cancelLabel={ru ? "Отмена" : "Cancel"} onCancel={close} onConfirm={() => void upload()}>
