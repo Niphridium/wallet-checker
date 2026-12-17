@@ -63,7 +63,7 @@ export const STATE_ONE: Record<TaskState, Record<Lang, string>> = {
 export const KIND_LABELS: Record<TaskKind, Record<Lang, string>> = {
   triage: { ru: "Сигналы", en: "Signals" }, todo: { ru: "Своя задача", en: "Own task" }, notice: { ru: "Уведомление", en: "Notice" },
 };
-export const SOURCE_LABELS: Record<string, Record<Lang, string>> = { monitor: { ru: "Радар", en: "Radar" }, market: { ru: "Рынок", en: "Market" } };
+const SOURCE_LABELS: Record<string, Record<Lang, string>> = { monitor: { ru: "Радар", en: "Radar" }, market: { ru: "Рынок", en: "Market" } };
 const TASK_DISPOSITION_LABELS: Partial<Record<TaskDisposition, Record<Lang, string>>> = {
   acknowledged: { ru: "Прочитано", en: "Acknowledged" },
   reviewed: { ru: "Просмотрено", en: "Reviewed" },

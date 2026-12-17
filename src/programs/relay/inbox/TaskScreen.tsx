@@ -1,11 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { X } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { MoreMenu } from "@/components/ui/MoreMenu";
-import { Badge } from "@/components/ui/Badge";
-import { Button, ButtonLink } from "@/components/ui/Button";
+import { Badge, StatusBadge } from "@/components/ui/Badge";
+import { Button, ButtonLink, buttonClass } from "@/components/ui/Button";
 import { Disclosure } from "@/components/ui/Disclosure";
 import { Field, Input, Select, Textarea } from "@/components/ui/Field";
 import { Notice } from "@/components/ui/Notice";
@@ -14,10 +16,10 @@ import { ACTION_LABELS, ACTOR_LABELS } from "@/core/audit/model";
 import { DISPOSITION_LABELS, PRIORITIES, PRIORITY_LABELS, reasonFits, type Priority } from "@/core/codes";
 import { readSignal, signalHeading, signalLines, signalSource, type ShownSignal } from "@/core/signals/model";
 import {
-  COMMENT_MAX, KIND_LABELS, noticeText, priorityReason, SOURCE_LABELS, STATE_ONE, TASK_CLOSE_CODES, TODO_TITLE_MAX, taskDispositionText,
-  taskError, taskMarket, taskOverdue, taskPath, taskTitle, taskWallet, type TaskHistoryRow, type TaskView,
+  COMMENT_MAX, KIND_LABELS, noticeText, priorityReason, STATE_ONE, TASK_CLOSE_CODES, TODO_TITLE_MAX, taskDispositionText,
+  taskError, taskMarket, taskOverdue, taskPath, taskWallet, type TaskHistoryRow, type TaskView,
 } from "@/core/tasks/model";
-import { taskListPath } from "@/core/tasks/TaskList";
+import { PriorityBadge, TaskOriginBadge, taskLine } from "@/core/tasks/TaskList";
 import { ownerJson } from "@/lib/api/client";
 import { chainLabel } from "@/lib/chains/chain";
 import type { CaseListItem } from "@/lib/cases/model";
@@ -25,9 +27,10 @@ import { fmtDateTime, href, type Lang } from "@/lib/i18n";
 import { detailLines } from "@/programs/relay/audit/AuditJournal";
 
 /**
- * One task (05-app.md, Relay → «Задача»): «В кейс» first, then «Закрыть» with a code and a reason; the rest in «Ещё».
- * The facts of its signals and why it has its priority sit in Disclosure. Every action sends the revision the page read:
- * a task changed in another tab answers 409 and the page reloads it (core test 18).
+ * One task (05-app.md, Relay → «Задача»): one main action («В кейс», «Открыть кейс», «Прочитано» or «Открыть снова»), the rest
+ * in «Ещё» with «Закрыть задачу…» last (a code and a reason in the dialog confirm it). The facts of its signals and why it has
+ * its priority sit in Disclosure. Every action sends the revision the page read: a task changed in another tab answers 409 and
+ * the page reloads it (core test 18).
  */
 type Form = "close" | "reopen" | "case" | "priority" | "due" | "todo";
 
@@ -61,12 +64,13 @@ export function TaskJournalRows({ rows, lang }: { rows: TaskHistoryRow[]; lang: 
   </ol>;
 }
 
-/** One task. The way back leads where the task was opened from: the radar's tab «Сигналы» or «Входящие». */
-export function TaskScreen({ id, token, lang, fromRadar = false }: { id: string; token: string; lang: Lang; fromRadar?: boolean }) {
+/**
+ * One task: `panel` in the inspector beside the list of «Входящие» (its title is an h2), otherwise its own screen (a phone).
+ * `back` is the list it was opened from.
+ */
+export function TaskScreen({ id, token, lang, back, panel = false }: { id: string; token: string; lang: Lang; back: { href: string; label: string }; panel?: boolean }) {
   const ru = lang === "ru";
   const router = useRouter();
-  const back = fromRadar ? { href: href(taskListPath("radar", "open"), lang), label: ru ? "Сигналы радара" : "Radar signals" }
-    : { href: href("/inbox", lang), label: ru ? "Входящие" : "Inbox" };
   const [view, setView] = useState<TaskView | null>();
   const [readError, setReadError] = useState("");
   const [busy, setBusy] = useState<string>();
@@ -92,22 +96,27 @@ export function TaskScreen({ id, token, lang, fromRadar = false }: { id: string;
     }), [id, token]);
   useEffect(() => { void load(); }, [load]);
 
-  if (view === undefined) return <>
-    <PageHeader title={ru ? "Задача" : "Task"} back={back} />
-    <div aria-live="polite">{readError ? <Notice kind="error" action={<Button size="sm" onClick={() => { setReadError(""); void load(); }}>{ru ? "Повторить" : "Retry"}</Button>}>
-      {taskError(readError, ru)}</Notice> : <p className="text-ink-soft">{ru ? "Загружаем задачу…" : "Loading the task…"}</p>}</div>
-  </>;
-  if (view === null) return <>
-    <PageHeader title={ru ? "Задача не найдена" : "Task not found"} back={back} />
-    <Notice kind="warn">{ru ? "Такой задачи нет среди ваших. Возможно, ссылка неполная." : "There is no such task among yours. The link may be incomplete."}</Notice>
-  </>;
+  const hide = <Link href={back.href} scroll={false} aria-label={ru ? "К списку" : "Back to the list"} className={`${buttonClass("quiet", "icon")} -mt-1.5 -mr-2`}>
+    <X aria-hidden className="size-5" /></Link>;
+  /** A state without a task: in the inspector a card with the way back, otherwise a screen. */
+  const bare = (title: string, body: ReactNode) => panel ? <section aria-labelledby="task-title" className="rounded-card border border-rule bg-surface p-5 shadow-card">
+    <div className="flex items-start justify-between gap-3"><h2 id="task-title" className="type-h2">{title}</h2>{hide}</div>
+    <div className="mt-3">{body}</div>
+  </section> : <><PageHeader title={title} back={back} />{body}</>;
+  if (view === undefined) return bare(ru ? "Задача" : "Task", <div aria-live="polite">{readError
+    ? <Notice kind="error" action={<Button size="sm" onClick={() => { setReadError(""); void load(); }}>{ru ? "Повторить" : "Retry"}</Button>}>{taskError(readError, ru)}</Notice>
+    : <p className="text-ink-soft">{ru ? "Загружаем задачу…" : "Loading the task…"}</p>}</div>);
+  if (view === null) return bare(ru ? "Задача не найдена" : "Task not found",
+    <Notice kind="warn">{ru ? "Такой задачи нет среди ваших. Возможно, ссылка неполная." : "There is no such task among yours. The link may be incomplete."}</Notice>);
 
   const task = view.task;
   const notice = task.kind === "notice";
   const live = task.state !== "done";
   const wallet = taskWallet(task);
   const market = taskMarket(task);
-  const name = taskTitle(task, lang);
+  // The short line of the list: the wallet, pair and day stand in the facts below, so the title stays one line.
+  const line = taskLine(task, lang);
+  const name = line.title;
   const signals = view.signals.map(readSignal);
   const late = taskOverdue(task);
 
@@ -226,8 +235,7 @@ export function TaskScreen({ id, token, lang, fromRadar = false }: { id: string;
     : task.case_id ? <ButtonLink variant="primary" href={href(`/cases/${task.case_id}`, lang)}>{ru ? "Открыть кейс" : "Open case"}</ButtonLink>
       : live ? <Button variant="primary" onClick={() => open("case")}>{ru ? "В кейс" : "To a case"}</Button>
         : <Button variant="primary" onClick={() => open("reopen")}>{ru ? "Открыть снова" : "Reopen"}</Button>;
-  const secondary = notice ? null : live ? <Button onClick={() => open("close")}>{ru ? "Закрыть" : "Close"}</Button>
-    : task.case_id ? <Button onClick={() => open("reopen")}>{ru ? "Открыть снова" : "Reopen"}</Button> : null;
+  // Closing is last: its dialog asks for the code and the reason, which is the confirmation.
   const more = <MoreMenu label={ru ? "Ещё" : "More"}>
     {task.state === "open" && !notice && <Button variant="quiet" size="sm" onClick={() => void act({ action: "start", rev: task.rev }, ru ? "Задача в работе." : "The task is in work.")}>
       {ru ? "Взять в работу" : "Start"}</Button>}
@@ -236,13 +244,13 @@ export function TaskScreen({ id, token, lang, fromRadar = false }: { id: string;
     {live && !notice && <Button variant="quiet" size="sm" onClick={() => open("priority")}>{ru ? "Изменить важность" : "Change priority"}</Button>}
     {live && !notice && <Button variant="quiet" size="sm" onClick={() => open("due")}>{ru ? "Изменить срок" : "Change deadline"}</Button>}
     <Button variant="quiet" size="sm" onClick={() => open("todo")}>{ru ? "Своя задача" : "Own task"}</Button>
+    {!live && !notice && task.case_id && <Button variant="quiet" size="sm" onClick={() => open("reopen")}>{ru ? "Открыть снова…" : "Reopen…"}</Button>}
+    {live && !notice && <Button variant="quiet" size="sm" className="text-danger-text" onClick={() => open("close")}>{ru ? "Закрыть задачу…" : "Close the task…"}</Button>}
   </MoreMenu>;
 
   const facts: [string, ReactNode][] = [
-    [ru ? "Состояние" : "State", <>{STATE_ONE[task.state][lang]}{task.disposition && <> · {taskDispositionText(task.disposition, lang)}</>}</>],
-    [ru ? "Важность" : "Priority", PRIORITY_LABELS[task.priority][lang]],
-    [ru ? "Срок" : "Due", task.due_at ? <>{fmtDateTime(task.due_at, lang)}&nbsp;UTC{late && <> <Badge tone="warn">{ru ? "Просрочено" : "Overdue"}</Badge></>}</> : "—"],
-    [ru ? "Вид" : "Kind", `${KIND_LABELS[task.kind][lang]}${task.source ? ` · ${SOURCE_LABELS[task.source]?.[lang] ?? task.source}` : ""}`],
+    ...(task.disposition ? [[ru ? "Решение" : "Decision", taskDispositionText(task.disposition, lang)] as [string, ReactNode]] : []),
+    ...(task.due_at ? [[ru ? "Срок" : "Due", <>{fmtDateTime(task.due_at, lang)}&nbsp;UTC</>] as [string, ReactNode]] : []),
     ...(wallet ? [[ru ? "Кошелёк" : "Wallet", <><span className="break-all font-mono" translate="no">{wallet.address}</span> · {chainLabel(wallet.chain)}</>] as [string, ReactNode]] : []),
     ...(market ? [[ru ? "Пара" : "Pair", <><span className="font-mono" translate="no">{market.symbol}</span> · {ru ? "площадка" : "venue"} <span translate="no">{market.venue}</span>
       {" · "}{market.day}&nbsp;UTC</>] as [string, ReactNode]] : []),
@@ -251,44 +259,64 @@ export function TaskScreen({ id, token, lang, fromRadar = false }: { id: string;
       {task.repeat && <> · {ru ? "повтор: сигнал пришёл после закрытия кейса" : "repeat: the signal came after the case was closed"}</>}</a></>] as [string, ReactNode]] : []),
     [ru ? "Открыта" : "Opened", <>{fmtDateTime(task.created_at, lang)}&nbsp;UTC</>],
   ];
+  const pills = <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+    <TaskOriginBadge task={task} lang={lang} />
+    <StatusBadge status={task.state === "open" ? "new" : task.state === "in_work" ? "work" : "closed"}>{STATE_ONE[task.state][lang]}</StatusBadge>
+    <PriorityBadge priority={task.priority} lang={lang} />
+    {late && <Badge tone="warn">{ru ? "Просрочено" : "Overdue"}</Badge>}
+    {task.repeat && <Badge tone="brand">{ru ? "Повтор: кейс уже был" : "Repeat: the case existed"}</Badge>}
+  </div>;
+  const details = <>
+    <div className="space-y-4 p-5">
+      <div aria-live="polite" className="empty:hidden">{message && <Notice kind={message.kind}>{message.text}</Notice>}</div>
+      {notice && <Notice kind={live ? "warn" : "info"}>{noticeText(task, lang)}</Notice>}
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-2">
+        {facts.map(([label, value]) => <div key={label} className="contents">
+          <dt className="text-sm text-ink-soft">{label}</dt><dd className="min-w-0 break-words text-sm">{value}</dd>
+        </div>)}
+      </dl>
+    </div>
+    {task.kind === "triage" && <div className="border-t border-rule px-5 pt-1"><Disclosure defaultOpen summary={ru ? "Факты сигналов" : "Signal facts"} count={signals.length}>
+      <p className="text-sm text-ink-soft">{ru ? "Новые сверху. Текст и сумма каждого сигнала хранятся как пришли; кейс ссылается на сигнал по номеру и сумме."
+        : "Newest first. The text and sum of each signal are kept as they came; a case cites a signal by its number and sum."}</p>
+      {task.signal_count > signals.length && <p className="text-sm text-ink-soft">{ru ? `Показаны последние ${signals.length}.` : `The latest ${signals.length} are shown.`}</p>}
+      <ol className="divide-y divide-rule">{signals.map(signal => <SignalFacts key={signal.id} signal={signal} lang={lang} />)}</ol>
+    </Disclosure></div>}
+    <div className="border-t border-rule px-5 pt-1"><Disclosure summary={ru ? "Почему эта важность" : "Why this priority"}>
+      <p className="text-sm text-ink-soft">{priorityReason(task, lang)}</p>
+    </Disclosure></div>
+    <section aria-labelledby="task-journal" className="space-y-3 border-t border-rule p-5">
+      <h3 id="task-journal" className="type-h3">{ru ? "Журнал задачи" : "Task journal"}</h3>
+      <p className="text-sm text-ink-soft">{ru ? "Кто, что и когда сделал с задачей. Строки только добавляются; всю цепочку проверяет страница «Журнал»."
+        : "Who did what to the task, and when. Rows are only ever added; the Journal page checks the whole chain."}</p>
+      <TaskJournalRows rows={view.history} lang={lang} />
+      <form className="space-y-3 border-t border-rule pt-4" onSubmit={event => { event.preventDefault(); void addComment(); }}>
+        <Field label={ru ? "Комментарий" : "Comment"} hint={ru ? "До 2000 знаков. Записывается в журнал задачи и не меняется." : "Up to 2,000 characters. It goes into the task journal and is never changed."}>
+          <Textarea rows={3} maxLength={COMMENT_MAX} value={comment} onChange={event => setComment(event.target.value)} />
+        </Field>
+        <Button type="submit" size="sm" loading={busy === "comment"} loadingLabel={ru ? "Записываем…" : "Saving…"}>{ru ? "Добавить комментарий" : "Add comment"}</Button>
+      </form>
+    </section>
+  </>;
 
   return <>
-    <PageHeader title={name} kicker={`${KIND_LABELS[task.kind][lang]} · ${STATE_ONE[task.state][lang]}`}
-      back={back}
-      action={primary || undefined} secondary={<>{secondary}{more}</>} />
-    <div className="space-y-5">
-      <div aria-live="polite">{message && <Notice kind={message.kind}>{message.text}</Notice>}</div>
-      {notice && <Notice kind={live ? "warn" : "info"}>{noticeText(task, lang)}</Notice>}
-      <section aria-labelledby="task-facts" className="rounded-md border border-rule bg-surface p-5">
-        <h2 id="task-facts" className="type-h3">{ru ? "Задача" : "Task"}</h2>
-        <dl className="mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-[auto_1fr]">
-          {facts.map(([label, value]) => <div key={label} className="contents">
-            <dt className="text-sm text-ink-soft">{label}</dt><dd className="min-w-0 break-words">{value}</dd>
-          </div>)}
-        </dl>
-      </section>
-      {task.kind === "triage" && <Disclosure tone="panel" defaultOpen summary={ru ? "Факты сигналов" : "Signal facts"} count={signals.length}>
-        <p className="text-sm text-ink-soft">{ru ? "Новые сверху. Текст и сумма каждого сигнала хранятся как пришли; кейс ссылается на сигнал по номеру и сумме."
-          : "Newest first. The text and sum of each signal are kept as they came; a case cites a signal by its number and sum."}</p>
-        {task.signal_count > signals.length && <p className="text-sm text-ink-soft">{ru ? `Показаны последние ${signals.length}.` : `The latest ${signals.length} are shown.`}</p>}
-        <ol className="divide-y divide-rule">{signals.map(signal => <SignalFacts key={signal.id} signal={signal} lang={lang} />)}</ol>
-      </Disclosure>}
-      <Disclosure tone="panel" summary={ru ? "Почему эта важность" : "Why this priority"}>
-        <p className="text-sm text-ink-soft">{priorityReason(task, lang)}</p>
-      </Disclosure>
-      <section aria-labelledby="task-journal" className="space-y-3 rounded-md border border-rule bg-surface p-5">
-        <h2 id="task-journal" className="type-h3">{ru ? "Журнал задачи" : "Task journal"}</h2>
-        <p className="text-sm text-ink-soft">{ru ? "Кто, что и когда сделал с задачей. Строки только добавляются; всю цепочку проверяет страница «Журнал»."
-          : "Who did what to the task, and when. Rows are only ever added; the Journal page checks the whole chain."}</p>
-        <TaskJournalRows rows={view.history} lang={lang} />
-        <form className="space-y-3 border-t border-rule pt-4" onSubmit={event => { event.preventDefault(); void addComment(); }}>
-          <Field label={ru ? "Комментарий" : "Comment"} hint={ru ? "До 2000 знаков. Записывается в журнал задачи и не меняется." : "Up to 2,000 characters. It goes into the task journal and is never changed."}>
-            <Textarea rows={3} maxLength={COMMENT_MAX} value={comment} onChange={event => setComment(event.target.value)} />
-          </Field>
-          <Button type="submit" size="sm" loading={busy === "comment"} loadingLabel={ru ? "Записываем…" : "Saving…"}>{ru ? "Добавить комментарий" : "Add comment"}</Button>
-        </form>
-      </section>
-    </div>
+    {panel ? <article aria-labelledby="task-title" className="rounded-card border border-rule bg-surface shadow-card">
+      <div className="p-5 pb-4">
+        <div className="flex items-start justify-between gap-3">{pills}{hide}</div>
+        <p className="type-kicker mt-3">{KIND_LABELS[task.kind][lang]}</p>
+        <h2 id="task-title" className="type-h2 mt-1 wrap-anywhere">{name}</h2>
+        {line.subject && <p className="type-small mt-1 wrap-anywhere text-ink-soft">{line.subject}</p>}
+        <div className="mt-4 flex flex-wrap items-center gap-2">{primary}{more}</div>
+      </div>
+      <div className="border-t border-rule">{details}</div>
+    </article> : <>
+      <PageHeader title={name} kicker={KIND_LABELS[task.kind][lang]} back={back} action={primary || undefined} secondary={more} />
+      <div className="-mt-2 mb-5 space-y-3">
+        {line.subject && <p className="type-small wrap-anywhere text-ink-soft">{line.subject}</p>}
+        {pills}
+      </div>
+      <article aria-label={name} className="rounded-card border border-rule bg-surface shadow-card">{details}</article>
+    </>}
     <ConfirmDialog open={!!form} busy={!!busy} tone="primary" cancelLabel={ru ? "Отмена" : "Cancel"}
       onCancel={() => setForm(undefined)} onConfirm={submitForm}
       title={form === "close" ? `${ru ? "Закрыть задачу" : "Close the task"} «${name}»?` : form === "reopen" ? `${ru ? "Открыть снова" : "Reopen"} «${name}»?`

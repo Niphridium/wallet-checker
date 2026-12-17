@@ -1,14 +1,16 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ButtonLink } from "@/components/ui/Button";
 import { Disclosure } from "@/components/ui/Disclosure";
 import { SignInPrompt } from "@/components/ui/EmptyState";
 import { Notice } from "@/components/ui/Notice";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { inboxPath, type InboxSource } from "@/core/tasks/inbox";
 import { LEGACY_STATUS_LABELS, legacyLines, type LegacyAlert } from "@/core/tasks/legacy";
-import { taskError, taskPath, type TaskState } from "@/core/tasks/model";
-import { TaskList, taskListPath } from "@/core/tasks/TaskList";
+import { taskError, type TaskState } from "@/core/tasks/model";
+import { TaskList } from "@/core/tasks/TaskList";
 import { ownerJson } from "@/lib/api/client";
 import { chainLabel } from "@/lib/chains/chain";
 import { fmtDateTime, href, type Lang } from "@/lib/i18n";
@@ -16,25 +18,41 @@ import { transactionUrl } from "@/lib/risk/evidence";
 import { useBrowserSession } from "@/lib/storage/use-session";
 import { TaskScreen } from "./TaskScreen";
 
+/** The inspector stands beside the list from 1024 px; narrower, the task opens as its own screen. */
+const WIDE = "(min-width: 64rem)";
+function onWidth(change: () => void) {
+  const query = window.matchMedia(WIDE);
+  query.addEventListener("change", change);
+  return () => query.removeEventListener("change", change);
+}
+const useWide = () => useSyncExternalStore(onWidth, () => window.matchMedia(WIDE).matches, () => true);
+
 /**
- * «Входящие» (05-app.md, Relay): the list of tasks with tabs by state, one task (`?task=`), or the task of a signal a
- * case cites (`?signal=`).
+ * «Входящие» (05-app.md, Relay): the list of tasks with tabs by state and source; one task (`?task=`) in the inspector beside
+ * it (a phone opens it as a screen); the task of a signal a case cites (`?signal=`) opens the same way.
  */
-export function Inbox({ lang, url, publicKey, state, task, signal, fromRadar = false }: {
-  lang: Lang; url: string; publicKey: string; state: TaskState; task?: string; signal?: string; fromRadar?: boolean;
+export function Inbox({ lang, url, publicKey, state, source, task, signal }: {
+  lang: Lang; url: string; publicKey: string; state: TaskState; source?: InboxSource; task?: string; signal?: string;
 }) {
   const ru = lang === "ru";
   const session = useBrowserSession(url, publicKey);
+  const wide = useWide();
   const title = ru ? "Входящие" : "Inbox";
   if (session === undefined) return <><PageHeader title={title} /><p role="status" className="text-ink-soft">{ru ? "Проверяем вход…" : "Checking your session…"}</p></>;
   if (!session) return <><PageHeader title={title} />
-    <SignInPrompt lang={lang} what={title} next={task ? taskPath(task, fromRadar) : signal ? `/inbox?signal=${signal}` : taskListPath("inbox", state)} /></>;
-  if (task) return <TaskScreen key={`${session.user.id}:${task}`} id={task} token={session.access_token} lang={lang} fromRadar={fromRadar} />;
+    <SignInPrompt lang={lang} what={title} next={signal ? `/inbox?signal=${signal}` : inboxPath({ state, source, task })} /></>;
   if (signal) return <SignalTask key={`${session.user.id}:${signal}`} signal={signal} token={session.access_token} lang={lang} />;
+  const back = { href: href(inboxPath({ state, source }), lang), label: title };
+  if (task && !wide) return <TaskScreen key={`${session.user.id}:${task}`} id={task} token={session.access_token} lang={lang} back={back} />;
+  const list = <TaskList key={session.user.id} lang={lang} token={session.access_token} state={state} source={source} selected={task} keepScroll={wide} />;
   return <>
-    <PageHeader title={title} purpose={ru ? "Сигналы радара, собранные по кошельку, ситуации рынка по паре и дню, ваши задачи и уведомления сайта. Счётчик в верхней полосе — то, что ждёт вас сейчас."
-      : "Radar signals grouped by wallet, market situations by pair and day, your own tasks and the site's notices. The counter in the top bar is what waits for you now."} />
-    <TaskList key={session.user.id} lang={lang} token={session.access_token} view="inbox" state={state} />
+    <PageHeader title={title} />
+    {task ? <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22.5rem]">
+      {list}
+      <aside aria-label={ru ? "Задача" : "Task"} className="lg:sticky lg:top-24">
+        <TaskScreen key={`${session.user.id}:${task}`} id={task} token={session.access_token} lang={lang} back={back} panel />
+      </aside>
+    </div> : list}
   </>;
 }
 
@@ -44,14 +62,18 @@ export function Inbox({ lang, url, publicKey, state, task, signal, fromRadar = f
  */
 function SignalTask({ signal, token, lang }: { signal: string; token: string; lang: Lang }) {
   const ru = lang === "ru";
+  const router = useRouter();
   const [found, setFound] = useState<{ task?: string; legacy?: LegacyAlert; error?: string }>();
   useEffect(() => {
     let live = true;
-    ownerJson<{ task?: string; legacy?: LegacyAlert }>(`/api/tasks?signal=${signal}`, token).then(answer => { if (live) setFound(answer); },
-      reason => { if (live) setFound({ error: reason instanceof Error ? reason.message : "unavailable" }); });
+    ownerJson<{ task?: string; legacy?: LegacyAlert }>(`/api/tasks?signal=${signal}`, token).then(answer => {
+      if (!live) return;
+      // The task of the signal opens in «Входящие» like any other; the address keeps no signal.
+      if (answer.task) router.replace(href(inboxPath({ task: answer.task }), lang));
+      else setFound(answer);
+    }, reason => { if (live) setFound({ error: reason instanceof Error ? reason.message : "unavailable" }); });
     return () => { live = false; };
-  }, [signal, token]);
-  if (found?.task) return <TaskScreen id={found.task} token={token} lang={lang} />;
+  }, [signal, token, router, lang]);
   if (found?.legacy) return <LegacySignal alert={found.legacy} lang={lang} />;
   return <>
     <PageHeader title={ru ? "Сигнал" : "Signal"} back={{ href: href("/inbox", lang), label: ru ? "Входящие" : "Inbox" }} />
