@@ -115,7 +115,7 @@ function BatchList({ lang, token }: { lang: Lang; token: string }) {
       </Field>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" variant="primary" size="sm" disabled={busy || !file}>{busy ? (ru ? "Готовим…" : "Preparing…") : (ru ? "Подготовить пакет" : "Prepare batch")}</Button>
-        <Button size="sm" onClick={() => downloadBlob(new Blob(["\uFEFFaddress,chain\r\n"], { type: "text/csv;charset=utf-8" }), "wallet-batch-template.csv")}>
+        <Button size="sm" onClick={() => downloadBlob(new Blob(["\uFEFFaddress,chain\r\n"], { type: "text/csv;charset=utf-8" }), "nexus-batch-template.csv")}>
           {ru ? "Скачать шаблон" : "Download template"}
         </Button>
       </div>
@@ -196,7 +196,7 @@ function BatchDetail({ id, lang, token }: { id: string; lang: Lang; token: strin
     try {
       const response = await request(token, `${query}&format=csv&lang=${lang}`);
       if (!response.ok) throw new Error();
-      downloadBlob(await response.blob(), `wallet-batch-${id}.csv`);
+      downloadBlob(await response.blob(), `nexus-batch-${id}.csv`);
     } catch { setError("unavailable"); }
     finally { setExporting(false); }
   }

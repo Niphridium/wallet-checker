@@ -369,7 +369,7 @@ export const en: Dict = {
     authTitle: "Report authenticity",
     authHash: "SHA-256 checksum of the snapshot data:",
     authLink: "Online report:",
-    fileName: "wallet-check",
+    fileName: "nexus-check",
   },
 
   api: { rateLimit: (reason) => en.report.rateLimitText(reason), badRequest: "Malformed request.", noAddress: "No address provided." },

@@ -17,7 +17,7 @@ export async function GET(request: Request, ctx: RouteContext<"/[lang]/report/[i
   const bytes = await graphXlsx(buildGraph(report), { id, createdAt: report.generatedAt, chains: [report.chain], digest }, lang);
   return new Response(new Uint8Array(bytes), {
     headers: {
-      ...headers, "Content-Type": GRAPH_XLSX_TYPE, "Content-Disposition": `attachment; filename="wallet-graph-${id}.xlsx"`,
+      ...headers, "Content-Type": GRAPH_XLSX_TYPE, "Content-Disposition": `attachment; filename="nexus-graph-${id}.xlsx"`,
       "X-Check-Id": id, "X-Report-Sha256": digest,
     },
   });

@@ -362,7 +362,7 @@ function CaseEditor({ initialWallet, token, ownerId, lang, source, id, initialVe
   function exportDraft() {
     const copy = pendingDraft.current ?? latestStored.current;
     if (!copy) return;
-    downloadBlob(new Blob([JSON.stringify(copy, null, 2)], { type: "application/json" }), `wallet-graph-draft${id ? `-${id}` : ""}.json`);
+    downloadBlob(new Blob([JSON.stringify(copy, null, 2)], { type: "application/json" }), `nexus-graph-draft${id ? `-${id}` : ""}.json`);
   }
 
   const document = preview?.document ?? draft;
@@ -1405,7 +1405,7 @@ function CaseEditor({ initialWallet, token, ownerId, lang, source, id, initialVe
             pngSource={{
               title: document.title || (ru ? "Граф расследования" : "Investigation graph"),
               details: id ? `${pngDetails} · ${id}` : pngDetails,
-              filename: `wallet-graph${id ? `-${id}` : ""}-${pngSaved ? `v${displayed}` : "draft"}.png`,
+              filename: `nexus-graph${id ? `-${id}` : ""}-${pngSaved ? `v${displayed}` : "draft"}.png`,
             }}
             snapshotSearch={snapshotSearch && { ...snapshotSearch, reset: localFocus ? () => setSearchPreview(undefined) : undefined }}
             renderSnapshotPeers={root => {
@@ -1701,9 +1701,9 @@ function CaseEditor({ initialWallet, token, ownerId, lang, source, id, initialVe
           <Disclosure defaultOpen={receipt?.scope === `${id}/${displayed}/${lang}` || undefined} summary={ru ? "Как проверить ZIP без сети" : "How to verify the ZIP offline"}>
             <div className="text-sm text-ink-soft">
             <p>{ru ? "Скачайте ZIP, квитанцию и файл проверки. Откройте файл проверки в браузере и выберите в нём ZIP и квитанцию." : "Download the ZIP, checksum receipt and verifier. Open the verifier in your browser and select the ZIP and receipt."}</p>
-            <a href={`/verify-case.html?lang=${lang}`} download="wallet-checker-verify.html" className="link inline-flex min-h-11 items-center">{ru ? "Скачать файл проверки" : "Download offline verifier"}</a>
+            <a href={`/verify-case.html?lang=${lang}`} download="nexus-verify.html" className="link inline-flex min-h-11 items-center">{ru ? "Скачать файл проверки" : "Download offline verifier"}</a>
             {receipt?.scope === `${id}/${displayed}/${lang}` && <p className="mt-2 break-all">SHA-256 {ru ? "описи" : "of manifest"} · <code>{receipt.manifest}</code><br />
-              <a className="link" download={`wallet-case-${id}-v${displayed}-${lang}-receipt.json`}
+              <a className="link" download={`nexus-case-${id}-v${displayed}-${lang}-receipt.json`}
                 href={`data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify({caseId:id,version:displayed,lang,
                   manifest_sha256:receipt.manifest, archive_sha256:receipt.archive}))}`}>{ru ? "Скачать квитанцию" : "Download checksum receipt"}</a>
             </p>}

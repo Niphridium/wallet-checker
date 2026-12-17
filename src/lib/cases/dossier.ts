@@ -123,7 +123,7 @@ export function caseDossierGraph(document: CaseView["document"]) {
 export const caseConnectionColor = (document: Pick<CaseView["document"], "connectionColors">, edge: Parameters<typeof connectionColorKey>[0]) =>
   document.connectionColors?.[connectionColorKey(edge) ?? ""];
 
-export const dossierFilename = (id: string, version: number, format: DossierFormat) => `wallet-case-${id}-v${version}.${format}`;
+export const dossierFilename = (id: string, version: number, format: DossierFormat) => `nexus-case-${id}-v${version}.${format}`;
 
 function exportAmount(units: bigint | undefined, asset: GraphAsset | undefined, fallback?: number) {
   return units !== undefined && asset ? graphDecimalAmount(units.toString(), asset) : fallback;

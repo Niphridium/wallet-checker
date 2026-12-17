@@ -372,7 +372,7 @@ export const ru = {
     authTitle: "Подлинность отчёта",
     authHash: "Контрольная сумма SHA-256 данных снимка:",
     authLink: "Онлайн-отчёт:",
-    fileName: "wallet-check",
+    fileName: "nexus-check",
   },
 
   api: { rateLimit: (reason: "pool" | "subject"): string => ru.report.rateLimitText(reason), badRequest: "Некорректный запрос.", noAddress: "Не передан адрес." },
