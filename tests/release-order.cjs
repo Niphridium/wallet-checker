@@ -12,9 +12,9 @@ const { createHash, randomUUID } = require('node:crypto');
 
 const root = path.join(__dirname, '..');
 const migrations = path.join(root, 'supabase', 'migrations');
-/** The last migration of the release on the site (W0, main 024735a). The two of S1 after it, 20261216150000 and 20261216150100,
-    belong to this release: they add, like the others before the deploy. */
-const W0 = '20261216140000_drop_unused_tables.sql';
+/** The last migration in the live database on 17.12 (site eee387c). The four of W0 (20261216120000…140000) were never applied:
+    they go first in this release, before the deploy, like the two of S1 and the other adding ones. */
+const W0 = '20261203121121_wallet_snapshot_bitcoin_transfer_mentions.sql';
 /** The migrations after the deploy, in the order of steps 6–9 of the runbook. */
 const CONTRACTING = ['20261217070000_case_header_only.sql', '20261217070100_copy_alerts.sql', '20261217070200_drop_alerts.sql',
   '20261217070300_named_lists_marks.sql'];
@@ -84,6 +84,10 @@ test('release order: the previous release works through every adding migration; 
   const db = await supabase();
   const owner = await one(db, `insert into auth.users(email) values ('owner@fixture.invalid') returning id`);
   await apply(db, files().filter(name => name <= W0));
+  /** The control numbers of docs/RELEASE.ru.md: tables and functions in schema public. */
+  const shape = async () => [Number(await one(db, `select count(*) from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'`)),
+    Number(await one(db, `select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'`))];
+  assert.deepEqual(await shape(), [36, 70], 'the live database on 17.12');
   const verify = async step => assert.equal((await one(db, 'select public.verify_core_audit($1, 1)', [owner])).ok, true, `the journal after ${step}`);
 
   await one(db, `select public.start_wallet_monitor($1, $2::jsonb, 'digest', 'Exchange deposit')`, [owner, JSON.stringify(report(10))]);
@@ -119,7 +123,10 @@ test('release order: the previous release works through every adding migration; 
   assert.equal(await listAdd(list, [wallet(10), wallet(11)]), 2);
 
   // b. Every adding migration of the release, in name order (step 3): the previous release writes again, and all of it works.
-  await apply(db, release().filter(name => name < CONTRACTING[0]));
+  await apply(db, release().filter(name => name <= '20261216140000_drop_unused_tables.sql'));
+  assert.deepEqual(await shape(), [23, 50], 'after the four of W0');
+  await apply(db, release().filter(name => name > '20261216140000_drop_unused_tables.sql' && name < CONTRACTING[0]));
+  assert.deepEqual(await shape(), [31, 121], 'after the twelve before the deploy');
   const later = await radar({ rise: [{ kind: 'flag', code: 'MIXER_EXPOSURE' }] }, 95);
   const laterCase = await openCase(later, 'Case of a later radar alert');
   assert.equal(await status(later, 1, 'closed', 'Checked with the exchange'), 'ok');
