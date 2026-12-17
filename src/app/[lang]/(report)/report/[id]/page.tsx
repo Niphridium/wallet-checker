@@ -277,7 +277,7 @@ function Report({ report, lang }: { report: RiskReport; lang: Lang }) {
         <ReportSection id="graph" title={d.graph.title} aside={d.graph.aside}>
           <RelationGraph key={report.id} graph={buildGraph(report)} checkId={report.id} lang={lang}
             monitorAccess={process.env.SUPABASE_URL && process.env.SUPABASE_PUBLISHABLE_KEY ? { url: process.env.SUPABASE_URL, publicKey: process.env.SUPABASE_PUBLISHABLE_KEY } : undefined}
-            pngSource={{ title: `${chainLabel(report.chain)} · ${report.address}`, filename: `nexus-graph-check-${report.id}.png`,
+            pngSource={{ title: `${chainLabel(report.chain)} · ${report.address}`, filename: `wallet-graph-check-${report.id}.png`,
               details: r.checkedLine(fmtDateTime(report.generatedAt, lang), report.id) }} />
         </ReportSection>
       )}

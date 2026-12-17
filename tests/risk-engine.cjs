@@ -262,7 +262,7 @@ test('RU/EN PDF renders incomplete report with visible counterparty errors', asy
   assert.ok(oldText.includes(lang === 'ru' ? 'Метка адреса давала 90 баллов' : 'An address label carried 90 points'));
   const buffer = await renderer.renderToBuffer(document);
   assert.equal(buffer.subarray(0, 5).toString(), '%PDF-'); assert.ok(buffer.length > 5000);
-  fs.writeFileSync(path.join(require('node:os').tmpdir(), `nexus-incomplete-${lang}.pdf`), buffer);
+  fs.writeFileSync(path.join(require('node:os').tmpdir(), `wallet-checker-incomplete-${lang}.pdf`), buffer);
  }
 });
 test('TronGrid Approval events are not counted as USDT transfers', async () => {

@@ -80,7 +80,7 @@ export function Account({ url, publicKey, lang, reportId, personal, next }: { ur
   async function pdf(saved: Pick<Saved, "id">) {
     const response = await ownerFetch(`/api/saved-reports/${saved.id}/pdf?lang=${lang}`, session!.access_token);
     if (!response.ok) { setMessage(ru ? "PDF не скачался. Повторите позже." : "The PDF did not download. Try again later."); return; }
-    downloadBlob(await response.blob(), `nexus-report-${saved.id}.pdf`);
+    downloadBlob(await response.blob(), `wallet-report-${saved.id}.pdf`);
   }
   const selected = reportId && data?.requestedReport?.id === reportId ? data.requestedReport : undefined;
   const snapshotMissing = reportId && data && !selected && !readError;

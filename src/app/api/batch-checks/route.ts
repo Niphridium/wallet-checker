@@ -58,7 +58,7 @@ export async function GET(request: Request) {
     return new Response(batchCsv(batch.rows, id => new URL(href(`/risk-reports?report=${id}`, lang), url.origin).toString()), {
       headers: {
         "Cache-Control": "private, no-store", "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="nexus-batch-${batchId}.csv"`,
+        "Content-Disposition": `attachment; filename="wallet-batch-${batchId}.csv"`,
       },
     });
   });

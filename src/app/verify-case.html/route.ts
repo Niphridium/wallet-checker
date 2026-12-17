@@ -12,5 +12,5 @@ export async function GET() {
   // The separately downloaded verifier embeds its own decoder and works from file:// without a network.
   const html = template.replace("<!-- ZIP decoder -->", () => `<script>/*\n${license}\n*/\n${library}</script><script>${receiptDecoder}</script>`);
   return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8",
-    "Content-Disposition": 'attachment; filename="nexus-verify.html"', "X-Content-Type-Options": "nosniff" } });
+    "Content-Disposition": 'attachment; filename="wallet-checker-verify.html"', "X-Content-Type-Options": "nosniff" } });
 }

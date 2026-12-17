@@ -11,7 +11,7 @@ const SCRIPT = path.join(__dirname, '..', 'scripts/owner/pin-factors.mjs');
 const OWNER = '00000000-0000-4000-8000-0000000000a1';
 const MAIN = '00000000-0000-4000-8000-0000000000f1', BACKUP = '00000000-0000-4000-8000-0000000000f2';
 const THIEF = '00000000-0000-4000-8000-0000000000f9', PENDING = '00000000-0000-4000-8000-0000000000f5';
-const factor = (id, status = 'verified') => ({ id, status, factor_type: 'totp', friendly_name: `Nexus ${id.slice(-2)}`,
+const factor = (id, status = 'verified') => ({ id, status, factor_type: 'totp', friendly_name: `Wallet Checker ${id.slice(-2)}`,
   created_at: `2026-12-16T08:${id.slice(-2)}:00Z` });
 const ownerAccount = { id: OWNER, email: 'Owner@Example.com', app_metadata: { provider: 'email', providers: ['email'] } };
 
@@ -45,7 +45,7 @@ test('the exact verified list is pinned in any order, and only after the list wa
     assert.ok(shown >= 0 && shown < firstWrite, `${id} is printed before anything is written`);
   }
   // Each line names the ID, the kind, the state, the date and the name; an unverified one is shown, never pinned.
-  assert.match(printed(events), new RegExp(`${PENDING}  totp  unverified  added 2026-12-16T08:f5:00Z  Nexus f5`));
+  assert.match(printed(events), new RegExp(`${PENDING}  totp  unverified  added 2026-12-16T08:f5:00Z  Wallet Checker f5`));
 });
 
 test('a list that differs from the verified authenticators is refused, and nothing is written', async () => {

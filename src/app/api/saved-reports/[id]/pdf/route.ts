@@ -17,6 +17,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       reportHash: data.digest, onlineUrl: new URL(`/${lang}/account`, request.url).href, savedSnapshotId: id.data,
     } }));
     return new Response(new Uint8Array(bytes), { headers: { "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename="nexus-report-${id.data}.pdf"`, "Cache-Control": "private, no-store" } });
+      "Content-Disposition": `attachment; filename="wallet-report-${id.data}.pdf"`, "Cache-Control": "private, no-store" } });
   });
 }
