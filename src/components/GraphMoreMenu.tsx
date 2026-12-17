@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type KeyboardEvent } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Ellipsis } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 
 export type GraphMenuItem = {
@@ -12,16 +12,19 @@ export type GraphMenuItem = {
   disabled?: boolean;
   /** Начать новую группу пунктов с разделителя. */
   separated?: boolean;
-} & ({ onSelect: () => void; href?: never } | { href: string; onSelect?: never });
+} & ({ onSelect: () => void; href?: never; external?: never }
+  /** `external` — страница открывается в новой вкладке (как ссылки «↗» на сайте). */
+  | { href: string; onSelect?: never; external?: boolean });
 
 // Пункт-ссылка выглядит так же, как пункт-кнопка (Button variant="quiet").
-const linkItem = "flex min-h-11 w-full items-center gap-2 rounded px-3 text-left text-sm text-ink hover:bg-surface-2 focus-visible:bg-surface-2";
+const linkItem = "flex min-h-11 w-full items-center gap-2 rounded px-4 text-left text-sm text-ink hover:bg-surface-2 focus-visible:bg-surface-2";
 
 /**
  * Меню «Ещё»: редкие действия панели графа. Список открывается в верхнем слое страницы (popover),
- * Enter или пробел открывают его, стрелки переходят по пунктам, Esc и Tab закрывают.
+ * Enter или пробел открывают его, стрелки переходят по пунктам, Esc и Tab закрывают. `compact` — круглая кнопка «⋯»
+ * (шапка стола и инспектор узла), подпись читается вслух.
  */
-export function GraphMoreMenu({ label, items }: { label: string; items: GraphMenuItem[] }) {
+export function GraphMoreMenu({ label, items, compact }: { label: string; items: GraphMenuItem[]; compact?: boolean }) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -85,9 +88,11 @@ export function GraphMoreMenu({ label, items }: { label: string; items: GraphMen
   }
 
   return <>
-    <Button ref={button} size="sm" popoverTarget={id} aria-haspopup="menu" aria-expanded="false">
+    {compact ? <Button ref={button} size="icon" popoverTarget={id} aria-haspopup="menu" aria-expanded="false" aria-label={label} title={label}>
+      <Ellipsis aria-hidden className="size-5" />
+    </Button> : <Button ref={button} size="sm" popoverTarget={id} aria-haspopup="menu" aria-expanded="false">
       {label}<ChevronDown aria-hidden className="size-4" />
-    </Button>
+    </Button>}
     <div ref={menu} id={id} popover="auto" role="menu" aria-label={label} onKeyDown={move}
       className="fixed inset-auto m-0 max-h-[calc(100dvh-1rem)] min-w-56 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-md border border-rule bg-surface p-1 text-ink shadow-pop">
       {items.map(item => {
@@ -102,7 +107,8 @@ export function GraphMoreMenu({ label, items }: { label: string; items: GraphMen
         </>;
         return <div key={item.key} role="none" className={item.separated ? "mt-1 border-t border-rule pt-1" : undefined}>
           {item.href !== undefined
-            ? <a role={role} href={item.href} className={linkItem} onClick={() => menu.current?.hidePopover()}>{content}</a>
+            ? <a role={role} href={item.href} className={linkItem} onClick={() => menu.current?.hidePopover()}
+              {...item.external && { target: "_blank", rel: "noreferrer" }}>{content}{item.external && <span aria-hidden>↗</span>}</a>
             : <Button variant="quiet" size="sm" fullWidth role={role} aria-checked={item.checked} disabled={item.disabled} className="focus-visible:bg-surface-2"
               onClick={() => { menu.current?.hidePopover(); item.onSelect(); }}>
               <span className={`flex w-full items-center gap-2 text-left font-normal ${item.disabled ? "text-ink-mute" : "text-ink"}`}>{content}</span>

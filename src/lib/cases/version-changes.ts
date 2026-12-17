@@ -19,7 +19,7 @@ function versionEntries(doc: CaseDocument, lang: Lang) {
   const ru = lang === "ru";
   const entries = new Map<string, Entry>();
   const add = (key: string[], entry: Entry) => entries.set(JSON.stringify([entry.group, ...key]), entry);
-  add(["title"], { group: "caseText", title: ru ? "Название кейса" : "Case title", detail: doc.title, link: "#case-tab-graph" });
+  add(["title"], { group: "caseText", title: ru ? "Название кейса" : "Case title", detail: doc.title, link: "#case-tab-overview" });
   if (doc.notes) add(["notes"], { group: "caseText", title: ru ? "Заметки кейса" : "Case notes", detail: doc.notes, link: "#case-saved-notes" });
   for (const note of doc.annotations ?? []) {
     const tx = note.transfer;

@@ -28,27 +28,17 @@ export function GraphLibraryOverview({ token, lang, search }: { token: string; l
     {ru ? "Не удалось загрузить сводку графов." : "The graph overview could not be loaded."}
   </Notice>;
 
-  return <section aria-label={ru ? "Обзор моих графов" : "My graph overview"} aria-busy={!data}
-    className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-rule bg-rule md:grid-cols-[1fr_1fr_2fr]">
-    <dl className="bg-surface p-3 sm:p-4">
-      <dt className="text-sm text-ink-soft">{ru ? "Мои графы" : "My graphs"}</dt>
-      <dd className="mt-1 text-2xl font-semibold tabular-nums">{data?.total ?? "—"}</dd>
-    </dl>
-    <dl className="bg-surface p-3 sm:p-4">
-      <dt className="text-sm text-ink-soft">{ru ? "Обновлены за 7 дней" : "Updated in 7 days"}</dt>
-      <dd className="mt-1 text-2xl font-semibold tabular-nums">{data?.recent ?? "—"}</dd>
-    </dl>
-    <div className="col-span-2 min-w-0 bg-surface p-3 sm:p-4 md:col-span-1">
-      <p className="text-sm text-ink-soft">{ru ? "Последнее изменение" : "Most recently updated"}</p>
-      {data?.latest ? <>
-        <a className="link inline-flex min-h-11 items-center font-semibold wrap-anywhere" href={withGraphReturn(
-          href(`/cases/${data.latest.id}?version=${data.latest.current_version}#case-graph`, lang), search)}>
-          {data.latest.title}
-        </a>
-        <p className="text-xs text-ink-soft">{ru ? "Версия" : "Version"} {data.latest.current_version} ·{" "}
-          <time dateTime={data.latest.updated_at}>{fmtDateTime(data.latest.updated_at, lang)} UTC</time>
-        </p>
-      </> : <p className="text-sm">{data ? (ru ? "Сохранённых графов пока нет." : "No saved graphs yet.") : "—"}</p>}
-    </div>
+  // One line over the cards (rule: tiles on top are filters, and these figures filter nothing).
+  const figure = (value: number | undefined) => <span className="font-semibold text-ink tabular-nums">{value ?? "—"}</span>;
+  return <section aria-label={ru ? "Обзор моих графов" : "My graph overview"} aria-busy={!data}>
+    <p className="text-sm text-ink-soft">
+      {ru ? "Мои графы" : "My graphs"}: {figure(data?.total)} · {ru ? "обновлены за 7 дней" : "updated in 7 days"}: {figure(data?.recent)}
+      {data?.latest ? <> · {ru ? "последнее изменение" : "most recently updated"}:{" "}
+        <a className="link font-semibold text-ink" href={withGraphReturn(
+          href(`/cases/${data.latest.id}?version=${data.latest.current_version}#case-graph`, lang), search)}>{data.latest.title}</a>
+        {" "}({ru ? "версия" : "version"} {data.latest.current_version},{" "}
+        <time dateTime={data.latest.updated_at}>{fmtDateTime(data.latest.updated_at, lang)} UTC</time>)
+      </> : data && <> · {ru ? "сохранённых графов пока нет" : "no saved graphs yet"}</>}
+    </p>
   </section>;
 }

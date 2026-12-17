@@ -235,7 +235,6 @@ export const en: Dict = {
     legend: { address: "Checked address", risk: "Sanctioned or frozen", wallet: "Wallet", entity: "Person or organization" },
     owner: "attributed entity",
     wallet: "source-attributed wallet",
-    hint: "Drag nodes around; scroll or pinch to zoom.",
     loading: "Building the map…",
   },
 

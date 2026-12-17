@@ -1,11 +1,10 @@
 import { useEffect, useId, useRef, type PointerEvent } from "react";
 import type { Core } from "cytoscape";
-import { X } from "lucide-react";
 import { fitMinimap, minimapGraphPoint, minimapPoint, minimapViewport, type MinimapProjection } from "@/lib/risk/graph-minimap";
-import { Button } from "@/components/ui/Button";
 
-const width = 180;
-const height = 112;
+// The desk (05-app.md, г): 160 × 100 in the bottom right corner of the canvas.
+const width = 160;
+const height = 100;
 const keys: Record<string, { x: number; y: number }> = {
   ArrowLeft: { x: 1, y: 0 }, ArrowRight: { x: -1, y: 0 }, ArrowUp: { x: 0, y: 1 }, ArrowDown: { x: 0, y: -1 },
 };
@@ -46,7 +45,7 @@ function drawOverview(context: CanvasRenderingContext2D, core: Core, projection:
 type MapPoint = { x: number; y: number };
 type Drag = { id: number; start: MapPoint; offset: MapPoint; moved: boolean };
 
-export function GraphMinimap({ core, id, ru, onClose }: { core: Core; id: string; ru: boolean; onClose: () => void }) {
+export function GraphMinimap({ core, id, ru, className }: { core: Core; id: string; ru: boolean; className: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const windowFrame = useRef<HTMLDivElement>(null);
   const projection = useRef<MinimapProjection | null>(null);
@@ -135,15 +134,10 @@ export function GraphMinimap({ core, id, ru, onClose }: { core: Core; id: string
     center({ x: point.x + current.offset.x, y: point.y + current.offset.y });
   }
 
-  return <aside id={id} className="absolute right-2 bottom-2 z-[2] w-36 overflow-hidden rounded-md border border-rule bg-paper shadow-pop sm:right-3 sm:bottom-3 sm:w-48"
-    aria-label={ru ? "Обзор графа" : "Graph overview"}>
-    <div className="flex items-center justify-between gap-1 border-b border-rule pl-3 text-xs font-medium">
-      <span>{ru ? "Мини-карта" : "Minimap"}</span>
-      <Button variant="quiet" size="sm" onClick={onClose} aria-label={ru ? "Закрыть мини-карту" : "Close minimap"}
-        title={ru ? "Закрыть мини-карту" : "Close minimap"} className="size-11 shrink-0"><X aria-hidden className="size-4 shrink-0" /></Button>
-    </div>
+  return <aside id={id} className={`z-[2] w-40 overflow-hidden rounded-md border border-rule bg-paper shadow-pop ${className}`}
+    aria-label={ru ? "Мини-карта" : "Minimap"}>
     <div role="region" tabIndex={0} aria-label={ru ? "Навигация по графу" : "Graph navigation"} aria-describedby={help}
-      className="relative aspect-[180/112] w-full touch-none overflow-hidden bg-surface-2 focus-visible:-outline-offset-2 hover:cursor-crosshair active:cursor-grabbing"
+      className="relative h-25 w-full touch-none overflow-hidden bg-surface-2 focus-visible:-outline-offset-2 hover:cursor-crosshair active:cursor-grabbing"
       onPointerDown={startDrag} onPointerMove={moveDrag} onPointerCancel={() => { drag.current = null; }}
       onLostPointerCapture={() => { drag.current = null; }} onPointerUp={event => {
         if (drag.current?.id === event.pointerId && !drag.current.moved) center(pointerPoint(event));
@@ -159,7 +153,7 @@ export function GraphMinimap({ core, id, ru, onClose }: { core: Core; id: string
       <div ref={windowFrame} data-minimap-viewport aria-hidden
         className="pointer-events-none absolute rounded-[2px] border border-ink bg-ink/10" />
     </div>
-    <p id={help} className="px-2 py-1 text-xs leading-tight text-ink-soft">
+    <p id={help} className="sr-only">
       {ru ? "Нажмите, перетащите или используйте стрелки" : "Tap, drag, or use arrow keys"}
     </p>
   </aside>;

@@ -1,14 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
+import { ChevronDown, ChevronUp, EyeOff, FileText, FolderPlus, Palette, Share2 } from "lucide-react";
 import { RelationGraph, type GraphCanvasProps, type GraphDesk, type GraphDeskEdit, type GraphDeskExpansion, type GraphDeskInput,
   type GraphDeskReport } from "@/components/RelationGraph";
-import { GraphMoreMenu } from "@/components/GraphMoreMenu";
+import { GraphMoreMenu, type GraphMenuItem } from "@/components/GraphMoreMenu";
 import { Button } from "@/components/ui/Button";
-import { Disclosure } from "@/components/ui/Disclosure";
 import { Field, Input, Select } from "@/components/ui/Field";
 import { CASE_LIMITS, type CaseNodeGroup } from "@/lib/cases/model";
-import { getDict, type Lang } from "@/lib/i18n";
+import { chainByFormat } from "@/lib/chains/address";
+import { getDict, href, plural, type Lang } from "@/lib/i18n";
+import { fundSourcePath } from "@/lib/reports/fund-source-location";
+import { levelFromScore } from "@/lib/risk/scoring";
 import { shortAddr, type GraphEdge, type GraphNode } from "@/lib/risk/graph";
 import { graphCounterpartyRows } from "@/lib/risk/graph-counterparties";
 import { formatGraphUnits } from "@/lib/risk/graph-transfer-filter";
@@ -45,13 +48,15 @@ function useGraphDesk({ lang, marks, order, edit, expansion, report }: GraphDesk
       headers: time?.headers.map((header, index) => ({ id: "time:" + header.key, x: header.x, y: header.y, label: timeColumnLabel(time.columns[index], lang) })) };
   }, [marks, order, lang]);
   return useMemo(() => ({
-    order, layout, arrange: edit?.arrange,
-    picked: (nodes, label, clear) => <PickedNodes lang={lang} marks={marks} nodes={nodes} label={label} edit={edit} clear={clear} report={report} />,
+    order, layout, arrange: edit?.arrange, groupCount: marks.groups.length,
+    picked: (nodes, clear) => <PickedNodes lang={lang} marks={marks} nodes={nodes} edit={edit} clear={clear} report={report} />,
+    groups: (selected, open) => <GroupList lang={lang} marks={marks} edit={edit} selected={selected} open={open} />,
     group: (id, label, close) => <GroupPanel key={id} lang={lang} marks={marks} id={id} label={label} edit={edit} close={close} />,
-    node: node => <NodeMarksFields key={node.id} lang={lang} marks={marks} node={node} edit={edit} />,
-    expand: (node, edges, nodes, label) => <ExpandPeers key={node.id} lang={lang} node={node} edges={edges} nodes={nodes} label={label}
+    node: node => <NodeMarksLine lang={lang} marks={marks} node={node} />,
+    nodeMenu: (node, items) => <NodeMenu key={node.id} lang={lang} marks={marks} node={node} edit={edit} items={items} />,
+    expand: (node, edges, nodes, label) => <ExpandPeers key={"expand:" + node.id} lang={lang} node={node} edges={edges} nodes={nodes} label={label}
       expansion={expansion} edit={edit} />,
-    report: report?.open ? { panel: <GraphReportPanel lang={lang} report={report} />, close: () => report.toggle(false) } : undefined,
+    report: report?.open ? { panel: <GraphReportPanel lang={lang} report={report} />, close: () => report.toggle(false), nodes: report.value.nodes } : undefined,
   }), [order, layout, edit, marks, lang, expansion, report]);
 }
 
@@ -118,55 +123,59 @@ function GroupDialog({ lang, title, submitLabel, groups, name: initialName = "",
   </dialog>;
 }
 
-function PickedNodes({ lang, marks, nodes, label, edit, clear, report }: {
-  lang: Lang; marks: NodeMarks; nodes: GraphNode[]; label: (node: GraphNode) => string; edit?: GraphDeskEdit; clear: () => void; report?: GraphDeskReport;
+const levelDot = { high: "bg-danger", medium: "bg-warn", low: "bg-safe" } as const;
+/** «1 узел», «2 узла», «5 узлов». */
+function nodeCount(count: number, lang: Lang) {
+  return `${count} ${plural(count, lang === "ru" ? ["узел", "узла", "узлов"] : ["node", "nodes"], lang)}`;
+}
+
+/** «Выбрано N» (05-app.md, г): the picked nodes and four actions on all of them — group, colour, hide, report. */
+function PickedNodes({ lang, marks, nodes, edit, clear, report }: {
+  lang: Lang; marks: NodeMarks; nodes: { node: GraphNode; label: string; score?: number | null }[]; edit?: GraphDeskEdit; clear: () => void; report?: GraphDeskReport;
 }) {
   const ru = lang === "ru";
   const [grouping, setGrouping] = useState(false);
+  const [coloring, setColoring] = useState(false);
   const [message, setMessage] = useState("");
-  const ids = nodes.map(node => node.id);
-  const first = marks.nodeColors[ids[0]] ?? "";
-  const shared = ids.every(id => (marks.nodeColors[id] ?? "") === first) ? first : "mixed";
+  const ids = nodes.map(({ node }) => node.id);
+  const first = marks.nodeColors[ids[0]];
+  const shared = ids.every(id => marks.nodeColors[id] === first) ? first : undefined;
+  function toReport() {
+    if (!report?.edit) return;
+    // The report takes graph nodes only, at most 150; the assembly opens with them chosen.
+    const chosen = [...new Set(ids)].filter(id => nodeId.safeParse(id).success);
+    if (!chosen.length) { setMessage(ru ? "В отчёт идут адреса и лица графа." : "The report takes addresses and entities of the graph."); return; }
+    report.edit({ ...report.value, nodes: chosen.slice(0, GRAPH_REPORT_LIMITS.nodes) });
+    report.toggle(true);
+    setMessage(chosen.length > GRAPH_REPORT_LIMITS.nodes
+      ? (ru ? `В отчёт взяты первые ${GRAPH_REPORT_LIMITS.nodes} узлов из ${chosen.length}.` : `The report took the first ${GRAPH_REPORT_LIMITS.nodes} of ${chosen.length} nodes.`)
+      : (ru ? `Узлов в отчёте: ${chosen.length}.` : `Nodes in the report: ${chosen.length}.`));
+  }
   return <section aria-label={ru ? "Выбранные узлы" : "Selected nodes"} className="space-y-3 text-sm">
-    <p className="font-semibold" role="status">{ru ? "Выбрано узлов" : "Nodes selected"} · {nodes.length}</p>
-    <ul className="max-h-40 space-y-1 overflow-auto text-xs">
-      {nodes.map(node => <li key={node.id} className="break-all" translate="no" title={node.address}>{label(node)}</li>)}
+    <ul className="max-h-64 space-y-1.5 overflow-auto">
+      {nodes.map(({ node, label, score }) => <li key={node.id} title={node.address}
+        className="flex items-center gap-2.5 rounded-md border border-ink bg-surface px-3 py-2">
+        <span aria-hidden className={`size-2.5 shrink-0 rounded-full ${score == null ? "bg-control" : levelDot[levelFromScore(score)]}`} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-semibold">{label}</span>
+          {node.address && <span translate="no" className="block truncate font-mono text-xs text-ink-soft">{shortAddr(node.address)}</span>}
+        </span>
+        {score != null && <span className="shrink-0 font-mono font-semibold tabular-nums">{score}</span>}
+      </li>)}
     </ul>
-    {edit ? <div className="flex flex-wrap items-end gap-2">
-      <Button variant="primary" size="sm" aria-haspopup="dialog" onClick={() => setGrouping(true)}>{ru ? "В группу…" : "Add to group…"}</Button>
-      <Field label={ru ? "Цвет узлов" : "Node colour"}>
-        <Select value={shared} onChange={event => {
-          const result = colorNodes(marks, ids, event.target.value || undefined);
-          if ("error" in result) { setMessage(refusalText(result.error, ru)); return; }
-          edit.marks(result.marks);
-          setMessage(event.target.value ? (ru ? "Цвет задан." : "Colour set.") : (ru ? "Цвет убран." : "Colour removed."));
-        }}>
-          {shared === "mixed" && <option value="mixed" disabled>{ru ? "Разные" : "Mixed"}</option>}
-          <option value="">{ru ? "Без цвета" : "No colour"}</option>
-          <MarkOptions lang={lang} />
-        </Select>
-      </Field>
-      <GraphMoreMenu label={ru ? "Ещё" : "More"} items={[
-        ...(report?.edit ? [{ key: "report", label: ru ? "В отчёт" : "To report", onSelect: () => {
-          // The report takes graph nodes only, at most 150; the assembly opens with them chosen.
-          const chosen = [...new Set(ids)].filter(id => nodeId.safeParse(id).success);
-          if (!chosen.length) { setMessage(ru ? "В отчёт идут адреса и лица графа." : "The report takes addresses and entities of the graph."); return; }
-          report.edit?.({ ...report.value, nodes: chosen.slice(0, GRAPH_REPORT_LIMITS.nodes) });
-          report.toggle(true);
-          setMessage(chosen.length > GRAPH_REPORT_LIMITS.nodes
-            ? (ru ? `В отчёт взяты первые ${GRAPH_REPORT_LIMITS.nodes} узлов из ${chosen.length}.` : `The report took the first ${GRAPH_REPORT_LIMITS.nodes} of ${chosen.length} nodes.`)
-            : (ru ? `Узлов в отчёте: ${chosen.length}.` : `Nodes in the report: ${chosen.length}.`));
-        } }] : []),
-        { key: "clear", label: ru ? "Снять выбор" : "Clear selection", onSelect: clear },
-        { key: "hide", separated: true, label: ru ? "Скрыть выбранные узлы" : "Hide selected nodes", onSelect: () => {
-          if (edit.hide(ids)) clear();
-          else setMessage(ru ? `Скрыть можно не больше ${CASE_LIMITS.nodeViews} настроенных узлов.` : `At most ${CASE_LIMITS.nodeViews} nodes can be customized.`);
-        } },
-      ]} />
+    {edit ? <div className="grid grid-cols-2 gap-2">
+      <Button size="sm" aria-haspopup="dialog" icon={<FolderPlus aria-hidden className="size-4" />} onClick={() => setGrouping(true)}>{ru ? "В группу…" : "To group…"}</Button>
+      <Button size="sm" aria-haspopup="dialog" icon={<Palette aria-hidden className="size-4" />} onClick={() => setColoring(true)}>{ru ? "Цвет" : "Colour"}</Button>
+      <Button size="sm" icon={<EyeOff aria-hidden className="size-4" />} onClick={() => {
+        if (edit.hide(ids)) clear();
+        else setMessage(ru ? `Скрыть можно не больше ${CASE_LIMITS.nodeViews} настроенных узлов.` : `At most ${CASE_LIMITS.nodeViews} nodes can be customized.`);
+      }}>{ru ? "Скрыть" : "Hide"}</Button>
+      {report?.edit && <Button size="sm" icon={<FileText aria-hidden className="size-4" />} onClick={toReport}>{ru ? "В отчёт" : "To report"}</Button>}
     </div> : <p className="text-xs text-ink-soft">{ru ? "Сейчас граф только для просмотра." : "The graph is read-only right now."}</p>}
+    <Button variant="quiet" size="sm" onClick={clear}>{ru ? "Снять выбор" : "Clear selection"}</Button>
     <p aria-live="polite" className="text-xs text-ink-soft">{message}</p>
-    <p className="text-xs text-ink-soft">{ru ? "Shift+щелчок добавляет или убирает узел. Рамка: протяните с Shift по пустому месту холста."
-      : "Shift+click adds or removes a node. Frame: drag across an empty part of the canvas with Shift held."}</p>
+    <p className="text-xs text-ink-soft">{ru ? "Shift+щелчок добавляет или убирает узел. «Рамка» или Shift и протяжка по пустому месту холста выбирают несколько узлов."
+      : "Shift+click adds or removes a node. “Frame”, or a drag with Shift across an empty part of the canvas, picks several nodes."}</p>
     {grouping && edit && <GroupDialog lang={lang} title={ru ? `Группа для узлов · ${ids.length}` : `Group for nodes · ${ids.length}`}
       submitLabel={ru ? "Добавить в группу" : "Add to group"} groups={marks.groups} withColor onClose={() => setGrouping(false)}
       onSubmit={({ group, name, color }) => {
@@ -175,6 +184,75 @@ function PickedNodes({ lang, marks, nodes, label, edit, clear, report }: {
         edit.marks(result.marks);
         setMessage(ru ? "Узлы добавлены в группу." : "Nodes added to the group.");
       }} />}
+    {coloring && edit && <ColorDialog lang={lang} title={ru ? `Цвет узлов · ${ids.length}` : `Colour of nodes · ${ids.length}`} value={shared}
+      onClose={() => setColoring(false)} onSubmit={color => {
+        const result = colorNodes(marks, ids, color);
+        if ("error" in result) return result.error;
+        edit.marks(result.marks);
+        setMessage(color ? (ru ? "Цвет задан." : "Colour set.") : (ru ? "Цвет убран." : "Colour removed."));
+      }} />}
+  </section>;
+}
+
+/** The colour of one node or of several: a ring under the node. «Без цвета» removes it. */
+function ColorDialog({ lang, title, value, onSubmit, onClose }: {
+  lang: Lang; title: string; value?: string; onSubmit: (color: string | undefined) => MarkRefusal | undefined; onClose: () => void;
+}) {
+  const ru = lang === "ru";
+  const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const [color, setColor] = useState(value ?? "");
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const element = dialog.current;
+    if (element && !element.open) element.showModal();
+  }, []);
+  return <dialog ref={dialog} aria-labelledby={titleId} onClose={onClose}
+    className="m-auto w-[min(24rem,calc(100%-2rem))] overscroll-contain rounded-window border border-rule bg-surface p-6 text-ink shadow-pop backdrop:bg-ink/40">
+    <form className="space-y-4" onSubmit={event => {
+      event.preventDefault();
+      const refusal = onSubmit(color || undefined);
+      if (refusal) setError(refusalText(refusal, ru));
+      else dialog.current?.close();
+    }}>
+      <h2 id={titleId} className="type-h3">{title}</h2>
+      <Field label={ru ? "Цвет" : "Colour"}>
+        <Select className="w-full" value={color} onChange={event => { setColor(event.target.value); setError(""); }}>
+          <option value="">{ru ? "Без цвета" : "No colour"}</option>
+          <MarkOptions lang={lang} />
+        </Select>
+      </Field>
+      {error && <p role="alert" className="text-sm text-danger-text">{error}</p>}
+      <div className="flex flex-wrap justify-end gap-3">
+        <Button onClick={() => dialog.current?.close()}>{ru ? "Отмена" : "Cancel"}</Button>
+        <Button type="submit" variant="primary">{ru ? "Сохранить цвет" : "Save colour"}</Button>
+      </div>
+    </form>
+  </dialog>;
+}
+
+/** «Группы» of the «Узлы» panel: a row opens the group in the inspector, the chevron closes it into one node and back. */
+function GroupList({ lang, marks, edit, selected, open }: {
+  lang: Lang; marks: NodeMarks; edit?: GraphDeskEdit; selected?: string; open: (id: string) => void;
+}) {
+  const ru = lang === "ru";
+  const heading = useId();
+  if (!marks.groups.length) return null;
+  return <section aria-labelledby={heading} className="space-y-1 border-t border-rule pt-3">
+    <h3 id={heading} className="type-kicker text-ink-soft">{ru ? "Группы" : "Groups"}</h3>
+    <ul className="space-y-1">{marks.groups.map(group => <li key={group.id} className="flex items-center gap-1">
+      <Button variant="quiet" size="sm" aria-current={selected === group.id || undefined} onClick={() => open(group.id)}
+        className="min-w-0 flex-1 justify-start rounded-md! px-2 aria-[current=true]:border-ink">
+        <span aria-hidden className="size-3 shrink-0 rounded-full border-2" style={{ borderColor: NODE_MARKS[group.color] }} />
+        <span className="truncate">{group.name} · {nodeCount(group.members.length, lang)}</span>
+      </Button>
+      {edit && <Button variant="quiet" size="icon" aria-pressed={Boolean(group.collapsed)}
+        aria-label={(group.collapsed ? (ru ? "Развернуть группу " : "Open group ") : (ru ? "Свернуть в один узел: " : "Close into one node: ")) + group.name}
+        title={group.collapsed ? (ru ? "Развернуть группу" : "Open group") : (ru ? "Свернуть в один узел" : "Close into one node")}
+        onClick={() => edit.marks(setGroupCollapsed(marks, group.id, !group.collapsed))}>
+        {group.collapsed ? <ChevronDown aria-hidden className="size-4" /> : <ChevronUp aria-hidden className="size-4" />}
+      </Button>}
+    </li>)}</ul>
   </section>;
 }
 
@@ -197,7 +275,7 @@ function GroupPanel({ lang, marks, id, label, edit, close }: {
       {group.members.map(member => <li key={member} className="break-all" translate="no">{label(member)}</li>)}
     </ul>
     {edit && <div className="flex flex-wrap items-end gap-2">
-      <Button variant="primary" size="sm" onClick={() => {
+      <Button size="sm" onClick={() => {
         edit.marks(setGroupCollapsed(marks, group.id, !group.collapsed));
         setMessage(group.collapsed ? (ru ? "Группа развёрнута." : "Group opened.") : (ru ? "Группа свёрнута в один узел." : "Group closed into one node."));
       }}>{group.collapsed ? (ru ? "Развернуть группу" : "Open group") : (ru ? "Свернуть в один узел" : "Close into one node")}</Button>
@@ -220,51 +298,53 @@ function GroupPanel({ lang, marks, id, label, edit, close }: {
   </section>;
 }
 
-const NEW_GROUP = "new";
-
-function NodeMarksFields({ lang, marks, node, edit }: { lang: Lang; marks: NodeMarks; node: GraphNode; edit?: GraphDeskEdit }) {
+/** The node's group and colour, one line in the inspector overview. */
+function NodeMarksLine({ lang, marks, node }: { lang: Lang; marks: NodeMarks; node: GraphNode }) {
   const ru = lang === "ru";
-  const [grouping, setGrouping] = useState(false);
-  const [message, setMessage] = useState("");
   const group = marks.groups.find(item => item.members.includes(node.id));
   const color = marks.nodeColors[node.id];
-  if (!edit && !group && !color) return null;
-  return <div className="space-y-2">
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] items-end gap-2">
-      <Field label={ru ? "Цвет узла" : "Node colour"}>
-        <Select className="w-full min-w-0" value={color ?? ""} disabled={!edit} onChange={event => {
-          const result = colorNodes(marks, [node.id], event.target.value || undefined);
-          if ("error" in result) setMessage(refusalText(result.error, ru));
-          else { edit?.marks(result.marks); setMessage(""); }
-        }}>
-          <option value="">{ru ? "Без цвета" : "No colour"}</option>
-          <MarkOptions lang={lang} />
-        </Select>
-      </Field>
-      <Field label={ru ? "Группа узлов" : "Node group"}>
-        <Select className="w-full min-w-0" value={group?.id ?? ""} disabled={!edit} onChange={event => {
-          const value = event.target.value;
-          if (!edit) return;
-          if (value === NEW_GROUP) { setGrouping(true); return; }
-          if (!value) { edit.marks(leaveGroup(marks, [node.id])); setMessage(""); return; }
-          const result = joinGroup(marks, value, [node.id]);
-          if ("error" in result) setMessage(refusalText(result.error, ru));
-          else { edit.marks(result.marks); setMessage(""); }
-        }}>
-          <option value="">{ru ? "Без группы" : "No group"}</option>
-          {marks.groups.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-          {edit && <option value={NEW_GROUP} disabled={marks.groups.length >= CASE_LIMITS.groups}>{ru ? "Новая группа…" : "New group…"}</option>}
-        </Select>
-      </Field>
-    </div>
-    <p aria-live="polite" className="text-xs text-ink-soft">{message}</p>
-    {grouping && edit && <GroupDialog lang={lang} title={ru ? "Новая группа" : "New group"} submitLabel={ru ? "Создать группу" : "Create group"}
-      withColor onClose={() => setGrouping(false)} onSubmit={({ name, color }) => {
-        const result = addGroup(marks, { id: crypto.randomUUID(), name, color, members: [node.id] });
+  if (!group && !color) return null;
+  return <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-soft">
+    {group && <span className="inline-flex items-center gap-1.5"><span aria-hidden className="size-2.5 rounded-full border-2" style={{ borderColor: NODE_MARKS[group.color] }} />
+      {ru ? "Группа" : "Group"} · {group.name}</span>}
+    {color && <span className="inline-flex items-center gap-1.5"><span aria-hidden className="size-2.5 rounded-full" style={{ backgroundColor: NODE_MARKS[color] }} />
+      {ru ? "Цвет" : "Colour"} · {markName(color, lang)}</span>}
+  </p>;
+}
+
+/**
+ * «⋯» of the node inspector (05-app.md, г): the canvas items it is given, then colour and group of the node, and the pages of
+ * the address «Источники средств» and «Куда ушли».
+ */
+function NodeMenu({ lang, marks, node, edit, items }: { lang: Lang; marks: NodeMarks; node: GraphNode; edit?: GraphDeskEdit; items: GraphMenuItem[] }) {
+  const ru = lang === "ru";
+  const [dialog, setDialog] = useState<"color" | "group">();
+  const group = marks.groups.find(item => item.members.includes(node.id));
+  const chain = node.address ? chainByFormat(node.address) : undefined;
+  const marksItems: GraphMenuItem[] = edit ? [
+    { key: "color", label: ru ? "Цвет…" : "Colour…", separated: true, onSelect: () => setDialog("color") },
+    { key: "group", label: ru ? "В группу…" : "To group…", onSelect: () => setDialog("group") },
+    ...group ? [{ key: "leave", label: ru ? `Убрать из группы «${group.name}»` : `Remove from “${group.name}”`, onSelect: () => edit.marks(leaveGroup(marks, [node.id])) }] : [],
+  ] : [];
+  const funds: GraphMenuItem[] = node.address && chain ? (["fund-sources", "fund-destinations"] as const).map((mode, index) => ({
+    key: mode, separated: index === 0, href: href(fundSourcePath({ chain, address: node.address!, page: 0, mode }), lang),
+    label: mode === "fund-sources" ? (ru ? "Источники средств" : "Sources of funds") : (ru ? "Куда ушли" : "Where funds went"),
+  })) : [];
+  return <>
+    <GraphMoreMenu compact label={ru ? "Ещё действия с узлом" : "More node actions"} items={[...items, ...marksItems, ...funds]} />
+    {dialog === "color" && edit && <ColorDialog lang={lang} title={ru ? "Цвет узла" : "Node colour"} value={marks.nodeColors[node.id]}
+      onClose={() => setDialog(undefined)} onSubmit={color => {
+        const result = colorNodes(marks, [node.id], color);
         if ("error" in result) return result.error;
         edit.marks(result.marks);
       }} />}
-  </div>;
+    {dialog === "group" && edit && <GroupDialog lang={lang} title={ru ? "Узел в группу" : "Node to a group"} submitLabel={ru ? "Добавить в группу" : "Add to group"}
+      groups={marks.groups.filter(item => item.id !== group?.id)} withColor onClose={() => setDialog(undefined)} onSubmit={({ group: target, name, color }) => {
+        const result = target ? joinGroup(marks, target, [node.id]) : addGroup(marks, { id: crypto.randomUUID(), name, color, members: [node.id] });
+        if ("error" in result) return result.error;
+        edit.marks(result.marks);
+      }} />}
+  </>;
 }
 
 type PeerFlow = { asset: GraphEdge["asset"]; units?: bigint; incoming: boolean };
@@ -276,6 +356,8 @@ function ExpandPeers({ lang, node, edges, nodes, label, expansion, edit }: {
 }) {
   const ru = lang === "ru";
   const locale = getDict(lang).locale;
+  const [open, setOpen] = useState(false);
+  const listId = useId();
   const [picked, setPicked] = useState<string[]>([]);
   const [message, setMessage] = useState("");
   const [limit, setLimit] = useState(20);
@@ -312,7 +394,12 @@ function ExpandPeers({ lang, node, edges, nodes, label, expansion, edit }: {
     setPicked([]);
     setMessage(ru ? `Добавляем адресов: ${result.batch.length}. Проверки загружаются по одной.` : `Adding addresses: ${result.batch.length}. Checks load one by one.`);
   }
-  return <Disclosure summary={ru ? "Раскрыть контрагентов" : "Expand counterparties"} count={peers.length}>
+  // The main button of the node inspector (05-app.md, г): it opens the choice of counterparties that are not on the graph yet.
+  return <div className="space-y-2">
+    <Button fullWidth aria-expanded={open} aria-controls={listId} icon={<Share2 aria-hidden className="size-4" />} onClick={() => setOpen(value => !value)}>
+      {ru ? "Раскрыть контрагентов" : "Expand counterparties"} <span className="font-semibold text-ink-soft tabular-nums">{peers.length}</span>
+    </Button>
+    {open && <div id={listId} className="space-y-2 rounded-md border border-rule p-3">
     <p className="text-xs text-ink-soft">{ru ? `Отметьте до ${EXPAND_LIMIT} адресов. Каждый добавится в граф со своей проверкой; проверки загружаются по одной.`
       : `Tick up to ${EXPAND_LIMIT} addresses. Each joins the graph with its own check; checks load one by one.`}</p>
     <ul className="mt-2 max-h-72 divide-y divide-rule overflow-auto border-y border-rule" aria-label={ru ? "Контрагенты, которых нет в графе" : "Counterparties not in the graph"}>
@@ -344,8 +431,9 @@ function ExpandPeers({ lang, node, edges, nodes, label, expansion, edit }: {
     </ul>
     {peers.length > limit && <Button variant="quiet" size="sm" onClick={() => setLimit(limit + 20)}>
       {ru ? "Ещё контрагенты" : "More counterparties"} · {Math.min(20, peers.length - limit)}</Button>}
-    {(edit || expansion.pending) && <div className="mt-2"><Button variant="primary" size="sm" disabled={!edit || !picked.length} loading={expansion.pending}
+    {(edit || expansion.pending) && <div className="mt-2"><Button size="sm" disabled={!edit || !picked.length} loading={expansion.pending}
       loadingLabel={ru ? "Добавляем…" : "Adding…"} onClick={add}>{ru ? "Добавить выбранные" : "Add selected"} · {picked.length}</Button></div>}
     <p aria-live="polite" className="mt-1 text-xs text-ink-soft">{message}</p>
-  </Disclosure>;
+    </div>}
+  </div>;
 }

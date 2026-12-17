@@ -61,25 +61,25 @@ export const casePathAnchor = (id: string) => `saved-path-${id}`;
 export const caseEvidencePath = (id: string, version: number, reference: string) => `/cases/${id}?version=${version}#${caseEvidenceAnchor(reference)}`;
 
 export const caseSections = {
-  graph: ["Граф", "Graph"],
+  overview: ["Обзор", "Overview"],
   evidence: ["Доказательства", "Evidence"],
-  notes: ["Заметки и вывод", "Notes and conclusion"],
+  notes: ["Вывод", "Conclusion"],
   // «История»: the case's journal rows and its versions (01-core-cases.md; 05-app.md, Relay → Кейс).
   versions: ["История", "History"],
-  dossier: ["Досье", "Dossier"],
-  assistant: ["Помощник", "Assistant"],
 } as const;
 
 export type CaseSection = keyof typeof caseSections;
 
-export function caseSectionFromHash(hash: string, trace = false): CaseSection {
+/** Where a link into a case leads: a section of the case screen, or the desk and the assistant page that took over two old tabs. */
+export function caseSectionFromHash(hash: string, trace = false): CaseSection | "graph" | "assistant" {
   const tab = hash.replace(/^#case-tab-/, "");
   if (hash.startsWith("#case-tab-") && Object.hasOwn(caseSections, tab)) return tab as CaseSection;
   if (hash.startsWith("#case-evidence") || hash.startsWith("#deep-check") || hash.startsWith("#saved-path-") || hash === "#case-paths" || hash === "#case-risk-profile") return "evidence";
   if (hash === "#case-saved-notes" || hash === "#case-conclusion") return "notes";
   if (hash === "#case-version-changes") return "versions";
   if (hash === "#case-assistant") return "assistant";
-  return !hash && trace ? "evidence" : "graph";
+  if (hash === "#case-graph") return "graph";
+  return !hash && trace ? "evidence" : "overview";
 }
 
 export function caseFocusHash(value: string) {
