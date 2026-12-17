@@ -1,4 +1,4 @@
-/* Workspace menus (05-app.md §б; CA-1, CA-2): one nav.ts per program in its own folder, the list of programs in the page layer,
+/* Workspace menus (05-app.md §б, layout of 17.12 «Карта»; CA-1, CA-2): one nav.ts per program in its own folder, the list of programs in the page layer,
    and currentNav, the pure map from a page address to its program and item. The menu is a convenience, not protection: routes are
    closed by ownerRoute and src/app/routes.manifest.ts (tests/routes-manifest.cjs). */
 /* eslint-disable @typescript-eslint/no-require-imports */
@@ -74,10 +74,9 @@ function menuProblems(programs, pages) {
   if (new Set(programs.map(program => program.id)).size !== programs.length) problems.push('two programs share an id');
   const items = programs.flatMap(program => program.items);
   if (new Set(items.map(item => item.id)).size !== items.length) problems.push('two items share an id');
-  if (new Set(items.map(item => item.icon)).size !== items.length) problems.push('two items share an icon');
   for (const program of programs) {
     both(program.label, program.id);
-    if (program.items.length > 6) problems.push(`${program.id} has ${program.items.length} items; at most 6`);
+    if (program.items.length > 5) problems.push(`${program.id} has ${program.items.length} items; at most 5`);
     for (const item of program.items) {
       both(item.label, item.id);
       if (new Set((item.tabs ?? []).map(tab => tab.id)).size !== (item.tabs ?? []).length) problems.push(`${item.id}: two tabs share an id`);
@@ -116,7 +115,7 @@ test('programs are Graph, Relay and Market, in this order of the top bar (wave M
   assert.deepEqual(WORKSPACE_NAV.map(program => program.id), ['graph', 'relay', 'market']);
   assert.deepEqual(WORKSPACE_NAV.map(program => program.label.ru), ['Граф', 'Relay', 'Рынок']);
   assert.deepEqual(WORKSPACE_NAV.flatMap(program => program.items.map(item => item.label.ru)),
-    ['Проверить', 'Расследования', 'Радар', 'Отчёты', 'Списки и метки', 'Входящие', 'Кейсы', 'Помощник', 'Журнал', 'Схемы', 'Загрузки']);
+    ['Проверка', 'Расследования', 'Радар', 'Отчёты', 'Списки', 'Входящие', 'Кейсы', 'Схемы', 'Журнал', 'Загрузки']);
   assert.equal(WORKSPACE_HOME.href, '/account');
   assert.equal(WORKSPACE_HOME.label.ru, 'Сегодня');
 });
@@ -144,7 +143,7 @@ test('each program keeps its menu in src/programs/<p>/nav.ts, and the switcher l
   assert.deepEqual(lists, ['src/app/[lang]/(workspace)/nav.ts']);
 });
 
-test('the menus pass every rule: a page for each link, at most six items, no segment in two items, both languages', () => {
+test('the menus pass every rule: a page for each link, at most five items, no segment in two items, both languages', () => {
   assert.deepEqual(menuProblems(WORKSPACE_NAV, workspacePages()), []);
 });
 
@@ -154,20 +153,20 @@ test('every workspace page lights an item, or has a row outside the menu with it
   assert.deepEqual(pageProblems(where, pages, OUTSIDE), []);
 });
 
-test('probe: a menu item without a page, a seventh item and a shared segment fail', () => {
+test('probe: a menu item without a page, a sixth item and a shared segment fail', () => {
   const pages = workspacePages();
   const label = { ru: 'Проба', en: 'Probe' };
-  const probe = { id: 'probe', label, items: [{ id: 'probe', label, href: '/probe-without-page', icon: 'probe' }] };
+  const probe = { id: 'probe', label, items: [{ id: 'probe', label, href: '/probe-without-page' }] };
   assert.deepEqual(menuProblems([...WORKSPACE_NAV, probe], pages), ['probe: /probe-without-page has no page.tsx in src/app/[lang]/(workspace)']);
-  const tab = { ...WORKSPACE_NAV[0], items: [{ ...WORKSPACE_NAV[0].items[0], tabs: [...WORKSPACE_NAV[0].items[0].tabs, { id: 'probe', label, href: '/analysis/probe' }] }, ...WORKSPACE_NAV[0].items.slice(1)] };
+  const tab = { ...WORKSPACE_NAV[0], items: [{ ...WORKSPACE_NAV[0].items[0], tabs: [...(WORKSPACE_NAV[0].items[0].tabs ?? []), { id: 'probe', label, href: '/analysis/probe' }] }, ...WORKSPACE_NAV[0].items.slice(1)] };
   assert.deepEqual(menuProblems([tab, WORKSPACE_NAV[1]], pages), ['check: /analysis/probe has no page.tsx in src/app/[lang]/(workspace)']);
-  const extra = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].slice(0, 7 - WORKSPACE_NAV[1].items.length);
-  assert.ok(extra.length > 0, 'relay already has seven items');
-  const crowded = { ...WORKSPACE_NAV[1], items: [...WORKSPACE_NAV[1].items, ...extra.map(id => ({ id, label, href: '/assistant', icon: id }))] };
+  const extra = ['a', 'b', 'c', 'd', 'e', 'f'].slice(0, 6 - WORKSPACE_NAV[1].items.length);
+  assert.ok(extra.length > 0, 'relay already has six items');
+  const crowded = { ...WORKSPACE_NAV[1], items: [...WORKSPACE_NAV[1].items, ...extra.map(id => ({ id, label, href: '/assistant' }))] };
   const problems = menuProblems([WORKSPACE_NAV[0], crowded], pages);
-  assert.ok(problems.includes('relay has 7 items; at most 6'), problems.join('\n'));
-  assert.ok(problems.includes('/assistant belongs to two items: assistant and a'), problems.join('\n'));
-  const twin = { ...WORKSPACE_NAV[1], items: [...WORKSPACE_NAV[1].items, { id: 'twin', label, href: '/cases', icon: 'twin', match: ['/radar'] }] };
+  assert.ok(problems.includes('relay has 6 items; at most 5'), problems.join('\n'));
+  assert.ok(problems.includes('/assistant belongs to two items: cases and a'), problems.join('\n'));
+  const twin = { ...WORKSPACE_NAV[1], items: [...WORKSPACE_NAV[1].items, { id: 'twin', label, href: '/cases', match: ['/radar'] }] };
   assert.deepEqual(menuProblems([WORKSPACE_NAV[0], twin], pages), ['/cases belongs to two items: cases and twin', '/radar belongs to two items: radar and twin']);
   const english = { ...WORKSPACE_NAV[1], items: [{ ...WORKSPACE_NAV[1].items[0], label: { ru: '', en: 'Inbox' } }, ...WORKSPACE_NAV[1].items.slice(1)] };
   assert.deepEqual(menuProblems([WORKSPACE_NAV[0], english], pages), ['inbox needs a label in both languages', 'inbox: /inbox needs a label in both languages']);
@@ -191,8 +190,8 @@ test('each tab of a page lights its menu item (spec 5.2)', () => {
     'graph/reports': ['/risk-reports', '/analysis/history', '/address-history', '/analysis/fund-sources', '/analysis/fund-destinations', '/analysis/coinjoin'],
     'graph/lists': ['/lists', '/entities'],
     'relay/inbox': ['/inbox'],
-    'relay/cases': ['/cases', '/cases/' + caseId],
-    'relay/assistant': ['/assistant'],
+    // «Помощник» left the menu (layout of 17.12): it opens from a case, so its page lights «Кейсы».
+    'relay/cases': ['/cases', '/cases/' + caseId, '/assistant'],
     'relay/audit': ['/audit'],
     'market/uploads': ['/market'],
   };
@@ -205,8 +204,9 @@ test('each tab of a page lights its menu item (spec 5.2)', () => {
   }
 });
 
-/** Pages titled by their own word, not a menu link's: one object of a menu page (a case, a scheme, a run), a new graph, the pages outside. */
-const OWN_TITLE = ['/account', '/search', '/cases/[id]', '/graphs/new', '/flows/[id]', '/runs/[id]'];
+/** Pages titled by their own word, not a menu link's: one object of a menu page (a case, a scheme, a run), a new graph, the assistant
+    opened from a case, the pages outside. */
+const OWN_TITLE = ['/account', '/search', '/assistant', '/cases/[id]', '/graphs/new', '/flows/[id]', '/runs/[id]'];
 
 const pageSource = page => fs.readFileSync(path.join(root, 'src/app/[lang]/(workspace)', page, 'page.tsx'), 'utf8');
 
@@ -281,11 +281,14 @@ test('CA-2: from takes one value from a closed list; any other value counts as a
 
 test('page tabs follow spec 5.2; each link lights its own item; an unknown item id throws', () => {
   const [graph, relay] = WORKSPACE_NAV;
-  const tabs = id => navItem(graph, id).tabs.map(tab => tab.label.ru);
-  assert.deepEqual(tabs('check'), ['Кошелёк', 'Транзакция', 'Несколько адресов', 'Связь адресов', 'Санкции и метки']);
-  assert.deepEqual(tabs('reports'), ['Сохранённые', 'История', 'Где встречался адрес', 'Источники средств', 'Куда ушли', 'CoinJoin']);
-  assert.deepEqual(tabs('radar'), ['Адреса', 'Сигналы']);
+  // No third layer (layout of 17.12): «Проверка» and «Радар» have no segments; «Разборы» opens the analyses of funds.
+  const tabs = id => (navItem(graph, id).tabs ?? []).map(tab => tab.label.ru);
+  assert.deepEqual(tabs('check'), []);
+  assert.deepEqual(tabs('investigations'), []);
+  assert.deepEqual(tabs('radar'), []);
+  assert.deepEqual(tabs('reports'), ['Сохранённые', 'История', 'Разборы']);
   assert.deepEqual(tabs('lists'), ['Мои списки', 'Метки адресов']);
+  assert.deepEqual((navItem(relay, 'flows').tabs ?? []).map(tab => tab.label.ru), ['Схемы', 'Запуски']);
   for (const program of WORKSPACE_NAV) for (const item of program.items) for (const link of [item, ...(item.tabs ?? [])]) {
     assert.equal(where(link.href), program.id + '/' + item.id, link.href);
   }

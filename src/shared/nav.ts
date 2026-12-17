@@ -7,16 +7,15 @@ export type NavLabel = Readonly<Record<Lang, string>>;
 export type NavTab = { readonly id: string; readonly label: NavLabel; readonly href: string };
 
 /**
- * Пункт меню программы. Его подсвечивают свой путь, пути вкладок, пути из `match` и всё под ними; выигрывает самое длинное
- * совпадение. `icon` — имя значка, который рисует рамка рабочего места; у каждого пункта своё.
+ * Пункт меню программы — сегмент второго слоя под капсулой. Его подсвечивают свой путь, пути вкладок, пути из `match` и всё под ними;
+ * выигрывает самое длинное совпадение.
  */
 export type NavItem = {
   readonly id: string;
   readonly label: NavLabel;
   /** Путь без языка. */
   readonly href: string;
-  readonly icon: string;
-  /** Вкладки `Tabs` в заголовке страницы пункта. */
+  /** Сегменты `Tabs` в заголовке страницы пункта (третьего слоя меню нет). */
   readonly tabs?: readonly NavTab[];
   /** Другие пути пункта, без своей ссылки в меню. */
   readonly match?: readonly string[];

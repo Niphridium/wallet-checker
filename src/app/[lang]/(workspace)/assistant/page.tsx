@@ -4,11 +4,10 @@ import { AssistantWorkspace } from "@/components/AssistantWorkspace";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StorageNotice } from "@/components/WorkspacePage";
 import { langFrom } from "@/lib/i18n/params";
-import { relayNav } from "@/programs/relay/nav";
-import { navItem, navTitle } from "@/shared/nav";
 
+/** «Помощник» вне меню (открывается из кейса): вкладка браузера названа его собственным словом. */
 export async function generateMetadata({ params }: { params: Promise<{ lang: string }> }): Promise<Metadata> {
-  return { title: navTitle(navItem(relayNav, "assistant"), await langFrom(params)) };
+  return { title: (await langFrom(params)) === "ru" ? "Помощник" : "Assistant" };
 }
 
 export default async function AssistantPage({ params }: { params: Promise<{ lang: string }> }) {

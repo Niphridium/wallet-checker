@@ -10,7 +10,7 @@ import { langFrom } from "@/lib/i18n/params";
 export const instant = false;
 
 export async function generateMetadata({ params }: { params: Promise<{ lang: string }> }): Promise<Metadata> {
-  return { title: navTitle(navItem(graphNav, "reports"), await langFrom(params), "mentions") };
+  return { title: navTitle(navItem(graphNav, "reports"), await langFrom(params)) };
 }
 
 export default async function AddressHistoryPage({ params }: { params: Promise<{ lang: string }> }) {

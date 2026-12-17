@@ -27,7 +27,8 @@ export async function generateMetadata({ params }: { params: Promise<{ lang: str
   const [{ mode }, lang] = await Promise.all([params, langFrom(params)]);
   const selected = analysisModes.find(value => value === mode);
   if (!selected) return {};
-  return { title: navTitle(navItem(graphNav, (reportModes as readonly string[]).includes(selected) ? "reports" : "check"), lang, selected) };
+  const report = (reportModes as readonly string[]).includes(selected);
+  return { title: navTitle(navItem(graphNav, report ? "reports" : "check"), lang, report ? "analyses" : selected) };
 }
 
 export default async function AnalysisModePage({ params, searchParams }: { params: Promise<{ lang: string; mode: string }>; searchParams: SearchParams }) {
@@ -39,7 +40,7 @@ export default async function AnalysisModePage({ params, searchParams }: { param
   const source = (reportModes as readonly string[]).includes(selected) ? selected as typeof reportModes[number] : undefined;
   const item = navItem(graphNav, source ? "reports" : "check");
   return <>
-    <PageHeader title={item.label[lang]} purpose={analysisPurpose[selected][lang]} tabs={<WorkspaceTabs lang={lang} item={item} current={selected} />} />
+    <PageHeader title={item.label[lang]} purpose={analysisPurpose[selected][lang]} tabs={<WorkspaceTabs lang={lang} item={item} current={source ? "analyses" : selected} />} />
     {selected === "transaction" ? <Suspense><TransactionContent lang={lang} url={url} publicKey={publicKey} searchParams={searchParams} /></Suspense>
       : source ? url && publicKey
         ? <Suspense><SourceAnalysis mode={source} url={url} publicKey={publicKey} lang={lang} /></Suspense>
