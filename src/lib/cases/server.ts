@@ -8,7 +8,7 @@ import { buildCaseReportGraph, reportGraphAssessment } from "@/lib/risk/graph";
 import { isCheckId, readCheckSnapshot } from "@/lib/storage/check-snapshots";
 import { storageClient } from "@/lib/storage/server";
 import { normalizeTransactionHash } from "@/lib/transactions/model";
-import { needsSnapshotBalances, type SnapshotBalanceSource, buildCaseGraph, placeCaseSnapshotTransfers, CASE_COORDINATE_LIMIT, CASE_LIMITS, type CaseAddress, type CaseDocument, type CaseListItem, type CaseView } from "./model";
+import { needsSnapshotBalances, type SnapshotBalanceSource, buildCaseGraph, placeCaseSnapshotTransfers, CASE_COORDINATE_LIMIT, CASE_LIMITS, type CaseAddress, type CaseDocument, type CaseListItem, type CaseView, withoutCopySource } from "./model";
 import { colorsOnGraph, connectionColorsSchema } from "./connection-colors";
 import { caseNodeColors, caseNodeGroups, marksOnGraph } from "@/core/cases/desk-fields";
 import { caseGraphReport, reportOnGraph, type CaseGraphReport } from "@/core/cases/graph-report";
@@ -126,9 +126,10 @@ export async function readCase(owner: string, id: string, version?: number, incl
 }
 
 export async function commitCase(owner: string, id: string, baseVersion: number, document: CaseDocument): Promise<number> {
-  // Every version the site saves on a request is the signed-in owner's act; the journal row names him (C-23).
+  // Every version the site saves on a request is the signed-in owner's act; the journal row names him (C-23). A version
+  // never stores the number of another case: a copy keeps only the mark of its rows (owner, 2026-12-17).
   const { data, error } = await storageClient().rpc("commit_wallet_case", {
-    p_owner: owner, p_actor: "owner", p_case: id, p_base: baseVersion, p_document: document,
+    p_owner: owner, p_actor: "owner", p_case: id, p_base: baseVersion, p_document: withoutCopySource(document),
   });
   if (error) throw error;
   if (typeof data !== "number") throw new Error("Case save failed");

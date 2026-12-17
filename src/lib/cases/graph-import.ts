@@ -2,7 +2,7 @@ import { CHAINS } from "@/lib/chains/chain";
 import { z } from "@/lib/zod";
 import { validateAddress } from "@/lib/chains/address";
 import { caseJsonKey } from "./json-key";
-import { buildCaseGraph, CASE_LIMITS, type CaseDocument } from "./model";
+import { buildCaseGraph, CASE_LIMITS, copiedRow, type CaseDocument } from "./model";
 import { connectionColorsSchema } from "./connection-colors";
 import { caseAnnotations } from "./annotations";
 import { caseGraphView } from "./graph-view";
@@ -101,15 +101,16 @@ export async function parseGraphImport(raw: string): Promise<{ document: CaseDoc
   };
 }
 
-/** Copy graph data from a version already authorized for the current account. */
+/**
+ * Copy graph data from a version already authorized for the current account. Its decisions and reviews are marked
+ * `copied`; `importedFrom` serves the browser draft only, and the saved version drops it (withoutCopySource).
+ */
 export function copyCaseGraph(document: CaseDocument, source: GraphImportSource): CaseDocument {
   const { title, notes, addresses, snapshots, positions, nodeViews, connectionColors, groups, nodeColors, annotations, graphView, deepChecks, paths } = document;
   return { title, notes, addresses, snapshots, positions, nodeViews, connectionColors, groups, nodeColors, annotations, graphView, deepChecks, paths,
-    ...(document.transferDecisions?.length && { transferDecisions: document.transferDecisions.map(row =>
-      ({ ...row, sourceCaseId: row.sourceCaseId ?? source.caseId })) }),
+    ...(document.transferDecisions?.length && { transferDecisions: document.transferDecisions.map(copiedRow) }),
     ...(document.eventReceiptSources && { eventReceiptSources: document.eventReceiptSources }),
-    ...(document.receiptReviews?.length && { receiptReviews: document.receiptReviews.map(row =>
-      ({ ...row, sourceCaseId: row.sourceCaseId ?? source.caseId })) }),
+    ...(document.receiptReviews?.length && { receiptReviews: document.receiptReviews.map(copiedRow) }),
     ...(document.tronReceipts?.length && { tronReceipts: document.tronReceipts }),
     ...(document.travelRuleDemo && { travelRuleDemo: document.travelRuleDemo }), importedFrom: source };
 }

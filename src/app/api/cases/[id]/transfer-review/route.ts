@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { buildCaseGraph, type TransferDecision } from "@/lib/cases/model";
+import { buildCaseGraph, isCopied, type TransferDecision } from "@/lib/cases/model";
 import { ownerRoute, privateJson, readJsonBody } from "@/lib/api/owner-route";
 import { caseTooLarge, commitCase, readCase } from "@/lib/cases/server";
 import { fetchSolidReceipt } from "@/lib/tron/client";
@@ -24,7 +24,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const decisions = view.document.transferDecisions ?? [];
     const previous = decisions.find(sameEvent);
     if (view.version !== baseVersion) {
-      if (!previous?.sourceCaseId && previous?.version === baseVersion + 1 && previous.mode === mode && previous.note === note) return privateJson(view);
+      if (previous && !isCopied(previous) && previous.version === baseVersion + 1 && previous.mode === mode && previous.note === note) return privateJson(view);
       return privateJson({ error: "conflict" }, 409);
     }
     if (view.item.closed || view.item.archived || view.document.travelRuleDemo) return privateJson({ error: "case_locked" }, 409);

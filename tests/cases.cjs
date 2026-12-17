@@ -529,6 +529,7 @@ function loadApp(db, { fetchSolidReceipt, waitForTron, bitcoinOutage, tronHistor
     arrangeCounterparties: resolve(path.join(root, 'lib/cases/graph-layout')).arrangeCounterparties,
     layoutCaseGraph: resolve(path.join(root, 'lib/cases/graph-layout')).layoutCaseGraph,
     buildCaseGraph: resolve(path.join(root, 'lib/cases/model')).buildCaseGraph,
+    withoutCopySource: resolve(path.join(root, 'lib/cases/model')).withoutCopySource,
     buildGraph: resolve(path.join(root, 'lib/risk/graph')).buildGraph,
     caseServer: resolve(path.join(root, 'lib/cases/server')),
     checkRoute: () => resolve(path.join(root, 'app/api/check/route')),
@@ -772,7 +773,9 @@ test('an imported copy restores only the owner’s selected version and remains 
     assert.deepEqual(await result.json(), { id: target, version: 1 });
   }
   const saved = db.versions.find(version => version.case_id === target).document;
-  assert.deepEqual(saved.importedFrom, { caseId: id, version: 1 });
+  // A saved copy keeps no number of the case it came from (owner, 2026-12-17).
+  assert.equal(saved.importedFrom, undefined);
+  assert.ok(!JSON.stringify(saved).includes(id));
   assert.deepEqual(saved.travelRuleDemo, old.travelRuleDemo);
   assert.equal(saved.paths[0].hops[0].txId, txId);
   assert.deepEqual(saved.snapshots, []);
@@ -810,12 +813,23 @@ test('copy pins event decisions to their source observations and keeps only rece
   const first = await copy(id, 3, [tron, btc]);
   const nested = await copy(first.case_id, 1, [tron, btc]);
   for (const row of [first, nested]) {
-    assert.deepEqual(row.document.transferDecisions, [{ ...original.transferDecisions[0], sourceCaseId: id }]);
-    assert.deepEqual(row.document.receiptReviews, [{ ...original.receiptReviews[0], sourceCaseId: id }]);
+    // Copied rows are marked; the saved text names neither the source nor the copy it was made from (owner, 2026-12-17).
+    assert.deepEqual(row.document.transferDecisions, [{ ...original.transferDecisions[0], copied: true }]);
+    assert.deepEqual(row.document.receiptReviews, [{ ...original.receiptReviews[0], copied: true }]);
     assert.deepEqual(row.document.eventReceiptSources, original.eventReceiptSources);
     assert.deepEqual(row.document.tronReceipts, original.tronReceipts);
+    assert.equal(row.document.importedFrom, undefined);
+    assert.ok(!JSON.stringify(row.document).includes(id) && !JSON.stringify(row.document).includes(first.case_id));
   }
-  assert.deepEqual(nested.document.importedFrom, { caseId: first.case_id, version: 1 });
+  // A copy saved before 2026-12-17 names its source; its next saved version, and a copy of it, no longer do.
+  const legacy = { ...first.document, importedFrom: { caseId: id, version: 3 },
+    transferDecisions: [{ ...original.transferDecisions[0], sourceCaseId: id }], receiptReviews: [{ ...original.receiptReviews[0], sourceCaseId: id }] };
+  const stored = app.withoutCopySource(legacy);
+  assert.deepEqual([stored.importedFrom, stored.transferDecisions, stored.receiptReviews],
+    [undefined, first.document.transferDecisions, first.document.receiptReviews]);
+  assert.equal(legacy.transferDecisions[0].sourceCaseId, id, 'the version read stays as it was saved');
+  const recopied = app.graphImport.copyCaseGraph(legacy, { caseId: first.case_id, version: 1 });
+  assert.deepEqual([recopied.transferDecisions, recopied.receiptReviews], [first.document.transferDecisions, first.document.receiptReviews]);
   const onlyBtc = await copy(id, 3, [btc]);
   for (const key of ['transferDecisions', 'eventReceiptSources', 'receiptReviews', 'tronReceipts'])
     assert.equal(onlyBtc.document[key], undefined);

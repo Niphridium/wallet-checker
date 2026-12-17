@@ -51,8 +51,30 @@ export type CaseConclusion = {
   evidenceVersion: number;
   citations: CaseEvidenceItem[];
 };
-export type TransferDecision = {
-  sourceCaseId?: string;
+/**
+ * A row taken from another case is marked `copied`. Copies saved before 2026-12-17 also name that case (`sourceCaseId`);
+ * nothing writes it now, so no saved version and no file of a copy carries the number of another case (owner, 2026-12-17).
+ */
+export type CopiedRow = { copied?: true; sourceCaseId?: string };
+export const isCopied = (row: CopiedRow) => row.copied === true || row.sourceCaseId !== undefined;
+/** The row as a copy keeps it: marked, without the number of the case it came from. */
+export function copiedRow<T extends CopiedRow>(row: T): T {
+  const copy: T = { ...row, copied: true };
+  delete copy.sourceCaseId;
+  return copy;
+}
+/**
+ * What a version stores and a file shows of a copy: its rows marked, no `importedFrom`. Only a browser draft keeps
+ * `importedFrom`, to say which version the site copies when the copy is saved.
+ */
+export function withoutCopySource(document: CaseDocument): CaseDocument {
+  const stored = { ...document };
+  delete stored.importedFrom;
+  if (stored.transferDecisions) stored.transferDecisions = stored.transferDecisions.map(row => isCopied(row) ? copiedRow(row) : row);
+  if (stored.receiptReviews) stored.receiptReviews = stored.receiptReviews.map(row => isCopied(row) ? copiedRow(row) : row);
+  return stored;
+}
+export type TransferDecision = CopiedRow & {
   txId: string; eventIndex: number; mode: "verify" | "follow_up"; note: string; savedAt: string; version: number;
   match?: { observation: import("../risk/types").TronTransferObservation; block: number; blockTime: number; receiptHash?: string };
 };

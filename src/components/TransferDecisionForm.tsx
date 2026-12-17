@@ -25,7 +25,9 @@ export function TransferDecisionForm({ txId, eventIndex, lang, decision, onSave,
       <strong>{decision.match ? (ru ? "Квитанция подтверждает перевод" : "Transfer matched the receipt") : (ru ? "Требует проверки" : "Follow-up needed")}</strong>
       {decision.match && <p className="break-all">{formatTransactionAmount(decision.match.observation.amountUnits, "USDT", lang)} · {ru ? "блок" : "block"} {decision.match.block}<br/>{decision.match.observation.from} → {decision.match.observation.to}</p>}
       <p className="whitespace-pre-wrap break-words">{decision.note}</p>
-      <p className="text-xs text-ink-soft">{ru ? "Версия" : "Version"} {decision.version} {decision.sourceCaseId && <a className="link" href={href(caseVersionPath(decision.sourceCaseId, decision.version), lang)}>{ru ? "Открыть исходный кейс" : "Open source case"}</a>} · {fmtDateTime(decision.savedAt, lang, true)} UTC</p>
+      <p className="text-xs text-ink-soft">{ru ? "Версия" : "Version"} {decision.version} {decision.sourceCaseId
+        ? <a className="link" href={href(caseVersionPath(decision.sourceCaseId, decision.version), lang)}>{ru ? "Открыть исходный кейс" : "Open source case"}</a>
+        : decision.copied && (ru ? "исходного кейса" : "of the source case")} · {fmtDateTime(decision.savedAt, lang, true)} UTC</p>
     </div>}
     {onSave && <form className="grid gap-2" onSubmit={async e => {
       e.preventDefault();

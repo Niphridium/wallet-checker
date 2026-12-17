@@ -110,7 +110,7 @@ export function CaseDossierDocument({ dossier, lang }: { dossier: CaseDossier; l
         </View>)}
       </>}
       {dossier.receiptReviews?.map(review => <View key={review.id}>
-        <Text style={s.section} minPresenceAhead={30}>{ru ? "Сверка переводов" : "Transfer review"} · {ru ? "версия" : "version"} {review.version}{review.sourceCaseId && ` · ${ru ? "Исходный кейс" : "Source case"} ${review.sourceCaseId}`}</Text>
+        <Text style={s.section} minPresenceAhead={30}>{ru ? "Сверка переводов" : "Transfer review"} · {ru ? "версия" : "version"} {review.version}{review.copied && ` · ${ru ? "из исходного кейса" : "from the source case"}`}</Text>
         <Text style={s.muted}>{utc(review.checkedAt)} · {review.runId}</Text>
         {review.results.map(result => <View key={result.txId} style={s.row} wrap={false}>
           <Text>{receiptStatusText[result.status][ru ? 0 : 1]}</Text>
@@ -259,7 +259,7 @@ export function CaseDossierDocument({ dossier, lang }: { dossier: CaseDossier; l
                 <Text>{collectionAmount(match.observation.amountUnits, "tron")} USDT · {ru ? "Блок" : "Block"} {match.block} · {utc(new Date(match.blockTime).toISOString())}</Text>
                 <Text style={s.hash}>{match.observation.from} → {match.observation.to}</Text>
               </>}
-              <Text style={s.muted}>{ru ? "Решение записано в версии" : "Decision recorded in version"} {decision.version}{decision.sourceCaseId && ` · ${ru ? "Исходный кейс" : "Source case"} ${decision.sourceCaseId}`} · {utc(decision.savedAt)}</Text>
+              <Text style={s.muted}>{ru ? "Решение записано в версии" : "Decision recorded in version"} {decision.version}{decision.copied && (ru ? " исходного кейса" : " of the source case")} · {utc(decision.savedAt)}</Text>
             </View>
             <Text style={s.notes} hyphenationCallback={word => word.match(/.{1,48}/gu) ?? [word]}>{decision.note}</Text>
           </> : <Text style={s.notes}>{ru ? "Ожидает решения аналитика" : "Awaiting analyst review"}</Text>}

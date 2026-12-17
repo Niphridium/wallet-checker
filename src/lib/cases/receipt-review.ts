@@ -1,8 +1,7 @@
 export const RECEIPT_BATCH_LIMIT = 8;
 export type ReceiptStatus = "matched" | "saved" | "mismatch" | "unavailable" | "deferred" | "limit";
 
-export type ReceiptReview = {
-  sourceCaseId?: string;
+export type ReceiptReview = import("./model").CopiedRow & {
   id: string;
   runId: string;
   version: number;

@@ -2,7 +2,7 @@ import type { Chain } from "@/lib/risk/types";
 import "server-only";
 import { connectionColorKey, type ConnectionColors } from "@/lib/cases/connection-colors";
 import writeXlsxFile, { type SheetData } from "write-excel-file/node";
-import type { CaseConclusion, CaseNodeViews, TransferDecision } from "@/lib/cases/model";
+import { isCopied, type CaseConclusion, type CaseNodeViews, type TransferDecision } from "@/lib/cases/model";
 import { connectionUsdEstimate, savedTransferEstimate } from "@/lib/cases/transfer-estimate";
 import type { CaseAnnotation } from "@/lib/cases/annotations";
 import type { CaseEvidenceItem } from "@/lib/cases/evidence";
@@ -138,12 +138,12 @@ export function graphXlsx(graph: ReportGraph, snapshot: Snapshot, lang: "ru" | "
       graph.tronTransferConflicts.flatMap(issue => issue.observations.map(row => [issue.txId, issue.eventIndex, row.source, row.checkedAt ?? null,
         row.from, row.to, row.amountUnits, row.timestamp === undefined ? null : new Date(row.timestamp).toISOString()])), [68, 18, 24, 30, 45, 45, 32, 30])] : []),
     ...(snapshot.transferDecisions?.length ? [sheet(ru ? "Решения по событиям" : "Event decisions", ru
-      ? ["Хеш", "Индекс события", "Решение", "Обоснование", "Версия решения", "Сохранено UTC", "Блок", "Отправитель", "Получатель", "Миллионные доли USDT", "Квитанция", "Исходный кейс"]
-      : ["Hash", "Event index", "Decision", "Reason", "Decision version", "Saved UTC", "Block", "Sender", "Recipient", "USDT base units", "Receipt", "Source case"],
+      ? ["Хеш", "Индекс события", "Решение", "Обоснование", "Версия решения", "Сохранено UTC", "Блок", "Отправитель", "Получатель", "Миллионные доли USDT", "Квитанция", "Из исходного кейса"]
+      : ["Hash", "Event index", "Decision", "Reason", "Decision version", "Saved UTC", "Block", "Sender", "Recipient", "USDT base units", "Receipt", "From the source case"],
       snapshot.transferDecisions.map(row => [row.txId, row.eventIndex, row.match ? (ru ? "Подтверждено квитанцией" : "Receipt matched")
         : (ru ? "Требует проверки" : "Follow-up needed"), row.note, row.version, row.savedAt, row.match?.block ?? null,
         row.match?.observation.from ?? null, row.match?.observation.to ?? null, row.match?.observation.amountUnits ?? null,
-        transactionUrl({ txId: row.txId, asset: "USDT" }), row.sourceCaseId ?? null]), [68, 18, 32, 80, 20, 30, 18, 48, 48, 32, 75, 42])] : []),
+        transactionUrl({ txId: row.txId, asset: "USDT" }), isCopied(row) ? (ru ? "да" : "yes") : null]), [68, 18, 32, 80, 20, 30, 18, 48, 48, 32, 75, 24])] : []),
     ...(annotations.length ? [sheet(ru ? "Аннотации" : "Annotations", ru ? ["ID", "Текст", "X", "Y", "Актив", "Отправитель", "Получатель", "Хеш", "Гипотеза · от", "Гипотеза · к"] : ["ID", "Text", "X", "Y", "Asset", "Sender", "Recipient", "Tx hash", "Hypothesis · from", "Hypothesis · to"],
       annotations.map(({ id, text, x, y, transfer, hypothesis }) => [id, text, x, y, transfer?.asset ?? null, transfer?.from ?? null,
         transfer?.to ?? null, transfer?.txId ?? null, hypothesis?.from ?? null, hypothesis?.to ?? null]), [40, 90, 12, 12, 12, 50, 50, 68, 50, 50])] : []),

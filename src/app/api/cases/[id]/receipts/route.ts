@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ownerRoute, privateJson, readJsonBody } from "@/lib/api/owner-route";
 import { caseTooLarge, commitCase, readCase } from "@/lib/cases/server";
 import { fromEvidence, readDossierCollections } from "@/lib/cases/dossier-collections";
-import type { CaseDocument, CaseView } from "@/lib/cases/model";
+import { isCopied, type CaseDocument, type CaseView } from "@/lib/cases/model";
 import type { CollectedTransfer } from "@/lib/cases/deep-check-jobs";
 import { RECEIPT_BATCH_LIMIT, type ReceiptReview, type ReceiptStatus } from "@/lib/cases/receipt-review";
 import { fetchSolidReceipt } from "@/lib/tron/client";
@@ -46,7 +46,7 @@ async function selectedRows(owner: string, view: CaseView, runId: string, txIds:
 
 async function replay(owner: string, id: string, baseVersion: number, runId: string, operation: string, txIds: string[]) {
   const saved = await readCase(owner, id, baseVersion + 1, false);
-  const batch = saved?.document.receiptReviews?.find(r => !r.sourceCaseId && r.runId === runId && r.id === operation && r.version === baseVersion + 1);
+  const batch = saved?.document.receiptReviews?.find(r => !isCopied(r) && r.runId === runId && r.id === operation && r.version === baseVersion + 1);
   return batch && batch.results.length === txIds.length && batch.results.every((r, i) => r.txId === txIds[i])
     ? privateJson({ version: batch.version, batch }) : privateJson({ error: "conflict" }, 409);
 }

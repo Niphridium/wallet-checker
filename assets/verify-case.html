@@ -265,7 +265,10 @@ async function verify(entries,expectedHash,log) {
   if(confirmed.length) log(t("Решений по спорным событиям сверено с приложенной квитанцией","Disputed event decisions matched to enclosed receipts")+" · "+replayable.length+" / "+confirmed.length);
   function reviewVersionFits(review){
     if(!Number.isSafeInteger(review.version) || review.version<1)return false;
+    // A copy names no other case (owner, 17.12): its review keeps the version of the case it came from and the mark only.
+    if(review.copied===true)return review.sourceCaseId===undefined;
     if(review.sourceCaseId===undefined)return review.version<=m.version;
+    // A package built before 17.12 names the source of a copied review and the version the copy came from.
     const parent=d.importedFrom, uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
     return !!parent && uuid.test(parent.caseId) && uuid.test(review.sourceCaseId) &&
       parent.caseId!==m.caseId && review.sourceCaseId!==m.caseId &&

@@ -1,6 +1,6 @@
 import { savedQuality } from "../risk/graph";
 import { connectionColorKey } from "./connection-colors";
-import { buildCaseGraph, type CaseView } from "./model";
+import { buildCaseGraph, withoutCopySource, type CaseView } from "./model";
 import { layoutCaseGraph } from "./graph-layout";
 import type { Chain } from "@/lib/risk/types";
 import { graphDecimalAmount, graphTxUnits, graphVolumeUnits, type GraphAsset } from "@/lib/risk/graph-transfer-filter";
@@ -38,8 +38,10 @@ type Event = {
  * `decision`: the state of the case at export time, which every format prints (core test 7). `tasks`: the tasks linked to
  * the case at export time (read_case_tasks); `signals` are the ones this version cites, each with its exact body and sum.
  */
-export function buildDossier({ item, version, versionCreatedAt, document }: CaseView, collections: DossierCollection[], decision: CaseDecision,
+export function buildDossier({ item, version, versionCreatedAt, document: saved }: CaseView, collections: DossierCollection[], decision: CaseDecision,
   tasks: CaseTask[] = []) {
+  // A file of the case names no other case: rows from a copy say only that they are copied (owner, 2026-12-17).
+  const document = withoutCopySource(saved);
   const { title, notes, addresses, snapshots, deepChecks = [], paths = [] } = document;
   const evidence = caseEvidenceItems(document);
   const refs = new Map(evidence.map(item => [`${item.type}:${item.id}`, item.reference]));
@@ -90,7 +92,6 @@ export function buildDossier({ item, version, versionCreatedAt, document }: Case
     schemaVersion: 1,
     decision,
     ...(document.travelRuleDemo && { travelRuleDemo: document.travelRuleDemo }),
-    ...(document.importedFrom && { importedFrom: document.importedFrom }),
     ...(document.receiptReviews?.length && { receiptReviews: document.receiptReviews }),
     ...(document.tronReceipts?.length && { tronReceipts: document.tronReceipts.map(({ runId, txId, savedAt, block, indexes }) =>
       ({ runId, txId, savedAt, block, indexes })) }),
@@ -201,17 +202,17 @@ export function dossierCsv(dossier: CaseDossier, lang: Lang = "en") {
       undefined, row.from, row.to, event.txId, collectionAmount(row.amountUnits, "tron"), "USDT", transactionUrl({ txId: event.txId, asset: "USDT" }),
       JSON.stringify({ eventIndex: event.eventIndex, source: row.source, timestamp: row.timestamp, amountUnits: row.amountUnits }));
   }
-  for (const { txId, eventIndex, note, savedAt, version, match, sourceCaseId } of dossier.transferDecisions ?? []) {
+  for (const { txId, eventIndex, note, savedAt, version, match, copied } of dossier.transferDecisions ?? []) {
     const row = match?.observation;
     add("transfer_decision", savedAt, "tron", txId + ":" + eventIndex, undefined, row?.from, row?.to, txId,
       row && collectionAmount(row.amountUnits, "tron"), "USDT", transactionUrl({ txId, asset: "USDT" }),
-      JSON.stringify({ eventIndex, status: match ? "matched" : "follow_up", decisionVersion: version, sourceCaseId, block: match?.block,
+      JSON.stringify({ eventIndex, status: match ? "matched" : "follow_up", decisionVersion: version, copied, block: match?.block,
         blockTime: match?.blockTime, amountUnits: row?.amountUnits, note }));
   }
   for (const review of dossier.receiptReviews ?? []) {
     for (const { txId, status } of review.results) add("receipt_review", review.checkedAt, "tron", review.runId,
       undefined, undefined, undefined, txId, undefined, "USDT", transactionUrl({ txId, asset: "USDT" }),
-      JSON.stringify({ batchId: review.id, version: review.version, sourceCaseId: review.sourceCaseId, status }));
+      JSON.stringify({ batchId: review.id, version: review.version, copied: review.copied, status }));
   }
   for (const proof of dossier.tronReceipts ?? []) {
     for (const index of proof.indexes) add("receipt_log", proof.savedAt, "tron", proof.runId, undefined, undefined, undefined,

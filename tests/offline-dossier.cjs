@@ -103,19 +103,25 @@ test('offline schema 2 replays the original TRON log even when modified amounts 
   originals['dossier.json']=JSON.stringify(dossier);
   const {default:bs58}=require('bs58');
   const topic=s=>Buffer.from(bs58.decode(s)).subarray(1,21).toString('hex').padStart(64,'0');
-  for(const amount of [row.amountUnits,'9']){
+  // Since 17.12 a copied review carries only the mark, with the version of the case it came from (9 here, above this
+  // package's version); a mark that also names a case is refused.
+  const current={...dossier};
+  delete current.importedFrom;
+  const marked=patch=>JSON.stringify({...current,receiptReviews:[{...dossier.receiptReviews[0],sourceCaseId:undefined,version:9,...patch}]});
+  for(const [amount,text,refused] of [[row.amountUnits,originals['dossier.json']],['9',originals['dossier.json'],/does not match its TronGrid receipt/],
+    [row.amountUnits,marked({copied:true})],[row.amountUnits,marked({copied:true,sourceCaseId}),/./]]){
     const raw=JSON.stringify({id:row.txId,receipt:{result:'SUCCESS'},blockNumber:40,blockTimeStamp:12345,log:[{},{
       address:'a614f803b6fd780986a42c78ec9c7f77e6ded13c',topics:['ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef',topic(peer),topic(address)],
       data:BigInt(amount).toString(16).padStart(64,'0')}]});
     const name='receipt-'+sha(raw)+'.json';
-    const files={...originals,[name]:raw,'receipts.json':JSON.stringify({caseId:dossier.caseId,version:dossier.version,lang:'en',
+    const files={...originals,'dossier.json':text,[name]:raw,'receipts.json':JSON.stringify({caseId:dossier.caseId,version:dossier.version,lang:'en',
       source:'https://api.trongrid.io/walletsolidity/gettransactioninfobyid',decoder:'tron-usdt-log-v1',entries:[{...verified,file:name}]})};
     manifest.files=Object.entries(files).map(([name,data])=>({name,size:Buffer.byteLength(data),sha256:sha(data)}));
     files['manifest.json']=JSON.stringify(manifest);
     const lines=[];
     const run=()=>verify(Object.entries(files).map(([n,b])=>file(n,b)),sha(files['manifest.json']),s=>lines.push(s));
-    if(amount===row.amountUnits){await run();assert.ok(lines.some(s=>s.includes('saved receipts · 1 / 1')));}
-    else await assert.rejects(run,/does not match its TronGrid receipt/);
+    if(!refused){await run();assert.ok(lines.some(s=>s.includes('saved receipts · 1 / 1')));}
+    else await assert.rejects(run,refused);
   }
 });
 
