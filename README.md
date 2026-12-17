@@ -6,9 +6,9 @@
 
 > Non-commercial portfolio project built by an AML practitioner. Live demo: **https://app-one-alpha-10.vercel.app**
 
-| Home | Report | Connection map |
+| Home | Report | Case graph |
 |---|---|---|
-| ![Home](docs/screenshots/home.png) | ![Report](docs/screenshots/report.png) | ![Connection map](docs/screenshots/graph.png) |
+| ![Home](docs/screenshots/home.png) | ![Report](docs/screenshots/report.png) | ![Case graph](docs/screenshots/graph.png) |
 
 ## What it does
 
