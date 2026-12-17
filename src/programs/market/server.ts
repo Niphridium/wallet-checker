@@ -112,7 +112,8 @@ async function itemView(owner: string, batch: string, number: number) {
 /**
  * The import (03-market.md «Отказы и откат»). The bytes are read only after the fresh code passed and only up to 1 MiB;
  * the file is checked whole before anything is stored; the batch gets its id here, so every envelope can name it. The
- * answer of import_market_batch: 201 a new batch, 200 the same file again (nothing written), 409 a limit.
+ * answer of import_market_batch: 201 a new batch, 200 the same file again (nothing written), 409 a limit; a full journal
+ * of the day is 429 (ownerRoute). Every refusal comes before the database writes anything.
  */
 export async function importMarket(request: Request, owner: string): Promise<Response> {
   const bytes = await readBodyBytes(request, BUNDLE_LIMITS.bytes);
@@ -135,7 +136,7 @@ export async function importMarket(request: Request, owner: string): Promise<Res
     // The part «Рынок: партии» (40 MiB) or the 400 MiB mark (C-39): what is used and what the file would add.
     case "storage_limit": return privateJson({ error: "market_storage_limit", added: answer.added, parts: answer.parts }, 409);
     case "batch_limit": return privateJson({ error: "batch_limit", used: answer.used, limit: answer.limit }, 409);
-    // A signal that was not saved undid the whole import: the core's daily reserve of the market, or the part «signals».
+    // The file does not fit the core's daily reserve of the market or the part «signals»: nothing of it was written.
     case "capped": return answer.reason === "space" ? privateJson({ error: "signals_storage_limit", line: answer.line }, 409)
       : privateJson({ error: "daily_allowance", line: answer.line, allowance: answer.allowance }, 409);
     default: return privateJson({ error: "unavailable" }, 503);

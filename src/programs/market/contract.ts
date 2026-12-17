@@ -35,7 +35,7 @@
  * - `series`: one-minute points from `from`: open, high, low, close and volume as decimal strings, at most 120; it covers
  *   the situation and at most 30 minutes on each side. `marks`: the points where a rule fired; for each rule as many as its minutes.
  */
-import { COVERAGE_NOTES, MARKET_PATTERNS, RULE_FAMILIES, type RuleFamily } from "@/core/kinds/market";
+import { COVERAGE_NOTES, MARKET_BASES, MARKET_PATTERNS, RULE_FAMILIES, type RuleFamily } from "@/core/kinds/market";
 import { z } from "@/lib/zod";
 
 export const CONTRACT = "market-bundle/1";
@@ -82,10 +82,14 @@ export const PATTERNS = {
   second: /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$/,
 } as const;
 
-/** A time that exists in the calendar: 2026-02-30 is refused even though it matches the pattern. */
+/**
+ * A time that exists in the calendar: 2026-02-30 is refused even though it matches the pattern. So is a time before 1970:
+ * PostgreSQL has no year 0000, which JavaScript reads, so such a file got 503 from the database instead of 400 here
+ * (security review of MS1, L-1).
+ */
 const real = (text: string) => {
   const time = Date.parse(text);
-  return Number.isFinite(time) && new Date(time).toISOString() === text.replace("Z", ".000Z");
+  return Number.isFinite(time) && time >= 0 && new Date(time).toISOString() === text.replace("Z", ".000Z");
 };
 const minute = z.string().regex(PATTERNS.minute).refine(real);
 const second = z.string().regex(PATTERNS.second).refine(real);
@@ -99,7 +103,7 @@ const points = z.array(decimal).min(1).max(BUNDLE_LIMITS.seriesPoints);
 export const bundleHeader = z.strictObject({
   contract: z.literal(CONTRACT),
   dataKind: z.enum(["synthetic", "public"]),
-  basis: z.enum(["synthetic"]),
+  basis: z.enum(MARKET_BASES),
   venue: z.string().max(32).regex(PATTERNS.venue),
   engine: z.strictObject({ name: z.string().max(32).regex(PATTERNS.engine), version, state: z.enum(["none"]) }),
   observedFrom: minute,
