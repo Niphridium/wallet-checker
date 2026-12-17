@@ -160,7 +160,7 @@ export function CaseList({ token, lang, source, graphLibrary, initialSearch }: S
               {(query.q || query.page > 0 || query.mode !== "auto") && <Button variant="quiet"
                 onClick={() => search("", "auto", 0)}>{ru ? "Сбросить поиск" : "Clear search"}</Button>}
             </form>
-            <a className="link text-sm" href={href("/address-history", lang)}>{ru ? "Найти графы и другие упоминания по адресу" : "Find graphs and other mentions by address"}</a>
+            <a className="link inline-flex min-h-11 items-center text-sm" href={href("/address-history", lang)}>{ru ? "Найти графы и другие упоминания по адресу" : "Find graphs and other mentions by address"}</a>
           </div>
         ) : !source && <Tabs label={ru ? "Состояние кейсов" : "Case state"} current={archived ? "archive" : "open"}
           items={[{ id: "open", label: ru ? "Открытые" : "Open" }, { id: "archive", label: ru ? "Архив" : "Archive" }]}
@@ -189,7 +189,7 @@ export function CaseList({ token, lang, source, graphLibrary, initialSearch }: S
                     aria-label={ru ? `Добавить в кейс «${item.title}»` : `Add to case “${item.title}”`}>
                     {attaching === item.id ? (ru ? "Добавляем…" : "Adding…") : (ru ? "Добавить" : "Add")}
                   </Button>
-                </div> : <a className={`link break-words font-medium ${graphLibrary ? "after:absolute after:inset-0 after:rounded-md" : ""}`} href={withGraphReturn(item.match
+                </div> : <a className={`link inline-flex min-h-11 items-center break-words font-medium${graphLibrary ? " after:absolute after:inset-0 after:rounded-md" : ""}`} href={withGraphReturn(item.match
                   ? `${casePath(lang, item.id)}?${new URLSearchParams({ version: String(item.match.version), ...Object.fromEntries(graphLibraryFocusQuery(item.match)) })}#case-${item.match.section}`
                   : casePath(lang, item.id) + (source ? `?${reportSourceQuery(source)}` : "") + (graphLibrary && item.nodes ? "#case-graph" : ""), graphLibrary ? query : undefined)}>{item.title}</a>}
                 <p className="mt-1 text-sm text-ink-soft tabular-nums">{item.closed && (ru ? "Закрыт · " : "Closed · ")}{ru ? "Версия" : "Version"} {item.match?.version ?? item.current_version}
@@ -223,7 +223,7 @@ export function CaseList({ token, lang, source, graphLibrary, initialSearch }: S
         <Button type="submit" variant={source ? "primary" : "secondary"} disabled={Boolean(reportQuery && !report) || Boolean(attaching) || Boolean(createdCase) || !title.trim()}
           loading={busy} loadingLabel={ru ? "Создаём…" : "Creating…"}>{source
           ? (ru ? "Создать кейс с отчётом" : "Create a case with the report") : (ru ? "Создать кейс" : "Create case")}</Button>
-        {createdCase && <a className="link block text-sm" href={savedGraphPath(lang, createdCase, 1)}>
+        {createdCase && <a className="link flex min-h-11 items-center text-sm" href={savedGraphPath(lang, createdCase, 1)}>
           {ru ? "Открыть созданный кейс" : "Open the created case"}
         </a>}
       </form>}

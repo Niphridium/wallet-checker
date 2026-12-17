@@ -44,7 +44,7 @@ export function FundSources({ report, lang, showHeading = true, outgoing = false
               <Disclosure summary={amount(row.units) + " · " + (ru ? "Транзакции" : "Transactions")} count={row.transactions.size}>
                 <ul className="space-y-2">
                   {[...row.transactions].map(([hash, tx]) => <li key={hash}>
-                    <a className="link break-all font-mono" href={transactionUrl({ txId: hash, asset })} target="_blank" rel="noreferrer">{hash}</a>
+                    <a className="link inline-flex min-h-11 items-center break-all font-mono" href={transactionUrl({ txId: hash, asset })} target="_blank" rel="noreferrer">{hash}</a>
                     <p className="text-ink-soft">{amount(tx.units)}
                       {tx.timestamp && Number.isFinite(new Date(tx.timestamp).getTime()) ? ` · ${fmtDateTime(new Date(tx.timestamp).toISOString(), lang)} UTC` : ""}
                     </p>

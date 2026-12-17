@@ -142,9 +142,9 @@ export function CasePaths({ document, lang, disabled, dirty, showInitialPath, sa
     )}
     {saved.length > 0 && <div className="space-y-2">
       <h4 className="font-semibold">{ru ? "Сохранённые пути" : "Saved paths"}</h4>
-      {saved.slice().reverse().map(path => <details id={casePathAnchor(path.id)} key={path.id} className="scroll-mt-24 rounded-md border border-rule px-3 py-2">
-        <summary className="cursor-pointer text-sm">{chainLabel(path.chain)} · {path.hops.length} {ru ? (path.hops.length === 1 ? "переход" : "перехода") : (path.hops.length === 1 ? "hop" : "hops")} · {fmtDateTime(path.savedAt, lang)} UTC</summary>
-        <div className="mt-2 space-y-2">
+      {saved.slice().reverse().map(path => <details id={casePathAnchor(path.id)} key={path.id} className="scroll-mt-24 rounded-md border border-rule px-3">
+        <summary className="min-h-11 cursor-pointer py-3 text-sm">{chainLabel(path.chain)} · {path.hops.length} {ru ? (path.hops.length === 1 ? "переход" : "перехода") : (path.hops.length === 1 ? "hop" : "hops")} · {fmtDateTime(path.savedAt, lang)} UTC</summary>
+        <div className="space-y-2 pb-3">
           <PathDetails path={path} lang={lang} />
           {onHighlight && <Button size="sm" onClick={() => onHighlight(path)}>{ru ? "Показать путь на графе" : "Show path on graph"}</Button>}
         </div>
@@ -163,7 +163,7 @@ function PathDetails({ path, lang }: { path: CasePath; lang: Lang }) {
       <p className="text-ink-soft">{hop.amount.toLocaleString(lang, { maximumFractionDigits: asset === "BTC" ? 8 : 6 })} {asset}
         {hop.timestamp ? ` · ${fmtDateTime(new Date(hop.timestamp).toISOString(), lang, true)} UTC` : ""}</p>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <a className="link min-w-0 break-all" href={transactionUrl({ asset, txId: hop.txId })} rel="noreferrer" target="_blank">{hop.txId}</a>
+        <a className="link inline-flex min-h-11 min-w-0 items-center break-all" href={transactionUrl({ asset, txId: hop.txId })} rel="noreferrer" target="_blank">{hop.txId}</a>
         <AnalyzeTransactionLink lang={lang} chain={path.chain} txId={hop.txId} />
       </div>
     </li>)}

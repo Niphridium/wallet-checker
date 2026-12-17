@@ -94,7 +94,7 @@ export function CaseConclusion({ view, lang, readOnly, busy, dirty, save, refres
       <p className="whitespace-pre-wrap break-words">{conclusion.text}</p>
       <ul aria-label={ru ? "Доказательства вывода" : "Supporting evidence"} className="flex flex-wrap gap-x-4 gap-y-2">
         {conclusion.citations.map(item => <li key={item.reference}>
-          <a className="link" href={href(caseEvidencePath(view.item.id, conclusion.evidenceVersion, item.reference), lang)}>
+          <a className="link inline-flex min-h-11 items-center" href={href(caseEvidencePath(view.item.id, conclusion.evidenceVersion, item.reference), lang)}>
             {item.reference} · {ru ? `версия ${conclusion.evidenceVersion}` : `version ${conclusion.evidenceVersion}`} · {chainLabel(item.chain)}
           </a>
         </li>)}
@@ -112,7 +112,7 @@ export function CaseConclusion({ view, lang, readOnly, busy, dirty, save, refres
         {items.map(item => {
           const key = identity(item);
           const checked = selected.includes(key);
-          return <label key={key} className="flex min-w-0 items-start gap-3 py-2 text-sm">
+          return <label key={key} className="flex min-h-11 min-w-0 items-start gap-3 py-2 text-sm">
             <input type="checkbox" className="mt-1 accent-brand" checked={checked} disabled={!checked && references.length >= CONCLUSION_CITATION_LIMIT}
               onChange={event => setSelected(previous => event.target.checked ? [...previous, key] : previous.filter(value => value !== key))} />
             <span className="min-w-0">

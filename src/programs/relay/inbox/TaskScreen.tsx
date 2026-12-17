@@ -43,7 +43,7 @@ export function SignalFacts({ signal, lang }: { signal: ShownSignal; lang: Lang 
     {envelope ? <ul className="space-y-1 text-sm">
       {signalLines(envelope, lang).map((line, index) => <li key={index} className="break-words">{line}</li>)}
     </ul> : <p className="text-sm text-ink-soft">{ru ? "Текст сигнала сохранён как есть; эта страница его не разбирает." : "The signal text is kept as it is; this page does not read it."}</p>}
-    {envelope && <p className="text-sm"><a className="link" href={`${href("/account", lang)}?report=${encodeURIComponent(envelope.sourceRef.id)}#saved-report`}>
+    {envelope && <p className="text-sm"><a className="link inline-flex min-h-11 items-center" href={`${href("/account", lang)}?report=${encodeURIComponent(envelope.sourceRef.id)}#saved-report`}>
       {ru ? "Отчёт проверки" : "Check report"}</a></p>}
     <p className="break-all font-mono text-xs text-ink-soft" translate="no">{signal.id} · SHA-256 {signal.sha256}</p>
   </li>;
@@ -244,7 +244,7 @@ export function TaskScreen({ id, token, lang, fromRadar = false }: { id: string;
     [ru ? "Вид" : "Kind", `${KIND_LABELS[task.kind][lang]}${task.source ? ` · ${SOURCE_LABELS[task.source]?.[lang] ?? task.source}` : ""}`],
     ...(wallet ? [[ru ? "Кошелёк" : "Wallet", <><span className="break-all font-mono" translate="no">{wallet.address}</span> · {chainLabel(wallet.chain)}</>] as [string, ReactNode]] : []),
     ...(task.kind === "triage" ? [[ru ? "Сигналов" : "Signals", `${task.signal_count} ${ru ? "из 150 в одной задаче" : "of 150 in one task"}`] as [string, ReactNode]] : []),
-    ...(task.case_id ? [[ru ? "Кейс" : "Case", <><a className="link" href={href(`/cases/${task.case_id}`, lang)}>{ru ? "Открыть кейс" : "Open the case"}
+    ...(task.case_id ? [[ru ? "Кейс" : "Case", <><a className="link inline-flex min-h-11 items-center" href={href(`/cases/${task.case_id}`, lang)}>{ru ? "Открыть кейс" : "Open the case"}
       {task.repeat && <> · {ru ? "повтор: сигнал пришёл после закрытия кейса" : "repeat: the signal came after the case was closed"}</>}</a></>] as [string, ReactNode]] : []),
     [ru ? "Открыта" : "Opened", <>{fmtDateTime(task.created_at, lang)}&nbsp;UTC</>],
   ];

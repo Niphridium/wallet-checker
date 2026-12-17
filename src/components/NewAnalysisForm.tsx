@@ -143,7 +143,7 @@ export function NewAnalysisForm({ mode, lang, url, publicKey, initialAddress }: 
       </Button>
     </fieldset>
     {error && <div className="mt-3"><Notice kind="error" live>{error}</Notice></div>}
-    {caseUrl && <a className="link mt-3 inline-block text-sm" href={caseUrl}>{ru ? "Открыть кейс" : "Open case"}</a>}
+    {caseUrl && <a className="link mt-3 inline-flex min-h-11 items-center text-sm" href={caseUrl}>{ru ? "Открыть кейс" : "Open case"}</a>}
   </form>;
 }
 

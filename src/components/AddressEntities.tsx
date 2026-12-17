@@ -26,8 +26,8 @@ export function AddressEntities({ url, publicKey, lang, address, exactOnly = fal
 
 export function GraphEntityPicker({ token, lang, chain, pick }: { token: string; lang: Lang; chain?: Chain; pick: Picker }) {
   const [open, setOpen] = useState(false);
-  return <details onToggle={event => setOpen(event.currentTarget.open)} className="rounded-md border border-rule p-2 text-sm">
-    <summary className="cursor-pointer text-brand">{lang === "ru" ? "Найти адрес по названию" : "Find an address by name"}</summary>
+  return <details onToggle={event => setOpen(event.currentTarget.open)} className="rounded-md border border-rule px-2 text-sm open:pb-2">
+    <summary className="min-h-11 cursor-pointer py-3 text-brand">{lang === "ru" ? "Найти адрес по названию" : "Find an address by name"}</summary>
     {open && <Catalog token={token} lang={lang} address="" exactOnly={false} chain={chain} pick={pick} />}
   </details>;
 }
@@ -155,7 +155,7 @@ function AddressCard({ item, lang, browse, reviewToken, open }: { item: EntityAd
       <p>OFAC SDN{Number.isSafeInteger(ofac.uid) && ofac.uid > 0 ? ` · UID ${ofac.uid}` : ""}</p>
       <p className="text-ink-soft">{ru ? "Публикация списка" : "List publication"} · {ofac.publishDate ? fmtDate(Date.parse(ofac.publishDate), lang) : "—"}</p>
       {ofac.programs.length > 0 && <p className="break-words text-ink-soft">{ofac.programs.join(", ")}</p>}
-      {publicEvidence && <a className="link font-medium" href={publicEvidence} target="_blank" rel="noreferrer">{ru ? "Запись OFAC" : "OFAC record"}</a>}
+      {publicEvidence && <a className="link inline-flex min-h-11 items-center font-medium" href={publicEvidence} target="_blank" rel="noreferrer">{ru ? "Запись OFAC" : "OFAC record"}</a>}
     </section>}
     {personal && <section className="space-y-1 border-l-2 border-rule pl-3 text-sm">
       <h3 className="break-words font-semibold">{personal.label}</h3>
@@ -166,24 +166,24 @@ function AddressCard({ item, lang, browse, reviewToken, open }: { item: EntityAd
       {personal.reason && <p className="break-words">{personal.reason}</p>}
       {personal.source && <p className="break-all text-ink-soft">{ru ? "Указанный источник" : "Recorded source"} · {personal.source}</p>}
       <div className="flex flex-wrap gap-x-4 gap-y-1">
-        <a className="link font-medium" href={`${href("/lists", lang)}?entry=${encodeURIComponent(personal.id)}`}>{ru ? "Запись личного списка" : "Personal list entry"}</a>
-        {privateEvidence && <a className="link font-medium" href={privateEvidence} target="_blank" rel="noreferrer">{ru ? "Открыть указанный источник" : "Open recorded source"}</a>}
+        <a className="link inline-flex min-h-11 items-center font-medium" href={`${href("/lists", lang)}?entry=${encodeURIComponent(personal.id)}`}>{ru ? "Запись личного списка" : "Personal list entry"}</a>
+        {privateEvidence && <a className="link inline-flex min-h-11 items-center font-medium" href={privateEvidence} target="_blank" rel="noreferrer">{ru ? "Открыть указанный источник" : "Open recorded source"}</a>}
       </div>
     </section>}
     {disclosure && <section className="space-y-1 border-l-2 border-rule pl-3 text-sm">
       <h3 className="font-semibold">{disclosure.name}</h3>
       <p>{disclosureRole(disclosure.role, ru)} · {ru ? "по данным самой площадки на" : "reported by the service as of"} {fmtDate(Date.parse(disclosure.sourceDate), lang)}</p>
-      <a className="link font-medium" href={disclosure.sourceUrl} target="_blank" rel="noreferrer">{ru ? "Адрес в публикации сервиса" : "Address in the service disclosure"}</a>
+      <a className="link inline-flex min-h-11 items-center font-medium" href={disclosure.sourceUrl} target="_blank" rel="noreferrer">{ru ? "Адрес в публикации сервиса" : "Address in the service disclosure"}</a>
     </section>}
     {!disclosure && !ofac && !personal && <p className="text-sm text-ink-soft">{ru ? "Для этого адреса нет меток в OFAC SDN, публикациях сервисов или ваших списках." : "No labels in OFAC SDN, service disclosures or your lists."}</p>}
-    {!browse && !personal && <a className="link inline-block text-sm font-medium" href={href(`/lists?${new URLSearchParams({ address: item.address })}`, lang)}>
+    {!browse && !personal && <a className="link inline-flex min-h-11 items-center text-sm font-medium" href={href(`/lists?${new URLSearchParams({ address: item.address })}`, lang)}>
       {ru ? "Добавить личную метку" : "Add a personal label"}
     </a>}
     {reviewToken && <EntityLabelReview address={item.address} token={reviewToken} lang={lang} hasPersonal={Boolean(personal)} />}
     <div className="flex flex-wrap items-center gap-3">
       {browse && <Button size="sm" onClick={open}>{ru ? "Все метки адреса" : "All address labels"}</Button>}
       <a className={buttonClass("secondary", "sm")} href={href("/graphs/new?address=" + encodeURIComponent(item.address), lang)}>{ru ? "Открыть в графе" : "Open in graph"}</a>
-      <a className="link font-medium" href={href("/address-history?address=" + encodeURIComponent(item.address), lang)}>{ru ? "Где встречался адрес" : "Address mentions"}</a>
+      <a className="link inline-flex min-h-11 items-center font-medium" href={href("/address-history?address=" + encodeURIComponent(item.address), lang)}>{ru ? "Где встречался адрес" : "Address mentions"}</a>
     </div>
   </article>;
 }

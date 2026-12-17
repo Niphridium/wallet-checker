@@ -49,9 +49,9 @@ export function CaseVersionChanges({ current, opened, lang, base, load }: {
     finally { setBusy(false); }
   }
 
-  return <details id="case-version-changes" className="rounded-md border border-rule bg-surface scroll-mt-24 p-4">
-    <summary className="cursor-pointer font-semibold">{ru ? "Сравнение сохранённых версий" : "Compare saved versions"}</summary>
-    <form className="mt-4 flex flex-wrap items-end gap-3 text-sm" onSubmit={e => { e.preventDefault(); void run(); }}>
+  return <details id="case-version-changes" className="scroll-mt-24 rounded-md border border-rule bg-surface px-4 open:pb-4">
+    <summary className="min-h-11 cursor-pointer py-3 font-semibold">{ru ? "Сравнение сохранённых версий" : "Compare saved versions"}</summary>
+    <form className="mt-1 flex flex-wrap items-end gap-3 text-sm" onSubmit={e => { e.preventDefault(); void run(); }}>
       {([["from", from, setFrom], ["to", to, setTo]] as const).map(([key, value, setter]) => <Field key={key} required
         label={key === "from" ? (ru ? "Было · версия" : "Before · version") : (ru ? "Стало · версия" : "After · version")}>
         <Input className="w-28" type="number" min={key === "from" ? 1 : 2} max={key === "from" ? last - 1 : last}
@@ -76,7 +76,7 @@ export function CaseVersionChanges({ current, opened, lang, base, load }: {
             : row.after ? (ru ? "Добавлено в версию" : "Added to version") : (ru ? "Убрано из версии" : "Removed from version")}</p>
           <p className="break-all font-mono">{(row.after ?? row.before)?.title}</p>
           <div className="flex flex-wrap gap-3">{([row.before, row.after] as const).map((side, i) => side && <div key={i} className="min-w-0 grow basis-64 rounded-md border border-rule p-2">
-            <a href={base + "?version=" + (i ? to : from) + side.link} target="_blank" rel="noopener noreferrer" className="link">
+            <a href={base + "?version=" + (i ? to : from) + side.link} target="_blank" rel="noopener noreferrer" className="link inline-flex min-h-11 items-center">
               {ru ? "Открыть версию" : "Open version"} {i ? to : from} ↗
             </a>
             <p className="mt-1 whitespace-pre-line break-all text-xs">{side.detail}</p>

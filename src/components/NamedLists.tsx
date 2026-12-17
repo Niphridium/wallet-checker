@@ -231,7 +231,7 @@ function Entries({ token, lang, list, refresh, deleted, wallet, record, showAll 
             {!(row.valid_until && row.valid_until < new Date().toISOString().slice(0, 10))
               && <Button size="sm" disabled={busy} onClick={() => setConfirm(row.id)}>{ru ? "Закончить срок…" : "End entry…"}</Button>}
           </div>
-          <Link className="link inline-block text-sm"
+          <Link className="link inline-flex min-h-11 items-center text-sm"
             href={href("/address-history?" + new URLSearchParams({ address: row.value }), lang)}>{ru ? "Где встречался адрес" : "Where the address appears"}</Link>
           {row.reason && <p className="break-words text-sm">{row.reason}</p>}
           {row.valid_until && <p className="text-xs text-ink-soft">{row.valid_until < new Date().toISOString().slice(0,10) ? (ru ? "Срок истёк" : "Expired") : (ru ? "Действует по" : "Valid through")} · {row.valid_until} UTC</p>}

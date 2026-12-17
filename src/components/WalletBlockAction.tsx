@@ -22,7 +22,7 @@ export function WalletBlockAction({ showStatus, token, url, publicKey, address, 
   const access = token ?? session?.access_token;
   return access ? <>
     {showStatus && <LiveWalletStatus key={address + access} address={address} lang={lang} token={access} />}
-    <a className="inline-flex min-h-10 items-center px-2 text-sm text-brand underline" target="_blank" rel="noopener noreferrer"
+    <a className="link inline-flex min-h-11 items-center px-2 text-sm" target="_blank" rel="noopener noreferrer"
       href={href("/address-history?" + new URLSearchParams({ address }), lang)}>
       {lang === "ru" ? "Где встречался адрес? ↗" : "Find address mentions ↗"}
     </a>
@@ -58,7 +58,7 @@ function BlockDialog({ token, address, lang }: Required<Pick<Props, "token" | "a
   const existing = target ? options?.memberships.find(row => row.list_id === target) : options?.personal;
   const listPath = (id: string) => href(namedWalletPath(id, address), lang);
   const defaultPath = (id: string) => href("/lists?entry=" + id, lang);
-  const openLink = (path: string) => <a className="text-brand underline" target="_blank" rel="noopener noreferrer" href={path}>
+  const openLink = (path: string) => <a className="link inline-flex min-h-11 items-center" target="_blank" rel="noopener noreferrer" href={path}>
     {target ? (ru ? "Открыть список ↗" : "Open list ↗") : (ru ? "Открыть запись ↗" : "Open entry ↗")}
   </a>;
 
@@ -220,7 +220,7 @@ function LiveWalletStatus({ address, lang, token }: Required<Pick<Props, "addres
         {conflict && <p className="font-semibold text-warn-text">{ru ? "Адрес одновременно в чёрном списке и в доверенных." : "Address is both blocked and trusted."}</p>}
         <ul className="space-y-1.5">{matches.map(m => <li key={m.listId ?? m.id} className="break-words">
           <a target="_blank" rel="noopener noreferrer" href={href(m.listId ? namedWalletPath(m.listId, address) : "/lists?entry=" + m.id, lang)}
-            className={`underline underline-offset-2 ${m.category === "blacklist" ? "text-warn-text" : m.category === "trusted" ? "text-brand" : "text-ink"}`}>
+            className={`inline-flex min-h-11 items-center underline underline-offset-2 ${m.category === "blacklist" ? "text-warn-text" : m.category === "trusted" ? "text-brand" : "text-ink"}`}>
             {m.category === "custom" ? (ru ? "Список" : "Custom") : personalCategoryLabel[m.category][lang]} · {m.label} ↗
           </a>
           {m.valid_until && <span className="text-ink-soft"> · {ru ? "по" : "through"} {m.valid_until} UTC</span>}

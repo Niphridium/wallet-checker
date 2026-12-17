@@ -60,7 +60,7 @@ export function ReadRiskSnapshot({ id, token, lang, transaction, sourcesBack, mo
     return () => controller.abort();
   }, [id, token]);
   return <div className="space-y-3">
-    <Link className="link text-sm" href={sourcesBack ?? href("/analysis/history", lang)}>{sourcesBack
+    <Link className="link inline-flex min-h-11 items-center text-sm" href={sourcesBack ?? href("/analysis/history", lang)}>{sourcesBack
       ? (ru ? "К выбору отчёта" : "Choose another report") : (ru ? "История проверок" : "Check history")}</Link>
     {snapshot === undefined ? <p role="status">{ru ? "Открываем сохранённый отчёт…" : "Opening saved report…"}</p>
       : snapshot && sourcesBack ? <SourceSnapshot token={token} snapshot={snapshot} lang={lang} mode={mode} />
@@ -83,7 +83,7 @@ function SourceSnapshot({ token, snapshot, lang, mode }: { token: string; snapsh
       : <FundSources report={report} lang={lang} showHeading={false} outgoing={mode === "fund-destinations"} />}
     {mode !== "fund-sources" && <ReportInvestigationLinks lang={lang} source={{ kind: "saved", id: snapshot.id }} />}
     <WalletBlockAction key={snapshot.id} token={token} address={report.address} lang={lang} />
-    <Link className="link inline-block text-sm" href={href(`/risk-reports?report=${snapshot.id}`, lang)}>
+    <Link className="link inline-flex min-h-11 items-center text-sm" href={href(`/risk-reports?report=${snapshot.id}`, lang)}>
       {lang === "ru" ? "Открыть полный отчёт" : "Open full report"}
     </Link>
   </section>;
@@ -215,7 +215,7 @@ function Snapshot({ token, snapshot, direction, txId, lang }: {
       <h3 className="font-semibold">{ru ? "Ваша политика" : "Your policy"}</h3>
       <p className="mt-1 text-sm text-ink-soft">{ru ? "Схема из раздела «Схемы» решает, что делать с этим отчётом; итог — ваша политика, не оценка сервиса."
         : "A scheme from «Schemes» decides what to do with this report; its outcome is your policy, not the service's rating."}</p>
-      <Link className="link mt-1 inline-block text-sm" href={`${href("/runs", lang)}?report=${snapshot.id}`}>{ru ? "Запустить политику" : "Run a policy"}</Link>
+      <Link className="link mt-1 inline-flex min-h-11 items-center text-sm" href={`${href("/runs", lang)}?report=${snapshot.id}`}>{ru ? "Запустить политику" : "Run a policy"}</Link>
     </section>
     {report.flags.length > 0 && <section className="border-t border-rule pt-3">
       <h3 className="font-semibold">{ru ? "Факторы и наблюдения сохранённого отчёта" : "Saved risk factors and observations"}</h3>
@@ -225,9 +225,9 @@ function Snapshot({ token, snapshot, direction, txId, lang }: {
       })}</ul>
     </section>}
     <FundSources report={report} lang={lang} />
-    {report.chain === "bitcoin" && <Link className="link block text-sm" href={href(fundSourcePath({ chain: report.chain,
+    {report.chain === "bitcoin" && <Link className="link flex min-h-11 items-center text-sm" href={href(fundSourcePath({ chain: report.chain,
       address: report.address, report: snapshot.id, page: 0, mode: "coinjoin" }), lang)}>{ru ? "Признаки CoinJoin" : "CoinJoin patterns"}</Link>}
-    <Link className="link inline-block text-sm" href={href(fundSourcePath({ chain: report.chain,
+    <Link className="link inline-flex min-h-11 items-center text-sm" href={href(fundSourcePath({ chain: report.chain,
       address: report.address, report: snapshot.id, page: 0, mode: "fund-destinations" }), lang)}>
       {ru ? "Куда ушли средства" : "Fund destinations"}
     </Link>
@@ -238,7 +238,7 @@ function Snapshot({ token, snapshot, direction, txId, lang }: {
       {!transactions.length && <p className="mt-2 text-sm text-ink-soft">{ru ? "В отчёте нет транзакций для этого фильтра." : "No transactions in this report match the filter."}</p>}
       <ul className="mt-1 divide-y divide-rule">
         {transactions.map((tx, index) => <li key={`${tx.txId}:${index}`} className="py-2 text-sm">
-          <a className="link break-all font-mono" href={transactionUrl(tx)} target="_blank" rel="noreferrer">{tx.txId}</a>
+          <a className="link inline-flex min-h-11 items-center break-all font-mono" href={transactionUrl(tx)} target="_blank" rel="noreferrer">{tx.txId}</a>
           <p className="text-ink-soft">
             {directionLabel[tx.direction]?.[lang] ?? "—"} · {tx.amount} {tx.asset}
             {tx.timestamp ? ` · ${fmtDateTime(new Date(tx.timestamp).toISOString(), lang)} UTC` : ""}
@@ -247,7 +247,7 @@ function Snapshot({ token, snapshot, direction, txId, lang }: {
       </ul>
       </>}
     </section>
-    <a className="link text-sm" href={`${href("/account", lang)}?report=${snapshot.id}#saved-report`}>
+    <a className="link inline-flex min-h-11 items-center text-sm" href={`${href("/account", lang)}?report=${snapshot.id}#saved-report`}>
       {ru ? "Открыть на странице «Сегодня»" : "Open on the Today page"}
     </a>
   </section>;

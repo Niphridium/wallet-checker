@@ -68,7 +68,7 @@ function SourceMatches({ location, token, lang }: { location: SourceLocation; to
     <h2 className="text-lg font-semibold">{ru ? "Сохранённые отчёты" : "Saved reports"}</h2>
     {!data.reports.length && <p>{page > 0 ? (ru ? "На этой странице отчётов нет." : "No reports on this page.")
       : (ru ? "Сохранённых отчётов по этому адресу нет. Сначала проверьте адрес и сохраните отчёт." : "There are no saved reports for this address. Check the address and save a report first.")}</p>}
-    {!data.reports.length && page === 0 && <Link className="link inline-block text-sm"
+    {!data.reports.length && page === 0 && <Link className="link inline-flex min-h-11 items-center text-sm"
       href={href("/analysis/wallet?" + new URLSearchParams({ address }), lang)}>
       {ru ? "Открыть форму проверки" : "Open wallet check form"}
     </Link>}
