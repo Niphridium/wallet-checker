@@ -3,7 +3,8 @@
 -- task_transition and the same journal row `task.close`, with the code `reviewed` and no reason: the owner has looked at the
 -- signals and gives no verdict. A task that holds a high signal (a sanctions or frozen-list match, or any other high one)
 -- never takes it. Any other close still needs a decision code and a reason of 20 to 2,000 characters, and a suspicion a case.
--- Applied after 20261217040100_named_lists_marks.sql (name order: after the C2 and D1a migrations); it changes no table but
+-- An adding migration, applied before the deploy: after the adding migrations of C2 and D1a and before the copying and
+-- removing ones, whose names sort after it (20261217070000…070300; docs/RELEASE.ru.md). It changes no table but
 -- core_tasks and no function but task_transition. The code list below is the full list of 20261217030000 plus `reviewed`.
 begin;
 

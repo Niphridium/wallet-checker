@@ -98,7 +98,7 @@ test('engine 16: no engine function or table is open to the browser roles; the s
   for (const table of ['flow_defs', 'flow_versions', 'flow_runs']) {
     assert.equal(await one(db, `select relrowsecurity from pg_class where oid = $1::regclass`, [`public.${table}`]), true, table);
   }
-  // The insert without the fresh flag, which the previous release called, is gone after migration 2.
+  // The insert without the fresh flag, which the previous release called, is gone after migration 2 (20261217070300).
   assert.deepEqual((await rows(db, `select p.oid::regprocedure::text as sig from pg_proc p where p.proname = 'wallet_named_insert'`)).map(row => row.sig),
     ['wallet_named_insert(uuid,uuid,jsonb,boolean)']);
   await db.close();
@@ -478,7 +478,7 @@ test('engine 25 (database): a list of a live or requested version needs the fres
     'rejected');
   assert.equal(await call(db, 'wallet_named_live', { p_owner: owner, p_list: waiting }), false);
   assert.equal(await call(db, 'wallet_named_expire', { p_owner: owner, p_list: waiting, p_entry: pinned, p_fresh: false }), 'saved');
-  // Deleting rows is no longer possible for the server role (migration 2).
+  // Deleting rows is no longer possible for the server role (migration 2, 20261217070300).
   await assert.rejects(db.query('delete from public.wallet_named_entries'), { code: '42501' });
   await assert.rejects(db.query('delete from public.wallet_named_lists'), { code: '42501' });
   await db.close();

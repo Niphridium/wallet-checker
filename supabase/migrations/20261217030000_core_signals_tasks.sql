@@ -1,7 +1,8 @@
 -- Wave C2 «Одни „Входящие“», migration 1 of 3: the adding one (plan.md, C2; 01-core-cases.md; contract §6, §7;
 -- ADR-001, ADR-002, ADR-047). New next to old: the previous release keeps writing wallet_monitor_events through the
 -- 7-argument finish_wallet_monitor_scheduled until the deploy; the new release calls the 8-argument one, which hands the
--- signal to emit_signal. Migration 2 (20261217030100) copies the events, migration 3 (20261217030200) removes them.
+-- signal to emit_signal. After the deploy migration 2 (20261217070100) copies the events and migration 3
+-- (20261217070200) removes them; their names sort after every adding migration of the night (docs/RELEASE.ru.md).
 --
 -- 1. core_signals: append-only evidence of a source (a radar check today). The body is the exact envelope text; its sum
 --    is checked by the table (C-22). Columns are derived from the body by emit_signal, never sent separately.
@@ -13,7 +14,7 @@
 -- 4. Space (00-security.md, section 8): the part «signals» of 30 MiB; core_space_caps, core_space and core_space_ok are
 --    replaced here, 20261217010000 and 20261217020000 stay as they are.
 -- 5. monitor.change: adding and removing a radar address writes one journal row (core test 29).
--- 6. read_legacy_alerts: the radar events from before C2 that are no signal, which 20261217030100 keeps as journal rows
+-- 6. read_legacy_alerts: the radar events from before C2 that are no signal, which 20261217070100 keeps as journal rows
 --    `legacy.alert` (ADR-047: they stay in the address history). The new release reads them from its deploy on.
 -- No function here is SECURITY DEFINER; the browser roles get nothing (C-07).
 begin;
@@ -664,7 +665,7 @@ language sql stable security invoker set search_path = '' as $$
 $$;
 
 -- Radar events from before C2 that are no signal (a fall, new transfers, a methodology change, a rise of personal lists
--- only): 20261217030100 keeps each as one journal row `legacy.alert` on its monitor, and its old status changes as rows
+-- only): 20261217070100 keeps each as one journal row `legacy.alert` on its monitor, and its old status changes as rows
 -- `legacy.alert_status` (ADR-047: they stay in the address history). Read-only, newest first, 30 a page and one more to
 -- tell that there are more: the events of a wallet (`wallet:<network>:<address>`) for the address history, or the one
 -- event a case cites by id. Each with its status changes, oldest first.

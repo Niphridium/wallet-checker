@@ -1,6 +1,8 @@
 /* Wave C2 «Одни „Входящие“» in PGlite over the migrations in the order the owner applies them (01-core-cases.md,
    «Тесты первыми»: core tests 2, 3, 4, 5, 8, 9, 10, 18, 19, 23, 26, 29 and the import part of 14). Migration 1 adds the
-   signals, the tasks and their functions next to the alerts; migration 2 copies the alerts; migration 3 removes them. */
+   signals, the tasks and their functions next to the alerts; after the deploy migration 2 copies the alerts and migration 3
+   removes them. Their names sort after every adding migration of the night (docs/RELEASE.ru.md), so the database just
+   before the copy holds all of them and the removing migration of C1. */
 /* eslint-disable @typescript-eslint/no-require-imports */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -11,9 +13,8 @@ const { randomUUID } = require('node:crypto');
 
 const root = path.join(__dirname, '..');
 const migrations = path.join(root, 'supabase', 'migrations');
-const ADDING = '20261217030000_core_signals_tasks.sql';
-const COPYING = '20261217030100_copy_alerts.sql';
-const REMOVING = '20261217030200_drop_alerts.sql';
+const COPYING = '20261217070100_copy_alerts.sql';
+const REMOVING = '20261217070200_drop_alerts.sql';
 const MiB = 1024 * 1024;
 const files = () => fs.readdirSync(migrations).filter(name => name.endsWith('.sql')).sort();
 
@@ -33,9 +34,10 @@ async function supabase() {
 async function apply(db, list) {
   for (const file of list) await db.exec(fs.readFileSync(path.join(migrations, file), 'utf8')).catch(error => { throw new Error(`${file}: ${error.message}`); });
 }
-async function migrated(until) {
+/** Every migration, or every one whose name sorts before `before`: the database the owner has just before that file. */
+async function migrated(before) {
   const db = await supabase();
-  await apply(db, files().filter(name => !until || name <= until));
+  await apply(db, files().filter(name => !before || name < before));
   return db;
 }
 const rows = async (db, sql, args) => (await db.query(sql, args)).rows;
@@ -360,7 +362,7 @@ test('core 10: an envelope with an unknown field, a kind outside the list or per
 
 test('core 19: invented alerts and their history become signals with the same ids, tasks and legacy rows; a difference stops the copy', { timeout: 300_000 }, async () => {
   const fixture = async () => {
-    const db = await migrated(ADDING);
+    const db = await migrated(COPYING);
     const owner = await user(db, 'owner@fixture.invalid');
     const report = async (chain, address, level, score) => one(db, `insert into public.wallet_reports(owner_id, chain, address, report, digest, generated_at)
       values ($1, $2, $3, $4::jsonb, 'fixture', now()) returning id`, [owner, chain, address, JSON.stringify({ chain, address, level, score, verdict: 'risk', complete: true })]);
@@ -444,9 +446,9 @@ test('core 19: invented alerts and their history become signals with the same id
   await broken.db.close();
 });
 
-/** A database after migration 1 with one owner, a TRON address on the radar, its saved report and the old event writer. */
+/** A database just before migration 2 with one owner, a TRON address on the radar, its saved report and the old event writer. */
 async function beforeCopy() {
-  const db = await migrated(ADDING);
+  const db = await migrated(COPYING);
   const owner = await user(db, 'owner@fixture.invalid');
   const report = await one(db, `insert into public.wallet_reports(owner_id, chain, address, report, digest, generated_at)
     values ($1, 'tron', $2, $3::jsonb, 'fixture', now()) returning id`, [owner, TRON,

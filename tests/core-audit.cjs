@@ -1,6 +1,7 @@
 /* Wave C1 «Доказуемые дела» in PGlite over the migrations in the order the owner applies them (01-core-cases.md,
    «Тесты первыми»: core tests 1, 2, 3, 5, 6, 7, 18, 21, 22, 23, 25, the database part of 16 and the dry-run part of 28). Migration 1 adds the
-   journal, the sums and the case header next to the old code; migration 2 removes the old code after the PT checks. */
+   journal, the sums and the case header next to the old code; migration 2 removes the old code after the deploy and the PT checks. Its name
+   sorts after every adding migration of the night (docs/RELEASE.ru.md), so the database just before it holds all of them. */
 /* eslint-disable @typescript-eslint/no-require-imports */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -11,7 +12,7 @@ const { createHash, randomUUID } = require('node:crypto');
 const root = path.join(__dirname, '..');
 const migrations = path.join(root, 'supabase', 'migrations');
 const ADDING = '20261217020000_core_audit.sql';
-const REMOVING = '20261217020100_case_header_only.sql';
+const REMOVING = '20261217070000_case_header_only.sql';
 const MiB = 1024 * 1024;
 const files = () => fs.readdirSync(migrations).filter(name => name.endsWith('.sql')).sort();
 const sha = text => createHash('sha256').update(text, 'utf8').digest('hex');
@@ -65,8 +66,11 @@ test('core 1: after every migration the journal and each C1 function are closed 
   await apply(db, files().filter(name => name <= ADDING));
   const tables = `select count(*)::int from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind = 'r' and n.nspname = 'public'`;
   assert.equal(await one(db, tables), 25, 'migration 1 adds the journal: one more table in public');
+  // The release order: the adding migrations of C2, D1a, MS1 and R2 come next, then migration 2.
+  await apply(db, files().filter(name => name > ADDING && name < REMOVING));
+  assert.equal(await one(db, tables), 31, 'the other adding migrations: core_tasks, core_signals, flow_defs, flow_versions, flow_runs, market_batches');
   await apply(db, [REMOVING]);
-  assert.equal(await one(db, tables), 24, 'migration 2 removes wallet_case_stream_leases');
+  assert.equal(await one(db, tables), 30, 'migration 2 removes wallet_case_stream_leases');
   const grants = await rows(db, `select r.role, p.privilege from (values ('anon'), ('authenticated'), ('service_role')) r(role)
     cross join (values ('select'), ('insert'), ('update'), ('delete'), ('truncate'), ('references'), ('trigger')) p(privilege)
     where has_table_privilege(r.role, 'public.core_audit_log', p.privilege) order by 1, 2`);
@@ -258,7 +262,7 @@ test('core 7 and 18: a suspicion close is signed "approval: self" with code list
   await db.close();
 });
 
-test('core 21: migration 1 fills the sums once, keeps report bytes, and both releases keep working until migration 2', { timeout: 300_000 }, async () => {
+test('core 21: migration 1 fills the sums once, keeps report bytes, and both releases keep working through every adding migration until migration 2', { timeout: 300_000 }, async () => {
   const db = await supabase();
   await apply(db, files().filter(name => name < ADDING));
   const [a, b] = [await user(db, 'a@fixture.invalid'), await user(db, 'b@fixture.invalid')];
@@ -298,8 +302,13 @@ test('core 21: migration 1 fills the sums once, keeps report bytes, and both rel
   await assert.rejects(db.query(`insert into public.wallet_reports(owner_id, chain, address, report, digest, generated_at, stored_sha256) values ($1, 'tron', 'TFixture', '{}'::jsonb, 'x', now(), $2)`,
     [a, 'f'.repeat(64)]), { code: 'WC409' }, 'a given sum must be the sum of the text');
   assert.equal(await count(db, a) + await count(db, b), 2);
+  // The release applies every other adding migration before the deploy; the previous release runs on all of them.
+  await db.exec('reset role');
+  await apply(db, files().filter(name => name > ADDING && name < REMOVING));
+  assert.equal(await count(db, a) + await count(db, b), 2, 'the adding migrations write no journal row');
+  await db.exec('set role service_role');
 
-  // After migration 1: a closed case takes no version; reopen, then a save works. The previous release still runs.
+  // After the adding migrations: a closed case takes no version; reopen, then a save works. The previous release still runs.
   await assert.rejects(commit(db, a, closed, 2, { title: 'Closed' }), { code: 'WC423', message: 'case_locked' });
   assert.equal(await transition(db, a, closed, 0, 'reopen', { reason: REASON }), 'saved');
   assert.equal(await commit(db, a, closed, 2, { title: 'Reopened' }), 3);

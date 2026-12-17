@@ -30,7 +30,8 @@ OLD_RELEASE = ("import sys; sys.path.insert(0, %r); import cases; cases.TABLES =
                % (str(HERE), OLD_TABLES))
 C1 = "20261217020000_core_audit.sql"
 # cases.py of the release before C1. A backup made before C1 restores with it into a database at that migration level;
-# the C1 migrations then add the sums and the journal (README.ru.md). Its list still had the two alert tables of C2.
+# the migrations from C1 on, in name order (docs/RELEASE.ru.md), then add the sums and the journal (README.ru.md). Its
+# list still had the two alert tables of C2.
 PRE_C1_TABLES = tuple(t for t in OLD_TABLES if t not in ("wallet_case_reviews", "wallet_demo_transfer_workspaces")) + ("core_budget",)
 PRE_C1_RELEASE = ("import sys; sys.path.insert(0, %r); import cases; cases.TABLES = %r; cases.main()" % (str(HERE), PRE_C1_TABLES))
 # A radar signal of contract §6 for the C2 tables: emit_signal opens its task and writes one journal row.
@@ -227,7 +228,7 @@ def drill(root, env):
         assert db.execute("select count(*) from core_budget").fetchone()[0] == 0
         assert db.execute("select document->>'notes' from wallet_case_versions where case_id=%s order by version",(case,)).fetchall()==[("first",),("second",)]
         assert base64.b64decode(db.execute("select archive_base64 from wallet_case_packages where case_id=%s",(case,)).fetchone()[0]) == issued
-        # Then the C1 migrations: the sums 'as_found', one backfill row, and a chain that holds.
+        # Then every migration from C1 on, in name order: the sums 'as_found', one backfill row, and a chain that holds.
         for migration in migrations:
             if migration.name >= C1:
                 db.execute(migration.read_text())

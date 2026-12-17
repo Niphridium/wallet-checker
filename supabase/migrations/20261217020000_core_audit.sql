@@ -1,14 +1,15 @@
 -- Wave C1 «Доказуемые дела», migration 1 of 2: the adding one (plan.md, C1; 01-core-cases.md; ADR-003, ADR-004, ADR-005).
 -- New next to old, so the previous release keeps working until the deploy: `closed` stays an ordinary column that
 -- transition_case writes together with `status`; transition_wallet_case and the 4-argument commit_wallet_case stay.
--- Migration 2 (20261217020100) removes them after the PT checks.
+-- Migration 2 (20261217070000) removes them after the deploy and the PT checks: its name sorts after every adding
+-- migration of the night, the order in which the owner applies them (docs/RELEASE.ru.md).
 --
 -- 1. core_sha256: one SHA-256 of a text for the whole database (ADR-005).
 -- 2. core_audit_log: one append-only journal, one hash chain per owner (C-23). A row is written by the SQL function
 --    that makes the change, in the same transaction. Its before-insert trigger takes a lock per owner and sets
 --    `seq`, `at`, `prev_hash`, `detail_sha256`, `hash` and `xact`; other triggers refuse update, delete and truncate.
---    `xact` (the transaction that wrote the row, outside the hash) lets migration 2 require a row about a case from
---    the same transaction as any change of its header or a new version (security review of C1, F3).
+--    `xact` (the transaction that wrote the row, outside the hash) lets migration 2 (20261217070000) require a row
+--    about a case from the same transaction as any change of its header or a new version (security review of C1, F3).
 -- 3. Sums of evidence: wallet_case_versions.sha256 and wallet_reports.stored_sha256 over the exact `::text` of the
 --    jsonb (ADR-005, variant Б). New rows get them on insert ('insert'); existing rows once here ('as_found').
 -- 4. The case header (ADR-003): status, disposition, priority, due_at, rev. transition_case changes only the header
@@ -199,7 +200,7 @@ alter table public.wallet_reports enable trigger wallet_reports_immutable;
 -- Nothing on the site rewrites or removes a saved report (C-22, C-34).
 revoke update, delete, truncate on public.wallet_reports from service_role;
 
--- The case header (ADR-003). `closed` stays an ordinary column until migration 2.
+-- The case header (ADR-003). `closed` stays an ordinary column until migration 2 (20261217070000).
 alter table public.wallet_cases
   add column status text not null default 'in_work' constraint wallet_cases_status_check check (status in ('in_work', 'closed')),
   -- Disposition codes, list version 2 (src/core/cases/codes.ts). 'not_recorded' only for cases closed before C1.
@@ -265,7 +266,7 @@ begin
 end;
 $$;
 
--- The previous release calls the old signature until the deploy; migration 2 drops it.
+-- The previous release calls the old signature until the deploy; migration 2 (20261217070000) drops it.
 create or replace function public.commit_wallet_case(p_owner uuid, p_case uuid, p_base integer, p_document jsonb)
 returns integer language plpgsql security invoker set search_path = '' as $$
 begin

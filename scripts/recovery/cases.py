@@ -26,9 +26,10 @@ TABLES = (
     # The uploaded market files of 20261217050000_market_batches.sql, before the signals that point at their lines.
     "market_batches",
     # Signals and tasks of 20261217030000_core_signals_tasks.sql: a task before the signals it holds. They replace the two
-    # alert tables that 20261217030200_drop_alerts.sql removed. A backup made before C2 still lists those tables, so this
-    # release refuses it: restore it with the release of its time into a database before C2, then apply the C2
-    # migrations, which keep every alert as a signal or a journal row and reconcile their numbers (README.ru.md).
+    # alert tables that 20261217070200_drop_alerts.sql removed. A backup made before C2 still lists those tables, so this
+    # release refuses it: restore it with the release of its time into a database before C2, then apply the later
+    # migrations in name order (docs/RELEASE.ru.md), which keep every alert as a signal or a journal row and reconcile
+    # their numbers (README.ru.md).
     "core_tasks", "core_signals",
     # Schemes, their versions and runs (20261217040000_relay_flows.sql). A version and a segment keep their sums: the
     # database checks each text against its sum, and derives the columns of a segment from its text again.

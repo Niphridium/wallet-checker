@@ -308,7 +308,7 @@ function radarApp(db, next = () => undefined) {
     '@/lib/storage/check-snapshots': {},
   });
 }
-/** list_monitored_wallets (20261217030200_drop_alerts.sql): the owner's addresses that are not removed, with their current report. */
+/** list_monitored_wallets (20261217070200_drop_alerts.sql): the owner's addresses that are not removed, with their current report. */
 const listMonitored = tables => ({ p_owner }) => ({ data: tables.wallet_monitors.filter(monitor => monitor.owner_id === p_owner && monitor.next_check_at !== 'infinity')
   .map(monitor => {
     const current = tables.wallet_reports.find(row => row.id === monitor.current_report_id)?.report;

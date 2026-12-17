@@ -5,7 +5,7 @@ import { subjectWallet } from "@/core/signals/model";
 
 /**
  * A radar signal from before «Входящие» that became no signal of C2 (no rise of risk; ADR-047, «Компромиссы»):
- * 20261217030100_copy_alerts.sql keeps it as the journal row `legacy.alert` on its monitor and its status changes as
+ * 20261217070100_copy_alerts.sql keeps it as the journal row `legacy.alert` on its monitor and its status changes as
  * `legacy.alert_status` rows; read_legacy_alerts (20261217030000) reads them. Nothing changes them any more: the address
  * history lists them and a case that cites one shows it, read-only.
  */
