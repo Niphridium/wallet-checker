@@ -1524,6 +1524,11 @@ function CaseEditor({ initialWallet, token, ownerId, lang, source, id, initialVe
                   {directLinks.missing.length > directLinks.capacity && " · " + (ru ? "Свободно мест для отчётов" : "Report slots available") + " · " + directLinks.capacity}</span>
               </div>}
             </Disclosure></div>}
+            caseMenu={!preview && (meaningfulDraft || olderDraft) ? [
+              { key: "draft-download", label: ru ? "Скачать черновик" : "Download draft", disabled: busy, onSelect: exportDraft },
+              { key: "draft-discard", label: ru ? "Отбросить черновик…" : "Discard draft…", disabled: busy || Boolean(checkingAddress),
+                onSelect: () => setConfirmDiscard(true) },
+            ] : undefined}
             toolbar={(showConnection, toolsOpen) => <div className="space-y-2 empty:hidden">
               {preview && <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-sm text-ink-soft">{ru ? `Сохранённая версия ${preview.version}` : `Saved version ${preview.version}`}</span>
@@ -1543,12 +1548,6 @@ function CaseEditor({ initialWallet, token, ownerId, lang, source, id, initialVe
                 {olderDraft && <Button size="sm" disabled={busy || Boolean(comparison)} onClick={() => void compareDraft()}>
                   {ru ? "Сравнить версии" : "Compare versions"}
                 </Button>}
-                {(meaningfulDraft || olderDraft) && <>
-                  <Button size="sm" disabled={busy} onClick={exportDraft}>{ru ? "Скачать черновик" : "Download draft"}</Button>
-                  <Button size="sm" disabled={busy || Boolean(checkingAddress)} onClick={() => setConfirmDiscard(true)}>
-                    {ru ? "Отбросить черновик" : "Discard draft"}
-                  </Button>
-                </>}
               </div>}
               {!preview && conflict && !olderDraft && <Button size="sm" disabled={busy} onClick={() => void showVersion()}>
                 {ru ? "Загрузить последнюю версию" : "Load the latest version"}
