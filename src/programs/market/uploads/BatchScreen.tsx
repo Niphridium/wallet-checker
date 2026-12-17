@@ -15,7 +15,7 @@ import { headingDate, marketError, minuteText, spanText, type BatchCheck, type B
 import { DataBadge } from "./Market";
 
 /** Facts as a list of terms and values; on a phone each value sits under its term. */
-export function Facts({ rows }: { rows: [string, ReactNode][] }) {
+function Facts({ rows }: { rows: [string, ReactNode][] }) {
   return <dl className="grid gap-x-6 gap-y-2 rounded-md border border-rule bg-surface p-4 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] sm:p-5">
     {rows.map(([term, value]) => <div key={term} className="contents">
       <dt className="text-sm text-ink-soft">{term}</dt>

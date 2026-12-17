@@ -25,7 +25,7 @@ export type BatchPage = { rows: BatchRow[]; next: string | null };
 export type BatchCheck = { matches: boolean; computed: string; stored: string; journal: string | null };
 
 /** One situation line of an upload, with the task of «Входящие» that holds its signal. */
-export type SituationRow = Pick<BundleSituation, "id" | "start" | "end" | "minutes" | "coverage" | "promote"> & {
+type SituationRow = Pick<BundleSituation, "id" | "start" | "end" | "minutes" | "coverage" | "promote"> & {
   line: number;
   symbol: string;
   rules: string[];
