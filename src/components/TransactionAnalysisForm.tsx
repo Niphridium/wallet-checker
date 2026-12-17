@@ -5,7 +5,7 @@ import { GraphWalletMonitor } from "./GraphWalletMonitor";
 import { WalletBlockAction } from "./WalletBlockAction";
 import Link from "next/link";
 import { BitcoinTransactionPattern } from "./BitcoinOutputReview";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ofacRecordUrl } from "@/lib/entities/model";
 import { fmtDateTime, href, type Lang } from "@/lib/i18n";
 import { transactionUrl } from "@/lib/risk/evidence";
@@ -17,12 +17,13 @@ import { Input, Select, Field } from "@/components/ui/Field";
 import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Notice";
 import { SignInPrompt } from "@/components/ui/EmptyState";
+import { Badge, StatusBadge } from "@/components/ui/Badge";
 
-const panel = "rounded-md border border-rule bg-surface min-w-0 p-4 sm:p-5";
+const panel = "min-w-0 rounded-card border border-rule bg-surface p-5 shadow-card sm:p-6";
 
 const copy = {
   ru: {
-    network: "Сеть", hash: "Хеш транзакции", submit: "Найти транзакцию", loading: "Получаем данные блокчейна…",
+    network: "Сеть", hash: "Хеш транзакции", submit: "Найти транзакцию", searching: "Ищем…", loading: "Получаем данные блокчейна…",
     invalid_query: "Введите хеш из 64 шестнадцатеричных символов.", rate_limit: "Дневной лимит проверок исчерпан. Новые проверки — после 00:00\u00a0UTC.",
     not_found: "Транзакция пока не найдена в выбранной сети. Проверьте сеть и хеш.",
     provider_unavailable: "Источник данных временно недоступен. Повторите запрос позже.",
@@ -45,7 +46,7 @@ const copy = {
     savedMissing: "Сохранённый результат недоступен.", newSearch: "Найти другую транзакцию",
   },
   en: {
-    network: "Network", hash: "Transaction hash", submit: "Find transaction", loading: "Loading blockchain data…",
+    network: "Network", hash: "Transaction hash", submit: "Find transaction", searching: "Searching…", loading: "Loading blockchain data…",
     invalid_query: "Enter a 64-character hexadecimal hash.", rate_limit: "The daily check limit is used up. New checks start after 00:00\u00a0UTC.",
     not_found: "The transaction could not be found on this network. Check the network and hash.",
     provider_unavailable: "The data provider is temporarily unavailable. Try again later.",
@@ -79,20 +80,14 @@ export function TransactionAnalysisForm({ lang, url, publicKey, initial }: {
   const [hash, setHash] = useState(initial?.hash ?? "");
   const [result, setResult] = useState<LiveTransactionAnalysis>();
   const [error, setError] = useState<LookupError>();
-  const [busy, setBusy] = useState(false);
+  // A hash handed over by the check field (or a link) is looked up at once.
+  const [busy, setBusy] = useState(Boolean(initial));
   const running = useRef(false);
   const lookup = parseTransactionLookup(network, hash);
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (running.current) return;
-    setResult(undefined);
-    setError(undefined);
-    if (!lookup) { setError("invalid_query"); return; }
-    running.current = true;
-    setBusy(true);
+  async function find(target: TransactionLookup) {
     try {
-      const reply = await fetch(`/api/transaction-analysis?${transactionSearchQuery(lookup.chain, lookup.hash)}`, { cache: "no-store" });
+      const reply = await fetch(`/api/transaction-analysis?${transactionSearchQuery(target.chain, target.hash)}`, { cache: "no-store" });
       if (reply.ok) setResult(await reply.json() as LiveTransactionAnalysis);
       else setError(reply.status === 404 ? "not_found" : reply.status === 429 ? "rate_limit" : "provider_unavailable");
     } catch {
@@ -103,20 +98,40 @@ export function TransactionAnalysisForm({ lang, url, publicKey, initial }: {
     }
   }
 
-  return <div className="space-y-4">
-    <Link className="link inline-flex min-h-11 items-center text-sm" href={href(transactionHistoryPath(), lang)}>{t.history}</Link>
+  const findInitial = useEffectEvent(() => {
+    if (!initial || running.current) return;
+    running.current = true;
+    void find(initial);
+  });
+  useEffect(() => findInitial(), []);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (running.current) return;
+    setResult(undefined);
+    setError(undefined);
+    if (!lookup) { setError("invalid_query"); return; }
+    running.current = true;
+    setBusy(true);
+    await find(lookup);
+  }
+
+  return <div className="space-y-5">
     <form className={panel} onSubmit={event => void submit(event)}>
-      <fieldset disabled={busy} className="grid min-w-0 items-end gap-3 sm:grid-cols-[8rem_minmax(0,1fr)_auto]">
+      <fieldset disabled={busy} className="grid min-w-0 items-end gap-3 sm:grid-cols-[9rem_minmax(0,1fr)_auto]">
         <Field label={t.network}><Select className="w-full" value={network} onChange={event => setNetwork(event.target.value === "bitcoin" ? "bitcoin" : "tron")}>
           <option value="tron">TRON</option><option value="bitcoin">Bitcoin</option>
         </Select></Field>
         <div className="min-w-0"><Field label={t.hash} required><Input mono className="w-full" value={hash} onChange={event => setHash(event.target.value)} maxLength={80} spellCheck={false} autoComplete="off" /></Field></div>
-        <Button type="submit" variant="primary">{t.submit}</Button>
+        <Button type="submit" variant="primary" loading={busy} loadingLabel={t.searching}>{t.submit}</Button>
       </fieldset>
-      {lookup && url && publicKey && <Link className="link mt-3 inline-flex min-h-11 items-center text-sm" prefetch={false}
-        href={href(transactionHistoryPath(lookup), lang)}>{t.findInHistory}</Link>}
+      <div className="mt-3 flex flex-wrap gap-x-5 text-sm">
+        {lookup && url && publicKey && <Link className="link inline-flex min-h-11 items-center" prefetch={false}
+          href={href(transactionHistoryPath(lookup), lang)}>{t.findInHistory}</Link>}
+        <Link className="link inline-flex min-h-11 items-center" href={href(transactionHistoryPath(), lang)}>{t.history}</Link>
+      </div>
     </form>
-    {busy && <p role="status" className="text-sm text-ink-soft">{t.loading}</p>}
+    {busy && <p role="status" className="type-small text-ink-soft">{t.loading}</p>}
     {error && <Notice kind="warn" live>{t[error]}</Notice>}
     {result && <TransactionResult token={session?.access_token} key={`${result.transaction.chain}:${result.transaction.txId}`} result={result} lang={lang} action={
       result.saveKey && session ? <SaveAnalysis key={`${session.user.id}:${result.saveKey.id}`} analysis={result} token={session.access_token} lang={lang} />
@@ -207,16 +222,15 @@ function TransactionResult({ result, lang, action, token }: { token?: string; re
     ...(tx.timestamp !== undefined ? [[t.date, `${fmtDateTime(new Date(tx.timestamp).toISOString(), lang)} UTC`]] : []),
     ...(tx.feeUnits !== undefined ? [[t.fee, formatTransactionAmount(tx.feeUnits, btc ? "BTC" : "TRX", lang)]] : []),
   ];
-  const statusColor = tx.status === "confirmed" ? "bg-ok-bg text-ok" : "border border-rule text-warn-text";
   return <div className="space-y-4">
     <section className={panel} aria-labelledby="transaction-details">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-lg font-semibold" id="transaction-details">{t.detail}</h2>
-        <span className={`rounded-md px-2 py-1 text-xs font-semibold ${statusColor}`}>{t[tx.status]}</span>
+        <h2 className="type-h2" id="transaction-details">{t.detail}</h2>
+        {tx.status === "confirmed" ? <StatusBadge status="ok">{t.confirmed}</StatusBadge> : <Badge tone={tx.status === "failed" ? "danger" : "warn"}>{t[tx.status]}</Badge>}
       </div>
-      <p className="mt-2 break-all font-mono text-sm text-ink-soft">{btc ? "BTC" : "TRON"} · {tx.txId}</p>
+      <p className="type-mono mt-2 break-all text-ink-soft">{btc ? "BTC" : "TRON"} · {tx.txId}</p>
       {!!details.length && <dl className="mt-4 grid gap-3 border-t border-rule pt-4 sm:grid-cols-3">
-        {details.map(([label, value]) => <div key={label}><dt className="text-xs text-ink-soft">{label}</dt><dd className="text-sm">{value}</dd></div>)}
+        {details.map(([label, value]) => <div key={label}><dt className="type-kicker">{label}</dt><dd className="mt-1 text-sm font-semibold">{value}</dd></div>)}
       </dl>}
       <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm">
         <a className="link inline-flex min-h-11 items-center" href={transactionUrl({ txId: tx.txId, asset: btc ? "BTC" : "USDT" })} target="_blank" rel="noreferrer">{t.explorer}</a>
@@ -241,7 +255,7 @@ function TransactionResult({ result, lang, action, token }: { token?: string; re
         </dl>
       </div>} />}
     <section className={panel}>
-      <h2 className="text-lg font-semibold">{t.ofac}</h2>
+      <h2 className="type-h2">{t.ofac}</h2>
       {screening.publishDate && <p className="mt-2 text-xs text-ink-soft">{t.publishedAt} · {screening.publishDate}</p>}
       {!hasAddresses && <p className="mt-2 text-sm text-ink-soft">{t.uncheckedOfac}</p>}
       {hasAddresses && !screening.available && <p className="mt-2 text-sm text-warn-text">{t.unavailableOfac}</p>}
@@ -294,7 +308,7 @@ function TransactionRows<Row>({ title, rows, render, more, empty }: {
 }) {
   const [limit, setLimit] = useState(20);
   return <section className={panel}>
-    <h2 className="text-lg font-semibold">{title} <span className="text-sm font-normal text-ink-soft">· {rows.length}</span></h2>
+    <h2 className="type-h2">{title} <span className="type-meta text-ink-soft">· {rows.length}</span></h2>
     {!rows.length && empty && <p className="mt-2 text-sm text-ink-soft">{empty}</p>}
     <ol className="mt-2 divide-y divide-rule">{rows.slice(0, limit).map((row, index) => <li key={index} className="py-2 text-sm">{render(row)}</li>)}</ol>
     {rows.length > limit && <Button variant="quiet" size="sm" className="mt-2" onClick={() => setLimit(limit + 20)}>{more}</Button>}
