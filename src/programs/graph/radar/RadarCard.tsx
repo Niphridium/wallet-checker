@@ -28,7 +28,7 @@ import { useBrowserSession } from "@/lib/storage/use-session";
 import { failureText } from "./failure";
 import { hasRadarScore, radarEnd, radarTrend, type HistoryEntry, type RadarCard as CardData, type RadarPoint } from "./history";
 import { monitorActionError, walletName, type MonitoredWallet } from "./model";
-import type { RiseReason } from "./rise";
+import { RISE_POINTS, type RiseReason } from "./rise";
 import { monitorWindow } from "./schedule";
 
 /**
@@ -315,8 +315,8 @@ export function RiseRules({ lang }: { lang: Lang }) {
   const ru = lang === "ru";
   return <div className="space-y-4">
     <ul className="list-disc space-y-1 pl-5 text-sm">
-      <li>{ru ? "Сигнал приходит во «Входящие», только когда риск вырос: новое совпадение с OFAC SDN или списком заморозки USDT, новый или более тяжёлый фактор, более высокий уровень или балл на 5 и больше выше опорного — самого низкого сравнимого балла после прошлого сигнала."
-        : "A signal reaches the inbox only when the risk rises: a new OFAC SDN or USDT freeze list match, a new or graver factor, a higher level, or a score 5 or more above the reference, the lowest comparable score since the last signal."}</li>
+      <li>{ru ? `Сигнал приходит во «Входящие», только когда риск вырос: новое совпадение с OFAC SDN или списком заморозки USDT, новый или более тяжёлый фактор, более высокий уровень или балл на ${RISE_POINTS} и больше выше опорного — самого низкого сравнимого балла после прошлого сигнала.`
+        : `A signal reaches the inbox only when the risk rises: a new OFAC SDN or USDT freeze list match, a new or graver factor, a higher level, or a score ${RISE_POINTS} or more above the reference, the lowest comparable score since the last signal.`}</li>
       <li>{ru ? "Снижение риска, новые переводы и пропавший фактор остаются в истории адреса: сигнала нет." : "A fall, new transfers and a factor that went away stay in the address history: no signal."}</li>
       <li>{ru ? "Баллы разных методик не сравниваются: после смены методики сигнал дают только новые совпадения со списками. Неполная проверка сигнала не даёт."
         : "Scores of different methodologies are not compared: after a change only new list matches give a signal. An incomplete check gives none."}</li>

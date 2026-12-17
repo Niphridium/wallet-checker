@@ -1,8 +1,8 @@
 import type { PersonalMatch } from "@/lib/lists/server";
 import type { FlagCode, RiskLevel, RiskReport, Severity } from "@/lib/risk/types";
 
-/** A score rise over the reference that is a signal (ADR-047): Merey's own heuristic, awaiting the owner's confirmation. */
-export const RISE_POINTS = 5;
+/** A score rise over the reference that is a signal (ADR-047): Merey's own heuristic; the owner set it to 6 on 2026-12-17. */
+export const RISE_POINTS = 6;
 
 /** Why a radar check is a signal. C2 maps a list match to a strong signal, a new flag or level to medium, a score rise to weak. */
 export type RiseReason =
@@ -81,7 +81,7 @@ export function riseReasons(previous: RiskReport, current: RiskReport): RiseReas
 }
 
 /**
- * Whether the risk of the address rose since the previous check (ADR-047): riseReasons with a score counted only 5 points
+ * Whether the risk of the address rose since the previous check (ADR-047): riseReasons with a score counted only RISE_POINTS
  * above the reference. A fall, new transfers and a vanished flag are history only. `baseline` is the reference score;
  * null when no saved report is comparable. An incomplete check is never a rise.
  */

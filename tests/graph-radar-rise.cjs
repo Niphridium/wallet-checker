@@ -49,24 +49,24 @@ const { riskRise, riseReasons, riseReference, RISE_POINTS } = radar('src/program
 const { reportChanges, historyEntry } = radar('src/programs/graph/radar/changes.ts');
 const { radarComparison, radarEnd, radarTrend, riseDays } = radar('src/programs/graph/radar/history.ts');
 
-test('score: 40 → 44 is history without a signal, 40 → 45 is a signal', () => {
-  assert.equal(RISE_POINTS, 5);
-  assert.equal(riskRise(report(40), report(44), 40), null);
-  assert.deepEqual(reportChanges(report(40), report(44), 40), { risk: { before: 'medium', after: 'medium', score: 44, previousScore: 40 } });
-  const rose = reportChanges(report(40), report(45), 40);
-  assert.deepEqual(rose.rise, [{ kind: 'score', reference: 40, score: 45 }]);
-  assert.deepEqual(rose.risk, { before: 'medium', after: 'medium', score: 45, previousScore: 40 });
+test('score: 40 → 45 is history without a signal, 40 → 46 is a signal (threshold 6, owner 2026-12-17)', () => {
+  assert.equal(RISE_POINTS, 6);
+  assert.equal(riskRise(report(40), report(45), 40), null);
+  assert.deepEqual(reportChanges(report(40), report(45), 40), { risk: { before: 'medium', after: 'medium', score: 45, previousScore: 40 } });
+  const rose = reportChanges(report(40), report(46), 40);
+  assert.deepEqual(rose.rise, [{ kind: 'score', reference: 40, score: 46 }]);
+  assert.deepEqual(rose.risk, { before: 'medium', after: 'medium', score: 46, previousScore: 40 });
 });
 
-test('score: 40 → 38 → 43 is a signal against the reference 38; a slow rise is compared with the lowest score (CA-7)', () => {
-  const reference = riseReference([report(40), report(38)], report(38), report(43));
+test('score: 40 → 38 → 44 is a signal against the reference 38; a slow rise is compared with the lowest score (CA-7)', () => {
+  const reference = riseReference([report(40), report(38)], report(38), report(44));
   assert.equal(reference, 38);
-  assert.deepEqual(riskRise(report(38), report(43), reference), [{ kind: 'score', reference: 38, score: 43 }]);
+  assert.deepEqual(riskRise(report(38), report(44), reference), [{ kind: 'score', reference: 38, score: 44 }]);
   // 1–2 points a day: yesterday's score is 44, the lowest since the last signal is 40.
-  assert.deepEqual(riskRise(report(44), report(45), riseReference([report(40), report(42), report(44)], report(44), report(45))),
-    [{ kind: 'score', reference: 40, score: 45 }]);
+  assert.deepEqual(riskRise(report(44), report(46), riseReference([report(40), report(42), report(44)], report(44), report(46))),
+    [{ kind: 'score', reference: 40, score: 46 }]);
   // The reference never lies above the previous check, whatever the caller passes.
-  assert.deepEqual(riskRise(report(38), report(43), 41), [{ kind: 'score', reference: 38, score: 43 }]);
+  assert.deepEqual(riskRise(report(38), report(44), 41), [{ kind: 'score', reference: 38, score: 44 }]);
   // A score that did not move since the previous check is not a new rise.
   assert.equal(riskRise(report(45), report(45), 40), null);
   // Another methodology or coverage, an incomplete or insufficient report never sets the reference.
@@ -168,8 +168,9 @@ test('riseReasons (R2): every way the risk is above the previous report, one poi
   // A personal list match is a reason the owner sees on the card; it never enters a signal (C-33).
   const match = { address: TRON, category: 'blacklist', label: 'One', reason: 'Reason', source: 'Fixture', scope: 'address', updated_at: 'old' };
   assert.deepEqual(riseReasons(report(40), report(40, { personalMatches: [match] })), [{ kind: 'personal_list', scope: 'address' }]);
-  // riskRise is riseReasons with the rule of a signal: the reference score and 5 points.
-  assert.deepEqual(riskRise(report(41), report(43), 38), [{ kind: 'score', reference: 38, score: 43 }]);
+  // riskRise is riseReasons with the rule of a signal: the reference score and RISE_POINTS (6).
+  assert.equal(riskRise(report(41), report(43), 38), null, '5 points over the reference is no signal');
+  assert.deepEqual(riskRise(report(41), report(44), 38), [{ kind: 'score', reference: 38, score: 44 }]);
   assert.deepEqual(riseReasons(report(41), report(43)), [{ kind: 'score', reference: 41, score: 43 }]);
 });
 
@@ -397,7 +398,7 @@ test('done when: an invented history of 7 checks gives 2 signals in one task ins
     report(41),                                               // 2: 3 points over the reference 38: history
     report(41, { evidence: [{ txId: tx }] }),                  // 3: a new transfer: history
     { ...report(0), complete: false, sources: [{ id: 'onchain', status: 'error', note: { kind: 'error' } }] }, // 4: incomplete
-    report(43, { evidence: [{ txId: tx }] }),                  // 5: 2 points over yesterday, 5 over the reference 38: signal
+    report(44, { evidence: [{ txId: tx }] }),                  // 5: 3 points over yesterday, 6 over the reference 38: signal
     report(92, { flags: [OFAC], evidence: [{ txId: tx }] }),   // 6: an OFAC match: signal
     report(92, { flags: [OFAC], evidence: [{ txId: tx }], personalMatches: [blocklist] }), // 7: a personal list match alone: no signal (C-33)
   ];
@@ -425,9 +426,9 @@ test('done when: an invented history of 7 checks gives 2 signals in one task ins
   // Two signals, both in the one task of the wallet; each names the report its check saved.
   const signals = tables.core_signals.map(row => JSON.parse(row.body));
   assert.deepEqual(signals.map(signal => [signal.kind, signal.severity, signal.facts.reasons]), [
-    ['wallet.risk_changed', 'low', [{ kind: 'score', reference: 38, score: 43 }]],
-    // After the signal at 43 the reference starts again from 43.
-    ['wallet.listed', 'high', [{ kind: 'list', code: 'OFAC_SDN_MATCH' }, { kind: 'level', before: 'medium', after: 'high' }, { kind: 'score', reference: 43, score: 92 }]],
+    ['wallet.risk_changed', 'low', [{ kind: 'score', reference: 38, score: 44 }]],
+    // After the signal at 44 the reference starts again from 44.
+    ['wallet.listed', 'high', [{ kind: 'list', code: 'OFAC_SDN_MATCH' }, { kind: 'level', before: 'medium', after: 'high' }, { kind: 'score', reference: 44, score: 92 }]],
   ]);
   assert.deepEqual(signals.map(signal => signal.sourceRef.id), ['report-6', 'report-7']);
   assert.ok(signals.every(signal => signal.groupKey === 'wallet:tron:' + TRON && signal.subjects[0] === signal.groupKey && signal.source === 'monitor'));
@@ -442,7 +443,7 @@ test('done when: an invented history of 7 checks gives 2 signals in one task ins
   const [wallet] = (await get(monitoring, '/api/monitoring')).wallets;
   assert.deepEqual(wallet.task, { id: tables.core_tasks[0].id, state: 'open', signal_count: 2, updated_at: day(6) });
   // Its history: the radar reports of the address, newest first; neither the batch check nor another owner's report (R2).
-  assert.deepEqual(wallet.history.map(point => [point.id, point.score]), [['report-8', 92], ['report-7', 92], ['report-6', 43], ['report-5', 41],
+  assert.deepEqual(wallet.history.map(point => [point.id, point.score]), [['report-8', 92], ['report-7', 92], ['report-6', 44], ['report-5', 41],
     ['report-4', 41], ['report-3', 38], ['report-0', 40]]);
   // Another owner sees nothing.
   assert.equal((await get(account, '/api/account', 'owner-b')).inboxCount, 0);
