@@ -5,6 +5,7 @@ import { href, type Lang } from "@/lib/i18n";
 import { monitorActionError, monitorAddressPath } from "@/programs/graph/radar/model";
 import { useBrowserSession } from "@/lib/storage/use-session";
 import { ownerFetch } from "@/lib/api/client";
+import { Button } from "@/components/ui/Button";
 import { Switch } from "@/components/ui/Switch";
 
 type Monitor = { id: string; active: boolean };
@@ -30,6 +31,7 @@ function Watch({ address, lang, token }: { address: string; lang: Lang; token: s
   const ru = lang === "ru";
   const [monitor, setMonitor] = useState<Monitor | null>();
   const [revision, setRevision] = useState(0);
+  const [readFailed, setReadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   useEffect(() => {
@@ -40,9 +42,9 @@ function Watch({ address, lang, token }: { address: string; lang: Lang; token: s
         const result = await response.json();
         if (!controller.signal.aborted) setMonitor(result.monitor);
       })
-      .catch(() => { if (!controller.signal.aborted) setMessage(ru ? "Не удалось узнать, на радаре ли адрес." : "Could not load the monitoring status."); });
+      .catch(() => { if (!controller.signal.aborted) setReadFailed(true); });
     return () => controller.abort();
-  }, [address, revision, token, ru]);
+  }, [address, revision, token]);
 
   async function change(on: boolean) {
     if (busy || monitor === undefined) return;
@@ -59,13 +61,20 @@ function Watch({ address, lang, token }: { address: string; lang: Lang; token: s
     finally { setBusy(false); }
   }
 
-  return <div className="min-w-0">
+  // The switch sits in the row of node actions; the lines under it wrap after the whole row.
+  const line = "order-last basis-full text-xs";
+  return <>
     <Switch checked={Boolean(monitor?.active)} disabled={busy || monitor === undefined} onChange={on => void change(on)}>
       {ru ? "На радаре" : "On radar"}
     </Switch>
-    {monitor && <p className="text-xs text-ink-soft">{monitor.active ? "" : (ru ? "На паузе · " : "Paused · ")}
-      <a className="link" target="_blank" rel="noopener noreferrer" href={href("/radar?wallet=" + monitor.id, lang)}>{ru ? "Карточка на радаре ↗" : "Radar card ↗"}</a></p>}
-    {monitor === null && <p className="text-xs text-ink-soft">{ru ? "Включение запустит первую проверку по OFAC и ончейн-данным." : "Turning it on runs a first OFAC and on-chain check."}</p>}
-    {message && <p role="alert" className="text-xs text-warn-text">{message}</p>}
-  </div>;
+    {monitor && <p className={`${line} text-ink-soft`}>{monitor.active ? "" : (ru ? "На паузе · " : "Paused · ")}
+      <a className="link inline-flex min-h-11 items-center" target="_blank" rel="noopener noreferrer" href={href("/radar?wallet=" + monitor.id, lang)}>
+        {ru ? "Карточка на радаре ↗" : "Radar card ↗"}</a></p>}
+    {monitor === null && <p className={`${line} text-ink-soft`}>{ru ? "Включение запустит первую проверку по OFAC и ончейн-данным." : "Turning it on runs a first OFAC and on-chain check."}</p>}
+    {readFailed && <p role="status" className={`${line} flex flex-wrap items-center gap-x-2 text-ink-soft`}>
+      {ru ? "Не удалось узнать, на радаре ли адрес." : "Could not load the monitoring status."}
+      <Button size="sm" onClick={() => { setReadFailed(false); setRevision(n => n + 1); }}>{ru ? "Повторить" : "Retry"}</Button>
+    </p>}
+    {message && <p role="alert" className={`${line} text-warn-text`}>{message}</p>}
+  </>;
 }

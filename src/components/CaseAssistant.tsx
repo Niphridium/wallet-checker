@@ -47,12 +47,12 @@ export function CaseAssistant({ view, lang, standalone = false, threadId, onQues
     onQuestion?.(question);
   }
 
-  return <section id="case-assistant" aria-labelledby="case-assistant-title" className="rounded-md border border-rule bg-surface min-w-0 scroll-mt-24 space-y-4 p-4 sm:p-5">
+  return <section id="case-assistant" aria-labelledby="case-assistant-title" className="min-w-0 scroll-mt-24 space-y-4 rounded-card border border-rule bg-surface p-5 shadow-card sm:p-6">
     <div>
       {!standalone && <Link className="link float-right inline-flex min-h-11 items-center text-sm" href={href(assistantPath({ id: view.item.id, version: view.version, thread: threadId }, view.item.archived), lang)}>
         {ru ? "Открыть помощника" : "Open assistant"}
       </Link>}
-      <h3 id="case-assistant-title" className="text-lg font-semibold">{ru ? "Помощник по кейсу" : "Case assistant"}</h3>
+      <h3 id="case-assistant-title" className="type-h2">{ru ? "Помощник по кейсу" : "Case assistant"}</h3>
       <p className="mt-1 text-sm text-ink-soft">{ru ? `Ответы по сохранённой версии ${view.version}` : `Answers from saved version ${view.version}`}</p>
     </div>
     {standalone && <p className="text-sm text-ink-soft">{ru ? "Заданные вопросы сохраняются в вашей личной истории этой версии." : "Questions are saved to your private history for this version."}</p>}
@@ -91,7 +91,7 @@ export function CaseAssistant({ view, lang, standalone = false, threadId, onQues
       </Button>
     </form>
     <div aria-live="polite">
-      {answer && <div className="rounded-md border border-rule bg-paper/40 p-3 text-sm">
+      {answer && <div className="border-t border-rule pt-4 text-sm">
         <AssistantAnswer answer={answer} base={base} lang={lang} />
       </div>}
     </div>

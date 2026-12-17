@@ -1548,10 +1548,11 @@ function CaseEditor({ initialWallet, token, ownerId, lang, source, id, initialVe
           <Redo2 size={18} aria-hidden="true" />
         </Button>
       </>}
-      addressField={!preview && <DeskAddressField lang={lang} token={token} value={newAddress} onValue={setNewAddress}
-        disabled={graphEditingBlocked} addresses={document.addresses} removing={busy || Boolean(checkingAddress) || conflict}
-        add={address => void buildAtAddress(address, "add")} remove={removeGraphAddress}
+      addressField={!preview && <DeskAddressField lang={lang} value={newAddress} onValue={setNewAddress} disabled={graphEditingBlocked}
+        add={address => void buildAtAddress(address, "add")}
         tooLong={() => setAddressMessage(ru ? "Список слишком длинный. В графе помещается до 40 адресов." : "This list is too long. A graph holds up to 40 addresses.")} />}
+      addressList={!preview && <DeskGraphAddresses lang={lang} token={token} disabled={graphEditingBlocked} addresses={document.addresses}
+        removing={busy || Boolean(checkingAddress) || conflict} add={address => void buildAtAddress(address, "add")} remove={removeGraphAddress} />}
       footer={showConnection => directLinks && document.addresses.length > 1 && <Disclosure tone="panel" summary={ru ? "Связи между адресами кейса" : "Connections between case addresses"} count={directLinks.connections.length}>
         {directLinks.connections.length > 0 && <ul className="max-h-48 space-y-1 overflow-auto">
           {directLinks.connections.map(edge => <li key={edge.id}><Button variant="quiet" size="sm" onClick={() => showConnection(edge)}
@@ -1580,6 +1581,7 @@ function CaseEditor({ initialWallet, token, ownerId, lang, source, id, initialVe
   const assistantHref = href(assistantPath({ id: view.item.id, version: displayed, thread: initialVersion === displayed ? threadId : undefined }, view.item.archived), lang);
   const lifecycleBlocked = busy || Boolean(checkingAddress) || (!locked && (meaningfulDraft || conflict));
   const onCanvas = graph.nodes.filter(node => !document.nodeViews?.[node.id]?.hidden);
+  const shown = new Set(onCanvas.map(node => node.id));
   const exportLabel = (format: Exclude<DossierFormat, "pdf">) => exporting === format ? `${format.toUpperCase()}…`
     : format === "zip" ? (ru ? "Пакет ZIP" : "ZIP package") : (ru ? "Досье " : "Dossier ") + format.toUpperCase();
   const overview = <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22.5rem]">
@@ -1600,7 +1602,7 @@ function CaseEditor({ initialWallet, token, ownerId, lang, source, id, initialVe
     <div className="space-y-5">
       <Panel title={ru ? "Граф" : "Graph"} titleId="case-overview-graph">
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-          {([[ru ? "Узлы" : "Nodes", onCanvas.length], [ru ? "Связи" : "Links", graph.edges.filter(edge => edge.kind === "transfer").length],
+          {([[ru ? "Узлы" : "Nodes", onCanvas.length], [ru ? "Связи" : "Links", graph.edges.filter(edge => edge.kind === "transfer" && shown.has(edge.source) && shown.has(edge.target)).length],
             [ru ? "Группы" : "Groups", document.groups?.length ?? 0], [ru ? "Заметки" : "Notes", document.annotations?.length ?? 0]] as const).map(([name, value]) =>
             <div key={name}><dt className="text-ink-soft">{name}</dt><dd className="type-h3 tabular-nums">{value}</dd></div>)}
         </dl>
@@ -1635,10 +1637,10 @@ function CaseEditor({ initialWallet, token, ownerId, lang, source, id, initialVe
               {exporting === GRAPH_REPORT_FORMAT ? (ru ? "Готовим PDF…" : "Preparing PDF…") : (ru ? "Отчёт графа PDF" : "Graph report PDF")}</Button>
             <a href={`/verify-case.html?lang=${lang}`} download="nexus-verify.html" className={buttonClass("quiet", "sm")}>{ru ? "Файл проверки ZIP" : "ZIP verifier file"}</a>
             {!requestedPreview && <span role="separator" className="my-1 h-px bg-rule" />}
-            {!requestedPreview && !current.item.archived && <Button variant="quiet" size="sm" className={current.item.closed ? undefined : "text-danger-text"}
+            {!requestedPreview && !current.item.archived && <Button variant="quiet" size="sm" className={current.item.closed ? undefined : "text-danger-text!"}
               disabled={lifecycleBlocked} onClick={() => { setLifecycleError(""); setLifecycleDialog(current.item.closed ? "reopen" : "close"); }}>
               {current.item.closed ? (ru ? "Вернуть в работу…" : "Return to work…") : (ru ? "Закрыть кейс…" : "Close case…")}</Button>}
-            {!requestedPreview && <Button variant="quiet" size="sm" className={current.item.archived ? undefined : "text-danger-text"} disabled={lifecycleBlocked}
+            {!requestedPreview && <Button variant="quiet" size="sm" className={current.item.archived ? undefined : "text-danger-text!"} disabled={lifecycleBlocked}
               onClick={() => { setLifecycleError(""); if (current.item.archived) void transition({ action: "restore" }); else setLifecycleDialog("archive"); }}>
               {current.item.archived ? (ru ? "Вернуть из архива" : "Restore from archive") : (ru ? "В архив…" : "Archive…")}</Button>}
           </MoreMenu>
@@ -1764,36 +1766,43 @@ function CaseEditor({ initialWallet, token, ownerId, lang, source, id, initialVe
 }
 
 /** The first rows of «Узлы» on the desk: an address to add, a name to look up in the catalog, the addresses of the graph. */
-function DeskAddressField({ lang, token, value, onValue, disabled, addresses, removing, add, remove, tooLong }: {
-  lang: Lang; token: string; value: string; onValue: (value: string) => void; disabled: boolean; addresses: CaseAddress[]; removing: boolean;
-  add: (address: string) => void; remove: (address: string) => void; tooLong: () => void;
+/** The first row of the desk's «Узлы» panel (05-app.md, г): an address, or several pasted at once, joins the graph. */
+function DeskAddressField({ lang, value, onValue, disabled, add, tooLong }: {
+  lang: Lang; value: string; onValue: (value: string) => void; disabled: boolean; add: (address: string) => void; tooLong: () => void;
+}) {
+  const ru = lang === "ru";
+  return <form className="flex min-w-0 items-center gap-2" onSubmit={event => { event.preventDefault(); add(value); }}>
+    <Input mono value={value} maxLength={GRAPH_ADDRESS_INPUT_LIMIT} disabled={disabled} className="w-full min-w-0"
+      aria-label={ru ? "Адрес TRON или Bitcoin" : "TRON or Bitcoin address"} placeholder={ru ? "Добавить адрес TRON или Bitcoin" : "Add a TRON or Bitcoin address"}
+      autoComplete="off" spellCheck={false}
+      onPaste={event => {
+        const pasted = event.clipboardData.getData("text/plain");
+        const field = event.currentTarget;
+        const start = field.selectionStart ?? field.value.length;
+        const end = field.selectionEnd ?? start;
+        const next = field.value.slice(0, start) + pasted.replace(/[\r\n]+/g, " ") + field.value.slice(end);
+        if (next.length > GRAPH_ADDRESS_INPUT_LIMIT) {
+          event.preventDefault();
+          tooLong();
+        } else if (/[\r\n]/.test(pasted)) {
+          event.preventDefault();
+          onValue(next);
+        }
+      }}
+      onChange={event => onValue(event.target.value)} />
+    <Button type="submit" size="icon" className="shrink-0" aria-label={ru ? "Добавить адрес" : "Add address"} title={ru ? "Добавить адрес" : "Add address"}
+      disabled={disabled || !value.trim()}>
+      <Plus size={20} aria-hidden="true" />
+    </Button>
+  </form>;
+}
+
+/** Under the node list: the search of an address by name and the addresses of the graph with their removal. */
+function DeskGraphAddresses({ lang, token, disabled, addresses, removing, add, remove }: {
+  lang: Lang; token: string; disabled: boolean; addresses: CaseAddress[]; removing: boolean; add: (address: string) => void; remove: (address: string) => void;
 }) {
   const ru = lang === "ru";
   return <div className="space-y-2">
-    <form className="flex min-w-0 items-center gap-2" onSubmit={event => { event.preventDefault(); add(value); }}>
-      <Input mono value={value} maxLength={GRAPH_ADDRESS_INPUT_LIMIT} disabled={disabled} className="w-full min-w-0"
-        aria-label={ru ? "Адрес TRON или Bitcoin" : "TRON or Bitcoin address"} placeholder={ru ? "Добавить адрес TRON или Bitcoin" : "Add a TRON or Bitcoin address"}
-        autoComplete="off" spellCheck={false}
-        onPaste={event => {
-          const pasted = event.clipboardData.getData("text/plain");
-          const field = event.currentTarget;
-          const start = field.selectionStart ?? field.value.length;
-          const end = field.selectionEnd ?? start;
-          const next = field.value.slice(0, start) + pasted.replace(/[\r\n]+/g, " ") + field.value.slice(end);
-          if (next.length > GRAPH_ADDRESS_INPUT_LIMIT) {
-            event.preventDefault();
-            tooLong();
-          } else if (/[\r\n]/.test(pasted)) {
-            event.preventDefault();
-            onValue(next);
-          }
-        }}
-        onChange={event => onValue(event.target.value)} />
-      <Button type="submit" size="icon" className="shrink-0" aria-label={ru ? "Добавить адрес" : "Add address"} title={ru ? "Добавить адрес" : "Add address"}
-        disabled={disabled || !value.trim()}>
-        <Plus size={20} aria-hidden="true" />
-      </Button>
-    </form>
     <GraphEntityPicker token={token} lang={lang} chain={addresses.at(-1)?.chain}
       pick={{ disabled, placed: new Set(addresses.map(entry => entry.address)), select: add }} />
     {addresses.length > 0 && <div className="text-sm"><Disclosure summary={ru ? "Адреса графа" : "Graph addresses"} count={addresses.length}>

@@ -155,11 +155,12 @@ export const GraphDeskCanvas = createContext<(props: GraphCanvasProps) => ReactN
  */
 export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitorAccess, onMove, onArrangePeers, pathAction, workspace = false, branch, onPasteAddress, onRemoveAddress, toolbar, caseMenu, editControls, emptyHint, pngSource, evidenceLinks,
   connectionColors, onColorConnections, nodeViews, onEditNode, onNodeTextBlur, highlightedPath, onClearPath, initialFocus, annotations = noAnnotations, onChangeAnnotation,
-  graphView, manualPositions, onRememberView, onRestorePath, renderTransferDecision, renderSnapshotPeers, snapshotSearch, desk, addressField, footer, header }: {
+  graphView, manualPositions, onRememberView, onRestorePath, renderTransferDecision, renderSnapshotPeers, snapshotSearch, desk, addressField, addressList, footer, header }: {
   /** The investigation desk of the case screen (wave G1); the report graph has none. */
   desk?: GraphDesk;
-  /** Desk: the first row of the «Узлы» panel (a phone: of its sheet). */
+  /** Desk: the first row of the «Узлы» panel (a phone: of its sheet); `addressList` closes the panel. */
   addressField?: ReactNode;
+  addressList?: ReactNode;
   /** Desk: the panels about the whole graph, shown while nothing is selected; showConnection selects a connection on the canvas. */
   footer?: (showConnection: (edge: GraphEdge) => void) => ReactNode;
   /**
@@ -1796,6 +1797,9 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
 
   // The node inspector of the desk (05-app.md, г): «⋯» holds what the canvas does with the node; the desk adds colour and group.
   const activeScore = activeNode ? scoreOf(activeNode) : undefined;
+  // The service label of the snapshot, shown as a pill when the owner's own label replaces it on the canvas.
+  const serviceLabel = activeNode && categories.get(activeNode.id)?.some(item => item.category === "service")
+    && activeNode.label !== displayNodeLabel(activeNode, nodeViews) ? activeNode.label : undefined;
   const nodeItems: GraphMenuItem[] = activeNode?.address ? [
     ...!checkId || activeNode.type !== "address" ? [{ key: "report", label: ru ? "Открыть отчёт" : "Open report", href: href(`/report/${activeNode.address}`, lang) }] : [],
     ...branchAction ? [{ key: "branch", label: expandAddressLabel, disabled: Boolean(branch?.pending), onSelect: () => branch?.expand(activeNode.address!) }] : [],
@@ -1942,11 +1946,15 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
           setSelection({ id: previousPeerId, reveal: [previousPeerId], peerTrail: selection.peerTrail?.slice(0,-1), connectionsRequest: 1, scrollDetails: true });
         }}>{ru ? "← К контрагентам " : "← Back to counterparties of "}{shortAddr(networkNodes.get(previousPeerId)?.address ?? previousPeerId)}</Button>}
         {!workspace && <h3 className="break-words font-semibold">{activeView?.label?.trim() || inspectorNode.address || inspectorNode.fullLabel || inspectorNode.label}</h3>}
-        {workspace && activeScore !== undefined && <div className="flex flex-wrap items-center gap-1.5">
-          <RiskBadge level={activeScore === null ? "unknown" : levelFromScore(activeScore)} lang={lang} size="sm" />
-          {activeScore !== null && <span className="font-mono text-sm font-bold tabular-nums">{activeScore}</span>}
+        {workspace && (activeScore !== undefined || serviceLabel) && <div className="flex flex-wrap items-center gap-1.5">
+          {serviceLabel && <Badge tone="neutral">{serviceLabel}</Badge>}
+          {activeScore !== undefined && <RiskBadge level={activeScore === null ? "unknown" : levelFromScore(activeScore)} lang={lang} size="sm" />}
+          {activeScore !== undefined && activeScore !== null && <span className="font-mono text-sm font-bold tabular-nums">{activeScore}</span>}
         </div>}
-        {inspectorNode.address && <GraphAddressCopy address={inspectorNode.address} ru={ru} />}
+        {inspectorNode.address && (workspace ? <div className="rounded-md bg-surface-2 px-3 pt-2">
+          <p translate="no" className="font-mono text-sm break-all text-ink">{inspectorNode.address}</p>
+          <div className="-ml-3"><GraphAddressCopy address={inspectorNode.address} ru={ru} /></div>
+        </div> : <GraphAddressCopy address={inspectorNode.address} ru={ru} />)}
         {workspace && desk && inspectorNode.address && desk.expand(inspectorNode, matchingFlows, networkNodes, node => displayNodeLabel(node, nodeViews))}
         {workspace && <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {(onEditNode || activeView?.note) && <Button variant="quiet" size="sm" className="-ml-3" icon={<StickyNote aria-hidden className="size-4" />}
@@ -2101,7 +2109,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
   const canvasBox = <div ref={box} data-flow-preview={simpleFlow || undefined} tabIndex={workspace ? 0 : -1}
     // Sync the renderer before hit testing if scrolling or toolbars moved the canvas.
     onPointerDownCapture={() => cyRef.current?.resize()} aria-keyshortcuts={onPasteAddress ? "Control+V Meta+V" : undefined} onPointerEnter={() => cyRef.current?.resize()}
-    className={workspace ? "absolute inset-0" : "h-[max(360px,60dvh)] w-full sm:h-[480px]"} role="img" aria-label={d.graph.title} />;
+    className={workspace ? "size-full" : "h-[max(360px,60dvh)] w-full sm:h-[480px]"} role="img" aria-label={d.graph.title} />;
   const canvasMessages = <>
     {emptyHint && <div className="pointer-events-none absolute inset-x-4 top-1/2 mx-auto max-w-md -translate-y-1/2 rounded-md border border-rule bg-surface p-3 text-center text-sm text-ink-soft">{emptyHint}</div>}
     {(!ready || mapError) && <p className="pointer-events-none absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-ink-soft">
@@ -2111,7 +2119,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
   </>;
   const zoomIn = <Button variant="quiet" size="icon" onClick={() => zoom(1.25)} aria-label={ru ? "Увеличить масштаб" : "Zoom in"} title={ru ? "Увеличить масштаб" : "Zoom in"}><Plus size={16} aria-hidden /></Button>;
   const zoomOut = <Button variant="quiet" size="icon" onClick={() => zoom(1 / 1.25)} aria-label={ru ? "Уменьшить масштаб" : "Zoom out"} title={ru ? "Уменьшить масштаб" : "Zoom out"}><Minus size={16} aria-hidden /></Button>;
-  const fitButton = <Button variant="quiet" size="sm" className="px-3" icon={<Scan size={16} aria-hidden />} onClick={() => fitGraph()}>{ru ? "Вписать" : "Fit"}</Button>;
+  const fitButton = <Button variant="quiet" size="sm" icon={<Scan size={16} aria-hidden />} onClick={() => fitGraph()}>{ru ? "Вписать" : "Fit"}</Button>;
   const canvasReady = ready && !mapError && hasCanvasContent;
 
   // Отчёт (05-app.md, б): карта без панели инструментов — в углу «−», «+», «Вписать», под картой легенда в одну строку.
@@ -2167,7 +2175,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
   const transfersTitle = `${ru ? "Переводы" : "Transfers"} · ${transferCount}`;
   const transfersTools = <>
     {filterPills.map(pill => <span key={pill} className="type-pill inline-flex h-8 shrink-0 items-center rounded-full border border-line-strong bg-surface px-3 text-ink">{pill}</span>)}
-    {showFilters && <Button size="sm" className="shrink-0 px-3 aria-expanded:border-ink" aria-expanded={filtersOpen} aria-controls={filtersOpen ? filtersId : undefined}
+    {showFilters && <Button size="sm" className="shrink-0 aria-expanded:border-ink" aria-expanded={filtersOpen} aria-controls={filtersOpen ? filtersId : undefined}
       icon={<SlidersHorizontal size={16} aria-hidden />} onClick={() => setFiltersOpen(open => !open)}>
       {ru ? "Фильтры" : "Filters"}{filterCount > 0 && ` · ${filterCount}`}</Button>}
     {filtered && <Button variant="quiet" size="sm" className="shrink-0 px-3" onClick={resetFilters}>{ru ? "Сбросить" : "Reset"}</Button>}
@@ -2212,6 +2220,7 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
       viewport.current = null;
       setHiddenNodes(new Set());
     }}>{ru ? `Вернуть скрытые (${hiddenNodes.size})` : `Restore hidden (${hiddenNodes.size})`}</Button>}
+    {addressList}
   </>;
 
   const riskCount = (level: "high" | "medium" | "low") => nodeRows.filter(row => !row.hidden && row.risk === level).length;
@@ -2273,12 +2282,12 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
     {fitButton}
     {desktop && desk?.arrange && <>{divider}<div role="group" aria-label={ru ? "Расставить" : "Arrange"} className="flex shrink-0 rounded-full bg-surface-2 p-0.5">
       {([undefined, "time"] as const).map(order => <Button key={order ?? "steps"} variant="quiet" size="sm" aria-pressed={desk.order === order}
-        className="px-3 aria-pressed:bg-surface aria-pressed:shadow-card" onClick={() => arrange(order)}>
+        className="aria-pressed:bg-surface aria-pressed:shadow-card" onClick={() => arrange(order)}>
         {order ? (ru ? "Время" : "Time") : (ru ? "Шаги" : "Steps")}</Button>)}
     </div></>}
-    {onChangeAnnotation && <Button variant="quiet" size="sm" className="px-3" aria-pressed={addingAnnotation} disabled={annotations.length >= CASE_ANNOTATION_LIMIT}
+    {onChangeAnnotation && <Button variant="quiet" size="sm" aria-pressed={addingAnnotation} disabled={annotations.length >= CASE_ANNOTATION_LIMIT}
       icon={<StickyNote size={16} aria-hidden />} onClick={addAnnotation}>{ru ? "Заметка" : "Note"}</Button>}
-    {desk && <Button variant="quiet" size="sm" className="px-3 aria-pressed:bg-surface-2 max-md:hidden" aria-pressed={frameMode}
+    {desk && <Button variant="quiet" size="sm" className="aria-pressed:bg-surface-2 max-md:hidden" aria-pressed={frameMode}
       title={ru ? "Протяните по пустому месту холста, чтобы выбрать несколько узлов" : "Drag across an empty part of the canvas to pick several nodes"}
       icon={<SquareDashed size={16} aria-hidden />} onClick={() => setFrameMode(value => !value)}>{ru ? "Рамка" : "Frame"}</Button>}
   </div>;
@@ -2308,7 +2317,8 @@ export function RelationGraph({ graph, checkId, unloadedAddresses, lang, monitor
   ].join(" · ")}</p>;
 
   const canvasArea = <div onPointerLeave={leavePreview} className="relative min-h-0 flex-1 overflow-hidden" style={canvasStyle}>
-    {canvasBox}
+    {/* Cytoscape makes its container `position: relative`, so the box fills a positioned wrapper instead of being one. */}
+    <div className="absolute inset-0">{canvasBox}</div>
     {counts}
     {statusCard}
     {desktop && panels.left && collapse("left", ru ? "Свернуть панель «Узлы»" : "Collapse the “Nodes” panel")}

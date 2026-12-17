@@ -17,7 +17,7 @@ export type GraphMenuItem = {
   | { href: string; onSelect?: never; external?: boolean });
 
 // Пункт-ссылка выглядит так же, как пункт-кнопка (Button variant="quiet").
-const linkItem = "flex min-h-11 w-full items-center gap-2 rounded px-3 text-left text-sm text-ink hover:bg-surface-2 focus-visible:bg-surface-2";
+const linkItem = "flex min-h-11 w-full items-center gap-2 rounded px-4 text-left text-sm text-ink hover:bg-surface-2 focus-visible:bg-surface-2";
 
 /**
  * Меню «Ещё»: редкие действия панели графа. Список открывается в верхнем слое страницы (popover),

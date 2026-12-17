@@ -75,15 +75,15 @@ export function GraphConnectionTable({ ref, lang, visible, matching, names, filt
     <div className="min-h-0 min-w-0 flex-1 space-y-2 overflow-y-auto">
     <div role="group" aria-label={ru ? "Какие переводы показать" : "Which transfers to show"} className="flex flex-wrap gap-1.5">
       {([false, true] as const).map(option => <Button key={String(option)} size="sm" aria-pressed={all === option}
-        className="px-3 aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-paper" onClick={() => { setAll(option); setLimit(PAGE_SIZE); }}>
+        className="aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-paper" onClick={() => { setAll(option); setLimit(PAGE_SIZE); }}>
         {option ? (ru ? "Все по фильтрам" : "All matching filters") : (ru ? "На графе" : "On canvas")} · {(option ? matching : visible).length}
       </Button>)}
     </div>
     {rows.length ? <table aria-label={ru ? "Переводы" : "Transfers"} className="w-full text-left text-sm">
       <thead className="type-caption text-ink-soft"><tr>
         <th scope="col" className="py-1 pr-2 font-semibold">{ru ? "Время, UTC" : "Time, UTC"}</th>
-        <th scope="col" className="py-1 pr-2 font-semibold">{ru ? "Откуда → куда" : "From → to"}</th>
-        <th scope="col" className="py-1 pr-2 text-right font-semibold">{ru ? "Сумма" : "Amount"}</th>
+        <th scope="col" className={`py-1 pr-2 font-semibold ${onLocate ? "pl-2" : ""}`}>{ru ? "Откуда → куда" : "From → to"}</th>
+        <th scope="col" className="py-1 pr-2 text-right font-semibold max-sm:sr-only">{ru ? "Сумма" : "Amount"}</th>
         <th scope="col" className="py-1 font-semibold max-sm:sr-only">{ru ? "Хеш" : "Hash"}</th>
       </tr></thead>
       <tbody>{rows.slice(0, limit).map(row => {
@@ -92,14 +92,17 @@ export function GraphConnectionTable({ ref, lang, visible, matching, names, filt
         return <tr key={row.key} className={`border-t border-rule align-middle ${selected ? "bg-surface-2" : ""}`}>
           <td className="py-0.5 pr-2 font-mono text-xs whitespace-nowrap tabular-nums text-ink-soft">{row.tx.timestamp === undefined ? (ru ? "без даты" : "undated")
             : new Date(row.tx.timestamp).toLocaleString(locale, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }).replace(",", "")}</td>
-          <td className="min-w-0 py-0.5 pr-2">
+          <td className="w-full max-w-0 py-0.5 pr-2">
             {onLocate ? <Button ref={requested === row.key ? found : undefined} variant="quiet" size="sm" aria-current={selected || undefined}
               aria-label={`${ru ? "Показать на графе" : "Show on graph"}: ${route} · ${amount(row)}`} onClick={() => onLocate(row.edge, row.tx.txId)}
-              className="-ml-3 max-w-full justify-start font-semibold"><span className="truncate">{route}</span></Button>
-              : <span className="font-semibold">{route}</span>}
+              className="max-w-full justify-start px-2 font-semibold">
+              {/* A phone shows the amount under the route instead of its own column. */}
+              <span className="flex min-w-0 flex-col items-start"><span className="max-w-full truncate">{route}</span>
+                <span className="text-xs font-normal text-ink-soft tabular-nums sm:hidden">{amount(row)}</span></span></Button>
+              : <span className="font-semibold">{route}<span className="block text-xs font-normal text-ink-soft tabular-nums sm:hidden">{amount(row)}</span></span>}
           </td>
-          <td className="py-0.5 pr-2 text-right whitespace-nowrap tabular-nums">{amount(row)}</td>
-          <td translate="no" className="py-0.5 font-mono text-xs text-ink-soft max-sm:sr-only">{row.tx.txId.slice(0, 6)}…{row.tx.txId.slice(-4)}</td>
+          <td className="py-0.5 pr-2 text-right whitespace-nowrap tabular-nums max-sm:hidden">{amount(row)}</td>
+          <td translate="no" className="py-0.5 font-mono text-xs whitespace-nowrap text-ink-soft max-sm:sr-only">{row.tx.txId.slice(0, 6)}…{row.tx.txId.slice(-4)}</td>
         </tr>;
       })}</tbody>
     </table> : <p className="text-sm text-ink-soft">{matching.length

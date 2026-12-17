@@ -54,7 +54,7 @@ function useGraphDesk({ lang, marks, order, edit, expansion, report }: GraphDesk
     group: (id, label, close) => <GroupPanel key={id} lang={lang} marks={marks} id={id} label={label} edit={edit} close={close} />,
     node: node => <NodeMarksLine lang={lang} marks={marks} node={node} />,
     nodeMenu: (node, items) => <NodeMenu key={node.id} lang={lang} marks={marks} node={node} edit={edit} items={items} />,
-    expand: (node, edges, nodes, label) => <ExpandPeers key={node.id} lang={lang} node={node} edges={edges} nodes={nodes} label={label}
+    expand: (node, edges, nodes, label) => <ExpandPeers key={"expand:" + node.id} lang={lang} node={node} edges={edges} nodes={nodes} label={label}
       expansion={expansion} edit={edit} />,
     report: report?.open ? { panel: <GraphReportPanel lang={lang} report={report} />, close: () => report.toggle(false), nodes: report.value.nodes } : undefined,
   }), [order, layout, edit, marks, lang, expansion, report]);
