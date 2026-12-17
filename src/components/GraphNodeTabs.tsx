@@ -58,7 +58,7 @@ export function GraphNodeTabs({ ru, transfers, peers, notes, children, connectio
     <div role="tablist" aria-label={ru ? "Разделы адреса" : "Address sections"} className="flex gap-0.5 overflow-x-auto rounded-full bg-surface-2 p-1">
       {tabs.map(({ key, label }, index) => <Button key={key} variant="quiet" size="sm" role="tab" id={id + "-tab-" + key}
         aria-controls={id + "-panel-" + key} aria-selected={current === key} tabIndex={current === key ? 0 : -1}
-        className="group min-w-0 flex-1 px-1! aria-selected:bg-surface aria-selected:shadow-card"
+        className="group min-w-0 flex-auto px-1.5! aria-selected:bg-surface aria-selected:shadow-card"
         onClick={() => select(key)} onKeyDown={event => {
           let next: number;
           switch (event.key) {
@@ -72,7 +72,7 @@ export function GraphNodeTabs({ ru, transfers, peers, notes, children, connectio
           event.stopPropagation();
           select(tabs[next].key);
           document.getElementById(id + "-tab-" + tabs[next].key)?.focus();
-        }}><span className="font-semibold text-ink-soft group-aria-selected:text-ink">{label}</span></Button>)}
+        }}><span className="min-w-0 truncate font-semibold text-ink-soft group-aria-selected:text-ink">{label}</span></Button>)}
     </div>
     {tabs.map(({ key, content }) => <div key={key} id={id + "-panel-" + key} role="tabpanel"
       aria-labelledby={id + "-tab-" + key} hidden={current !== key} className="min-w-0 space-y-2" tabIndex={0}>

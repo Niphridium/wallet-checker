@@ -1627,10 +1627,14 @@ function CaseEditor({ initialWallet, token, ownerId, lang, source, id, initialVe
       <PageHeader back={back} title={title}
         action={<ButtonLink variant="primary" href={deskHref}>{ru ? "Открыть граф" : "Open graph"}</ButtonLink>}
         secondary={current && <>
-          <Button disabled={Boolean(exporting) || busy} loading={exporting === "pdf"} loadingLabel={ru ? "Готовим PDF…" : "Preparing PDF…"}
+          {/* A phone keeps «Ещё» and «Открыть граф» in one row; the two second buttons open the menu there. */}
+          <Button className="max-sm:hidden" disabled={Boolean(exporting) || busy} loading={exporting === "pdf"} loadingLabel={ru ? "Готовим PDF…" : "Preparing PDF…"}
             onClick={() => void downloadDossier("pdf")}>{ru ? "Досье PDF" : "Dossier PDF"}</Button>
-          <ButtonLink href={assistantHref}>{ru ? "Спросить помощника" : "Ask the assistant"}</ButtonLink>
+          <ButtonLink className="max-sm:hidden" href={assistantHref}>{ru ? "Спросить помощника" : "Ask the assistant"}</ButtonLink>
           <MoreMenu label={ru ? "Ещё" : "More"}>
+            <Button variant="quiet" size="sm" className="sm:hidden" disabled={Boolean(exporting) || busy}
+              onClick={() => void downloadDossier("pdf")}>{exporting === "pdf" ? (ru ? "Готовим PDF…" : "Preparing PDF…") : (ru ? "Досье PDF" : "Dossier PDF")}</Button>
+            <ButtonLink variant="quiet" size="sm" className="sm:hidden" href={assistantHref}>{ru ? "Спросить помощника" : "Ask the assistant"}</ButtonLink>
             {DOSSIER_FORMATS.filter(format => format !== "pdf").map(format => <Button key={format} variant="quiet" size="sm"
               disabled={Boolean(exporting) || busy || (format === "xlsx" && !preview && dirty)} onClick={() => void downloadDossier(format)}>{exportLabel(format)}</Button>)}
             <Button variant="quiet" size="sm" disabled={Boolean(exporting) || busy} onClick={() => void downloadGraphReport(false)}>

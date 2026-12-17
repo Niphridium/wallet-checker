@@ -96,10 +96,9 @@ export function GraphNodeList({ ru, rows, selected, select, restore }: {
     .sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || a.label.localeCompare(b.label));
   const names: Record<NodeFilter, string> = ru ? { all: "Все", high: "Высокий риск", hidden: "Скрытые" } : { all: "All", high: "High risk", hidden: "Hidden" };
   return <section aria-label={ru ? "Список узлов" : "Node list"} className="space-y-2">
-    {/* A wide screen keeps the three pills in one row of the 280 px panel; a phone keeps 44 px targets. */}
-    <div role="group" aria-label={ru ? "Какие узлы показать" : "Which nodes to show"} className="flex flex-wrap gap-1.5 lg:gap-1">
+    <div role="group" aria-label={ru ? "Какие узлы показать" : "Which nodes to show"} className="flex flex-wrap gap-2">
       {(Object.keys(names) as NodeFilter[]).map(key => <Button key={key} size="sm" aria-pressed={filter === key} onClick={() => setFilter(key)}
-        className="aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-paper lg:min-h-8! lg:px-2! lg:text-xs! lg:font-semibold!">
+        className="border-transparent bg-surface-2 aria-pressed:bg-ink aria-pressed:text-paper">
         {names[key]} <span className="tabular-nums">{counts[key]}</span>
       </Button>)}
     </div>
