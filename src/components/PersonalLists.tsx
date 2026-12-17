@@ -14,7 +14,7 @@ import { chainLabel } from "@/lib/chains/chain";
 import { ownerFetch } from "@/lib/api/client";
 import { Button } from "@/components/ui/Button";
 import { Input, Select, Textarea, Field } from "@/components/ui/Field";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Notice } from "@/components/ui/Notice";
 
 const panel = "rounded-md border border-rule bg-surface p-4 sm:p-5";

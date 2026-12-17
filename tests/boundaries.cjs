@@ -56,8 +56,6 @@ const TRANSITION = {
   'src/components/Hint.tsx': 'shared',
   'src/components/SecondFactor.tsx': 'shared', // the authenticator code and its settings: identity, like ownerRoute
   // Pieces of pass 3 outside src/components/ui: primitives of every program's screens, no program data.
-  'src/components/MoreMenu.tsx': 'shared', // the «Ещё» menu (rule 13)
-  'src/components/ConfirmDialog.tsx': 'shared', // confirmation in <dialog> (rule 14)
   'src/components/OwnerOnly.tsx': 'shared', // hides an owner action from a guest
   'src/components/WorkspacePage.tsx': 'shared', // page tabs of a menu item it is given, and the storage notice
   // check: the public check, its report, PDF, XLSX and the report graph.

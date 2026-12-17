@@ -88,7 +88,7 @@ test('workspace files of pass 3 carry no hex colours (the old radar used fallbac
     .flatMap(entry => entry.isDirectory() ? files(path.posix.join(dir, entry.name)) : [path.posix.join(dir, entry.name)]);
   const workspace = [
     ...files('src/app/[lang]/(workspace)').filter(file => !file.includes('/report/')),
-    ...['WorkspaceShell', 'Account', 'CasesWorkspace', 'MoreMenu', 'ConfirmDialog'].map(name => `src/components/${name}.tsx`),
+    ...['WorkspaceShell', 'Account', 'CasesWorkspace', 'ui/MoreMenu', 'ui/ConfirmDialog'].map(name => `src/components/${name}.tsx`),
     ...files('src/programs/relay/inbox'), ...files('src/programs/graph/radar'), 'src/core/tasks/TaskList.tsx',
   ];
   assert.ok(workspace.includes('src/programs/graph/radar/RadarCard.tsx'));

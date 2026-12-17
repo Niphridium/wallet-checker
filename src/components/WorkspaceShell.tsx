@@ -9,8 +9,8 @@ import {
 import { BrandMark, BrandName } from "@/components/ui/Brand";
 import { Button } from "@/components/ui/Button";
 import { LangSwitch } from "@/components/ui/LangSwitch";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { MoreMenu } from "@/components/MoreMenu";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { MoreMenu } from "@/components/ui/MoreMenu";
 import { WorkspaceSearchLink } from "@/components/WorkspaceSearch";
 import { WORKSPACE_HOME, WORKSPACE_NAV, currentNav, type NavLocation, type WorkspaceItem, type WorkspaceProgram } from "@/app/[lang]/(workspace)/nav";
 import { InboxBadge } from "@/programs/relay/inbox/InboxBadge";

@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/Button";
 import { Input, Select, Field } from "@/components/ui/Field";
 import { Notice } from "@/components/ui/Notice";
 import { Disclosure } from "@/components/ui/Disclosure";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Plus } from "lucide-react";
 
 const panel = "rounded-md border border-rule bg-surface space-y-3 p-4";

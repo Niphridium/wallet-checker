@@ -104,7 +104,7 @@ test('no banned phrases', () => {
 });
 
 /* Pass 3 (workspace, spec 8): the parts of the todo checks above that this pass finished, enforced for its files. */
-const pass3Components = ['WorkspaceShell', 'WorkspaceSearch', 'WorkspacePage', 'MoreMenu', 'ConfirmDialog', 'OwnerOnly',
+const pass3Components = ['WorkspaceShell', 'WorkspaceSearch', 'WorkspacePage', 'ui/MoreMenu', 'ui/ConfirmDialog', 'OwnerOnly',
   'Account', 'AddressEntities', 'AddressHistory', 'AnalysisHistory', 'AssistantWorkspace', 'BatchChecks',
   'BitcoinOutputReview', 'CasesPage', 'CasesWorkspace', 'EntityLabelReview', 'FundSources', 'GraphLibraryOverview', 'GraphLibraryThumbnail',
   'MonitoringCoverage', 'NamedLists', 'NewAnalysisForm', 'PersonalLists',
