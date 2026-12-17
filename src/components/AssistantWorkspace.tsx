@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { assistantPath, caseVersionPath, parseAssistantLocation, type AssistantLocation, type AssistantThread } from "@/lib/cases/assistant-location";
 import { ownerJson } from "@/lib/api/client";
 import type { CaseListItem, CaseView } from "@/lib/cases/model";
 import { fmtDateTime, href, type Lang } from "@/lib/i18n";
 import { useBrowserSession } from "@/lib/storage/use-session";
 import { answerCaseQuestion, type CaseQuestion } from "@/lib/cases/assistant";
+import { utcMinute } from "@/core/tasks/TaskList";
 import { AssistantAnswer, CaseAssistant, questions } from "./CaseAssistant";
 import { Input, Select, Field } from "@/components/ui/Field";
 import { Button, ButtonLink } from "@/components/ui/Button";
@@ -28,9 +29,9 @@ export function AssistantWorkspace({ lang, url, publicKey }: { lang: Lang; url: 
   if ((params.has("case") || params.has("version") || params.has("thread")) && !selection) return <><p role="alert">{ru ? "Проверьте ссылку на версию кейса." : "Check the link to the case version."}</p>{back}</>;
   if (session === undefined) return <p role="status">{ru ? "Проверяем вход…" : "Checking your session…"}</p>;
   if (!session) return <SignInPrompt lang={lang} next={path} what={ru ? "Помощник" : "Assistant"} />;
-  return <div key={session.user.id + path} className="space-y-4">{selection ? <>
-    {back}<AssistantCase selection={selection} archived={archived} token={session.access_token} lang={lang} />
-  </> : <CasePicker archived={archived} token={session.access_token} lang={lang} />}</div>;
+  return <div key={session.user.id + path} className="space-y-4">{selection
+    ? <AssistantCase selection={selection} archived={archived} token={session.access_token} lang={lang} other={back} />
+    : <CasePicker archived={archived} token={session.access_token} lang={lang} />}</div>;
 }
 
 function useCaseResource<T>(path: string, token: string) {
@@ -85,23 +86,23 @@ function CasePicker({ archived, token, lang }: { archived: boolean; token: strin
   </section>;
 }
 
-function AssistantCase({ selection, archived, token, lang }: { selection: AssistantLocation; archived: boolean; token: string; lang: Lang }) {
+/** The case, its version and its conversation in one card; `other` leads to the list of cases. */
+function AssistantCase({ selection, archived, token, lang, other }: { selection: AssistantLocation; archived: boolean; token: string; lang: Lang; other: ReactNode }) {
   const ru = lang === "ru";
   const router = useRouter();
   const { data: view, error, retry } = useCaseResource<CaseView>(`/api/cases/${selection.id}?version=${selection.version}`, token);
-  if (!view) return <LoadState error={error} retry={retry} lang={lang} />;
+  if (!view) return <><LoadState error={error} retry={retry} lang={lang} />{error && other}</>;
   const history = view.history.some(entry => entry.version === view.version) ? view.history
     : [...view.history, { version: view.version, created_at: view.versionCreatedAt }];
-  return <>
-    <section className="flex flex-wrap items-end justify-between gap-3">
-      <div className="min-w-0"><h2 className="break-words text-xl font-semibold">{view.document.title}</h2>
-        <Link className="link inline-flex min-h-11 items-center text-sm" href={href(caseVersionPath(view.item.id, view.version, selection.thread), lang)}>{ru ? "Открыть эту версию кейса" : "Open this case version"}</Link></div>
+  const head = <>
+    <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+      <div className="min-w-0"><h2 className="type-h2 break-words">{view.document.title}</h2>{other}</div>
       <Field label={ru ? "Версия для ответа" : "Answer from version"}>
         <Select className="w-full" value={view.version} onChange={event => router.push(href(assistantPath({ id: selection.id, version: Number(event.target.value) }, archived), lang))}>
-          {history.map(entry => <option key={entry.version} value={entry.version}>{entry.version} · {fmtDateTime(entry.created_at, lang)} UTC</option>)}
+          {history.map(entry => <option key={entry.version} value={entry.version}>{entry.version} · {utcMinute(entry.created_at, lang)} UTC</option>)}
         </Select>
       </Field>
-    </section>
+    </div>
     {view.item.current_version > view.history.length && <form className="flex items-end gap-2" onSubmit={event => {
       event.preventDefault();
       const version = Number(new FormData(event.currentTarget).get("version"));
@@ -112,16 +113,16 @@ function AssistantCase({ selection, archived, token, lang }: { selection: Assist
         <Input type="number" inputMode="numeric" name="version" min={1} max={view.item.current_version} className="w-full" /></Field>
       <Button type="submit" size="sm">{ru ? "Перейти" : "Go"}</Button>
     </form>}
-    <ThreadWorkspace view={view} token={token} lang={lang} selection={selection} archived={archived} />
   </>;
+  return <ThreadWorkspace head={head} view={view} token={token} lang={lang} selection={selection} archived={archived} />;
 }
 
 type ThreadCommand = { action: "create"; title: string; id: string }
   | { action: "rename"; title: string; id: string; revision: number }
   | { action: "archive"; archived: boolean; id: string; revision: number };
 
-function ThreadWorkspace({ view, token, lang, selection, archived }: {
-  view: CaseView; token: string; lang: Lang; selection: AssistantLocation; archived: boolean;
+function ThreadWorkspace({ head, view, token, lang, selection, archived }: {
+  head: ReactNode; view: CaseView; token: string; lang: Lang; selection: AssistantLocation; archived: boolean;
 }) {
   const router = useRouter();
   const ru = lang === "ru";
@@ -150,37 +151,40 @@ function ThreadWorkspace({ view, token, lang, selection, archived }: {
   }
   const thread = data?.threads.find(row => row.id === selection.thread);
   return <>
-    <section className="space-y-3 rounded-md border border-rule p-4">
-      <div className="max-w-md"><Field label={ru ? "Беседа" : "Conversation"}>
-        <Select className="w-full" disabled={!data || busy} value={selection.thread || ""} onChange={e => select(e.target.value || undefined)}>
-          <option value="">{ru ? "Основная беседа" : "Main conversation"}</option>
-          {selection.thread && !thread && <option value={selection.thread}>{ru ? "Выбранная беседа" : "Selected conversation"}</option>}
-          {[false, true].map(isArchived => <optgroup key={String(isArchived)} label={isArchived ? (ru ? "Архив" : "Archived") : (ru ? "Активные" : "Active")}>
-            {data?.threads.filter(t => t.archived === isArchived).map(t => <option key={t.id} value={t.id}>{t.title}</option>)}
-          </optgroup>)}
-        </Select>
-      </Field></div>
-      {error && <LoadState error={error} retry={retry} lang={lang} />}
-      {data && <Disclosure summary={ru ? "Новая беседа" : "New conversation"}>
-        <form className="flex flex-wrap items-end gap-3" onSubmit={e => {
-          e.preventDefault();
-          const title = String(new FormData(e.currentTarget).get("title")).trim();
-          if (!title) return;
-          if (creation.current?.title !== title) creation.current = { title, id: crypto.randomUUID() };
-          void change({ action: "create", ...creation.current });
-        }}><Field label={ru ? "Название беседы" : "Conversation name"} required><Input className="w-full" name="title" maxLength={100} pattern=".*\S.*" /></Field>
-          <Button type="submit" size="sm" disabled={busy}>{ru ? "Создать беседу" : "Create conversation"}</Button></form></Disclosure>}
-      {thread && <Disclosure summary={ru ? "Управление беседой" : "Manage conversation"}>
-        <form className="mb-3 flex flex-wrap items-end gap-3" onSubmit={e => {
-          e.preventDefault();
-          const title = String(new FormData(e.currentTarget).get("title")).trim();
-          if (title) void change({ action: "rename", id: thread.id, revision: thread.revision, title });
-        }}><Field label={ru ? "Изменить название" : "Edit name"} required><Input className="w-full" key={thread.revision} name="title" defaultValue={thread.title} maxLength={100} pattern=".*\S.*" /></Field>
-          <Button type="submit" size="sm" disabled={busy}>{ru ? "Переименовать" : "Rename"}</Button></form>
-        <Button size="sm" disabled={busy} onClick={() => void change({ action: "archive", id: thread.id, revision: thread.revision, archived: !thread.archived })}>
-          {thread.archived ? (ru ? "Восстановить беседу" : "Restore conversation") : (ru ? "Отправить беседу в архив" : "Archive conversation")}
-        </Button></Disclosure>}
-      {message && <Notice kind="warn" live>{message}</Notice>}
+    <section className="space-y-4 rounded-card border border-rule bg-surface p-5 shadow-card sm:p-6">
+      {head}
+      <div className="space-y-3 border-t border-rule pt-4">
+        <div className="max-w-md"><Field label={ru ? "Беседа" : "Conversation"}>
+          <Select className="w-full" disabled={!data || busy} value={selection.thread || ""} onChange={e => select(e.target.value || undefined)}>
+            <option value="">{ru ? "Основная беседа" : "Main conversation"}</option>
+            {selection.thread && !thread && <option value={selection.thread}>{ru ? "Выбранная беседа" : "Selected conversation"}</option>}
+            {[false, true].map(isArchived => <optgroup key={String(isArchived)} label={isArchived ? (ru ? "Архив" : "Archived") : (ru ? "Активные" : "Active")}>
+              {data?.threads.filter(t => t.archived === isArchived).map(t => <option key={t.id} value={t.id}>{t.title}</option>)}
+            </optgroup>)}
+          </Select>
+        </Field></div>
+        {error && <LoadState error={error} retry={retry} lang={lang} />}
+        {data && <Disclosure summary={ru ? "Новая беседа" : "New conversation"}>
+          <form className="flex flex-wrap items-end gap-3" onSubmit={e => {
+            e.preventDefault();
+            const title = String(new FormData(e.currentTarget).get("title")).trim();
+            if (!title) return;
+            if (creation.current?.title !== title) creation.current = { title, id: crypto.randomUUID() };
+            void change({ action: "create", ...creation.current });
+          }}><Field label={ru ? "Название беседы" : "Conversation name"} required><Input className="w-full" name="title" maxLength={100} pattern=".*\S.*" /></Field>
+            <Button type="submit" size="sm" disabled={busy}>{ru ? "Создать беседу" : "Create conversation"}</Button></form></Disclosure>}
+        {thread && <Disclosure summary={ru ? "Управление беседой" : "Manage conversation"}>
+          <form className="mb-3 flex flex-wrap items-end gap-3" onSubmit={e => {
+            e.preventDefault();
+            const title = String(new FormData(e.currentTarget).get("title")).trim();
+            if (title) void change({ action: "rename", id: thread.id, revision: thread.revision, title });
+          }}><Field label={ru ? "Изменить название" : "Edit name"} required><Input className="w-full" key={thread.revision} name="title" defaultValue={thread.title} maxLength={100} pattern=".*\S.*" /></Field>
+            <Button type="submit" size="sm" disabled={busy}>{ru ? "Переименовать" : "Rename"}</Button></form>
+          <Button size="sm" disabled={busy} onClick={() => void change({ action: "archive", id: thread.id, revision: thread.revision, archived: !thread.archived })}>
+            {thread.archived ? (ru ? "Восстановить беседу" : "Restore conversation") : (ru ? "Отправить беседу в архив" : "Archive conversation")}
+          </Button></Disclosure>}
+        {message && <Notice kind="warn" live>{message}</Notice>}
+      </div>
     </section>
     {selection.thread && !thread ? (data ? <p role="alert">{ru ? "Беседа недоступна в этой версии кейса." : "Conversation unavailable in this case version."}</p> : !error && <LoadState error="" retry={retry} lang={lang} />)
       : <VersionConversation key={thread?.id || "main"} view={view} token={token} lang={lang} thread={thread} onArchived={retry} />}
@@ -228,7 +232,7 @@ function QuestionHistory({ path, casePath, view, token, lang }: { path: string; 
   const ru = lang === "ru";
   const [pages, setPages] = useState<string[]>([""]);
   const before = pages[pages.length - 1];
-  return <section className="space-y-3"><h2 className="text-lg font-semibold">{ru ? "История вопросов" : "Question history"}</h2>
+  return <section className="space-y-3"><h2 className="type-h2">{ru ? "История вопросов" : "Question history"}</h2>
     <QuestionPage key={before} casePath={casePath} path={path + (before ? "&before=" + before : "")} view={view} token={token} lang={lang}
       previous={before ? () => setPages(p => p.slice(0, -1)) : undefined} next={cursor => setPages(p => [...p, cursor])} />
   </section>;
