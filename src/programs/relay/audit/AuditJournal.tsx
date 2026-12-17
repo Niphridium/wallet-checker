@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AddressText } from "@/components/ui/AddressText";
 import { Button } from "@/components/ui/Button";
 import { Disclosure } from "@/components/ui/Disclosure";
 import { SignInPrompt } from "@/components/ui/EmptyState";
@@ -13,6 +12,7 @@ import { APPROVAL_LABEL, DISPOSITION_LABELS, PRIORITY_LABELS, type Priority, typ
 import { LEGACY_STATUS_LABELS, legacyLines, readLegacyAlert } from "@/core/tasks/legacy";
 import { REVIEWED, STATE_ONE, taskDispositionText, taskPath } from "@/core/tasks/model";
 import { QUALITY_LABELS } from "@/core/evidence/run";
+import { utcMinute } from "@/core/tasks/TaskList";
 import { ownerJson } from "@/lib/api/client";
 import { statusText } from "@/lib/cases/workspace-text";
 import { fmtDateTime, href, type Lang } from "@/lib/i18n";
@@ -149,21 +149,39 @@ function objectLink(row: AuditRow, lang: Lang) {
   return null;
 }
 
+/** Columns of the journal from 42 rem: when, what happened, who, the row and its hash. */
+const JOURNAL_COLUMNS = "@2xl:grid-cols-[10rem_minmax(0,1fr)_4.5rem_9.5rem]";
+
+/**
+ * Rows of the journal as a table of design A; on a narrow screen the action comes first and the time, the author and the row
+ * follow on one line. The hash is shortened; the head of the journal prints it in full.
+ */
 function AuditList({ rows, lang, withObject }: { rows: AuditRow[]; lang: Lang; withObject?: boolean }) {
   const ru = lang === "ru";
-  return (
+  const dot = <span aria-hidden className="@2xl:hidden">·</span>;
+  return <div className="@container">
+    <div aria-hidden className={`hidden gap-x-4 border-b border-rule pb-2.5 @2xl:grid ${JOURNAL_COLUMNS}`}>
+      {[ru ? "Когда (UTC)" : "When (UTC)", ru ? "Что сделано" : "What was done", ru ? "Кто" : "Who", ru ? "Строка" : "Row"]
+        .map(label => <span key={label} className="type-kicker">{label}</span>)}
+    </div>
     <ol className="divide-y divide-rule">
-      {rows.map(row => <li key={row.seq} className="py-3">
-        <p className="font-medium">{ACTION_LABELS[row.action]?.[lang] ?? row.action}</p>
-        <p className="text-sm text-ink-soft">{fmtDateTime(row.at, lang, true)}&nbsp;UTC · {ACTOR_LABELS[row.actor_kind][lang]} · {ru ? "строка" : "row"} {row.seq}
-          {withObject && objectLink(row, lang) && <> · {objectLink(row, lang)}</>}
-        </p>
-        {detailLines(row, lang).map(line => <p key={line} className="break-words text-sm">{line}</p>)}
-        <p className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-ink-soft">{ru ? "Хеш строки" : "Row hash"}
-          <AddressText value={row.hash} kind="hash" display="short" copy lang={lang} /></p>
-      </li>)}
+      {rows.map(row => {
+        const object = withObject ? objectLink(row, lang) : null;
+        return <li key={row.seq} className={`grid gap-x-4 gap-y-1 py-3 @2xl:py-3.5 ${JOURNAL_COLUMNS}`}>
+          <div className="min-w-0 @2xl:col-start-2 @2xl:row-start-1">
+            <p><span className="font-semibold">{ACTION_LABELS[row.action]?.[lang] ?? row.action}</span>{object && <> · {object}</>}</p>
+            {detailLines(row, lang).map(line => <p key={line} className="break-words text-sm">{line}</p>)}
+          </div>
+          <p className="type-meta flex flex-wrap gap-x-2 text-ink-soft @2xl:contents">
+            <span className="@2xl:col-start-1 @2xl:row-start-1 @2xl:pt-1">{utcMinute(row.at, lang, true)}</span>{dot}
+            <span className="@2xl:col-start-3 @2xl:row-start-1 @2xl:pt-1">{ACTOR_LABELS[row.actor_kind][lang]}</span>{dot}
+            <span className="@2xl:col-start-4 @2xl:row-start-1 @2xl:pt-1" title={row.hash} translate="no">
+              <span className="@2xl:hidden">{ru ? "строка " : "row "}</span>{row.seq} · {row.hash.slice(0, 6)}…{row.hash.slice(-4)}</span>
+          </p>
+        </li>;
+      })}
     </ol>
-  );
+  </div>;
 }
 
 function MoreRows({ next, state, lang, more }: { next: number | null; state: string; lang: Lang; more: () => void }) {
@@ -285,8 +303,8 @@ function Journal({ token, lang }: { token: string; lang: Lang }) {
   const head = check?.head ?? (rows[0] ? { seq: rows[0].seq, hash: rows[0].hash } : null);
   return <>
     <PageHeader title={ru ? "Журнал" : "Journal"}
-      purpose={ru ? "Все действия с кейсами, задачами, адресами радара, схемами и личными списками по порядку. Каждая строка связана с предыдущей хешем: изменить или убрать строку незаметно нельзя."
-        : "Every action on cases, tasks, radar addresses, schemes and personal lists in order. Each row is linked to the one before by a hash, so no row can be changed or removed unnoticed."}
+      purpose={ru ? "Каждая строка связана с предыдущей хешем: изменить или убрать строку незаметно нельзя."
+        : "Each row is linked to the one before by a hash: no row can be changed or removed unnoticed."}
       action={<Button variant="primary" loading={check?.running && !check.recorded} loadingLabel={ru ? "Проверяем…" : "Checking…"}
         disabled={check?.running} onClick={() => void verifyChain()}>{ru ? "Проверить цепочку" : "Verify the chain"}</Button>} />
     <div className="space-y-5">
@@ -310,8 +328,8 @@ function Journal({ token, lang }: { token: string; lang: Lang }) {
           </form>
         </div>
       </Disclosure>
-      <section className="rounded-md border border-rule bg-surface p-5" aria-busy={state === "loading" || undefined}>
-        <h2 className="type-h3">{ru ? "Строки журнала" : "Journal rows"}</h2>
+      <section className="rounded-card border border-rule bg-surface p-5 shadow-card sm:p-6" aria-labelledby="journal-rows" aria-busy={state === "loading" || undefined}>
+        <h2 id="journal-rows" className="type-h2 mb-3">{ru ? "Строки журнала" : "Journal rows"}</h2>
         <div aria-live="polite">
           {state === "loading" && <p className="mt-2 text-sm text-ink-soft">{ru ? "Загружаем журнал…" : "Loading the journal…"}</p>}
           {state === "error" && <Notice kind="error">{statusText(new Error(error), ru)}</Notice>}
