@@ -168,7 +168,7 @@ export function PersonalLists({ token, lang, entryId, initialAddress }: { token:
               { key: "actions", header: ru ? "Действия" : "Actions", align: "right", render: entry => <div className="flex justify-end gap-1 whitespace-nowrap">
                 <Button variant="quiet" size="sm" disabled={removingBusy} aria-label={`${ru ? "Изменить" : "Edit"} · ${entry.label}`}
                   onClick={() => { setEditor({ action: "edit", entry }); setNotice(""); setRemoving(undefined); }}>{ru ? "Изменить" : "Edit"}</Button>
-                <Button variant="quiet" size="sm" className="text-danger-text!" disabled={removingBusy} aria-label={`${ru ? "Убрать" : "Remove"} · ${entry.label}`}
+                <Button variant="quietDanger" size="sm" disabled={removingBusy} aria-label={`${ru ? "Убрать" : "Remove"} · ${entry.label}`}
                   onClick={() => { setRemoving(entry); setRemoveError(""); setEditor(undefined); }}>{ru ? "Убрать…" : "Remove…"}</Button>
               </div> },
             ]} />

@@ -5,7 +5,7 @@ import { Activity, Bell, Check, ChevronRight, TrendingUp } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { EmptyState, SignInPrompt } from "@/components/ui/EmptyState";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { Notice } from "@/components/ui/Notice";
 import { Tabs } from "@/components/ui/Tabs";
 import { PRIORITY_LABELS, type Priority } from "@/core/codes";
@@ -14,7 +14,6 @@ import { SIGNAL_KIND_LABELS, SIGNAL_KINDS } from "@/core/signals/model";
 import { ownerJson } from "@/lib/api/client";
 import { chainLabel } from "@/lib/chains/chain";
 import { href, type Lang } from "@/lib/i18n";
-import { useBrowserSession } from "@/lib/storage/use-session";
 import { inboxPath, type InboxSource } from "./inbox";
 import { KIND_LABELS, REVIEWED, STATE_LABELS, TASK_STATES, taskError, taskMarket, taskOverdue, taskPath, taskTitle, taskWallet,
   type Task, type TaskPage, type TaskState, type TaskView } from "./model";
@@ -252,15 +251,4 @@ export function TaskList({ lang, token, state, source, selected, keepScroll }: {
     {loaded.next && <Button size="sm" loading={loaded.state === "more"} loadingLabel={ru ? "Загружаем…" : "Loading…"} onClick={more}>
       {ru ? "Показать ещё" : "Show more"}</Button>}
   </div>;
-}
-
-/** The list behind the owner's session, for a page outside «Входящие» that shows the radar's tasks. */
-export function SignedTaskList({ lang, url, publicKey, view, state }: { lang: Lang; url: string; publicKey: string; view: TaskListView; state: TaskState }) {
-  const ru = lang === "ru";
-  const session = useBrowserSession(url, publicKey);
-  const source = view === "radar" ? "radar" : undefined;
-  if (session === undefined) return <p role="status" className="text-ink-soft">{ru ? "Проверяем вход…" : "Checking your session…"}</p>;
-  if (!session) return <SignInPrompt lang={lang} what={view === "radar" ? (ru ? "Сигналы радара" : "Radar signals") : (ru ? "Входящие" : "Inbox")}
-    next={inboxPath({ state, source })} />;
-  return <TaskList key={session.user.id} lang={lang} token={session.access_token} state={state} source={source} />;
 }

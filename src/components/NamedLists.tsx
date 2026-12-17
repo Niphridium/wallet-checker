@@ -182,7 +182,7 @@ function Entries({ token, lang, list, refresh, deleted, wallet, record, showAll 
         {wallet ? <Button size="sm" onClick={showAll} disabled={busy}>{ru ? "Весь список" : "Show full list"}</Button>
           // Archiving is the dangerous step: it waits in «Ещё» and asks first.
           : <MoreMenu label={ru ? "Ещё" : "More"}>
-            <Button variant="quiet" size="sm" className="text-danger-text!" disabled={busy} onClick={() => setConfirm("list")}>{ru ? "В архив…" : "Archive…"}</Button>
+            <Button variant="quietDanger" size="sm" disabled={busy} onClick={() => setConfirm("list")}>{ru ? "В архив…" : "Archive…"}</Button>
           </MoreMenu>}
       </div>
     </div>
@@ -276,7 +276,7 @@ function Entries({ token, lang, list, refresh, deleted, wallet, record, showAll 
                 : row.valid_until < today ? <Badge>{ru ? "Срок истёк" : "Expired"}</Badge>
                   : <span className="type-small whitespace-nowrap">{ru ? "по" : "through"} {row.valid_until}</span> },
               { key: "actions", header: ru ? "Действия" : "Actions", align: "right", render: row => row.valid_until && row.valid_until < today ? <span className="text-ink-soft">—</span>
-                : <Button variant="quiet" size="sm" className="text-danger-text!" disabled={busy} onClick={() => setConfirm(row.id)}>{ru ? "Закончить срок…" : "End entry…"}</Button> },
+                : <Button variant="quietDanger" size="sm" disabled={busy} onClick={() => setConfirm(row.id)}>{ru ? "Закончить срок…" : "End entry…"}</Button> },
             ]} />
           {page.total > 20 && <div className="mt-4 flex gap-2">
             <Button size="sm" disabled={!search.page} onClick={() => filter({ ...search, page: search.page - 1 })}>{ru ? "Назад" : "Previous"}</Button>

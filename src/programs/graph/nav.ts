@@ -9,7 +9,7 @@ export const graphNav = {
     // Транзакция, несколько адресов, связь адресов и санкции — страницы под /analysis без своих сегментов; они тоже светят «Проверку».
     { id: "check", label: { ru: "Проверка", en: "Check" }, href: "/analysis/wallet", match: ["/analysis"] },
     { id: "investigations", label: { ru: "Расследования", en: "Investigations" }, href: "/graphs" },
-    // «Сигналы» радара — ссылка на самой странице (/radar?view=signals), не сегмент.
+    // Сигналы радара живут во «Входящих» (/inbox?source=radar): плитка «Сигналы» на странице радара ведёт туда.
     { id: "radar", label: { ru: "Радар", en: "Radar" }, href: "/radar" },
     { id: "reports", label: { ru: "Отчёты", en: "Reports" }, href: "/risk-reports",
       match: ["/address-history", "/analysis/fund-destinations", "/analysis/coinjoin"], tabs: [

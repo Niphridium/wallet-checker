@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { KeyboardEvent } from "react";
+import { useEffect, useRef, type KeyboardEvent } from "react";
 
 type TabItem = { id: string; label: string; href?: string; count?: number };
 type TabsProps = {
@@ -28,9 +28,19 @@ function Label({ item }: { item: TabItem }) {
 
 /** С href — навигация по страницам (aria-current); без href — role="tablist" со стрелками клавиатуры. */
 export function Tabs({ items, current, label, onSelect, track = true }: TabsProps) {
+  const row = useRef<HTMLElement & HTMLDivElement>(null);
+  // Ряд шире экрана (телефон) прокручивается так, чтобы выбранный сегмент был виден, а не обрезан у края.
+  useEffect(() => {
+    const frameNode = row.current;
+    const selected = frameNode?.querySelector<HTMLElement>('[aria-current="page"], [aria-selected="true"]');
+    if (!frameNode || !selected || frameNode.scrollWidth <= frameNode.clientWidth) return;
+    const offset = selected.getBoundingClientRect().left - frameNode.getBoundingClientRect().left + frameNode.scrollLeft;
+    frameNode.scrollLeft = Math.max(0, offset - (frameNode.clientWidth - selected.offsetWidth) / 2);
+  }, [current]);
+
   if (items.every((item) => item.href)) {
     return (
-      <nav aria-label={label} className={frame(track)}>
+      <nav ref={row} aria-label={label} className={frame(track)}>
         <ul className="flex gap-1">
           {items.map((item) => (
             <li key={item.id} className="flex">
@@ -54,7 +64,7 @@ export function Tabs({ items, current, label, onSelect, track = true }: TabsProp
   }
 
   return (
-    <div role="tablist" aria-label={label} onKeyDown={move} className={`flex gap-1 ${frame(track)}`}>
+    <div ref={row} role="tablist" aria-label={label} onKeyDown={move} className={`flex gap-1 ${frame(track)}`}>
       {items.map((item) => (
         <button key={item.id} type="button" role="tab" aria-selected={item.id === current} tabIndex={item.id === current ? 0 : -1}
           onClick={() => onSelect?.(item.id)} className={`${segment(track, item.id === current)} cursor-pointer`}>
