@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useId, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useId, useRef, useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CircleAlert, ClipboardPaste } from "lucide-react";
@@ -36,7 +36,6 @@ export function clearCheckList() {
   handedList = undefined;
 }
 
-
 /**
  * One field for every check (layout 17.12, «Проверка»): an address opens its report, a 64-hex hash the transaction analysis,
  * several addresses the batch check. `header` is the compact field of «Сегодня»: no links and no switch under it.
@@ -56,50 +55,66 @@ export function SmartCheckField({ lang, variant = "page" }: { lang: Lang; varian
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // The next page opens as a transition: the button waits until it is there, and a page kept for «Назад» comes back ready.
+  const [navigating, startNavigation] = useTransition();
+  const working = busy || navigating;
   const [caseUrl, setCaseUrl] = useState("");
   const pending = useRef<PendingCase | null>(null);
   const input = recognizeSmartInput(text);
 
   function fail(message: string) {
     setError(message);
-    setBusy(false);
     area.current?.focus();
   }
 
+  function open(url: string) {
+    startNavigation(() => router.push(url));
+  }
+
   async function check() {
-    if (busy) return;
+    if (working) return;
     setError("");
     setBusy(true);
-    if (input.kind === "empty") return fail(ru ? "Введите адрес, хеш транзакции или несколько адресов." : "Enter an address, a transaction hash or several addresses.");
-    if (deep && input.kind !== "address") return fail(ru
-      ? "Глубокая проверка — для одного адреса. Оставьте один адрес или выключите её." : "A deep check takes one address. Keep one address or turn it off.");
-    if (input.kind === "too_many") return fail(ru
-      ? `Адресов — ${input.count}. За раз проверяем до 50: разделите список.` : `That is ${input.count} addresses. Up to 50 are checked at once: split the list.`);
-    if (input.kind === "unknown") return fail(await unknownText(input.entry, lang));
+    try {
+      const problem = await route();
+      if (problem) fail(problem);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Opens what the field holds, or returns why it cannot. */
+  async function route(): Promise<string | undefined> {
+    if (input.kind === "empty") return ru ? "Введите адрес, хеш транзакции или несколько адресов." : "Enter an address, a transaction hash or several addresses.";
+    if (deep && input.kind !== "address") return ru
+      ? "Глубокая проверка — для одного адреса. Оставьте один адрес или выключите её." : "A deep check takes one address. Keep one address or turn it off.";
+    if (input.kind === "too_many") return ru
+      ? `Адресов — ${input.count}. За раз проверяем до 50: разделите список.` : `That is ${input.count} addresses. Up to 50 are checked at once: split the list.`;
+    if (input.kind === "unknown") return unknownText(input.entry, lang);
     if (input.kind === "hash") {
-      router.push(href(`/analysis/transaction?${transactionSearchQuery(network, input.hash)}`, lang));
+      open(href(`/analysis/transaction?${transactionSearchQuery(network, input.hash)}`, lang));
       return;
     }
     if (input.kind === "list") {
       handedList = input.addresses;
-      router.push(href("/analysis/batch", lang));
+      open(href("/analysis/batch", lang));
       return;
     }
     const wallet = await validateAddress(input.address);
-    if (!wallet.ok) return fail(addressErrorText(wallet, lang));
+    if (!wallet.ok) return addressErrorText(wallet, lang);
     if (!deep) {
-      router.push(href(`/report/${encodeURIComponent(wallet.address)}`, lang));
+      open(href(`/report/${encodeURIComponent(wallet.address)}`, lang));
       return;
     }
-    if (!session) return fail(ru ? "Войдите, чтобы создать кейс." : "Sign in to create a case.");
+    if (!session) return ru ? "Войдите, чтобы создать кейс." : "Sign in to create a case.";
     try {
       const caseId = await startCaseCheck(pending, {
         token: session.access_token, userId: session.user.id, lang, chain: wallet.chain, addresses: [wallet.address], notes: notes.trim(), trace: false,
         onCase: created => setCaseUrl(href(`/cases/${created}`, lang)),
       });
-      router.push(`${href(`/cases/${caseId}`, lang)}#deep-check`);
+      open(`${href(`/cases/${caseId}`, lang)}#deep-check`);
     } catch (failure) {
-      fail(caseCheckError(failure, lang));
+      return caseCheckError(failure, lang);
     }
   }
 
@@ -127,10 +142,12 @@ export function SmartCheckField({ lang, variant = "page" }: { lang: Lang; varian
     }}
     className={`block max-h-60 w-full resize-none rounded-field border border-control bg-surface pl-4 font-mono text-sm leading-6 text-ink field-sizing-content `
       + `transition-colors duration-150 placeholder:text-ink-mute hover:border-ink-soft aria-invalid:border-danger `
-      + (full ? "min-h-14 py-3.75 pr-14" : "min-h-14 py-3.75 pr-32 sm:min-h-12 sm:py-2.75 sm:pr-4")} />;
-  const submit = (className: string) => <Button type="submit" variant="primary" loading={busy} loadingLabel={ru ? "Проверяем…" : "Checking…"} className={className}>
-    {ru ? "Проверить" : "Check"}
-  </Button>;
+      + (full ? "min-h-14 py-3.75 pr-14" : "min-h-14 py-3.75 pr-34 sm:min-h-12 sm:py-2.75 sm:pr-4")} />;
+  const word = ru ? "Проверить" : "Check";
+  // In the header the button sits inside the field on a phone, so it stays as narrow as its word: no wider loading label there.
+  const submit = full
+    ? <Button type="submit" variant="primary" loading={working} loadingLabel={ru ? "Проверяем…" : "Checking…"} className="w-full px-6.5">{word}</Button>
+    : <Button type="submit" variant="primary" disabled={working} className="max-sm:min-h-11 max-sm:px-4.5">{word}</Button>;
 
   return <form noValidate className="min-w-0" onSubmit={event => { event.preventDefault(); void check(); }}>
     <label htmlFor={id} className="sr-only">{label}</label>
@@ -144,7 +161,7 @@ export function SmartCheckField({ lang, variant = "page" }: { lang: Lang; varian
         </span>
       </div> : <div className="relative min-w-0">{field}</div>}
       <div className={full ? "flex h-14 max-sm:order-last" : "flex max-sm:absolute max-sm:top-1.5 max-sm:right-1.5"}>
-        {submit(full ? "w-full px-6.5" : "max-sm:min-h-11 max-sm:px-4.5")}
+        {submit}
       </div>
       <Recognized input={input} lang={lang} network={network} onNetwork={setNetwork} deep={deep} />
     </div>
